@@ -307,6 +307,30 @@ async def test_two_single_401s_with_served_requests_between_them_do_not_suspend_
     assert runner.clock.slept == []
 
 
+async def test_a_401_on_a_read_while_a_turn_runs_is_a_first_one_again_after_a_served_pass(runner):
+    runner.gateway = Gateway(*saying_in_the_call("the answer"))
+    release = runner.gateway.hold_request(1)
+    await restarted_in_the_call(runner)
+    runner.app.script(READ, unauthorized)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.gateway.until_requested(1)
+    refused = asyncio.Event()
+
+    async def unauthorized_while_the_turn_is_held(reply):
+        refused.set()
+        await unauthorized(reply)
+
+    runner.app.script(READ, unauthorized_while_the_turn_is_held)
+    say_in_the_call(runner, ADDRESSED)
+    await refused.wait()
+    await runner.app.log.until(READ, runner.app.log.count(READ) + 1)
+    release.set()
+    await settled(runner.app, AGENT_SUBJECT)
+
+    assert not stopped_taking_turns(runner)
+    assert runner.clock.slept == []
+
+
 @pytest.mark.parametrize("status", [HTTPStatus.FORBIDDEN, HTTPStatus.BAD_REQUEST])
 @pytest.mark.parametrize("method", [DISCOVER, LISTEN, READ, CALL])
 async def test_a_4xx_suspends_the_loop_with_its_status_and_it_resumes_once_a_full_pass_went_through(

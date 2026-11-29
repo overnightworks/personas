@@ -195,6 +195,7 @@ class AgentLoop:
         self._memory = Memory()
         self._failures = 0
         self._renewed_after_401 = False
+        self._turn_renewal_pending = False
         self._suspension: str | None = None
         self._backing_off = False
         self._standings: tuple[Standing, ...] = ()
@@ -365,8 +366,8 @@ class AgentLoop:
         """A full pass of standing, accepts and windows went through: the failure counter starts over, and a
         suspension or backoff has ended."""
         self._failures = 0
-        if self._turn is None:
-            # A turn that is running may yet fail on the 401 this renewal answered: its end settles the count.
+        if not self._turn_renewal_pending:
+            # A turn's own 401 renewal keeps its count until the redone turn ends: it may fail on that 401 again.
             self._renewed_after_401 = False
         if self._suspension is not None or self._backing_off:
             self._suspension = None
@@ -639,7 +640,10 @@ class AgentLoop:
         )
         if error is None and not cancelled:
             self._renewed_after_401 = False
-        if error is not None and renews_after(tuple(leaves_of(error)), already_renewed=self._renewed_after_401):
+        self._turn_renewal_pending = error is not None and renews_after(
+            tuple(leaves_of(error)), already_renewed=self._renewed_after_401
+        )
+        if self._turn_renewal_pending:
             self._mind.cut_for_renewal()
         tally.cut_for_spoken = turn.yielded and cancelled and not tally.answered
         tally.end(ending)
@@ -691,6 +695,7 @@ class AgentLoop:
             self._report(Event.SUSPENDED, code, None, failure)
         self._backing_off = False
         self._renewed_after_401 = False
+        self._turn_renewal_pending = False
         self._token = NO_TOKEN
         await self._wait_parked(SUSPENDED_RETRY_SECONDS, stopped_taking_turns=True)
 
