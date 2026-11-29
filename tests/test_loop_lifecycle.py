@@ -36,8 +36,8 @@ from personas.app_session import open_app_session
 from personas.decision import NETWORK_FAILURE_CODE, SUSPENDED_RETRY_SECONDS, backoff_delay
 from personas.failures import leaves_of
 from personas.reporting import Event
-from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.app_driving import settled
+from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway, reading
 from tests.support.hopin import (
     ACKNOWLEDGED,
@@ -51,16 +51,15 @@ from tests.support.hopin import (
     SAY_TOOL,
     SKILLS_GET,
 )
-from tests.support.realm import LIFETIME_SECONDS
-from tests.support.skills import HOPIN, Shelf, a_skill_file
-from tests.support.standings import AGENT_SUBJECT
 from tests.support.openers import (
     opener_whose_close_adds_a_late_answer,
     opener_whose_close_loses_a_child,
     opener_whose_request_raises,
 )
+from tests.support.realm import LIFETIME_SECONDS
+from tests.support.skills import HOPIN, Shelf, a_skill_file
+from tests.support.standings import AGENT_SUBJECT, active, invited
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active, invited
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
