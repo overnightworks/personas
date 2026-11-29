@@ -8,6 +8,7 @@ from functools import partial
 from http import HTTPStatus
 
 import pytest
+from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import (
     STANDING_URI,
     AcceptInvitationArguments,
@@ -35,8 +36,22 @@ from personas.app_session import open_app_session
 from personas.decision import NETWORK_FAILURE_CODE, SUSPENDED_RETRY_SECONDS, backoff_delay
 from personas.failures import leaves_of
 from personas.reporting import Event
-from tests.support.call import CALL_PLACE
-from tests.support.hopin import ACKNOWLEDGED, CALL, DISCOVER, INITIALIZE, LIMIT_SECONDS, LISTEN, READ
+from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.gateway import Gateway, reading
+from tests.support.hopin import (
+    ACKNOWLEDGED,
+    CALL,
+    DISCOVER,
+    INITIALIZE,
+    LIMIT_SECONDS,
+    LIST_TOOLS,
+    LISTEN,
+    READ,
+    SAY_TOOL,
+    SKILLS_GET,
+)
+from tests.support.realm import LIFETIME_SECONDS
+from tests.support.skills import HOPIN, Shelf, a_skill_file
 from tests.support.openers import (
     opener_whose_close_adds_a_late_answer,
     opener_whose_close_loses_a_child,
@@ -208,6 +223,76 @@ async def test_a_401_is_renewed_once_and_a_second_one_suspends_the_loop(runner, 
 
     assert runner.reports.reported() == [(Event.STARTED, None), (Event.SUSPENDED, status_code(HTTPStatus.UNAUTHORIZED))]
     assert len(runner.realm.issued) > 1
+
+
+def arranged_for_a_request_of_a_turn(runner, method, *rounds):
+    """The own app's request the turn makes at ``method``: ``skills/get`` is the model's read, ``tools/list`` the
+    turn's setup. Its model rounds are what the gateway answers once that request went through."""
+    if method == SKILLS_GET:
+        runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
+        rounds = (tool_round(reading(HOPIN)), *rounds)
+    runner.gateway = Gateway(*rounds)
+
+
+async def unauthorized(reply):
+    await reply.status(HTTPStatus.UNAUTHORIZED)
+
+
+def stopped_taking_turns(runner):
+    return {Event.SUSPENDED, Event.BACKOFF} & {event for event, _ in runner.reports.reported(started=False)}
+
+
+def saying_in_the_call(text):
+    return tool_round(tool_call("say-0", SAY_TOOL, {"place": PLACE_ID, "text": text}))
+
+
+@pytest.mark.parametrize("method", [SKILLS_GET, LIST_TOOLS])
+async def test_a_401_that_persists_on_a_request_of_a_turn_to_its_own_app_suspends_the_loop_after_one_renewal(
+    runner, method
+):
+    arranged_for_a_request_of_a_turn(runner, method, completion("done"))
+    await restarted_in_the_call(runner)
+    issued = len(runner.realm.issued)
+    runner.app.refuse_with = HTTPStatus.UNAUTHORIZED
+    runner.app.refused_method = method
+    say_in_the_call(runner, ADDRESSED)
+    await runner.reports.until(Event.SUSPENDED)
+
+    assert (Event.SUSPENDED, status_code(HTTPStatus.UNAUTHORIZED)) in runner.reports.reported(started=False)
+    assert len(runner.realm.issued) == issued + 1
+
+
+@pytest.mark.parametrize("method", [SKILLS_GET, LIST_TOOLS])
+async def test_a_single_401_on_a_request_of_a_turn_renews_once_and_the_line_is_answered_once_without_a_new_line(
+    runner, method
+):
+    arranged_for_a_request_of_a_turn(runner, method, saying_in_the_call("the answer"))
+    await restarted_in_the_call(runner)
+    issued = len(runner.realm.issued)
+    runner.app.script(method, unauthorized)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.app.said_count(1)
+    await settled(runner)
+
+    assert [text for _, _, text in runner.app.said] == ["the answer"]
+    assert not stopped_taking_turns(runner)
+    assert runner.clock.slept == []
+    assert len(runner.realm.issued) == issued + 1
+
+
+async def test_two_single_401s_with_served_requests_between_them_do_not_suspend_the_loop(runner):
+    runner.gateway = Gateway(saying_in_the_call("first"), saying_in_the_call("second"))
+    await restarted_in_the_call(runner)
+    runner.app.script(LIST_TOOLS, unauthorized)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.app.said_count(1)
+    runner.clock.time += LIFETIME_SECONDS
+    runner.app.script(LIST_TOOLS, unauthorized)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.app.said_count(2)
+
+    assert not stopped_taking_turns(runner)
+    assert runner.clock.slept == []
 
 
 @pytest.mark.parametrize("status", [HTTPStatus.FORBIDDEN, HTTPStatus.BAD_REQUEST])

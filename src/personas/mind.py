@@ -525,8 +525,15 @@ class Mind:
     def cut(self) -> None:
         """The running turn was cancelled before its answer, and not for its place. While he stops, a turn that relayed
         no call and sent no sentence leaves its place due again, so the pod that takes him over answers it once."""
-        if not self._stopping:
-            return
+        if self._stopping:
+            self._leave_due_unless_acted()
+
+    def cut_for_renewal(self) -> None:
+        """The running turn failed on a 401 the loop renews its token for: unless it relayed a call or sent a sentence,
+        its place is due again, so the renewed token answers it without a new line."""
+        self._leave_due_unless_acted()
+
+    def _leave_due_unless_acted(self) -> None:
         assert self._claim is not None  # noqa: S101 - a turn runs only from its claim until its release
         turns = cut_by_stop(self._turns, self._claim, self._present.history)
         if turns != self._turns:

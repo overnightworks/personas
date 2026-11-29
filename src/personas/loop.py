@@ -48,6 +48,7 @@ from personas.decision import (
     lends_tools,
     perceive,
     reaction_to,
+    renews_after,
     renewal_due,
     revisions_after_turn,
     sync_turned_revisions,
@@ -355,16 +356,18 @@ class AgentLoop:
 
     async def _current_token(self) -> Token:
         if renewal_due(self._token, self._boundaries.clock.now()):
+            # A renewal counts only for the token it fetched: a token that ran out starts the count over, so a 401
+            # long after a served request is a first one.
+            self._renewed_after_401 = self._renewed_after_401 and self._token is NO_TOKEN
             granted = await self._boundaries.tokens.fetch(self._agent, self._app.scope)
             expires_at = self._boundaries.clock.now() + granted.lifetime_seconds
             self._token = Token(granted.value, expires_at)
         return self._token
 
     def _served(self) -> None:
-        """A full pass of standing, accepts and windows went through: the failure counters start over, and a
+        """A full pass of standing, accepts and windows went through: the failure counter starts over, and a
         suspension or backoff has ended."""
         self._failures = 0
-        self._renewed_after_401 = False
         if self._suspension is not None or self._backing_off:
             self._suspension = None
             self._backing_off = False
@@ -625,13 +628,16 @@ class AgentLoop:
         assert turn is not None  # noqa: S101 - the loop clears its turn only here and once per task
         turn.watcher.cancel()
         cancelled = task.cancelled()
+        error = None if cancelled else task.exception()
         tally = turn.tally
         ending = turn_ending(
             cancelled=cancelled,
-            error=None if cancelled else task.exception(),
+            error=error,
             stop_code=tally.stop_code,
             answered=tally.answered,
         )
+        if error is not None and renews_after(tuple(leaves_of(error)), already_renewed=self._renewed_after_401):
+            self._mind.cut_for_renewal()
         tally.cut_for_spoken = turn.yielded and cancelled and not tally.answered
         tally.end(ending)
         self._turned_revisions = revisions_after_turn(
@@ -681,6 +687,7 @@ class AgentLoop:
             self._suspension = code
             self._report(Event.SUSPENDED, code, None, failure)
         self._backing_off = False
+        self._renewed_after_401 = False
         self._token = NO_TOKEN
         await self._wait_parked(SUSPENDED_RETRY_SECONDS, stopped_taking_turns=True)
 
