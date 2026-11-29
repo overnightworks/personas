@@ -415,15 +415,16 @@ async def lists_nothing(reply):
 
 
 @pytest.mark.parametrize(
-    ("fails", "events"),
+    ("fails", "events", "woken"),
     [
-        (cuts, [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)]),
-        (refuses_the_token, [(Event.STARTED, None)]),
+        (cuts, [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)], [[2]]),
+        # The line the 401 left unanswered is answered after the renewal, in the one turn that also answers the next.
+        (refuses_the_token, [(Event.STARTED, None)], [[1, 2]]),
     ],
     ids=["tool listing cut", "tool listing refuses the token"],
 )
 async def test_a_turn_whose_listing_fails_before_the_model_is_asked_leads_to_one_lifecycle_reaction_and_no_second_turn(
-    runner, fails, events
+    runner, fails, events, woken
 ):
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
@@ -436,7 +437,7 @@ async def test_a_turn_whose_listing_fails_before_the_model_is_asked_leads_to_one
     await runner.app.said_count(1)
 
     assert runner.reports.reported() == events
-    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[2]]
+    assert [opening.woke_seqs for opening in runner.gateway.openings()] == woken
     assert len(runner.realm.issued) == (2 if fails is refuses_the_token else 1)
 
 
