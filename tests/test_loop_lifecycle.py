@@ -56,7 +56,6 @@ from tests.support.openers import (
     opener_whose_close_loses_a_child,
     opener_whose_request_raises,
 )
-from tests.support.realm import LIFETIME_SECONDS
 from tests.support.skills import HOPIN, Shelf, a_skill_file
 from tests.support.standings import AGENT_SUBJECT, active, invited
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -226,6 +225,18 @@ async def test_a_401_is_renewed_once_and_a_second_one_suspends_the_loop(runner, 
     assert len(runner.realm.issued) > 1
 
 
+async def test_a_401_after_a_served_pass_is_a_first_one_again_with_the_token_still_valid(runner):
+    runner.app.stand(SUBJECT, invited("room-7", "inv-3"))
+    runner.app.script(READ, unauthorized)
+    runner.start()
+    await runner.reports.until(Event.JOINED)
+    runner.app.script(READ, unauthorized)
+    runner.app.stand(SUBJECT, active("room-7"))
+    await runner.app.log.until(READ, 4)
+
+    assert Event.SUSPENDED not in {event for event, _ in runner.reports.reported()}
+
+
 def arranged_for_a_request_of_a_turn(runner, method, *rounds):
     """The own app's request the turn makes at ``method``: ``skills/get`` is the model's read, ``tools/list`` the
     turn's setup. Its model rounds are what the gateway answers once that request went through."""
@@ -247,9 +258,9 @@ def saying_in_the_call(text):
     return (tool_round(tool_call("say-0", SAY_TOOL, {"place": PLACE_ID, "text": text})), completion("[silent]"))
 
 
-@pytest.mark.parametrize("method", [SKILLS_GET, LIST_TOOLS])
+@pytest.mark.parametrize(("method", "model_requests"), [(SKILLS_GET, 2), (LIST_TOOLS, 0)])
 async def test_a_401_that_persists_on_a_request_of_a_turn_to_its_own_app_suspends_the_loop_after_one_renewal(
-    runner, method
+    runner, method, model_requests
 ):
     arranged_for_a_request_of_a_turn(runner, method, tool_round(reading(HOPIN)), completion("done"))
     await restarted_in_the_call(runner)
@@ -261,6 +272,7 @@ async def test_a_401_that_persists_on_a_request_of_a_turn_to_its_own_app_suspend
 
     assert (Event.SUSPENDED, status_code(HTTPStatus.UNAUTHORIZED)) in runner.reports.reported(started=False)
     assert len(runner.realm.issued) == issued + 1
+    assert runner.gateway.arrivals == model_requests
 
 
 @pytest.mark.parametrize("method", [SKILLS_GET, LIST_TOOLS])
@@ -287,7 +299,6 @@ async def test_two_single_401s_with_served_requests_between_them_do_not_suspend_
     runner.app.script(LIST_TOOLS, unauthorized)
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(1)
-    runner.clock.time += LIFETIME_SECONDS
     runner.app.script(LIST_TOOLS, unauthorized)
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(2)

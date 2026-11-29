@@ -356,9 +356,6 @@ class AgentLoop:
 
     async def _current_token(self) -> Token:
         if renewal_due(self._token, self._boundaries.clock.now()):
-            # A renewal counts only for the token it fetched: a token that ran out starts the count over, so a 401
-            # long after a served request is a first one.
-            self._renewed_after_401 = self._renewed_after_401 and self._token is NO_TOKEN
             granted = await self._boundaries.tokens.fetch(self._agent, self._app.scope)
             expires_at = self._boundaries.clock.now() + granted.lifetime_seconds
             self._token = Token(granted.value, expires_at)
@@ -368,6 +365,9 @@ class AgentLoop:
         """A full pass of standing, accepts and windows went through: the failure counter starts over, and a
         suspension or backoff has ended."""
         self._failures = 0
+        if self._turn is None:
+            # A turn that is running may yet fail on the 401 this renewal answered: its end settles the count.
+            self._renewed_after_401 = False
         if self._suspension is not None or self._backing_off:
             self._suspension = None
             self._backing_off = False
@@ -637,6 +637,8 @@ class AgentLoop:
             stop_code=tally.stop_code,
             answered=tally.answered,
         )
+        if error is None and not cancelled:
+            self._renewed_after_401 = False
         if error is not None and renews_after(tuple(leaves_of(error)), already_renewed=self._renewed_after_401):
             self._mind.cut_for_renewal()
         tally.cut_for_spoken = turn.yielded and cancelled and not tally.answered
