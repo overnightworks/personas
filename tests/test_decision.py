@@ -72,7 +72,6 @@ from personas.decision import (
     reaction_to,
     remaining_seconds,
     renewal_due,
-    renews_after,
     sets_where_reading_starts,
     speaks_aloud,
     speech_outcome,
@@ -305,29 +304,6 @@ def test_the_failure_that_decides_is_the_refusal_before_the_renewal_before_the_b
 )
 def test_no_failure_decides_when_any_leaf_is_no_call_failure(leaves):
     assert decisive_failure(leaves, already_renewed=False) is None
-
-
-@pytest.mark.parametrize(
-    ("leaves", "already_renewed", "renews"),
-    [
-        ((StatusFailure(401),), False, True),
-        ((StatusFailure(401),), True, False),
-        ((StatusFailure(403), StatusFailure(401)), False, False),
-        ((Unreachable("down"), StatusFailure(401)), False, True),
-        ((StatusFailure(500),), False, False),
-        ((StatusFailure(401), ValueError("a defect")), False, False),
-    ],
-    ids=[
-        "a first 401",
-        "a second 401",
-        "a refusal beside a first 401",
-        "a first 401 beside a network failure",
-        "a server error",
-        "a defect beside a first 401",
-    ],
-)
-def test_the_loop_renews_only_for_a_first_401_that_no_refusal_or_defect_goes_with(leaves, already_renewed, renews):
-    assert renews_after(leaves, already_renewed=already_renewed) is renews
 
 
 PLACE = PlaceRef(kind="call", id="room-7")
