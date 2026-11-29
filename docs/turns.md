@@ -122,6 +122,9 @@ An entry has its app and the time he took it (`at`), and is one of:
   another app in a session of its own, which fails as a call there does, and for the own app on the loop's session,
   which ends the turn as a failed call does. A skill the app serves a file for that is not what its listing
   promised, a name no line holds and a text past one result's bound answer an error and enter nothing.
+  A 401 from the turn's own app, at its tool list or on any call or skill read, is the loop's: the first renews the
+  token and the line the turn left unanswered is answered after it, and a second with no request served between
+  suspends the loop.
 - TURNS-20: Before the turn's next call goes out, once per turn, anything not his own that arrived since the turn
   began holds that call: it is not sent, the model is told what arrived, and decides again.
 - TURNS-21: Every relayed call enters his history when the app answers or the relay ends without an answer, with the

@@ -37,6 +37,7 @@ from personas.decision import NETWORK_FAILURE_CODE, SUSPENDED_RETRY_SECONDS, bac
 from personas.failures import leaves_of
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.app_driving import settled
 from tests.support.gateway import Gateway, reading
 from tests.support.hopin import (
     ACKNOWLEDGED,
@@ -52,6 +53,7 @@ from tests.support.hopin import (
 )
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.skills import HOPIN, Shelf, a_skill_file
+from tests.support.standings import AGENT_SUBJECT
 from tests.support.openers import (
     opener_whose_close_adds_a_late_answer,
     opener_whose_close_loses_a_child,
@@ -243,14 +245,14 @@ def stopped_taking_turns(runner):
 
 
 def saying_in_the_call(text):
-    return tool_round(tool_call("say-0", SAY_TOOL, {"place": PLACE_ID, "text": text}))
+    return (tool_round(tool_call("say-0", SAY_TOOL, {"place": PLACE_ID, "text": text})), completion("[silent]"))
 
 
 @pytest.mark.parametrize("method", [SKILLS_GET, LIST_TOOLS])
 async def test_a_401_that_persists_on_a_request_of_a_turn_to_its_own_app_suspends_the_loop_after_one_renewal(
     runner, method
 ):
-    arranged_for_a_request_of_a_turn(runner, method, completion("done"))
+    arranged_for_a_request_of_a_turn(runner, method, tool_round(reading(HOPIN)), completion("done"))
     await restarted_in_the_call(runner)
     issued = len(runner.realm.issued)
     runner.app.refuse_with = HTTPStatus.UNAUTHORIZED
@@ -266,13 +268,13 @@ async def test_a_401_that_persists_on_a_request_of_a_turn_to_its_own_app_suspend
 async def test_a_single_401_on_a_request_of_a_turn_renews_once_and_the_line_is_answered_once_without_a_new_line(
     runner, method
 ):
-    arranged_for_a_request_of_a_turn(runner, method, saying_in_the_call("the answer"))
+    arranged_for_a_request_of_a_turn(runner, method, *saying_in_the_call("the answer"))
     await restarted_in_the_call(runner)
     issued = len(runner.realm.issued)
     runner.app.script(method, unauthorized)
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(1)
-    await settled(runner)
+    await settled(runner.app, AGENT_SUBJECT)
 
     assert [text for _, _, text in runner.app.said] == ["the answer"]
     assert not stopped_taking_turns(runner)
@@ -281,7 +283,7 @@ async def test_a_single_401_on_a_request_of_a_turn_renews_once_and_the_line_is_a
 
 
 async def test_two_single_401s_with_served_requests_between_them_do_not_suspend_the_loop(runner):
-    runner.gateway = Gateway(saying_in_the_call("first"), saying_in_the_call("second"))
+    runner.gateway = Gateway(*saying_in_the_call("the morning answer"), *saying_in_the_call("the evening answer"))
     await restarted_in_the_call(runner)
     runner.app.script(LIST_TOOLS, unauthorized)
     say_in_the_call(runner, ADDRESSED)
