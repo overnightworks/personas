@@ -32,6 +32,11 @@ def refused_by_the_app(runner, songmaker):
     songmaker.refused_method = LIST_TOOLS
 
 
+def refused_as_unauthorized_by_the_app(runner, songmaker):
+    songmaker.refuse_with = HTTPStatus.UNAUTHORIZED
+    songmaker.refused_method = LIST_TOOLS
+
+
 def refused_skills_by_the_app(runner, songmaker):
     songmaker.shelf = Shelf({"songmaker": a_skill_file("songmaker")})
     songmaker.refuse_with = HTTPStatus.FORBIDDEN
@@ -51,9 +56,15 @@ REFUSALS = pytest.mark.parametrize(
     [
         (refused_by_the_realm, granted_by_the_realm, status_code(HTTPStatus.UNAUTHORIZED)),
         (refused_by_the_app, granted_by_the_app, status_code(HTTPStatus.FORBIDDEN)),
+        (refused_as_unauthorized_by_the_app, granted_by_the_app, status_code(HTTPStatus.UNAUTHORIZED)),
         (refused_skills_by_the_app, granted_by_the_app, status_code(HTTPStatus.FORBIDDEN)),
     ],
-    ids=["the realm refuses the token", "the app answers 403", "the app refuses its skills listing"],
+    ids=[
+        "the realm refuses the token",
+        "the app answers 403",
+        "the app answers 401 on its tool listing",
+        "the app refuses its skills listing",
+    ],
 )
 
 
