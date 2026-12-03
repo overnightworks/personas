@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Final, Literal, NoReturn
 
 from agents.mcp_client import ToolsWake
 from agents.member import DeclineInvitationRefusal
-from agents.member_outcomes import CallFailure, DeclineOutcome, UnrecognisedRefusal
+from agents.member_outcomes import CallFailure, Delivery, UnrecognisedRefusal
 from logline import StepTimer, unit_trace
 
 from personas.admission import Admitted
@@ -49,6 +49,7 @@ from personas.decision import (
     perceive,
     reaction_to,
     renewal_due,
+    renews_after,
     revisions_after_turn,
     sync_turned_revisions,
     turn_ending,
@@ -194,6 +195,7 @@ class AgentLoop:
         self._memory = Memory()
         self._failures = 0
         self._renewed_after_401 = False
+        self._turn_renewal_pending = False
         self._suspension: str | None = None
         self._backing_off = False
         self._standings: tuple[Standing, ...] = ()
@@ -361,10 +363,12 @@ class AgentLoop:
         return self._token
 
     def _served(self) -> None:
-        """A full pass of standing, accepts and windows went through: the failure counters start over, and a
+        """A full pass of standing, accepts and windows went through: the failure counter starts over, and a
         suspension or backoff has ended."""
         self._failures = 0
-        self._renewed_after_401 = False
+        if not self._turn_renewal_pending:
+            # A turn's own 401 renewal keeps its count until the redone turn ends: it may fail on that 401 again.
+            self._renewed_after_401 = False
         if self._suspension is not None or self._backing_off:
             self._suspension = None
             self._backing_off = False
@@ -412,7 +416,7 @@ class AgentLoop:
         self._memory = after_decline(self._memory, decline, answer)
         if isinstance(answer, DeclineInvitationRefusal | UnrecognisedRefusal):
             self._report(Event.DECLINE_REFUSED, answer.value, place_kind=decline.place.kind)
-        elif answer is DeclineOutcome.SENT:
+        elif answer is Delivery.SENT:
             self._report(Event.INVITATION_DECLINED, decline.reason.value, place_kind=decline.place.kind)
 
     async def _read_windows(self, session: MemberSession, standings: tuple[Standing, ...], began: float) -> bool:
@@ -525,9 +529,10 @@ class AgentLoop:
         perception = perceive(window, checkpoint)
         self._mind.move_checkpoint(at, perception.checkpoint)
         self._mind.take(taken_lines(Visit(self._app.mcp_url, place, window.generation), perception.new, read_at))
-        waking = waking_line(perception.new, serves_view=serves_view)
+        answerable = self._mind.answerable_lines(at, perception.new)
+        waking = waking_line(answerable, serves_view=serves_view)
         if waking is not None:
-            seqs = frozenset(line.seq for line in perception.new)
+            seqs = frozenset(line.seq for line in answerable)
             lines = Lines(window.generation, seqs, perception.missed, waking.traceparent)
             if self._mind.due(at, lines, self._boundaries.clock.now()):
                 self._report_fell_due(at, lines, DueOccasion.LINE, began)
@@ -625,13 +630,21 @@ class AgentLoop:
         assert turn is not None  # noqa: S101 - the loop clears its turn only here and once per task
         turn.watcher.cancel()
         cancelled = task.cancelled()
+        error = None if cancelled else task.exception()
         tally = turn.tally
         ending = turn_ending(
             cancelled=cancelled,
-            error=None if cancelled else task.exception(),
+            error=error,
             stop_code=tally.stop_code,
             answered=tally.answered,
         )
+        if error is None and not cancelled:
+            self._renewed_after_401 = False
+        self._turn_renewal_pending = error is not None and renews_after(
+            tuple(leaves_of(error)), already_renewed=self._renewed_after_401
+        )
+        if self._turn_renewal_pending:
+            self._mind.cut_for_renewal()
         tally.cut_for_spoken = turn.yielded and cancelled and not tally.answered
         tally.end(ending)
         self._turned_revisions = revisions_after_turn(
@@ -681,6 +694,8 @@ class AgentLoop:
             self._suspension = code
             self._report(Event.SUSPENDED, code, None, failure)
         self._backing_off = False
+        self._renewed_after_401 = False
+        self._turn_renewal_pending = False
         self._token = NO_TOKEN
         await self._wait_parked(SUSPENDED_RETRY_SECONDS, stopped_taking_turns=True)
 

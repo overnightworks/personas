@@ -43,7 +43,7 @@ from agents.member import (
 )
 from agents.member_outcomes import (
     CallFailure,
-    DeclineOutcome,
+    Delivery,
     StatusFailure,
     UnrecognisedRefusal,
     UnusableAnswer,
@@ -283,7 +283,7 @@ def declines_for(
 
 
 def after_decline(
-    memory: Memory, decline: Decline, answer: DeclineOutcome | DeclineInvitationRefusal | UnrecognisedRefusal
+    memory: Memory, decline: Decline, answer: Delivery | DeclineInvitationRefusal | UnrecognisedRefusal
 ) -> Memory:
     """The memory once the decline was answered: a decline the app refused is not remembered as declined, since the
     invitation no longer stands, and one that failed stays due."""
@@ -477,6 +477,12 @@ def reaction_to(failure: CallFailure, *, already_renewed: bool) -> Reaction | Su
             return Suspend(status_code(status))
         case _:
             return Reaction.BACKOFF
+
+
+def renews_after(leaves: Sequence[BaseException], *, already_renewed: bool) -> bool:
+    """Whether the loop renews its token for the failures a turn ended with."""
+    failure = decisive_failure(leaves, already_renewed=already_renewed)
+    return failure is not None and reaction_to(failure, already_renewed=already_renewed) is Reaction.RENEW
 
 
 def refusal_retry_at(now: float) -> float:
