@@ -114,3 +114,14 @@ PEOPLE: Final = Table(
     Column("iss", Text),
     Column("sub", Text),
 )
+READ_MARKS: Final = Table(
+    "read_marks",
+    MetaData(),
+    Column("client_id", Text),
+    Column("app", Text),
+    Column("place_kind", Text),
+    Column("place_id", Text),
+    Column("generation", Text),
+    Column("seq", Numeric()),
+    PrimaryKeyConstraint("client_id", "app", "place_kind", "place_id"),
+)

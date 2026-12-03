@@ -4,8 +4,9 @@ of every entry his history took, and the migration that owns its schema.
 The runner writes, searches and sweeps through ``PostgresLineStore``; ``PostgresHistoryStore`` keeps each agent's
 history and record for the pod that owns him; the ``memory`` commands list through both and erase through
 ``PostgresMemory``; ``migrate`` is the only code that changes the schema. A line is keyed by the agent, the app, the
-place, the visit and its ``seq``, so reading a window again changes nothing and the time of the first read stands. No
-database error reaches a log or a traceback with a parameter or a row in it.
+place, the visit and its ``seq``, and a place's read-through mark says how far its visit is kept, so reading a window
+again keeps only what is past it and the time of the first read stands. No database error reaches a log or a
+traceback with a parameter or a row in it.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from sqlalchemy import (
     URL,
     Numeric,
     Text,
+    case,
     create_engine,
     delete,
     exists,
@@ -50,9 +52,11 @@ from personas.entries import (
     NO_TURNS_KEPT,
     KeptHistory,
     KeptLine,
+    ReadMark,
     Visit,
     entry_from_stored,
     entry_time,
+    lines_past,
     record_rows,
     stamp_of,
     stored_entry,
@@ -83,6 +87,7 @@ from personas.tables import (
     KEPT_ENTRIES,
     LINES,
     PEOPLE,
+    READ_MARKS,
     REPLACEMENT,
     without_nul,
 )
@@ -94,7 +99,7 @@ if TYPE_CHECKING:
     from agents.member import PlaceEntry
     from agents.turn import Principal
     from pydantic import JsonValue
-    from sqlalchemy import ColumnElement, Delete, Row, Select, Update
+    from sqlalchemy import ColumnElement, Delete, Insert, Row, Select, Update
 
     from personas.config import DatabaseTarget
     from personas.entries import HistoryDelta, KeptTurns, RecordRow, ToldEntry, WindowRead
@@ -395,17 +400,64 @@ def _kept_line(row: Row[Any]) -> KeptLine:
     )
 
 
+async def _read_mark(connection: AsyncConnection, place: dict[str, str]) -> ReadMark | None:
+    """The place's read-through mark, locked until the transaction ends."""
+    row = (
+        await connection.execute(
+            select(READ_MARKS.c.generation, READ_MARKS.c.seq)
+            .where(*(READ_MARKS.c[name] == value for name, value in place.items()))
+            .with_for_update()
+        )
+    ).first()
+    return None if row is None else ReadMark(row.generation, int(row.seq))
+
+
+def _marked(place: dict[str, str], generation: str, seq: int) -> Insert:
+    """The mark moved to the seq; within one visit it never moves back, which only two pods keeping a place's first
+    window at once can ask."""
+    marked = insert(READ_MARKS).values(place | {"generation": without_nul(generation), "seq": seq})
+    return marked.on_conflict_do_update(
+        index_elements=[READ_MARKS.c.client_id, READ_MARKS.c.app, READ_MARKS.c.place_kind, READ_MARKS.c.place_id],
+        set_={
+            "generation": marked.excluded.generation,
+            "seq": case(
+                (
+                    READ_MARKS.c.generation == marked.excluded.generation,
+                    func.greatest(READ_MARKS.c.seq, marked.excluded.seq),
+                ),
+                else_=marked.excluded.seq,
+            ),
+        },
+    )
+
+
 class PostgresLineStore(_PostgresStore):
     """Keeps the lines of the windows the loops read."""
 
     async def keep(self, read: WindowRead) -> None:
-        """Keeps the window's lines, or raises ``StoreUnavailable`` or ``StoreDefect`` with a code."""
-        lines = read.window.entries
+        """Keeps the window's lines above its place's read-through mark and moves the mark past them, in one
+        transaction, or raises ``StoreUnavailable`` or ``StoreDefect`` with a code.
+
+        The mark row is locked first and the people rows next, in ``(iss, sub)`` order; an erase locks people rows in
+        the same order, so the two never wait on each other. The insert's conflict guard only absorbs a second pod at a
+        place's first keep and rows an older release kept above a stale mark.
+        """
+        place = {
+            "client_id": read.client_id,
+            "app": read.app,
+            "place_kind": without_nul(read.place.kind),
+            "place_id": without_nul(read.place.id),
+        }
         async with self._bounded_transaction() as connection:
+            mark = await _read_mark(connection, place)
+            lines = lines_past(read.window, mark)
+            if not lines:
+                return
             ids = await people_ids(connection, read.client_id, map(stamp_of, lines))
             for batch in batched(lines, RECORD_ROWS_PER_STATEMENT, strict=False):
                 rows = [_line_row(read, line, ids) for line in batch]
                 await connection.execute(insert(LINES).values(rows).on_conflict_do_nothing())
+            await connection.execute(_marked(place, read.window.generation, max(line.seq for line in lines)))
 
     async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
         """The entries of the agent's place that hold every word of the text, newest first, at most the rows asked

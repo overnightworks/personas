@@ -490,7 +490,7 @@ def test_a_memory_command_on_a_schema_not_at_its_head_refuses_naming_the_migrati
 
 
 @pytest.mark.postgres
-def test_a_window_read_again_after_its_agent_was_erased_is_kept_again(files, database, monkeypatch, capsys):
+def test_a_window_still_open_keeps_nothing_it_held_before_its_agent_was_erased(files, database, monkeypatch, capsys):
     spoken = Spoken()
     in_the_call = a_read(AGENT, FIRST_VISIT, spoken.lines(1, 2), 0)
     kept_by_the_store(database, in_the_call)
@@ -499,7 +499,7 @@ def test_a_window_read_again_after_its_agent_was_erased_is_kept_again(files, dat
 
     kept_by_the_store(database, in_the_call)
 
-    assert agents_kept(database) == [AGENT, AGENT]
+    assert agents_kept(database) == []
     assert capsys.readouterr().out == "2 lines, 0 history entries, 0 kept entries and 0 answered turns erased\n"
 
 

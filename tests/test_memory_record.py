@@ -3,6 +3,7 @@ leaves to the lines table; and whom the rows it keeps name and how far each plac
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from collections import Counter
 from dataclasses import replace
@@ -40,7 +41,7 @@ from tests.support.memory_search import (
     a_visit,
     texts_found,
 )
-from tests.support.postgres import kept_lines, kept_people, kept_record, run_sql
+from tests.support.postgres import kept_lines, kept_marks, kept_people, kept_record, run_sql
 from tests.support.standings import line, party
 
 if TYPE_CHECKING:
@@ -343,7 +344,7 @@ async def test_an_entry_the_record_takes_names_its_people_by_id_and_holds_no_acc
     assert ada not in str(kept_record(database, "entry::text"))
 
 
-async def test_erasing_one_agent_deletes_his_people_and_leaves_another_agents(store, database):
+async def test_erasing_one_agent_deletes_his_people_and_leaves_another_agents_and_every_mark(store, database):
     ada, bo = two_people()
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo), client_id=SECOND_AGENT))
@@ -351,9 +352,10 @@ async def test_erasing_one_agent_deletes_his_people_and_leaves_another_agents(st
     await PostgresMemory(database).erase_agent(AGENT)
 
     assert {owner for (owner,) in kept_people(database, "client_id")} == {SECOND_AGENT}
+    assert len(kept_marks(database, "client_id")) == 2
 
 
-async def test_erasing_every_agent_deletes_every_people_row(store, database):
+async def test_erasing_every_agent_deletes_every_people_row_and_keeps_every_mark(store, database):
     ada, bo = two_people()
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo), client_id=SECOND_AGENT))
@@ -361,3 +363,48 @@ async def test_erasing_every_agent_deletes_every_people_row(store, database):
     await PostgresMemory(database).erase_all()
 
     assert kept_people(database, "id") == []
+    assert len(kept_marks(database, "client_id")) == 2
+
+
+@pytest.mark.parametrize(
+    "erase", [lambda memory: memory.erase_agent(AGENT), lambda memory: memory.erase_all()], ids=["agent", "all"]
+)
+async def test_a_window_still_open_after_an_erase_keeps_only_the_lines_said_after_it(store, database, erase):
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "before"), line(2, "before too")))
+    await erase(PostgresMemory(database))
+
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "before"), line(2, "before too"), line(3, "after")))
+
+    assert kept_lines(database, "text") == [("after",)]
+
+
+async def test_a_new_visit_keeps_its_whole_window_and_the_mark_moves_to_it(store, database):
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "one"), line(2, "two")))
+
+    await store.keep(a_read_in(a_visit("another"), line(1, "one"), line(2, "two")))
+
+    assert len(kept_lines(database, "text")) == 4
+    assert kept_marks(database, "generation, seq") == [("another", 2)]
+
+
+async def test_a_window_read_again_in_its_visit_moves_the_mark_only_forward(store, database):
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "one"), line(2, "two"), line(3, "three")))
+
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "one"), line(2, "two")))
+
+    assert kept_marks(database, "generation, seq") == [(VISIT, 3)]
+    assert len(kept_lines(database, "text")) == 3
+
+
+async def test_two_stores_keeping_the_same_window_at_once_keep_each_line_once(database):
+    first, second = PostgresLineStore(database), PostgresLineStore(database)
+    read = a_read_in(a_visit(VISIT), *(line(seq, f"line {seq}") for seq in range(1, 6)))
+
+    try:
+        await asyncio.gather(first.keep(read), second.keep(read))
+    finally:
+        await first.close()
+        await second.close()
+
+    assert kept_lines(database, "seq") == [(seq,) for seq in range(1, 6)]
+    assert kept_marks(database, "seq") == [(5,)]

@@ -21,6 +21,7 @@ from personas.entries import (
     Answered,
     KeptLine,
     Lines,
+    ReadMark,
     Room,
     Stamp,
     TurnTold,
@@ -32,6 +33,7 @@ from personas.entries import (
     entry_room,
     entry_size,
     is_told,
+    lines_past,
     record_rows,
     stored_entry,
     stored_turn,
@@ -428,6 +430,29 @@ def test_a_stamped_entry_is_kept_in_the_history_as_it_is_and_comes_back_equal():
 )
 def test_an_entry_stored_by_another_release_loads_as_the_entry_it_names(change, loaded):
     assert entry_from_stored(change(stored_entry(loaded))) == loaded
+
+
+@pytest.mark.parametrize(
+    ("mark", "kept"),
+    [
+        (None, [1, 2, 3]),
+        (ReadMark("morning", 2), [3]),
+        (ReadMark("another visit", 2), [1, 2, 3]),
+        (ReadMark("morning", 3), []),
+        (ReadMark("morning", 99), []),
+    ],
+    ids=[
+        "no mark: the whole window",
+        "the same visit: the lines above the mark",
+        "another visit: the whole window",
+        "every line at the mark",
+        "every line below the mark",
+    ],
+)
+def test_a_read_keeps_the_lines_above_the_marks_seq_in_the_same_visit_and_all_of_them_in_another(mark, kept):
+    window = window_of(line(1, "a"), line(2, "b"), line(3, "c"), generation="morning")
+
+    assert [each.seq for each in lines_past(window, mark)] == kept
 
 
 @pytest.mark.parametrize(

@@ -544,6 +544,22 @@ def view_taken(seen: ViewSeen, generation: str | None, window_present: Parties |
     )
 
 
+@dataclass(frozen=True)
+class ReadMark:
+    """How far one visit's window is kept: the visit's generation and the highest seq kept of it."""
+
+    generation: str
+    seq: int
+
+
+def lines_past(window: PlaceWindow, mark: ReadMark | None) -> tuple[PlaceEntry, ...]:
+    """The lines of the window a read keeps: all of them when the place has no mark or its mark is of another visit,
+    else those above the mark's seq, so a line removed is not kept again while the app still shows it."""
+    if mark is None or mark.generation != window.generation:
+        return window.entries
+    return tuple(line for line in window.entries if line.seq > mark.seq)
+
+
 def told_line(line: KeptLine) -> dict[str, object]:
     told: dict[str, object] = {
         "name": line.name,
