@@ -456,10 +456,10 @@ async def test_a_broken_connection_on_a_read_backs_off_and_is_logged_once_until_
     ids=["unparseable", "not text"],
 )
 async def test_a_read_that_is_no_standing_suspends_the_loop_until_one_answers(runner, contents):
-    async def answers_wrongly(reply):
+    async def answers_a_read_that_is_no_standing(reply):
         await reply.result(ReadResourceResult(contents=[contents], ttl_ms=0, cache_scope="private"))
 
-    runner.app.script(READ, answers_wrongly)
+    runner.app.script(READ, answers_a_read_that_is_no_standing)
     runner.start()
     await runner.reports.until(Event.RESUMED)
 

@@ -24,7 +24,7 @@ from personas.config import load_config
 from personas.decision import BACKOFF_BASE_SECONDS, NETWORK_FAILURE_CODE, TURN_CANCELLED_CODE
 from personas.failures import leaves_of
 from personas.reporting import Event
-from tests.support.app_driving import refuses_the_token
+from tests.support.app_driving import answers_invalid_params, refuses_the_token
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock, failed_turn, refused_turn
 from tests.support.gateway import BUDGET_SPENT, Gateway, says, says_after_a_hold
@@ -403,10 +403,6 @@ async def test_a_turn_binds_the_tools_the_app_lists_after_its_last_notice_and_a_
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 
-async def answers_wrongly(reply):
-    await reply.error(INVALID_PARAMS, status=HTTPStatus.OK)
-
-
 async def lists_nothing(reply):
     await reply.result(ListToolsResult(tools=[]))
 
@@ -452,7 +448,7 @@ async def relayed_say_fails(runner, fails):
         (cuts, [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)], 1),
         (refuses_the_token, [(Event.STARTED, None)], 2),
         (
-            answers_wrongly,
+            answers_invalid_params,
             [(Event.STARTED, None), (Event.SUSPENDED, jsonrpc_code(INVALID_PARAMS)), (Event.RESUMED, None)],
             2,
         ),
