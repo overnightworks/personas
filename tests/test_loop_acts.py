@@ -15,8 +15,9 @@ from agents.turn import TOOL_IMAGE_MEDIA_TYPE, Principal, person_fingerprint
 from mcp_types import INVALID_PARAMS, CallToolResult, TextContent
 
 from personas.app_session import open_app_session
-from personas.decision import BACKOFF_BASE_SECONDS, NETWORK_FAILURE_CODE, SUSPENDED_RETRY_SECONDS, TURN_CANCELLED_CODE
+from personas.decision import BACKOFF_BASE_SECONDS, SUSPENDED_RETRY_SECONDS, TURN_CANCELLED_CODE
 from personas.entries import ActDone, KeptLine, Room
+from personas.failures import NETWORK_FAILURE_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call

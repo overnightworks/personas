@@ -16,16 +16,9 @@ from agents.member_outcomes import status_code
 from agents.skills import SkillRefusal, implicit_skill_name
 from agents.turn import MAX_EVENT_BYTES
 
-from personas.decision import (
-    BACKOFF_BASE_SECONDS,
-    LOAD_TOOLS_CALLS,
-    LOAD_TOOLS_TOOL,
-    NETWORK_FAILURE_CODE,
-    NO_ANSWER_REASON,
-    READ_SKILL_CALLS,
-    READ_SKILL_TOOL,
-)
+from personas.decision import BACKOFF_BASE_SECONDS, LOAD_TOOLS_CALLS, LOAD_TOOLS_TOOL, READ_SKILL_CALLS, READ_SKILL_TOOL
 from personas.entries import SkillRead, ToolsLoaded
+from personas.failures import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
 from personas.present import EMPTY_SKILL_TEXT, NOT_OFFERED_TEXT, ROUND_CALL_PREFIX
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled

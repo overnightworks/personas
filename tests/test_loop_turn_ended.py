@@ -8,7 +8,7 @@ import pytest
 from agents.backend.fake_gateway import Reply, completion
 from agents.turn import RejectionCode
 
-from personas.decision import NETWORK_FAILURE_CODE
+from personas.failures import NETWORK_FAILURE_CODE
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, COMPLETED_TURN, refused_turn
 from tests.support.gateway import Gateway, says

@@ -14,8 +14,7 @@ from agents.tools import ToolOutcome
 from mcp_types import INVALID_PARAMS, UNSUPPORTED_PROTOCOL_VERSION, ListToolsResult, Tool
 
 from personas.config import load_config
-from personas.decision import NETWORK_FAILURE_CODE
-from personas.failures import leaves_of
+from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from personas.tokens import HttpTokenSource

@@ -13,8 +13,8 @@ from agents.member_outcomes import INVALID_ANSWER_CODE, status_code
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 
-from personas.decision import NETWORK_FAILURE_CODE, TURN_CANCELLED_CODE
-from personas.failures import leaves_of
+from personas.decision import TURN_CANCELLED_CODE
+from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.reporting import Event
 from personas.speech import DropReason
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, pulses_the_window_once, say_in_the_call

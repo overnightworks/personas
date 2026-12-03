@@ -33,7 +33,6 @@ from personas.decision import (
     BACKOFF_BASE_SECONDS,
     BACKOFF_CAP_SECONDS,
     DEFECT_REASON,
-    NETWORK_FAILURE_CODE,
     NO_FINAL_EVENT_REASON,
     NO_TOKEN,
     RENEW_BEFORE_EXPIRY_SECONDS,
@@ -58,8 +57,6 @@ from personas.decision import (
     budget_pause,
     call_within_bound,
     decisive_failure,
-    failure_code,
-    failure_reason,
     forget_gone,
     held_apps,
     holds_a_place,
@@ -84,7 +81,7 @@ from personas.decision import (
     waking_line,
 )
 from personas.entries import Answered, Lines, Reading, Unanswered, Waiting
-from personas.failures import TokenStatusFailure
+from personas.failures import NETWORK_FAILURE_CODE, TokenStatusFailure, failure_code, failure_reason
 from personas.secret import Secret
 from tests.support.history import MORNING, OTHER_TABLE, TABLE, a_declaration, a_view
 from tests.support.pictures import a_picture

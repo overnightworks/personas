@@ -14,8 +14,8 @@ from agents.member_outcomes import CallFailure, UnusableAnswer
 from logline import StepTimer
 
 from personas.app_session import read_skills
-from personas.decision import failure_code, is_not_granted
-from personas.failures import CallTimedOut, within_call_time
+from personas.decision import is_not_granted
+from personas.failures import CallTimedOut, failure_code, within_call_time
 from personas.reporting import LOG, Event, agent_app_fields, failure_event, stepping
 
 if TYPE_CHECKING:

@@ -16,7 +16,8 @@ from anyio import BrokenResourceError, ClosedResourceError
 from logline import Outcome, StepTimer
 from typing_extensions import TypedDict
 
-from personas.decision import error_reason, failure_reason
+from personas.decision import error_reason
+from personas.failures import failure_reason
 
 if TYPE_CHECKING:
     from collections.abc import Generator

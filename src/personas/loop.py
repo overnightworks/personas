@@ -16,7 +16,6 @@ from logline import StepTimer, unit_trace
 
 from personas.admission import Admitted
 from personas.decision import (
-    NETWORK_FAILURE_CODE,
     NO_TOKEN,
     NO_TURNS_CODE,
     SUSPENDED_RETRY_SECONDS,
@@ -39,8 +38,6 @@ from personas.decision import (
     decisive_failure,
     decline_arguments,
     declines_for,
-    failure_code,
-    failure_reason,
     forget_gone,
     is_defect,
     is_voice_app,
@@ -59,7 +56,7 @@ from personas.decision import (
 )
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines
-from personas.failures import leaves_of, raise_if_cancelled
+from personas.failures import NETWORK_FAILURE_CODE, failure_code, failure_reason, leaves_of, raise_if_cancelled
 from personas.remembering import LineStore, Remembering
 from personas.reporting import (
     LOG,

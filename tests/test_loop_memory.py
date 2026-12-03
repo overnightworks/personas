@@ -15,9 +15,9 @@ from agents.tools import ToolEffect
 from agents.turn import FailureCode
 from mcp_types import ListToolsResult
 
-from personas.decision import NETWORK_FAILURE_CODE
 from personas.entries import ViewSeen
 from personas.failures import (
+    NETWORK_FAILURE_CODE,
     STORE_DEFECT_CODE,
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,

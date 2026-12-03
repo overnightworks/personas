@@ -12,8 +12,7 @@ import pytest
 from agents.member_outcomes import INVALID_ANSWER_CODE, Unreachable, UnusableAnswer
 from logline import current_traceparent, unit_trace
 
-from personas.decision import NO_ANSWER_REASON
-from personas.failures import TokenStatusFailure
+from personas.failures import NO_ANSWER_REASON, TokenStatusFailure
 from personas.secret import Secret
 from personas.tokens import HttpTokenSource, facts_of
 from tests.support.fakes import credentials
