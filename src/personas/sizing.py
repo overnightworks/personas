@@ -56,7 +56,7 @@ class Sizing:
         self._request = (sum(self._declared[name] for name in shown), sum(map(_message_bytes, told)))
 
     def own_span_told(self, told: Sequence[TurnMessage | ToolRound]) -> None:
-        """The messages built for the turn's own span of the history, which ``told`` of the request holds."""
+        """The bytes of the turn's own span, counted before the block and the texts are appended."""
         self._own_span = sum(map(_message_bytes, told))
 
     def measuring(self, tool: HandTool) -> HandTool:

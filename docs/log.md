@@ -104,12 +104,12 @@ events and their fields. A test cites each rule by its ID at the start of its do
   those not deferred, each deferred one a told round loaded and each one a load of the turn loaded, counted once when
   its load answers), `told_bytes` (the messages and the calls and results of the rounds it was told), `results_bytes`
   and `images_bytes` (decoded picture bytes, apart from `results_bytes`). The skill lines in the system text count in
-  none.
+  none. It also carries `told_new_bytes`: the part of `told_bytes` the turn's own span of his history made. What the
+  turn appends after it counts in `told_bytes` only: a skill block's rounds, the went-on text and a hold's text. A
+  block's rounds count once, in the next answered turn's `told_new_bytes`; the two texts count in none.
 - LOG-31: Of a turn that got the final answer, when the gateway reported them for every round, the sums
   `input_tokens` (cached included; a picture counts once per round), `cached_input_tokens`,
   `cache_write_tokens` and `output_tokens`, and `model_request_count`; otherwise all five are absent, never
   zero.
-- LOG-41: Of a turn that sent a model request, `told_new_bytes`: the part of `told_bytes` its own span of his history
-  made. What the turn appends after it counts in `told_bytes` only; a skill block's rounds count in the next turn's.
 
 The counts change nothing the runner does.

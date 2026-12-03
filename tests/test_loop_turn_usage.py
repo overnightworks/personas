@@ -85,7 +85,6 @@ async def the_sizes_of_a_turn(runner, caplog, *rounds) -> tuple[int, int, int, i
     say_in_the_call(runner, ADDRESSED)
     await runner.reports.until_a_turn_completed()
     ended = the_turn_ended_line(caplog)
-    assert _NEW_FIELD in ended
     return tuple(ended[field] for field in _SIZE_FIELDS)
 
 
@@ -194,7 +193,7 @@ async def after_the_block_turn(runner, *replies) -> None:
 
 
 async def test_a_turn_that_appends_nothing_leaves_the_next_turn_its_told_bytes_as_history(runner, caplog):
-    """LOG-41."""
+    """LOG-30."""
     await after_the_block_turn(runner, *(completion(str(each)) for each in range(3)))
 
     first, second = await turns_answered(runner, caplog, 2, 3)
@@ -203,7 +202,7 @@ async def test_a_turn_that_appends_nothing_leaves_the_next_turn_its_told_bytes_a
 
 
 async def test_a_block_counts_once_in_the_next_answered_turns_new_bytes(runner, other, caplog):
-    """LOG-41."""
+    """LOG-30."""
     await after_the_block_turn(runner, *(completion(str(each)) for each in range(4)))
     (first,) = await turns_answered(runner, caplog, 2, 2)
     reads = other.standing_reads()
@@ -216,8 +215,8 @@ async def test_a_block_counts_once_in_the_next_answered_turns_new_bytes(runner, 
     assert history_before(third) == first["told_bytes"] + middle["told_new_bytes"]
 
 
-async def test_a_read_skills_round_counts_in_the_next_turns_new_bytes(runner, songmaker, caplog):
-    """LOG-41."""
+async def test_a_turn_that_read_a_skill_leaves_the_next_turn_its_told_bytes_as_history(runner, songmaker, caplog):
+    """LOG-30."""
     skilled(runner, songmaker)
     await after_the_block_turn(
         runner, completion("0"), tool_round(reading(SONGMAKER)), completion("read"), completion("again")
