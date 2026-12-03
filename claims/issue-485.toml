@@ -1,5 +1,5 @@
 claim_id = "0ca15d9cd2f14022a7771acac7251f68"
-agent = "Claude e5e62428-8acc-400c-954b-1c90d66b3eb5"
+agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
 role = "builder"
 base = "8a54eb99835408eb8fded08cd7d2c91f67e49111"
 branch = "claude/issue-485-the-join-s-skill-block-present-apps-tool"
