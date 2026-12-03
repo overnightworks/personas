@@ -33,7 +33,7 @@ events and their fields. A test cites each rule by its ID at the start of its do
 | ID | Event | Written when | Fields beyond the ids |
 |---|---|---|---|
 | LOG-6 | `loop.started` | a loop starts | `model` when the agent can take turns |
-| LOG-7 | `loop.suspended` | the realm or an app refuses the agent: `app_id` is the host of the loop's own app, whose loop is suspended, or of a tools-only app that refuses him, which alone is left out of his turns and asked again every 30 seconds (TURNS-42) | `reason`; `status` and `mcp_method` when a call failed |
+| LOG-7 | `loop.suspended` | the realm or an app refuses the agent: `app_id` is the host of his own app, or of a tools-only app that is left out of his turns (TURNS-42) | `reason`; `status` and `mcp_method` when a call failed |
 | LOG-8 | `loop.resumed` | a full pass of standing, accepts and windows went through after a suspension or a backoff, so a retry whose window reads still fail logs none | none |
 | LOG-9 | `loop.backed_off` | a network failure, a lost stream or a 5xx | `reason`; `status` and `mcp_method` when a call failed |
 | LOG-10 | `invitation.accepted`, `invitation.refused` | an accept answered | `reason` for a refusal |
