@@ -27,20 +27,21 @@ def refused_by_the_realm(runner, songmaker):
     runner.realm.refused_scopes.add(SCOPE)
 
 
-def refused_by_the_app(runner, songmaker):
-    songmaker.refuse_with = HTTPStatus.FORBIDDEN
-    songmaker.refused_method = LIST_TOOLS
+def refused_by_the_app_with(status, method, skills=None):
+    def refuse(runner, songmaker):
+        if skills is not None:
+            songmaker.shelf = Shelf(skills)
+        songmaker.refuse_with = status
+        songmaker.refused_method = method
+
+    return refuse
 
 
-def refused_as_unauthorized_by_the_app(runner, songmaker):
-    songmaker.refuse_with = HTTPStatus.UNAUTHORIZED
-    songmaker.refused_method = LIST_TOOLS
-
-
-def refused_skills_by_the_app(runner, songmaker):
-    songmaker.shelf = Shelf({"songmaker": a_skill_file("songmaker")})
-    songmaker.refuse_with = HTTPStatus.FORBIDDEN
-    songmaker.refused_method = SKILLS_LIST
+refused_by_the_app = refused_by_the_app_with(HTTPStatus.FORBIDDEN, LIST_TOOLS)
+refused_as_unauthorized_by_the_app = refused_by_the_app_with(HTTPStatus.UNAUTHORIZED, LIST_TOOLS)
+refused_skills_by_the_app = refused_by_the_app_with(
+    HTTPStatus.FORBIDDEN, SKILLS_LIST, {"songmaker": a_skill_file("songmaker")}
+)
 
 
 def granted_by_the_realm(runner, songmaker):
