@@ -1,0 +1,8 @@
+claim_id = "9a5189ddef4e41258abe94029dec6141"
+agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
+role = "builder"
+base = "bc3dd9b62db8ce2f97ec80930af3b8fd4e8c2963"
+branch = "claude/issue-508-turn-ended-counts-what-a-turn-adds"
+scope = ["docs/log.md", "src/personas/entries.py", "src/personas/present.py", "src/personas/reporting.py", "src/personas/sizing.py", "src/personas/turning.py", "tests/test_loop_turn_usage.py", "tests/test_reporting.py"]
+opened_commit = "072f9023e11d308540e695b42a85042243fa038a"
+whole_reason = "One count runs from where the turn's span begins (present) through its size (sizing) into its record (entries) and its log field (reporting); a part alone reports nothing."
