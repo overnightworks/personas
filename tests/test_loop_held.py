@@ -345,7 +345,7 @@ async def test_a_place_that_left_or_an_app_that_parks_lends_no_tools_until_it_is
     say_in_the_call(runner, ADDRESSED)
     await runner.gateway.until_requested(1)
 
-    other.script(READ, await answers_with(HTTPStatus.SERVICE_UNAVAILABLE))
+    other.script(READ, answers_with(HTTPStatus.SERVICE_UNAVAILABLE))
     other.stand(SUBJECT, at_table())
     await sleeps.until_began(1)
     say_in_the_call(runner, f"{ADDRESSED} Again.")

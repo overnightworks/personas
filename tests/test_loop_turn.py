@@ -34,7 +34,7 @@ from tests.support.openers import opener_whose_close_adds_a_defect, opener_whose
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited
-from tests.support.wire import cuts, hangs
+from tests.support.wire import answers_invalid_params, cuts, hangs, refuses_the_token
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -402,14 +402,6 @@ async def test_a_turn_binds_the_tools_the_app_lists_after_its_last_notice_and_a_
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 
-async def refuses_the_token(reply):
-    await reply.status(HTTPStatus.UNAUTHORIZED)
-
-
-async def answers_wrongly(reply):
-    await reply.error(INVALID_PARAMS, status=HTTPStatus.OK)
-
-
 async def lists_nothing(reply):
     await reply.result(ListToolsResult(tools=[]))
 
@@ -455,7 +447,7 @@ async def relayed_say_fails(runner, fails):
         (cuts, [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)], 1),
         (refuses_the_token, [(Event.STARTED, None)], 2),
         (
-            answers_wrongly,
+            answers_invalid_params,
             [(Event.STARTED, None), (Event.SUSPENDED, jsonrpc_code(INVALID_PARAMS)), (Event.RESUMED, None)],
             2,
         ),

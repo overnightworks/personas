@@ -490,7 +490,7 @@ async def test_a_loop_that_backs_off_or_suspends_drops_its_due_places_and_holds_
     await said_and_taken(other, OTHER_CALL_ID, AGAIN)
     table = waits(other, 1)
     await settled(other)
-    other.script(READ, await answers_with(status))
+    other.script(READ, answers_with(status))
     other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
     await sleeps.until_began(1)
     await said_and_taken(runner.app, PLACE_ID, "A younger line.")
@@ -535,7 +535,7 @@ async def test_a_turn_that_ends_short_is_reported_and_the_turn_due_at_another_ap
 async def test_a_loop_that_renews_its_token_keeps_its_due_place_and_that_place_goes_before_a_younger_one(runner, other):
     running = await a_call_turn_that_waits_for_the_model(runner, other)
     await said_and_taken(other, OTHER_CALL_ID, AGAIN)
-    other.script(READ, await answers_with(HTTPStatus.UNAUTHORIZED))
+    other.script(READ, answers_with(HTTPStatus.UNAUTHORIZED))
     other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
     await settled(other)
     await said_and_taken(runner.app, PLACE_ID, "A younger line.")
