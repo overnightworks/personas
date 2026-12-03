@@ -16,7 +16,7 @@ from agents.member_party import PartyKind
 from personas.memory import PostgresHistoryStore, PostgresLineStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
-from tests.support.app_driving import said_and_taken, shows, waits
+from tests.support.app_driving import settled, shows, waits
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
@@ -119,6 +119,14 @@ class Subjects:
         return self.ada, self.bo, self.cy
 
 
+async def said_in_the_call_and_taken(app, **stamps) -> None:
+    """A stamped line said in the call, read by the loop and kept."""
+    reads = app.window_reads(PLACE_ID)
+    app.speak(PLACE_ID, PERSON, "Ada", "Hello", **stamps)
+    await app.until_window_read(PLACE_ID, reads + 1)
+    await settled(app)
+
+
 def people_by_sub(database) -> dict[str, int]:
     return {str(sub): int(str(person)) for sub, person in kept_people(database, "sub, id")}
 
@@ -131,7 +139,7 @@ async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_
     people = Subjects()
     await restarted_in_the_call(runner)
 
-    await said_and_taken(runner.app, PLACE_ID, "Hello", **people.stamps())
+    await said_in_the_call_and_taken(runner.app, **people.stamps())
 
     ids = people_by_sub(database)
     ada, bo, cy = (ids[each] for each in people.all())
@@ -145,7 +153,7 @@ async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_p
     runner.remember_in(lines, memory_target())
     await restarted_in_the_call(runner)
 
-    await said_and_taken(runner.app, PLACE_ID, "Hello", **Subjects().stamps())
+    await said_in_the_call_and_taken(runner.app, **Subjects().stamps())
 
     assert kept_lines(database, CIRCLE) == [(None, None, None, None)]
     assert kept_people(database, "id") == []
