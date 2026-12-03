@@ -421,8 +421,8 @@ async def test_a_keep_that_meets_a_mark_another_pod_moved_further_in_its_visit_l
     store, database
 ):
     marked_at_five = (
-        "INSERT INTO read_marks (client_id, app, place_kind, place_id, generation, seq)"
-        f" VALUES ('{AGENT}', '{APP}', 'call', '{PLACE_ID}', '{VISIT}', 5)"  # noqa: S608 - test-chosen values
+        "INSERT INTO read_marks (client_id, app, place_kind, place_id, generation, seq)"  # noqa: S608 - test-chosen values
+        f" VALUES ('{AGENT}', '{APP}', 'call', '{PLACE_ID}', '{VISIT}', 5)"
     )
     with uncommitted(database, [marked_at_five]) as commit:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), *(line(seq, "x") for seq in range(1, 5)))))
