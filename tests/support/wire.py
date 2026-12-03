@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from agents.member import STANDING_URI
 from mcp.shared.subscriptions import SUBSCRIPTION_ID_META_KEY
 from mcp_types import (
+    INVALID_PARAMS,
     ErrorData,
     JSONRPCError,
     ResourceUpdatedNotification,
@@ -192,8 +193,15 @@ async def refuses_with_a_server_error(reply: Reply) -> None:
     await reply.status(HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
-async def answers_with(status: HTTPStatus) -> Handler:
+def answers_with(status: HTTPStatus) -> Handler:
     async def answer(reply: Reply) -> None:
         await reply.status(status)
 
     return answer
+
+
+refuses_the_token = answers_with(HTTPStatus.UNAUTHORIZED)
+
+
+async def answers_invalid_params(reply: Reply) -> None:
+    await reply.error(INVALID_PARAMS, status=HTTPStatus.OK)

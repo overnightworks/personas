@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 from agents.member import STANDING_URI
-from mcp_types import INVALID_PARAMS
 
 from tests.support.call import PERSON
 from tests.support.history import SPEAKER, TABLE, a_state
@@ -60,11 +58,3 @@ async def shows(app, revision: int, state=None, *, awaits_you: bool = False) -> 
     await app.until_view_read(TABLE, reads + 1)
     await settled(app)
     return state
-
-
-async def refuses_the_token(reply) -> None:
-    await reply.status(HTTPStatus.UNAUTHORIZED)
-
-
-async def answers_invalid_params(reply) -> None:
-    await reply.error(INVALID_PARAMS, status=HTTPStatus.OK)

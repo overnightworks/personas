@@ -18,7 +18,7 @@ from personas.app_session import open_app_session
 from personas.decision import BACKOFF_BASE_SECONDS, NETWORK_FAILURE_CODE, SUSPENDED_RETRY_SECONDS, TURN_CANCELLED_CODE
 from personas.entries import ActDone, KeptLine, Room
 from personas.reporting import Event
-from tests.support.app_driving import answers_invalid_params, refuses_the_token, said_and_taken, settled, waits
+from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN
 from tests.support.gateway import Gateway, says_after_a_hold
@@ -47,7 +47,14 @@ from tests.support.realm import AGENT_NAME
 from tests.support.songmaker import CALLS, CREATE_SONG, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
-from tests.support.wire import cuts, hangs, hangs_once_entered, refuses_with_a_server_error
+from tests.support.wire import (
+    answers_invalid_params,
+    cuts,
+    hangs,
+    hangs_once_entered,
+    refuses_the_token,
+    refuses_with_a_server_error,
+)
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 

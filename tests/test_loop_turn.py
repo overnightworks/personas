@@ -24,7 +24,6 @@ from personas.config import load_config
 from personas.decision import BACKOFF_BASE_SECONDS, NETWORK_FAILURE_CODE, TURN_CANCELLED_CODE
 from personas.failures import leaves_of
 from personas.reporting import Event
-from tests.support.app_driving import answers_invalid_params, refuses_the_token
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock, failed_turn, refused_turn
 from tests.support.gateway import BUDGET_SPENT, Gateway, says, says_after_a_hold
@@ -35,7 +34,7 @@ from tests.support.openers import opener_whose_close_adds_a_defect, opener_whose
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited
-from tests.support.wire import cuts, hangs
+from tests.support.wire import answers_invalid_params, cuts, hangs, refuses_the_token
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
