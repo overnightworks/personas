@@ -479,6 +479,12 @@ def reaction_to(failure: CallFailure, *, already_renewed: bool) -> Reaction | Su
             return Reaction.BACKOFF
 
 
+def renews_after(leaves: Sequence[BaseException], *, already_renewed: bool) -> bool:
+    """Whether the loop renews its token for the failures a turn ended with."""
+    failure = decisive_failure(leaves, already_renewed=already_renewed)
+    return failure is not None and reaction_to(failure, already_renewed=already_renewed) is Reaction.RENEW
+
+
 def refusal_retry_at(now: float) -> float:
     """When an app the realm refused an agent is asked again, from the ``now`` of the refusal."""
     return now + SUSPENDED_RETRY_SECONDS
