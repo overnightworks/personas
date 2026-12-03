@@ -203,5 +203,5 @@ def answers_with(status: HTTPStatus) -> Handler:
 refuses_the_token = answers_with(HTTPStatus.UNAUTHORIZED)
 
 
-async def answers_invalid_params(reply: Reply) -> None:
-    await reply.error(INVALID_PARAMS, status=HTTPStatus.OK)
+async def answers_invalid_params(reply: Reply, status: HTTPStatus = HTTPStatus.OK) -> None:
+    await reply.error(INVALID_PARAMS, status=status)

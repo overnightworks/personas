@@ -7,6 +7,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from functools import partial
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -22,7 +23,6 @@ from agents.member import (
 )
 from agents.tools import ToolOutcome
 from agents.turn import StopOutcome
-from mcp_types import INVALID_PARAMS
 
 from personas.app_session import open_app_session
 from personas.decision import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, SUSPENDED_RETRY_SECONDS
@@ -37,7 +37,7 @@ from tests.support.openers import ClosingHold, opener_whose_request_raises
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
 from tests.support.voice import ended_by
-from tests.support.wire import hangs
+from tests.support.wire import answers_invalid_params, hangs
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -450,17 +450,10 @@ async def test_a_stops_statement_that_does_not_go_out_within_its_margin_is_logge
     assert runner.reports.reported(started=False).count((Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)) == 1
 
 
-def answers_an_unknown_tool(status: HTTPStatus):
-    async def unknown_tool(reply: AppReply) -> None:
-        await reply.error(INVALID_PARAMS, status=status)
-
-    return unknown_tool
-
-
 @pytest.mark.parametrize("status", [HTTPStatus.BAD_REQUEST, HTTPStatus.OK], ids=["error status", "success status"])
 async def test_a_seat_whose_app_answers_an_unknown_tool_gets_no_more_statements_after_one_line(runner, status):
     """TURNS-43, LOG-34."""
-    runner.app.script(SET_TURN_STATE_TOOL, answers_an_unknown_tool(status))
+    runner.app.script(SET_TURN_STATE_TOOL, partial(answers_invalid_params, status=status))
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER), *says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     for turn in (1, 2):
@@ -487,7 +480,7 @@ async def test_a_statement_the_app_does_not_answer_in_time_is_logged_as_failed_a
 
 async def test_a_new_seat_at_the_place_of_a_seat_whose_app_served_no_statement_starts_with_nothing_stated(runner):
     """TURNS-43."""
-    runner.app.script(SET_TURN_STATE_TOOL, answers_an_unknown_tool(HTTPStatus.BAD_REQUEST))
+    runner.app.script(SET_TURN_STATE_TOOL, partial(answers_invalid_params, status=HTTPStatus.BAD_REQUEST))
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER), *says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, f"{ADDRESSED} 1")
