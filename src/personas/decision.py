@@ -147,12 +147,21 @@ class Accept:
 
 
 @dataclass(frozen=True)
+class AppPlace:
+    """One of an agent's places, whichever of his apps it is in."""
+
+    app: str
+    place: PlaceRef
+
+
+@dataclass(frozen=True)
 class Decline:
     """The decline the loop performs of one invitation: the library's reason for a runner that takes no more places."""
 
     place: PlaceRef
     invitation_id: str
     epoch: int
+    held: AppPlace
     reason: DeclineInvitationReason = DeclineInvitationReason.BUSY
 
 
@@ -217,19 +226,26 @@ def active_places(standings: tuple[Standing, ...]) -> frozenset[PlaceRef]:
     return frozenset(standing.place for standing in standings if standing.state is StandingState.ACTIVE)
 
 
-def _busy(standings: tuple[Standing, ...], standing: Standing, memory: Memory, *, held_elsewhere: bool) -> bool:
-    """A call invitation while the agent holds an active place other than the invited one, in this app or, as
-    ``held_elsewhere`` says, in another, or while an earlier call invitation of this read is the one to accept; a table
-    or tool reached from the call is not a call place and stays accepted."""
+def _holding(
+    standings: tuple[Standing, ...], standing: Standing, memory: Memory, *, app: str, held_elsewhere: AppPlace | None
+) -> AppPlace | None:
+    """The place that makes a call invitation busy: an active place other than the invited one, in this app (``app``)
+    or, as ``held_elsewhere`` says, in another, or the call of an earlier invitation of this read, which is the one to
+    accept; a table or tool reached from the call is not a call place and stays accepted."""
     if not _is_call(standing):
-        return False
-    if held_elsewhere or any(place != standing.place for place in active_places(standings)):
-        return True
+        return None
+    if held_elsewhere is not None:
+        return held_elsewhere
+    held = next((place for place in active_places(standings) if place != standing.place), None)
+    if held is not None:
+        return AppPlace(app, held)
     first = next(
         (other for other, invitation in _invited(standings) if _is_call(other) and invitation.id not in memory.stale),
         None,
     )
-    return first is not None and first.place != standing.place
+    if first is not None and first.place != standing.place:
+        return AppPlace(app, first.place)
+    return None
 
 
 def _accepted(standing: Standing, *, takes_turns: bool) -> bool:
@@ -254,7 +270,8 @@ def accepts_for(
     memory: Memory,
     *,
     takes_turns: bool,
-    held_elsewhere: bool = False,
+    app: str,
+    held_elsewhere: AppPlace | None = None,
     figure: FigureRef | None = None,
     voices: tuple[VoiceName, ...] = (),
     room: HttpsFileRef | None = None,
@@ -263,25 +280,25 @@ def accepts_for(
     take turns, for each other invited place, whether or not it serves a view yet: a seated agent that cannot act
     leaves the place waiting. Every accept brings the agent's figure and room and, in his order, the names of his
     voices, if he has them. At most one call is accepted, the first the standing lists; the others are declined busy, as
-    is every call while ``held_elsewhere`` says the agent holds an active place in another app."""
+    is every call while ``held_elsewhere`` names an active place the agent holds in another app; ``app`` is this one."""
     return tuple(
         Accept(standing.place, invitation.id, invitation.epoch, figure, voices, room)
         for standing, invitation in _invited(standings)
         if _accepted(standing, takes_turns=takes_turns)
         and invitation.id not in memory.stale
-        and not _busy(standings, standing, memory, held_elsewhere=held_elsewhere)
+        and _holding(standings, standing, memory, app=app, held_elsewhere=held_elsewhere) is None
     )
 
 
 def declines_for(
-    standings: tuple[Standing, ...], memory: Memory, *, held_elsewhere: bool = False
+    standings: tuple[Standing, ...], memory: Memory, *, app: str, held_elsewhere: AppPlace | None = None
 ) -> tuple[Decline, ...]:
-    """One decline for each invitation to a call while the agent holds an active place that was not handled yet: the
-    inviter learns he is busy and invites again once the agent is free."""
+    """One decline for each invitation to a call while the agent holds an active place that was not handled yet, with
+    the place that holds him: the inviter learns he is busy and invites again once the agent is free."""
     return tuple(
-        Decline(standing.place, invitation.id, invitation.epoch)
+        Decline(standing.place, invitation.id, invitation.epoch, held)
         for standing, invitation in _invited(standings)
-        if _busy(standings, standing, memory, held_elsewhere=held_elsewhere)
+        if (held := _holding(standings, standing, memory, app=app, held_elsewhere=held_elsewhere)) is not None
         and invitation.id not in memory.declined | memory.stale
     )
 
@@ -728,14 +745,6 @@ def turn_call_bound(bounds: Iterable[int]) -> int | None:
 def call_within_bound(made: int, bound: int) -> bool:
     """Whether an app whose bound is ``bound`` takes one more call after ``made``."""
     return made < bound
-
-
-@dataclass(frozen=True)
-class AppPlace:
-    """One of an agent's places, whichever of his apps it is in."""
-
-    app: str
-    place: PlaceRef
 
 
 def round_seconds(remaining: float) -> int:

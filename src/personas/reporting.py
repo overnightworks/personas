@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from agents.turn import TurnUsage
 
     from personas.config import AppTarget
-    from personas.decision import TurnEnding
+    from personas.decision import AppPlace, TurnEnding
     from personas.entries import InputSizes
 
 LOG: Final = logging.getLogger("personas")
@@ -79,13 +79,14 @@ class Event(Enum):
 class StateChange:
     """One change of an agent's loop for one app, with the refusal or failure code if any.
 
-    The sweep belongs to no agent and no app, and says how many lines and record entries it removed. A stop that its
-    deadline cut belongs to the runner alone. The lock of an agent taken, lost or slow to stop belongs to no app. The
-    start says the model the agent's turns run on, when it has a persona. An invitation the loop leaves out says its
-    place's kind and the reason as the code. A pause of his turns says its reason as the code and its wait in seconds.
-    Tools left out for an earlier app's of the same name say how many. Sentences dropped unsent say how many and why, as
-    the code. Lines that never came say how many. A hold decided says its id. A call that failed says its
-    failure: the line holds its HTTP status, the MCP method that failed and a closed reason.
+    The sweep belongs to no agent and no app, and says how many lines and record entries it removed. A stop that
+    its deadline cut belongs to the runner alone. The lock of an agent taken, lost or slow to stop belongs to no
+    app. The start says the model the agent's turns run on, when it has a persona. An invitation the loop leaves
+    out says its place's kind and the reason as the code. A call declined as busy says the place that holds him,
+    with its app. A pause of his turns says its reason as the code and its wait in seconds. Tools left out for an
+    earlier app's of the same name say how many. Sentences dropped unsent say how many and why, as the code. Lines
+    that never came say how many. A hold decided says its id. A call that failed says its failure: the line holds
+    its HTTP status, the MCP method that failed and a closed reason.
     """
 
     event: Event
@@ -95,6 +96,7 @@ class StateChange:
     lines: int | None = None
     entries: int | None = None
     place_kind: str | None = None
+    held: AppPlace | None = None
     seconds: float | None = None
     model: str | None = None
     tool_count: int | None = None
@@ -176,6 +178,10 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
         fields["entry_count"] = change.entries
     if change.place_kind is not None:
         fields["place_kind"] = change.place_kind
+    if change.held is not None:
+        fields["held_app_id"] = app_host(change.held.app)
+        fields["held_place_kind"] = change.held.place.kind
+        fields["held_place_id"] = change.held.place.id
     if change.seconds is not None:
         fields["pause_ms"] = round(change.seconds * 1000, 3)
     if change.tool_count is not None:

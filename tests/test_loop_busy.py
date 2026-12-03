@@ -15,11 +15,11 @@ from agents.member import (
 from agents.member_outcomes import UnrecognisedRefusal
 from agents.tools import ToolOutcome
 
-from personas.decision import Decline, decline_arguments
+from personas.decision import AppPlace, Decline, decline_arguments
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import PLACE_ID
-from tests.support.fakes import read_of
+from tests.support.fakes import app_target, read_of
 from tests.support.hopin import PLAY_TOOL, FakeApp
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited
@@ -40,6 +40,8 @@ async def test_a_call_invitation_at_one_app_is_declined_busy_while_a_call_is_act
 
     assert [(each.place.id, each.reason) for each in other.declined] == [(OTHER_CALL_ID, DeclineInvitationReason.BUSY)]
     assert other.accepted == []
+    (declined,) = [change for change in runner.reports.changes if change.event is Event.INVITATION_DECLINED]
+    assert declined.held == AppPlace(runner.app_url, PlaceRef(kind="call", id=PLACE_ID))
 
 
 async def test_a_call_invitation_while_a_place_is_active_is_declined_once_and_not_accepted(scenario):
@@ -49,7 +51,8 @@ async def test_a_call_invitation_while_a_place_is_active_is_declined_once_and_no
 
     await run.play()
 
-    assert run.session.declined == [decline_arguments(Decline(PlaceRef(kind="call", id="room-7"), "inv-3", 2))]
+    held = AppPlace(app_target().mcp_url, PlaceRef(kind="call", id="room-1"))
+    assert run.session.declined == [decline_arguments(Decline(PlaceRef(kind="call", id="room-7"), "inv-3", 2, held))]
     assert run.session.accepted == []
     assert [event for event, _ in run.reports.reported()].count(Event.INVITATION_DECLINED) == 1
 
