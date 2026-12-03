@@ -40,7 +40,7 @@ async def test_a_call_invitation_at_one_app_is_declined_busy_while_a_call_is_act
 
     assert [(each.place.id, each.reason) for each in other.declined] == [(OTHER_CALL_ID, DeclineInvitationReason.BUSY)]
     assert other.accepted == []
-    (declined,) = [change for change in runner.reports.changes if change.event is Event.INVITATION_DECLINED]
+    (declined,) = runner.reports.changes_of(Event.INVITATION_DECLINED)
     assert declined.held == AppPlace(runner.app_url, PlaceRef(kind="call", id=PLACE_ID))
 
 
@@ -132,7 +132,7 @@ async def test_no_decline_is_sent_to_an_app_that_lists_no_tool_to_decline_with(r
     ],
 )
 async def test_a_decline_the_app_refuses_is_logged_as_refused_and_not_sent_again(runner, other, answer, reason):
-    """TURNS-1, LOG-42"""
+    """TURNS-1, LOG-11"""
     other.decline_outcomes = [ToolOutcome(answer, is_error=True)]
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.start()
