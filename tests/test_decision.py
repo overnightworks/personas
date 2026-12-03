@@ -83,7 +83,7 @@ from personas.decision import (
 from personas.entries import Answered, Lines, Reading, Unanswered, Waiting
 from personas.failures import NETWORK_FAILURE_CODE, TokenStatusFailure, failure_code, failure_reason
 from personas.secret import Secret
-from tests.support.history import MORNING, OTHER_TABLE, TABLE, a_declaration, a_view
+from tests.support.history import APP, MORNING, OTHER_TABLE, TABLE, a_declaration, a_view
 from tests.support.pictures import a_picture
 from tests.support.standings import GENERATION, active, invited, line, paused, window_of
 
@@ -98,14 +98,16 @@ TRANSIENT_REFUSALS = [
 def test_an_invited_call_standing_is_accepted_with_its_place_invitation_and_epoch():
     held = (invited("room-7", "inv-3", epoch=4),)
 
-    assert accepts_for(held, Memory(), takes_turns=False) == (Accept(PlaceRef(kind="call", id="room-7"), "inv-3", 4),)
+    assert accepts_for(held, Memory(), takes_turns=False, app=APP) == (
+        Accept(PlaceRef(kind="call", id="room-7"), "inv-3", 4),
+    )
 
 
 def test_every_accept_brings_the_figure_the_agent_has():
     figure = FigureRef(url="https://figures.test/figure.glb", sha256=secrets.token_hex(32))
     held = (invited("room-7", "inv-3"), invited("table-1", "inv-4", kind="table", serves_view=True))
 
-    accepts = accepts_for(held, Memory(), takes_turns=True, figure=figure)
+    accepts = accepts_for(held, Memory(), takes_turns=True, app=APP, figure=figure)
 
     assert [accept.figure for accept in accepts] == [figure, figure]
 
@@ -120,17 +122,19 @@ def test_every_accept_brings_the_figure_the_agent_has():
     ids=["active", "paused", "another kind of place"],
 )
 def test_a_standing_that_is_no_call_invitation_is_not_accepted(standing):
-    assert accepts_for((standing,), Memory(), takes_turns=False) == ()
+    assert accepts_for((standing,), Memory(), takes_turns=False, app=APP) == ()
 
 
 def test_a_stale_invitation_is_never_accepted_again():
     first = invited("room-7", "inv-3")
     memory, _ = after_refusal(
-        Memory(), accepts_for((first,), Memory(), takes_turns=False)[0], AcceptInvitationRefusal.STALE_INVITATION
+        Memory(),
+        accepts_for((first,), Memory(), takes_turns=False, app=APP)[0],
+        AcceptInvitationRefusal.STALE_INVITATION,
     )
 
-    assert accepts_for((first,), memory, takes_turns=False) == ()
-    assert accepts_for((invited("room-7", "inv-4"),), memory, takes_turns=False) == (
+    assert accepts_for((first,), memory, takes_turns=False, app=APP) == ()
+    assert accepts_for((invited("room-7", "inv-4"),), memory, takes_turns=False, app=APP) == (
         Accept(PlaceRef(kind="call", id="room-7"), "inv-4", 0),
     )
 
@@ -138,10 +142,10 @@ def test_a_stale_invitation_is_never_accepted_again():
 @pytest.mark.parametrize("refusal", TRANSIENT_REFUSALS)
 def test_any_other_refusal_is_accepted_again_at_the_next_read(refusal):
     standing = invited("room-7", "inv-3")
-    attempt = accepts_for((standing,), Memory(), takes_turns=False)[0]
+    attempt = accepts_for((standing,), Memory(), takes_turns=False, app=APP)[0]
     memory, _ = after_refusal(Memory(), attempt, refusal)
 
-    assert accepts_for((standing,), memory, takes_turns=False) == (attempt,)
+    assert accepts_for((standing,), memory, takes_turns=False, app=APP) == (attempt,)
 
 
 def test_a_repeated_refusal_is_news_once_and_a_changed_one_is_news_again():
@@ -173,7 +177,7 @@ def test_a_stale_invitation_stays_refused_when_a_read_leaves_it_out_and_a_later_
 
     memory = forget_gone(memory, ())
 
-    assert accepts_for((standing,), memory, takes_turns=False) == ()
+    assert accepts_for((standing,), memory, takes_turns=False, app=APP) == ()
 
 
 @pytest.mark.parametrize(
@@ -753,15 +757,15 @@ def test_an_invited_place_that_is_no_call_is_accepted_wherever_the_loop_takes_tu
 ):
     standing = invited("table-1", "inv-3", kind="table", serves_view=serves_view)
 
-    assert accepts_for((standing,), Memory(), takes_turns=True) == (Accept(TABLE, "inv-3", 0),)
-    assert accepts_for((standing,), Memory(), takes_turns=False) == ()
+    assert accepts_for((standing,), Memory(), takes_turns=True, app=APP) == (Accept(TABLE, "inv-3", 0),)
+    assert accepts_for((standing,), Memory(), takes_turns=False, app=APP) == ()
 
 
 def test_an_invited_call_that_serves_a_view_is_accepted_only_where_the_loop_takes_turns():
     standing = invited("room-7", "inv-3", serves_view=True)
 
-    assert accepts_for((standing,), Memory(), takes_turns=True) == (Accept(PLACE, "inv-3", 0),)
-    assert accepts_for((standing,), Memory(), takes_turns=False) == ()
+    assert accepts_for((standing,), Memory(), takes_turns=True, app=APP) == (Accept(PLACE, "inv-3", 0),)
+    assert accepts_for((standing,), Memory(), takes_turns=False, app=APP) == ()
 
 
 @pytest.mark.parametrize("kind", ["table", "call"])
@@ -799,10 +803,12 @@ def test_an_invitation_left_out_is_reported_again_after_the_standing_stopped_hol
 def test_an_invited_view_place_whose_invitation_was_refused_as_stale_is_not_accepted_again():
     standing = serving(state=StandingState.INVITED)
     memory, _ = after_refusal(
-        Memory(), accepts_for((standing,), Memory(), takes_turns=True)[0], AcceptInvitationRefusal.STALE_INVITATION
+        Memory(),
+        accepts_for((standing,), Memory(), takes_turns=True, app=APP)[0],
+        AcceptInvitationRefusal.STALE_INVITATION,
     )
 
-    assert accepts_for((standing,), memory, takes_turns=True) == ()
+    assert accepts_for((standing,), memory, takes_turns=True, app=APP) == ()
 
 
 def test_a_call_place_that_serves_a_view_is_a_view_place_and_its_window_is_kept_and_read():
@@ -811,7 +817,7 @@ def test_a_call_place_that_serves_a_view_is_a_view_place_and_its_window_is_kept_
     assert active_window_places((standing,)) == (PLACE,)
     assert sync_checkpoints({}, (standing,), ()) == {PLACE: Restarted()}
     assert active_view_places((standing,)) == (PLACE,)
-    assert accepts_for((invited("room-7", "inv-3", serves_view=True),), Memory(), takes_turns=False) == ()
+    assert accepts_for((invited("room-7", "inv-3", serves_view=True),), Memory(), takes_turns=False, app=APP) == ()
 
 
 def test_only_the_active_places_that_serve_a_view_are_view_places_in_the_order_of_the_standing():
