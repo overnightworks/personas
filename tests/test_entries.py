@@ -14,16 +14,20 @@ from agents.member import (
     SpeakRefusal,
     Written,
 )
+from agents.member_party import PartyKind
 
 from personas.entries import (
+    UNSTAMPED,
     Answered,
     KeptLine,
     Lines,
     Room,
+    Stamp,
     TurnTold,
     Unanswered,
     ViewSeen,
     Waiting,
+    WindowRead,
     entry_from_stored,
     entry_room,
     entry_size,
@@ -36,6 +40,7 @@ from personas.entries import (
     told_line,
     told_outcome,
     turn_from_stored,
+    view_taken,
 )
 from tests.support.history import (
     APP,
@@ -50,6 +55,7 @@ from tests.support.history import (
     history_holding,
     said,
 )
+from tests.support.standings import line, party, window_of
 
 
 def test_taken_lines_are_the_visits_lines_as_kept_with_the_time_of_the_read():
@@ -321,3 +327,121 @@ def test_the_record_keeps_what_a_turn_is_told_and_every_row_has_the_ordinal_its_
     rows = record_rows(10, entries)
 
     assert [(row.ordinal, row.kind) for row in rows] == [(10, "line"), (12, "act"), (14, "speech")]
+
+
+def a_stamp(secret: str) -> Stamp:
+    """A stamp that names the same account in each of its four fields, under the one subject."""
+    who = party(secret)
+    return Stamp(who, (who,), (who,), party(secret, PartyKind.AGENT))
+
+
+def a_view_of(secret: str) -> PlaceView:
+    return PlaceView(revision=1, awaits_you=True, state={}, audience=(party(secret),))
+
+
+def test_a_taken_line_is_stamped_as_the_app_gave_it_and_unstamped_where_it_gave_none():
+    ada, bo = party("ada"), party("bo", PartyKind.AGENT)
+    stamped = line(1, "stamped", by=ada, audience=(ada, bo), present=(ada, bo, party("cy")), origin=bo)
+
+    kept_stamped, kept_plain = taken_lines(MORNING, (stamped, line(2, "plain")), LATER)
+
+    assert kept_stamped.stamp == Stamp(ada, (ada, bo), (ada, bo, party("cy")), bo)
+    assert kept_plain.stamp == UNSTAMPED
+
+
+def test_a_stamp_names_each_account_once_whatever_its_kind_or_field():
+    person = party("ada")
+    stamp = Stamp(person, (person,), (person, party("ada", PartyKind.AGENT), party("bo")), party("bo"))
+
+    assert stamp.principals() == (person.principal, party("bo").principal)
+
+
+@pytest.mark.parametrize(
+    ("audience", "window_present", "present"),
+    [
+        (
+            (party("ada"), party("bo")),
+            (party("ada"), party("bo"), party("cy")),
+            (party("ada"), party("bo"), party("cy")),
+        ),
+        ((party("ada"), party("bo")), (party("ada"), party("cy")), (party("ada"), party("cy"), party("bo"))),
+        ((party("ada"), party("bo")), None, None),
+        (None, (party("ada"), party("cy")), (party("ada"), party("cy"))),
+        ((party("ada"),), (), (party("ada"),)),
+    ],
+    ids=[
+        "everyone of the audience is still there: the window's",
+        "someone left between the two reads: in the audience only",
+        "the window gave none: unknown",
+        "the view gave no audience: the window's",
+        "nobody is there any more: the audience alone",
+    ],
+)
+def test_a_view_was_seen_by_its_audience_with_the_window_present_united_with_it(audience, window_present, present):
+    seen = ViewSeen(APP, TABLE, PlaceView(revision=1, awaits_you=True, state={}, audience=audience), LATER)
+
+    taken = view_taken(seen, "morning", window_present)
+
+    assert (taken.stamp, taken.generation) == (Stamp(audience=audience, present=present), "morning")
+
+
+def test_the_view_a_history_keeps_holds_no_party_and_the_rest_of_it_as_it_was_read():
+    audience = (party("ada"),)
+    view = PlaceView(revision=2, awaits_you=False, state={"hand": 1}, audience=audience)
+
+    taken = view_taken(ViewSeen(APP, TABLE, view, LATER), None, None)
+
+    assert taken.view == PlaceView(revision=2, awaits_you=False, state={"hand": 1})
+
+
+def test_a_call_and_a_sentence_are_recorded_unstamped():
+    rows = record_rows(0, (an_act(), a_sentence()))
+
+    assert [row.stamp for row in rows] == [UNSTAMPED, UNSTAMPED]
+
+
+def test_a_record_row_carries_the_stamp_of_its_entry_and_its_entry_names_no_account():
+    secret = secrets.token_hex(8)
+    stamped = replace(said(1, "hello"), stamp=a_stamp(secret))
+    seen = view_taken(ViewSeen(APP, TABLE, a_view_of(secret), LATER), "morning", (party(secret),))
+
+    rows = record_rows(0, (stamped, seen))
+
+    assert [row.stamp for row in rows] == [stamped.stamp, seen.stamp]
+    assert all(secret not in json.dumps(row.entry) for row in rows)
+
+
+def test_a_stamped_entry_is_kept_in_the_history_as_it_is_and_comes_back_equal():
+    stamped = replace(said(1, "hello"), stamp=a_stamp("ada"))
+    seen = view_taken(ViewSeen(APP, TABLE, a_view_of("ada"), LATER), "morning", (party("ada"),))
+
+    assert [entry_from_stored(stored_entry(each)) for each in (stamped, seen)] == [stamped, seen]
+
+
+@pytest.mark.parametrize(
+    ("change", "loaded"),
+    [
+        (lambda stored: stored | {"a_future_key": [1]}, said(1, "hello")),
+        (lambda stored: {key: value for key, value in stored.items() if key != "stamp"}, said(1, "hello")),
+    ],
+    ids=["a key this release does not know", "an entry kept before the stamps"],
+)
+def test_an_entry_stored_by_another_release_loads_as_the_entry_it_names(change, loaded):
+    assert entry_from_stored(change(stored_entry(loaded))) == loaded
+
+
+@pytest.mark.parametrize(
+    "built",
+    [
+        lambda secret: a_stamp(secret),
+        lambda secret: replace(said(1, "hello"), stamp=a_stamp(secret)),
+        lambda secret: view_taken(ViewSeen(APP, TABLE, a_view_of(secret), LATER), "morning", (party(secret),)),
+        lambda secret: record_rows(0, (replace(said(1, "hello"), stamp=a_stamp(secret)),))[0],
+        lambda secret: WindowRead("agent", APP, TABLE, window_of(line(1, "x", by=party(secret))), LATER),
+    ],
+    ids=["stamp", "line", "view", "record row", "window read"],
+)
+def test_no_account_of_a_stamp_shows_in_the_repr_of_what_holds_it(built):
+    secret = secrets.token_hex(8)
+
+    assert secret not in repr(built(secret))

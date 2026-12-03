@@ -23,7 +23,17 @@ from personas.main import (
     main,
 )
 from tests.support.pods import ENTRY_POINT_CALL
-from tests.support.postgres import at_an_unknown_revision, kept_lines, migrated_to, revision_of, run_sql, tables_of
+from tests.support.postgres import (
+    at_an_unknown_revision,
+    kept_lines,
+    kept_marks,
+    kept_people,
+    kept_record,
+    migrated_to,
+    revision_of,
+    run_sql,
+    tables_of,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -92,6 +102,28 @@ def test_migrating_a_database_at_the_second_revision_keeps_its_lines_and_reads_t
             "INSERT INTO lines (client_id, app, place_kind, place_id, generation, seq, first_read_at, speaker, kind,"
             " text, own, spoken, cut) VALUES ('a','b','c','d','e',3,now(),'f','g','h',false,true,true)",
         )
+
+
+@pytest.mark.postgres
+def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp_and_adds_empty_people_and_marks(
+    files, unmigrated_database, monkeypatch, restored_logging
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0006")
+    run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',1,now(),'f','g','h',false,true,true,false)")
+    run_sql(
+        target,
+        "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
+        " VALUES ('a', 1, now(), 'line', 'b', false, '{}')",
+    )
+
+    migrate(files, monkeypatch)
+
+    stamps = "speaker_id, audience, present, origin"
+    assert kept_lines(target, f"client_id, {stamps}") == [("a", None, None, None, None)]
+    assert kept_record(target, f"client_id, {stamps}") == [("a", None, None, None, None)]
+    assert (kept_people(target, "id"), kept_marks(target, "client_id")) == ([], [])
 
 
 @pytest.mark.postgres

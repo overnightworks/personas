@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import itertools
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, TypeIs, cast
 
@@ -22,7 +22,8 @@ from agents.member import (
     VoiceState,
     Written,
 )
-from agents.turn import JsonObject  # noqa: TC002 - pydantic resolves the fields' types at run time
+from agents.member_party import Parties, Party, without_parties
+from agents.turn import JsonObject, Principal  # noqa: TC002 - pydantic resolves the fields' types at run time
 from agents.voice.conversation import told_hold as agents_told_hold
 from agents.voice.conversation import told_went_on as agents_told_went_on
 from pydantic import TypeAdapter
@@ -40,7 +41,7 @@ class WindowRead:
     client_id: str
     app: str
     place: PlaceRef
-    window: PlaceWindow
+    window: PlaceWindow = field(repr=False)
     read_at: datetime
 
 
@@ -64,6 +65,31 @@ class Room:
 
 
 @dataclass(frozen=True)
+class Stamp:
+    """Who an entry spoke to and who was there, as the app gave it: ``speaker`` said it, ``audience`` received it,
+    ``present`` was at the place as it entered and ``origin`` is whose account it came from. Each is none where the app
+    gave none; none of them is told or printed, for each holds an account id."""
+
+    speaker: Party | None = field(default=None, repr=False)
+    audience: Parties | None = field(default=None, repr=False)
+    present: Parties | None = field(default=None, repr=False)
+    origin: Party | None = field(default=None, repr=False)
+
+    def principals(self) -> tuple[Principal, ...]:
+        """The accounts the stamp names, each once, in the order it names them."""
+        named = (self.speaker, *(self.audience or ()), *(self.present or ()), self.origin)
+        return tuple(dict.fromkeys(party.principal for party in named if party is not None))
+
+
+UNSTAMPED: Final = Stamp()
+
+
+def stamp_of(line: PlaceEntry) -> Stamp:
+    """The stamp the app gave a line."""
+    return Stamp(line.by, line.audience, line.present, line.origin)
+
+
+@dataclass(frozen=True)
 class KeptLine:
     """A line the memory kept as a visit's window gave it, with the wall time it was first read."""
 
@@ -77,6 +103,7 @@ class KeptLine:
     spoken: bool
     cut: bool
     act: bool
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 @dataclass(frozen=True)
@@ -88,6 +115,7 @@ class ViewSeen:
     view: PlaceView = field(repr=False)
     read_at: datetime
     generation: str | None = None
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 @dataclass(frozen=True)
@@ -369,7 +397,8 @@ def entry_room(entry: Entry) -> Room | None:
 @dataclass(frozen=True)
 class RecordRow:
     """One entry as the record keeps it: its ordinal in his history, its time and kind, the app, place and visit it was
-    taken in, whether he said or did it, the display name of another's line and the entry's JSON."""
+    taken in, whether he said or did it, the display name of another's line, the entry's JSON and the stamp the entry
+    carried, which the JSON leaves out so that the record names people only through the stamp."""
 
     ordinal: int
     at: datetime
@@ -380,9 +409,13 @@ class RecordRow:
     own: bool
     speaker: str | None = field(repr=False)
     entry: JsonObject = field(repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 def _record_row(ordinal: int, entry: ToldEntry) -> RecordRow:
+    stamp = UNSTAMPED
+    if isinstance(entry, KeptLine | ViewSeen):
+        stamp, entry = entry.stamp, replace(entry, stamp=UNSTAMPED)
     stored = stored_entry(entry)
     room = entry_room(entry)
     # Only a call a release before the room took has none: it keeps its target app, and no place.
@@ -391,7 +424,9 @@ def _record_row(ordinal: int, entry: ToldEntry) -> RecordRow:
     )
     speaker = entry.name if isinstance(entry, KeptLine) and not entry.own else None
     kind = str(stored[STORED_KIND_KEY])
-    return RecordRow(ordinal, entry_time(entry), kind, app, place, generation, is_his_own(entry), speaker, stored)
+    return RecordRow(
+        ordinal, entry_time(entry), kind, app, place, generation, is_his_own(entry), speaker, stored, stamp
+    )
 
 
 def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
@@ -479,8 +514,33 @@ class History:
 def taken_lines(visit: Visit, new: Iterable[PlaceEntry], read_at: datetime) -> tuple[KeptLine, ...]:
     """The lines a read of the visit's window took, as the history keeps them."""
     return tuple(
-        KeptLine(visit, line.seq, read_at, line.name, line.kind, line.text, line.own, line.spoken, line.cut, line.act)
+        KeptLine(
+            visit,
+            line.seq,
+            read_at,
+            line.name,
+            line.kind,
+            line.text,
+            line.own,
+            line.spoken,
+            line.cut,
+            line.act,
+            stamp_of(line),
+        )
         for line in new
+    )
+
+
+def view_taken(seen: ViewSeen, generation: str | None, window_present: Parties | None) -> ViewSeen:
+    """The view as the history keeps it: in the place's visit, with no party in the view, and stamped with its audience
+    and with who was present, which is the window's ``present`` and any of the audience it no longer names, since one
+    who left between the two reads still received the view. Who was present is unknown where the window gave none."""
+    audience = seen.view.audience
+    present = window_present
+    if window_present is not None and audience is not None:
+        present = (*window_present, *(party for party in audience if party not in window_present))
+    return replace(
+        seen, view=without_parties(seen.view), generation=generation, stamp=Stamp(audience=audience, present=present)
     )
 
 

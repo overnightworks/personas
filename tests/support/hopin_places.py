@@ -10,6 +10,7 @@ from typing import Any
 
 from agents.mcp_server import InMemoryPlaceStore, ResourceChanges
 from agents.member import STANDING_URI, PlaceView, Standing, place_view_uri, place_window_uri
+from agents.member_party import Parties, Party
 from agents.turn import Principal
 
 ISSUER = "https://realm.test/realms/test"
@@ -31,6 +32,12 @@ class Line:
     act: bool = False
     continues: bool = False
     traceparent: str | None = None
+    by: Party | None = None
+    audience: Parties | None = None
+    present: Parties | None = None
+    origin: Party | None = None
+    """Who said it, whom it reached, who was at the place and whose call made it, as the app serves them to an agent
+    account."""
 
 
 @dataclass
@@ -43,6 +50,8 @@ class AppPlaces:
     vanished: set[str] = field(default_factory=set[str])
     changes: ResourceChanges = field(default_factory=lambda: ResourceChanges(InMemoryPlaceStore()))
     views: dict[str, PlaceView] = field(default_factory=dict[str, PlaceView])
+    present: dict[str, Parties] = field(default_factory=dict[str, Parties])
+    """Who is at each place, as the app serves its window to an agent account."""
     content: set[str] = field(default_factory=lambda: {ACCEPTED_NAME})
 
     def __post_init__(self) -> None:
@@ -76,12 +85,18 @@ class AppPlaces:
         act: bool = False,
         continues: bool = False,
         traceparent: str | None = None,
+        by: Party | None = None,
+        audience: Parties | None = None,
+        present: Parties | None = None,
+        origin: Party | None = None,
     ) -> int:
-        """Adds a line, entered in ``traceparent``, to a place and signals its window to every member standing there,
-        once it is visible."""
+        """Adds a line, entered in ``traceparent`` and stamped as given, to a place and signals its window to every
+        member standing there, once it is visible."""
         place_lines = self.lines.setdefault(place_id, [])
         seq = place_lines[-1].seq + 1 if place_lines else 1
-        place_lines.append(Line(seq, author, name, text, spoken, cut, act, continues, traceparent))
+        place_lines.append(
+            Line(seq, author, name, text, spoken, cut, act, continues, traceparent, by, audience, present, origin)
+        )
         del place_lines[:-WINDOW_LINES]
         self.content.add(text)
         self._signal_window(place_id)
@@ -101,11 +116,12 @@ class AppPlaces:
         *,
         awaits_you: bool = True,
         traceparent: str | None = None,
+        audience: Parties | None = None,
     ) -> None:
-        """Sets a place's view, moved in ``traceparent``, for every member standing there and signals it, as an app
-        does once it is visible."""
+        """Sets a place's view, moved in ``traceparent`` and shown to the audience, for every member standing there and
+        signals it, as an app does once it is visible."""
         self.views[place_id] = PlaceView(
-            revision=revision, awaits_you=awaits_you, state=dict(state), traceparent=traceparent
+            revision=revision, awaits_you=awaits_you, state=dict(state), traceparent=traceparent, audience=audience
         )
         self.content.update(value for value in state.values() if isinstance(value, str))
         for subject, standings in self.standings.items():

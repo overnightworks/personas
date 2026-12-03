@@ -1,14 +1,17 @@
 """The memory's search against a real Postgres: what of the record it finds by their words, in which room, and what it
-leaves to the lines table."""
+leaves to the lines table; and whom the rows it keeps name and how far each place's reading has been kept."""
 
 from __future__ import annotations
 
+import secrets
+from collections import Counter
 from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef, PlaceView, Spoken
+from agents.member_party import PartyKind
 
 from personas.entries import (
     NO_TURNS_KEPT,
@@ -21,9 +24,11 @@ from personas.entries import (
     ToldEntry,
     ViewSeen,
     Visit,
+    stamp_of,
+    view_taken,
 )
 from personas.failures import StoreDefect
-from personas.memory import PostgresHistoryStore, PostgresLineStore
+from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.memory_search import (
@@ -35,12 +40,14 @@ from tests.support.memory_search import (
     a_visit,
     texts_found,
 )
-from tests.support.postgres import run_sql
-from tests.support.standings import line
+from tests.support.postgres import kept_lines, kept_people, kept_record, run_sql
+from tests.support.standings import line, party
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
     from datetime import datetime
+
+    from agents.member import PlaceEntry
 
     from personas.config import DatabaseTarget
 
@@ -248,3 +255,109 @@ async def test_a_record_row_that_is_no_entry_is_a_store_defect_that_holds_none_o
 
     assert "Morgen" not in str(defect.value)
     assert defect.value.__cause__ is None
+
+
+CIRCLE_COLUMNS = "speaker_id, audience, present, origin"
+
+
+def two_people() -> tuple[str, str]:
+    """The subjects of two accounts, generated for one test."""
+    return secrets.token_hex(8), secrets.token_hex(8)
+
+
+def a_circle_of(ada: str, bo: str) -> PlaceEntry:
+    """A line of a place Ada said to Bo, with Cy there too, on a relayed call of Bo's agent."""
+    cy = secrets.token_hex(8)
+    return line(
+        1,
+        "stamped",
+        by=party(ada),
+        audience=(party(ada), party(bo)),
+        present=(party(ada), party(bo), party(cy)),
+        origin=party(bo, PartyKind.AGENT),
+    )
+
+
+def people_of(database: DatabaseTarget, client_id: str = AGENT) -> dict[str, int]:
+    """The id of each account the agent's people table names."""
+    rows = kept_people(database, "client_id, sub, id")
+    return {str(sub): int(str(person)) for owner, sub, person in rows if owner == client_id}
+
+
+async def test_a_stamped_window_names_each_person_once_per_agent_and_two_agents_meeting_her_hold_two_rows(
+    store, database
+):
+    ada, bo = two_people()
+    window = (a_circle_of(ada, bo),)
+
+    await store.keep(a_read_in(a_visit(VISIT), *window))
+    await store.keep(a_read_in(a_visit("another"), *window))
+    await store.keep(a_read_in(a_visit(VISIT), *window, client_id=SECOND_AGENT))
+
+    assert Counter(owner for owner, *_ in kept_people(database, "client_id")) == {AGENT: 3, SECOND_AGENT: 3}
+    assert people_of(database)[ada] != people_of(database, SECOND_AGENT)[ada]
+
+
+async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_and_no_row_holds_an_account(
+    store, database
+):
+    ada, bo = two_people()
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
+
+    ids = people_of(database)
+    ((speaker, audience, present, origin),) = kept_lines(database, CIRCLE_COLUMNS)
+
+    assert speaker == {"people_id": ids[ada], "kind": "person"}
+    assert audience == [{"people_id": ids[ada], "kind": "person"}, {"people_id": ids[bo], "kind": "person"}]
+    assert [each["people_id"] for each in present][:2] == [ids[ada], ids[bo]]
+    assert origin == {"people_id": ids[bo], "kind": "agent"}
+    assert ada not in str(kept_lines(database, "lines::text")) + str(kept_lines(database, "text"))
+
+
+async def test_a_line_the_app_stamped_nothing_on_is_kept_with_no_stamp_and_names_no_person(store, database):
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "plain")))
+
+    assert kept_lines(database, CIRCLE_COLUMNS) == [(None, None, None, None)]
+    assert kept_people(database, "id") == []
+
+
+async def test_an_entry_the_record_takes_names_its_people_by_id_and_holds_no_account_in_its_json(histories, database):
+    ada, bo = two_people()
+    stamped = replace(a_line_of(1, "stamped"), stamp=stamp_of(a_circle_of(ada, bo)))
+    view = ViewSeen(
+        APP, CALL_ROOM, PlaceView(revision=2, awaits_you=True, state={}, audience=(party(ada),)), hours_in(1), VISIT
+    )
+    seen = view_taken(view, VISIT, (party(bo),))
+
+    await recorded(histories, stamped, seen, A_CALL, a_sentence_of("Said"))
+
+    ids = people_of(database)
+    rows = kept_record(database, "kind, speaker_id, audience, present, origin")
+    by_kind = {kind: (speaker, audience, present, origin) for kind, speaker, audience, present, origin in rows}
+    assert by_kind["line"][0] == {"people_id": ids[ada], "kind": "person"}
+    assert by_kind["view"][1:3] == (
+        [{"people_id": ids[ada], "kind": "person"}],
+        [{"people_id": ids[bo], "kind": "person"}, {"people_id": ids[ada], "kind": "person"}],
+    )
+    assert by_kind["act"] == by_kind["speech"] == (None, None, None, None)
+    assert ada not in str(kept_record(database, "entry::text"))
+
+
+async def test_erasing_one_agent_deletes_his_people_and_leaves_another_agents(store, database):
+    ada, bo = two_people()
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo), client_id=SECOND_AGENT))
+
+    await PostgresMemory(database).erase_agent(AGENT)
+
+    assert {owner for (owner,) in kept_people(database, "client_id")} == {SECOND_AGENT}
+
+
+async def test_erasing_every_agent_deletes_every_people_row(store, database):
+    ada, bo = two_people()
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo), client_id=SECOND_AGENT))
+
+    await PostgresMemory(database).erase_all()
+
+    assert kept_people(database, "id") == []

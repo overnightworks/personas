@@ -196,6 +196,7 @@ forbidden_modules = [
     "personas.tokens",
     "personas.memory",
     "personas.tables",
+    "personas.people",
     "personas.locks",
     "personas.clock",
     "personas.main",

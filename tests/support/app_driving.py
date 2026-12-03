@@ -12,6 +12,8 @@ from tests.support.history import SPEAKER, TABLE, a_state, at_table
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 
 if TYPE_CHECKING:
+    from agents.member_party import Parties, Party
+
     from tests.support.hopin import FakeApp
 
 
@@ -53,9 +55,25 @@ async def said_and_taken(
     act: bool = False,
     continues: bool = False,
     place_kind: str = "call",
+    by: Party | None = None,
+    audience: Parties | None = None,
+    present: Parties | None = None,
+    origin: Party | None = None,
 ) -> None:
     reads = app.window_reads(place_id, place_kind)
-    app.speak(place_id, author, name, text, spoken=spoken, act=act, continues=continues)
+    app.speak(
+        place_id,
+        author,
+        name,
+        text,
+        spoken=spoken,
+        act=act,
+        continues=continues,
+        by=by,
+        audience=audience,
+        present=present,
+        origin=origin,
+    )
     await app.until_window_read(place_id, reads + 1, place_kind)
     await settled(app)
 

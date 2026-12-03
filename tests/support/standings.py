@@ -6,6 +6,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from agents.member import Invitation, ParentPlace, PlaceEntry, PlaceRef, PlaceWindow, Standing, StandingState
+from agents.member_party import Parties, Party, PartyKind
+from agents.turn import Principal
+
+from tests.support.hopin_places import ISSUER
 
 AGENT_SUBJECT = "agent-subject"
 GENERATION = "generation-1"
@@ -39,6 +43,11 @@ def paused(place_id: str, kind: str = "call", *, serves_view: bool = False) -> S
     return Standing(place=PlaceRef(kind=kind, id=place_id), state=StandingState.PAUSED, serves_view=serves_view)
 
 
+def party(subject: str, kind: PartyKind = PartyKind.PERSON) -> Party:
+    """The party an app names by the subject, in the app's one realm."""
+    return Party(principal=Principal(iss=ISSUER, sub=subject), kind=kind)
+
+
 def line(
     seq: int,
     text: str,
@@ -48,11 +57,27 @@ def line(
     act: bool = False,
     continues: bool = False,
     name: str = "Ada",
+    by: Party | None = None,
+    audience: Parties | None = None,
+    present: Parties | None = None,
+    origin: Party | None = None,
 ) -> PlaceEntry:
     return PlaceEntry(
-        seq=seq, kind="message", name=name, text=text, own=own, spoken=spoken, cut=False, act=act, continues=continues
+        seq=seq,
+        kind="message",
+        name=name,
+        text=text,
+        own=own,
+        spoken=spoken,
+        cut=False,
+        act=act,
+        continues=continues,
+        by=by,
+        audience=audience,
+        present=present,
+        origin=origin,
     )
 
 
-def window_of(*lines: PlaceEntry, generation: str = GENERATION) -> PlaceWindow:
-    return PlaceWindow(generation=generation, starts_at=lines[0].seq if lines else 1, entries=lines)
+def window_of(*lines: PlaceEntry, generation: str = GENERATION, present: Parties | None = None) -> PlaceWindow:
+    return PlaceWindow(generation=generation, starts_at=lines[0].seq if lines else 1, entries=lines, present=present)

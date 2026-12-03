@@ -5,7 +5,7 @@ Only ``memory`` and ``people`` build statements over them; the pure core imports
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Any, Final
 
 from sqlalchemy import (
     BigInteger,
@@ -19,6 +19,21 @@ from sqlalchemy import (
     Text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+
+NUL: Final = "\x00"
+REPLACEMENT: Final = "�"
+
+
+def without_nul(value: str) -> str:
+    """Postgres refuses U+0000 in text, and a line of a call may carry it."""
+    return value.replace(NUL, REPLACEMENT)
+
+
+def _stamp_columns() -> tuple[Column[Any], ...]:
+    """Who spoke, received and was present at an entry, and where it came from: party records naming a ``people`` row,
+    each null where the app gave none."""
+    return tuple(Column(name, JSONB(none_as_null=True)) for name in ("speaker_id", "audience", "present", "origin"))
+
 
 LINES: Final = Table(
     "lines",
@@ -38,6 +53,7 @@ LINES: Final = Table(
     Column("spoken", Boolean),
     Column("cut", Boolean),
     Column("act", Boolean),
+    *_stamp_columns(),
     PrimaryKeyConstraint("client_id", "app", "place_kind", "place_id", "generation", "seq"),
 )
 
@@ -65,6 +81,7 @@ KEPT_ENTRIES: Final = Table(
     Column("own", Boolean),
     Column("speaker", Text),
     Column("entry", JSONB),
+    *_stamp_columns(),
 )
 ANSWERED_TURNS: Final = Table(
     "answered_turns",
@@ -87,4 +104,13 @@ AGENT_OWNER: Final = Table(
     MetaData(),
     Column("client_id", Text, primary_key=True),
     Column("generation", BigInteger),
+)
+
+PEOPLE: Final = Table(
+    "people",
+    MetaData(),
+    Column("id", BigInteger, primary_key=True),
+    Column("client_id", Text),
+    Column("iss", Text),
+    Column("sub", Text),
 )

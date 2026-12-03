@@ -54,6 +54,7 @@ from personas.entries import (
     entry_from_stored,
     entry_time,
     record_rows,
+    stamp_of,
     stored_entry,
     stored_turn,
     stored_turns,
@@ -71,14 +72,27 @@ from personas.failures import (
     StoreUnavailable,
     task_is_being_cancelled,
 )
+from personas.people import party_columns, people_deleted, people_ids
 from personas.record_words import LINE_KIND, SIMPLE_CONFIGURATION, entry_words
 from personas.sweep import Swept
-from personas.tables import AGENT_OWNER, AGENT_TURNS, ANSWERED_TURNS, HISTORY_ENTRIES, KEPT_ENTRIES, LINES
+from personas.tables import (
+    AGENT_OWNER,
+    AGENT_TURNS,
+    ANSWERED_TURNS,
+    HISTORY_ENTRIES,
+    KEPT_ENTRIES,
+    LINES,
+    PEOPLE,
+    REPLACEMENT,
+    without_nul,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Generator
+    from collections.abc import AsyncGenerator, Callable, Generator, Mapping
     from datetime import datetime
 
+    from agents.member import PlaceEntry
+    from agents.turn import Principal
     from pydantic import JsonValue
     from sqlalchemy import ColumnElement, Delete, Row, Select, Update
 
@@ -95,8 +109,6 @@ MINIMUM_CONNECT_SECONDS: Final = 2
 fraction, so the bound is rounded up."""
 RECORD_ROWS_PER_STATEMENT: Final = 1000
 """The most rows of the record one statement inserts, which keeps its parameters below the driver's limit."""
-NUL: Final = "\x00"
-REPLACEMENT: Final = "�"
 
 _ERASED_TABLES: Final = (LINES, HISTORY_ENTRIES, KEPT_ENTRIES, ANSWERED_TURNS)
 """The tables an erase empties, in the order ``MemoryErased`` counts them."""
@@ -229,11 +241,6 @@ def migrate(target: DatabaseTarget) -> None:
         engine.dispose()
 
 
-def _without_nul(value: str) -> str:
-    """Postgres refuses U+0000 in text, and a line of a call may carry it."""
-    return value.replace(NUL, REPLACEMENT)
-
-
 _UNSTORABLE: Final = re.compile("[\x00\ud800-\udfff]")
 """What no jsonb value holds: U+0000 and a lone surrogate, which JSON writes as an escape Postgres refuses."""
 
@@ -249,26 +256,23 @@ def _storable(value: JsonValue) -> JsonValue:
     return value
 
 
-def _rows_of(read: WindowRead) -> list[dict[str, object]]:
-    return [
-        {
-            "client_id": read.client_id,
-            "app": read.app,
-            "place_kind": _without_nul(read.place.kind),
-            "place_id": _without_nul(read.place.id),
-            "generation": _without_nul(read.window.generation),
-            "seq": line.seq,
-            "first_read_at": read.read_at,
-            "speaker": _without_nul(line.name),
-            "kind": _without_nul(line.kind),
-            "text": _without_nul(line.text),
-            "own": line.own,
-            "spoken": line.spoken,
-            "cut": line.cut,
-            "act": line.act,
-        }
-        for line in read.window.entries
-    ]
+def _line_row(read: WindowRead, line: PlaceEntry, ids: Mapping[Principal, int]) -> dict[str, object]:
+    return {
+        "client_id": read.client_id,
+        "app": read.app,
+        "place_kind": without_nul(read.place.kind),
+        "place_id": without_nul(read.place.id),
+        "generation": without_nul(read.window.generation),
+        "seq": line.seq,
+        "first_read_at": read.read_at,
+        "speaker": without_nul(line.name),
+        "kind": without_nul(line.kind),
+        "text": without_nul(line.text),
+        "own": line.own,
+        "spoken": line.spoken,
+        "cut": line.cut,
+        "act": line.act,
+    } | party_columns(stamp_of(line), ids)
 
 
 class _PostgresStore:
@@ -337,8 +341,8 @@ def _recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Sele
         .where(
             KEPT_ENTRIES.c.client_id == search.client_id,
             KEPT_ENTRIES.c.app == search.app,
-            KEPT_ENTRIES.c.place_kind == _without_nul(search.place.kind),
-            KEPT_ENTRIES.c.place_id == _without_nul(search.place.id),
+            KEPT_ENTRIES.c.place_kind == without_nul(search.place.kind),
+            KEPT_ENTRIES.c.place_id == without_nul(search.place.id),
             KEPT_ENTRIES.c.ordinal < search.first_ordinal,
             or_(func.numnode(words) == 0, entry_words(KEPT_ENTRIES.c.kind, KEPT_ENTRIES.c.entry).bool_op("@@")(words)),
         )
@@ -365,8 +369,8 @@ def _lines_the_record_lacks(search: EntrySearch, words: ColumnElement[object]) -
         .where(
             LINES.c.client_id == search.client_id,
             LINES.c.app == search.app,
-            LINES.c.place_kind == _without_nul(search.place.kind),
-            LINES.c.place_id == _without_nul(search.place.id),
+            LINES.c.place_kind == without_nul(search.place.kind),
+            LINES.c.place_id == without_nul(search.place.id),
             LINES.c.first_read_at < search.first_read_before,
             ~in_the_record,
             or_(func.numnode(words) == 0, holds_every_word),
@@ -396,9 +400,12 @@ class PostgresLineStore(_PostgresStore):
 
     async def keep(self, read: WindowRead) -> None:
         """Keeps the window's lines, or raises ``StoreUnavailable`` or ``StoreDefect`` with a code."""
-        statement = insert(LINES).values(_rows_of(read)).on_conflict_do_nothing()
+        lines = read.window.entries
         async with self._bounded_transaction() as connection:
-            await connection.execute(statement)
+            ids = await people_ids(connection, read.client_id, map(stamp_of, lines))
+            for batch in batched(lines, RECORD_ROWS_PER_STATEMENT, strict=False):
+                rows = [_line_row(read, line, ids) for line in batch]
+                await connection.execute(insert(LINES).values(rows).on_conflict_do_nothing())
 
     async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
         """The entries of the agent's place that hold every word of the text, newest first, at most the rows asked
@@ -407,7 +414,7 @@ class PostgresLineStore(_PostgresStore):
 
         It raises as a write does: ``StoreUnavailable`` or ``StoreDefect`` with a code, never the text searched for.
         """
-        words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(_without_nul(search.text), Text))
+        words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(without_nul(search.text), Text))
         async with self._bounded_transaction() as connection:
             stored = (await connection.execute(_recorded_entries(search, words))).scalars().all()
             kept_lines = (await connection.execute(_lines_the_record_lacks(search, words))).all()
@@ -461,23 +468,23 @@ def _entry_rows(client_id: str, delta: HistoryDelta) -> list[dict[str, object]]:
 
 
 def _nullable_text(value: str | None) -> str | None:
-    return None if value is None else _without_nul(value)
+    return None if value is None else without_nul(value)
 
 
-def _record_values(client_id: str, row: RecordRow) -> dict[str, object]:
+def _record_values(client_id: str, row: RecordRow, ids: Mapping[Principal, int]) -> dict[str, object]:
     return {
         "client_id": client_id,
         "ordinal": row.ordinal,
         "at": row.at,
         "kind": row.kind,
-        "app": _without_nul(row.app),
-        "place_kind": None if row.place is None else _without_nul(row.place.kind),
-        "place_id": None if row.place is None else _without_nul(row.place.id),
+        "app": without_nul(row.app),
+        "place_kind": None if row.place is None else without_nul(row.place.kind),
+        "place_id": None if row.place is None else without_nul(row.place.id),
         "generation": _nullable_text(row.generation),
         "own": row.own,
         "speaker": _nullable_text(row.speaker),
         "entry": _storable(row.entry),
-    }
+    } | party_columns(row.stamp, ids)
 
 
 def _turn_rows(client_id: str, delta: HistoryDelta) -> list[dict[str, object]]:
@@ -556,10 +563,13 @@ class PostgresHistoryStore(_PostgresStore):
         held_as = {ordinal: (at, kind) for ordinal, at, kind in await connection.execute(held)}
         if any(held_as.get(row.ordinal, (row.at, row.kind)) != (row.at, row.kind) for row in rows):
             raise OrdinalReusedError(STORE_DEFECT_CODE)
-        for batch in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
+        kept = [row for row in rows if row.ordinal not in held_as]
+        # The people of the whole batch are resolved before any row is inserted, so the locks are taken in one order.
+        ids = await people_ids(connection, client_id, (row.stamp for row in kept))
+        for batch in batched(kept, RECORD_ROWS_PER_STATEMENT, strict=False):
             await connection.execute(
                 insert(KEPT_ENTRIES)
-                .values([_record_values(client_id, row) for row in batch])
+                .values([_record_values(client_id, row, ids) for row in batch])
                 .on_conflict_do_nothing(index_elements=[KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.ordinal])
             )
 
@@ -672,22 +682,27 @@ class PostgresMemory(_PostgresStore):
     stands holds across the erase."""
 
     async def erase_agent(self, client_id: str) -> MemoryErased:
-        """Deletes the agent's lines, history and record in one transaction, renewing his generation, and returns how
-        much."""
+        """Deletes the agent's lines, history and record, and the people they name, in one transaction, renewing his
+        generation, and returns how much."""
         return await self._erase(
             AGENT_OWNER.c.client_id == client_id,
+            PEOPLE.c.client_id == client_id,
             [delete(table).where(table.c.client_id == client_id) for table in _ERASED_TABLES],
         )
 
     async def erase_all(self) -> MemoryErased:
-        """Deletes every agent's lines, history and record in one transaction, renewing every generation, and returns
-        how much; the schema stays."""
-        return await self._erase(true(), [delete(table) for table in _ERASED_TABLES])
+        """Deletes every agent's lines, history, record and people in one transaction, renewing every generation, and
+        returns how much; the schema stays."""
+        return await self._erase(true(), true(), [delete(table) for table in _ERASED_TABLES])
 
-    async def _erase(self, owners: ColumnElement[bool], deletes: list[Delete]) -> MemoryErased:
+    async def _erase(
+        self, owners: ColumnElement[bool], people: ColumnElement[bool], deletes: list[Delete]
+    ) -> MemoryErased:
         async with self._bounded_transaction() as connection:
             await connection.execute(_renewed(owners))
             await connection.execute(_turns_carried(owners))
+            # The people go before the lines: a keep that holds one finishes first, and the lines delete sees its lines.
+            await people_deleted(connection, people)
             return MemoryErased(*[(await connection.execute(each)).rowcount for each in deletes])
 
 
