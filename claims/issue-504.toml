@@ -1,8 +1,0 @@
-claim_id = "8842ed63b14f4b2f82f39ceaffa96984"
-agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
-role = "builder"
-base = "c7dd06a7fe86aab920cd7c76219d3aad08590ca7"
-branch = "claude/issue-504-share-knows-no-such-tool"
-scope = ["quality/baseline.toml", "tests/support/app_driving.py", "tests/support/scripts.py", "tests/support/wire.py", "tests/test_loop_acts.py", "tests/test_loop_held.py", "tests/test_loop_lifecycle.py", "tests/test_loop_turn.py", "tests/test_loop_turn_state.py", "tests/test_loop_turns.py"]
-opened_commit = "ba832509cb0f37ba80063a59a284599a7c947099"
-whole_reason = "One helper moves into one support module, both test modules import it and the baseline count falls with it; the support module is whichever of the two already owns scripted app replies."
