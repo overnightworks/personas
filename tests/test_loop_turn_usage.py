@@ -118,7 +118,7 @@ async def test_a_turn_logs_the_sum_of_its_call_results(runner, caplog, calls):
 
 @pytest.mark.parametrize("pictures", [1, 2], ids=["one picture", "two pictures"])
 async def test_a_turn_logs_the_decoded_bytes_of_its_pictures_apart_from_its_results(runner, caplog, pictures):
-    """LOG-30."""
+    """LOG-42."""
     answer = "x" * 100
     shown = [a_picture(size) for size in (5000, 7000)[:pictures]]
     runner.app.say_outcomes.extend(ToolOutcome(answer, is_error=False, image=each) for each in shown)
@@ -193,7 +193,7 @@ async def after_the_block_turn(runner, *replies) -> None:
 
 
 async def test_a_turn_that_appends_nothing_leaves_the_next_turn_its_told_bytes_as_history(runner, caplog):
-    """LOG-30."""
+    """LOG-44."""
     await after_the_block_turn(runner, *(completion(str(each)) for each in range(3)))
 
     first, second = await turns_answered(runner, caplog, 2, 3)
@@ -202,7 +202,7 @@ async def test_a_turn_that_appends_nothing_leaves_the_next_turn_its_told_bytes_a
 
 
 async def test_a_block_counts_once_in_the_next_answered_turns_new_bytes(runner, other, caplog):
-    """LOG-30."""
+    """LOG-41, LOG-44."""
     await after_the_block_turn(runner, *(completion(str(each)) for each in range(4)))
     (first,) = await turns_answered(runner, caplog, 2, 2)
     reads = other.standing_reads()
@@ -216,7 +216,7 @@ async def test_a_block_counts_once_in_the_next_answered_turns_new_bytes(runner, 
 
 
 async def test_a_turn_that_read_a_skill_leaves_the_next_turn_its_told_bytes_as_history(runner, songmaker, caplog):
-    """LOG-30."""
+    """LOG-44."""
     skilled(runner, songmaker)
     await after_the_block_turn(
         runner, completion("0"), tool_round(reading(SONGMAKER)), completion("read"), completion("again")

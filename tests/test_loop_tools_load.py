@@ -350,6 +350,7 @@ async def test_an_apps_tool_named_load_tools_is_not_taken(runner, songmaker):
 async def test_tools_bytes_count_the_loaded_tools_and_leave_out_the_deferred_ones(
     runner, songmaker, caplog, script, turns, shown_in_request
 ):
+    """LOG-43."""
     skilled(runner, songmaker)
     runner.gateway = Gateway(*script)
     await restarted_in_the_call(runner)

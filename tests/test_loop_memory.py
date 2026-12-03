@@ -481,6 +481,7 @@ async def test_a_lookup_adds_no_event_and_no_content_to_the_log_and_turn_ended_c
 
 
 async def test_a_turn_counts_the_lookups_declaration_in_its_tools_bytes(runner, caplog):
+    """LOG-43."""
     await looking_in_the_call(runner, ScriptedStore(), completion("done"))
     await runner.reports.until_a_turn_completed()
     runner.task.cancel()
