@@ -36,7 +36,7 @@ from personas.app_session import open_app_session
 from personas.decision import NETWORK_FAILURE_CODE, SUSPENDED_RETRY_SECONDS, backoff_delay
 from personas.failures import leaves_of
 from personas.reporting import Event
-from tests.support.app_driving import settled
+from tests.support.app_driving import answers_invalid_params, refuses_the_token, settled
 from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway, reading
 from tests.support.hopin import (
@@ -227,10 +227,10 @@ async def test_a_401_is_renewed_once_and_a_second_one_suspends_the_loop(runner, 
 
 async def test_a_401_after_a_served_pass_is_a_first_one_again_with_the_token_still_valid(runner):
     runner.app.stand(SUBJECT, invited("room-7", "inv-3"))
-    runner.app.script(READ, unauthorized)
+    runner.app.script(READ, refuses_the_token)
     runner.start()
     await runner.reports.until(Event.JOINED)
-    runner.app.script(READ, unauthorized)
+    runner.app.script(READ, refuses_the_token)
     runner.app.stand(SUBJECT, active("room-7"))
     await runner.app.log.until(READ, 4)
 
@@ -244,10 +244,6 @@ def arranged_for_a_request_of_a_turn(runner, method, *rounds):
         runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
         rounds = (tool_round(reading(HOPIN)), *rounds)
     runner.gateway = Gateway(*rounds)
-
-
-async def unauthorized(reply):
-    await reply.status(HTTPStatus.UNAUTHORIZED)
 
 
 def stopped_taking_turns(runner):
@@ -282,7 +278,7 @@ async def test_a_single_401_on_a_request_of_a_turn_renews_once_and_the_line_is_a
     arranged_for_a_request_of_a_turn(runner, method, *saying_in_the_call("the answer"))
     await restarted_in_the_call(runner)
     issued = len(runner.realm.issued)
-    runner.app.script(method, unauthorized)
+    runner.app.script(method, refuses_the_token)
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(1)
     await settled(runner.app, AGENT_SUBJECT)
@@ -296,10 +292,10 @@ async def test_a_single_401_on_a_request_of_a_turn_renews_once_and_the_line_is_a
 async def test_two_single_401s_with_served_requests_between_them_do_not_suspend_the_loop(runner):
     runner.gateway = Gateway(*saying_in_the_call("the morning answer"), *saying_in_the_call("the evening answer"))
     await restarted_in_the_call(runner)
-    runner.app.script(LIST_TOOLS, unauthorized)
+    runner.app.script(LIST_TOOLS, refuses_the_token)
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(1)
-    runner.app.script(LIST_TOOLS, unauthorized)
+    runner.app.script(LIST_TOOLS, refuses_the_token)
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(2)
 
@@ -311,16 +307,16 @@ async def test_a_401_on_a_read_while_a_turn_runs_is_a_first_one_again_after_a_se
     runner.gateway = Gateway(*saying_in_the_call("the answer"))
     release = runner.gateway.hold_request(1)
     await restarted_in_the_call(runner)
-    runner.app.script(READ, unauthorized)
+    runner.app.script(READ, refuses_the_token)
     say_in_the_call(runner, ADDRESSED)
     await runner.gateway.until_requested(1)
     refused = asyncio.Event()
 
-    async def unauthorized_while_the_turn_is_held(reply):
+    async def refuses_the_token_while_the_turn_is_held(reply):
         refused.set()
-        await unauthorized(reply)
+        await refuses_the_token(reply)
 
-    runner.app.script(READ, unauthorized_while_the_turn_is_held)
+    runner.app.script(READ, refuses_the_token_while_the_turn_is_held)
     say_in_the_call(runner, ADDRESSED)
     await refused.wait()
     await runner.app.log.until(READ, runner.app.log.count(READ) + 1)
@@ -553,10 +549,7 @@ async def test_a_token_the_app_does_not_accept_is_renewed_once_and_then_suspends
 
 
 async def test_an_app_without_the_accept_tool_suspends_the_loop_with_the_protocol_error_code(runner):
-    async def knows_no_such_tool(reply):
-        await reply.error(INVALID_PARAMS, status=HTTPStatus.OK)
-
-    runner.app.script(CALL, knows_no_such_tool)
+    runner.app.script(CALL, answers_invalid_params)
     runner.app.stand(SUBJECT, invited("room-7", "inv-3"))
     runner.start()
     await runner.reports.until(Event.SUSPENDED)

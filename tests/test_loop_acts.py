@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import secrets
-from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
@@ -19,7 +18,7 @@ from personas.app_session import open_app_session
 from personas.decision import BACKOFF_BASE_SECONDS, NETWORK_FAILURE_CODE, SUSPENDED_RETRY_SECONDS, TURN_CANCELLED_CODE
 from personas.entries import ActDone, KeptLine, Room
 from personas.reporting import Event
-from tests.support.app_driving import said_and_taken, settled, waits
+from tests.support.app_driving import answers_invalid_params, refuses_the_token, said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN
 from tests.support.gateway import Gateway, says_after_a_hold
@@ -81,14 +80,6 @@ async def second_written_turn(runner, text: str = AGAIN):
     await said_and_taken(runner.app, PLACE_ID, text)
     await runner.gateway.until_turns(2)
     return written_turns(runner)[1]
-
-
-async def refuses_the_token(reply):
-    await reply.status(HTTPStatus.UNAUTHORIZED)
-
-
-async def answers_wrongly(reply):
-    await reply.error(INVALID_PARAMS, status=HTTPStatus.OK)
 
 
 async def test_a_say_the_app_answered_is_told_to_his_next_turn_before_his_own_line_read_back_and_no_closing_text(
@@ -186,7 +177,7 @@ async def test_a_picture_that_breaks_the_wire_is_the_failure_of_the_tools_only_a
     [
         (cuts, NETWORK_FAILURE_CODE, BACKOFF_BASE_SECONDS),
         (refuses_the_token, status_code(401), 0),
-        (answers_wrongly, jsonrpc_code(INVALID_PARAMS), SUSPENDED_RETRY_SECONDS),
+        (answers_invalid_params, jsonrpc_code(INVALID_PARAMS), SUSPENDED_RETRY_SECONDS),
     ],
     ids=["transport", "401", "protocol error"],
 )
