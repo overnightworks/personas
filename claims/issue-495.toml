@@ -1,0 +1,8 @@
+claim_id = "588465df0e694bd9a19be9702c96a255"
+agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
+role = "builder"
+base = "ad3f756d3a01ab8122c8dedd3a480727f3607f2f"
+branch = "claude/issue-495-keep-the-circle-every-kept-entry-carries"
+scope = ["docs/ARCHITECTURE.md", "docs/runbooks/erase-memory.md", "pyproject.toml", "quality/baseline.toml", "src/personas/entries.py", "src/personas/loop.py", "src/personas/memory.py", "src/personas/migrations/versions/0007_circle.py", "src/personas/people.py", "src/personas/remembering.py", "src/personas/tables.py", "tests/support/history.py", "tests/support/hopin.py", "tests/support/hopin_places.py", "tests/support/postgres.py", "tests/support/standings.py", "tests/test_entries.py", "tests/test_loop_memory_record.py", "tests/test_main_memory.py", "tests/test_main_migrate.py", "tests/test_memory.py", "tests/test_memory_record.py", "tests/test_sweep_database.py", "uv.lock"]
+opened_commit = "77fec7130b245eaf15c1f6cd5df680d538524fd0"
+whole_reason = "The pin, the people table, the stamp columns and the read-through mark change together: stamps without the people table would store account ids on every row, and the mark without the stamps' migration would need a second schema revision for one store."
