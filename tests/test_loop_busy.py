@@ -30,7 +30,7 @@ OTHER_CALL_ID = "room-at-the-other-app"
 
 
 async def test_a_call_invitation_at_one_app_is_declined_busy_while_a_call_is_active_at_another(runner, other):
-    """TURNS-1"""
+    """TURNS-1, LOG-41"""
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.start()
     await runner.app.until_standing_read(1)
@@ -132,7 +132,7 @@ async def test_no_decline_is_sent_to_an_app_that_lists_no_tool_to_decline_with(r
     ],
 )
 async def test_a_decline_the_app_refuses_is_logged_as_refused_and_not_sent_again(runner, other, answer, reason):
-    """TURNS-1"""
+    """TURNS-1, LOG-42"""
     other.decline_outcomes = [ToolOutcome(answer, is_error=True)]
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.start()
