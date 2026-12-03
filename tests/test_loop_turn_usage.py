@@ -10,11 +10,13 @@ from agents.tools import ToolOutcome
 from agents.turn import TOOL_IMAGE_MEDIA_TYPE
 
 from tests.support.app_driving import said_and_taken
-from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
-from tests.support.gateway import Gateway, say, words
-from tests.support.history import REMARK
+from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
+from tests.support.gateway import Gateway, reading, say, words
+from tests.support.history import OTHER_TABLE, REMARK, at_table
 from tests.support.logs import lines_of
 from tests.support.pictures import a_picture, base64_of
+from tests.support.skills import SONGMAKER, skilled
+from tests.support.standings import AGENT_SUBJECT, active
 from tests.support.voice import a_voice_call
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -30,6 +32,7 @@ def counted(prompt: int, cached: int, written: int, completed: int) -> dict[str,
 
 
 _SIZE_FIELDS = ("tools_bytes", "told_bytes", "results_bytes", "images_bytes")
+_NEW_FIELD = "told_new_bytes"
 _COUNT_FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_tokens", "output_tokens", "model_request_count")
 
 
@@ -82,6 +85,7 @@ async def the_sizes_of_a_turn(runner, caplog, *rounds) -> tuple[int, int, int, i
     say_in_the_call(runner, ADDRESSED)
     await runner.reports.until_a_turn_completed()
     ended = the_turn_ended_line(caplog)
+    assert _NEW_FIELD in ended
     return tuple(ended[field] for field in _SIZE_FIELDS)
 
 
@@ -164,5 +168,61 @@ async def test_a_turn_that_fails_after_its_request_logs_its_sizes_and_no_usage(r
     await runner.reports.until_a_turn_ended()
 
     ended = the_turn_ended_line(caplog)
-    assert set(_SIZE_FIELDS) <= ended.keys()
+    assert {*_SIZE_FIELDS, _NEW_FIELD} <= ended.keys()
     assert not set(_COUNT_FIELDS) & ended.keys()
+
+
+async def turns_answered(runner, caplog, first: int, last: int) -> list[dict[str, object]]:
+    """The `turn.ended` lines of the turns numbered ``first`` to ``last``, each answered before the next is asked."""
+    for number in range(first, last + 1):
+        await a_turn(runner, number)
+        await runner.reports.until_a_turn_completed(count=number)
+    return lines_of(caplog.get_records("call"), "turn.ended")[first - 1 :]
+
+
+def history_before(ended: dict[str, object]) -> int:
+    """What a turn told of the history it found: all it told, less its own span."""
+    return ended["told_bytes"] - ended["told_new_bytes"]
+
+
+async def after_the_block_turn(runner, *replies) -> None:
+    """The runner started in his call and its first turn answered, which appended the block of the call's app."""
+    runner.gateway = Gateway(*replies)
+    await restarted_in_the_call(runner)
+    await a_turn(runner, 1)
+    await runner.reports.until_a_turn_completed()
+
+
+async def test_a_turn_that_appends_nothing_leaves_the_next_turn_its_told_bytes_as_history(runner, caplog):
+    """LOG-30."""
+    await after_the_block_turn(runner, *(completion(str(each)) for each in range(3)))
+
+    first, second = await turns_answered(runner, caplog, 2, 3)
+
+    assert history_before(second) == first["told_bytes"]
+
+
+async def test_a_block_counts_once_in_the_next_answered_turns_new_bytes(runner, other, caplog):
+    """LOG-30."""
+    await after_the_block_turn(runner, *(completion(str(each)) for each in range(4)))
+    (first,) = await turns_answered(runner, caplog, 2, 2)
+    reads = other.standing_reads()
+    other.stand(AGENT_SUBJECT, at_table(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True))
+    await other.until_standing_read(reads + 1)
+
+    middle, third = await turns_answered(runner, caplog, 3, 4)
+
+    assert runner.gateway.appended_rounds(3) != []
+    assert history_before(third) == first["told_bytes"] + middle["told_new_bytes"]
+
+
+async def test_a_read_skills_round_counts_in_the_next_turns_new_bytes(runner, songmaker, caplog):
+    """LOG-30."""
+    skilled(runner, songmaker)
+    await after_the_block_turn(
+        runner, completion("0"), tool_round(reading(SONGMAKER)), completion("read"), completion("again")
+    )
+
+    first, second = await turns_answered(runner, caplog, 2, 3)
+
+    assert history_before(second) == first["told_bytes"]

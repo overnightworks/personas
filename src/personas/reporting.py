@@ -236,6 +236,7 @@ class TurnTally:
                 told_bytes=self.sizes.told_bytes,
                 results_bytes=self.sizes.results_bytes,
                 images_bytes=self.sizes.images_bytes,
+                told_new_bytes=self.sizes.told_new_bytes,
             )
         if self.usage is not None:
             self.timer.add(

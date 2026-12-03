@@ -51,7 +51,7 @@ from personas.present import (
     loaded_by,
     skill_lines,
     skill_text,
-    turn_messages,
+    told_in_spans,
     user_message,
 )
 from personas.recall import (
@@ -317,7 +317,9 @@ class Turning:
                     through=admitted.history.taken,
                 )
                 offered = TurnOffer.of((app for app, _ in self._apps), lists, self._tools_left_out)
-                told = turn_messages(admitted.facts.name, admitted.present, turn, offered.deferred)
+                earlier, own = told_in_spans(admitted.facts.name, admitted.present, turn, offered.deferred)
+                sizing.own_span_told(own)
+                told = (*earlier, *own)
                 told = (*told, *await self._skills.block(session, admitted, offered, record))
                 if admitted.went_on:
                     told = (*told, user_message(told_went_on()))

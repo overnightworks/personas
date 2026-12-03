@@ -40,6 +40,7 @@ class Sizing:
         self._loaded = 0
         self._results = 0
         self._images = 0
+        self._own_span = 0
 
     def request_built(
         self,
@@ -53,6 +54,10 @@ class Sizing:
         }
         shown = loaded_by(told).union(self._declared.keys() - set(deferred))
         self._request = (sum(self._declared[name] for name in shown), sum(map(_message_bytes, told)))
+
+    def own_span_told(self, told: Sequence[TurnMessage | ToolRound]) -> None:
+        """The messages built for the turn's own span of the history, which ``told`` of the request holds."""
+        self._own_span = sum(map(_message_bytes, told))
 
     def measuring(self, tool: HandTool) -> HandTool:
         """The tool with a handler that counts the result it returns."""
@@ -70,4 +75,6 @@ class Sizing:
         """The weights, or none while the request is not built."""
         if self._request is None:
             return None
-        return InputSizes(self._request[0] + self._loaded, self._request[1], self._results, self._images)
+        return InputSizes(
+            self._request[0] + self._loaded, self._request[1], self._results, self._images, self._own_span
+        )

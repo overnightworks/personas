@@ -146,7 +146,7 @@ def test_a_turn_says_its_counts_tokens_and_input_bytes_beside_its_duration(turn_
     line = turn_line(
         TurnEnding(Outcome.OK),
         usage=usage,
-        sizes=InputSizes(1, 2, 3, 4),
+        sizes=InputSizes(1, 2, 3, 4, 5),
         sentence_count=3,
         silent_count=1,
         tool_call_count=2,
@@ -166,14 +166,15 @@ def test_a_turn_says_its_counts_tokens_and_input_bytes_beside_its_duration(turn_
         "cache_write_tokens": 10,
     }
     assert (line["output_tokens"], line["model_request_count"]) == (8, 2)
-    assert [line[key] for key in ("tools_bytes", "told_bytes", "results_bytes", "images_bytes")] == [1, 2, 3, 4]
+    sized = ("tools_bytes", "told_bytes", "results_bytes", "images_bytes", "told_new_bytes")
+    assert [line[key] for key in sized] == [1, 2, 3, 4, 5]
 
 
 def test_a_turn_that_sent_nothing_says_zero_counts_and_no_first_output_tokens_or_sizes(turn_line):
     line = turn_line(TurnEnding(Outcome.OK))
 
     assert (line["sentence_count"], line["silent_count"], line["tool_call_count"]) == (0, 0, 0)
-    assert not {"first_output_ms", "input_tokens", "tools_bytes"} & line.keys()
+    assert not {"first_output_ms", "input_tokens", "tools_bytes", "told_new_bytes"} & line.keys()
 
 
 def test_the_first_sentence_released_marks_the_first_output(capsys):
