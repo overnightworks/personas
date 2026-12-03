@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import secrets
-from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
@@ -48,7 +47,14 @@ from tests.support.realm import AGENT_NAME
 from tests.support.songmaker import CALLS, CREATE_SONG, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
-from tests.support.wire import cuts, hangs, hangs_once_entered, refuses_with_a_server_error
+from tests.support.wire import (
+    answers_invalid_params,
+    cuts,
+    hangs,
+    hangs_once_entered,
+    refuses_the_token,
+    refuses_with_a_server_error,
+)
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -81,14 +87,6 @@ async def second_written_turn(runner, text: str = AGAIN):
     await said_and_taken(runner.app, PLACE_ID, text)
     await runner.gateway.until_turns(2)
     return written_turns(runner)[1]
-
-
-async def refuses_the_token(reply):
-    await reply.status(HTTPStatus.UNAUTHORIZED)
-
-
-async def answers_wrongly(reply):
-    await reply.error(INVALID_PARAMS, status=HTTPStatus.OK)
 
 
 async def test_a_say_the_app_answered_is_told_to_his_next_turn_before_his_own_line_read_back_and_no_closing_text(
@@ -186,7 +184,7 @@ async def test_a_picture_that_breaks_the_wire_is_the_failure_of_the_tools_only_a
     [
         (cuts, NETWORK_FAILURE_CODE, BACKOFF_BASE_SECONDS),
         (refuses_the_token, status_code(401), 0),
-        (answers_wrongly, jsonrpc_code(INVALID_PARAMS), SUSPENDED_RETRY_SECONDS),
+        (answers_invalid_params, jsonrpc_code(INVALID_PARAMS), SUSPENDED_RETRY_SECONDS),
     ],
     ids=["transport", "401", "protocol error"],
 )
