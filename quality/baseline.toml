@@ -25,7 +25,7 @@ upgrade = [["src/personas/migrations/versions/0003_act.py", "upgrade"]]
 "tests/test_loop_lifecycle.py" = { helpers = 1 }
 "tests/test_loop_memory.py" = { helpers = 2 }
 "tests/test_loop_reading.py" = { helpers = 1 }
-"tests/test_loop_turn.py" = { helpers = 3 }
+"tests/test_loop_turn.py" = { helpers = 2 }
 "tests/test_loop_turn_cancel.py" = { helpers = 1 }
 "tests/test_loop_turn_ended.py" = { helpers = 1 }
 "tests/test_loop_turn_reach.py" = { helpers = 2 }
