@@ -539,8 +539,13 @@ def view_taken(seen: ViewSeen, generation: str | None, window_present: Parties |
     present = window_present
     if window_present is not None and audience is not None:
         present = (*window_present, *(party for party in audience if party not in window_present))
-    return replace(
-        seen, view=without_parties(seen.view), generation=generation, stamp=Stamp(audience=audience, present=present)
+    return ViewSeen(
+        app=seen.app,
+        place=seen.place,
+        view=without_parties(seen.view),
+        read_at=seen.read_at,
+        generation=generation,
+        stamp=Stamp(audience=audience, present=present),
     )
 
 

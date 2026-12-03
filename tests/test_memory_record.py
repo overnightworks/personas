@@ -373,7 +373,7 @@ async def test_erasing_every_agent_deletes_every_people_row_and_keeps_every_mark
 )
 async def test_an_erase_waits_for_a_keep_in_flight_and_deletes_the_person_it_added(store, database, erase):
     ada, bo = two_people()
-    run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608
+    run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608 - test-chosen values
     with uncommitted_behind_a_lock(database, "lines", []) as commit:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
         await until_a_statement_waits(database)
@@ -421,8 +421,8 @@ async def test_a_keep_that_meets_a_mark_another_pod_moved_further_in_its_visit_l
     store, database
 ):
     marked_at_five = (
-        f"INSERT INTO read_marks (client_id, app, place_kind, place_id, generation, seq)"  # noqa: S608
-        f" VALUES ('{AGENT}', '{APP}', 'call', '{PLACE_ID}', '{VISIT}', 5)"
+        "INSERT INTO read_marks (client_id, app, place_kind, place_id, generation, seq)"
+        f" VALUES ('{AGENT}', '{APP}', 'call', '{PLACE_ID}', '{VISIT}', 5)"  # noqa: S608 - test-chosen values
     )
     with uncommitted(database, [marked_at_five]) as commit:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), *(line(seq, "x") for seq in range(1, 5)))))
