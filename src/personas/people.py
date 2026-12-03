@@ -2,12 +2,13 @@
 
 A stamp names a person by the id of her row here, never by her account, so the record holds no account and deleting her
 rows leaves none in it. Every statement locks people rows in ``(iss, sub)`` order, so a keep and an erase that meet at
-the same people cannot wait on each other.
+the same people cannot deadlock.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from itertools import batched
+from typing import TYPE_CHECKING, Final
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
@@ -24,6 +25,9 @@ if TYPE_CHECKING:
 
     from personas.entries import Stamp
 
+ACCOUNTS_PER_STATEMENT: Final = 1000
+"""The most accounts one statement adds, which keeps its parameters below the driver's limit."""
+
 
 async def people_ids(connection: AsyncConnection, client_id: str, stamps: Iterable[Stamp]) -> dict[Principal, int]:
     """The id of each account the stamps name, in the agent's ``people`` rows, which the call adds and row-locks until
@@ -35,14 +39,15 @@ async def people_ids(connection: AsyncConnection, client_id: str, stamps: Iterab
     }
     if not stored:
         return {}
-    added = insert(PEOPLE).values(
-        [{"client_id": client_id, "iss": iss, "sub": sub} for iss, sub in sorted(set(stored.values()))]
-    )
-    # DO UPDATE rather than DO NOTHING: only it returns the rows already there and locks them.
-    statement = added.on_conflict_do_update(
-        index_elements=[PEOPLE.c.client_id, PEOPLE.c.iss, PEOPLE.c.sub], set_={"sub": added.excluded.sub}
-    ).returning(PEOPLE.c.id, PEOPLE.c.iss, PEOPLE.c.sub)
-    ids = {(iss, sub): person for person, iss, sub in (await connection.execute(statement)).all()}
+    ids: dict[tuple[str, str], int] = {}
+    # The chunks run in sorted order, so the rows are locked in one order across them.
+    for chunk in batched(sorted(set(stored.values())), ACCOUNTS_PER_STATEMENT, strict=False):
+        added = insert(PEOPLE).values([{"client_id": client_id, "iss": iss, "sub": sub} for iss, sub in chunk])
+        # DO UPDATE rather than DO NOTHING: only it returns the rows already there and locks them.
+        statement = added.on_conflict_do_update(
+            index_elements=[PEOPLE.c.client_id, PEOPLE.c.iss, PEOPLE.c.sub], set_={"sub": added.excluded.sub}
+        ).returning(PEOPLE.c.id, PEOPLE.c.iss, PEOPLE.c.sub)
+        ids |= {(iss, sub): person for person, iss, sub in (await connection.execute(statement)).all()}
     return {principal: ids[account] for principal, account in stored.items()}
 
 

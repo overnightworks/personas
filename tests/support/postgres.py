@@ -187,14 +187,11 @@ def lines_table_locked(target: DatabaseTarget) -> Iterator[None]:
 
 
 @contextmanager
-def uncommitted_behind_a_lock(
-    target: DatabaseTarget, table: str, statements: Iterable[str]
-) -> Iterator[Callable[[], None]]:
-    """Another session holds ``table`` and has run ``statements`` without committing them; calling what this yields
-    commits them and lets go of the table, and leaving rolls back what was not committed."""
+def uncommitted(target: DatabaseTarget, statements: Iterable[str]) -> Iterator[Callable[[], None]]:
+    """Another session has run ``statements`` without committing them; calling what this yields commits them, and
+    leaving rolls back what was not committed."""
     engine = create_engine(server_url().set(database=target.dbname))
     with engine.connect() as connection:
-        connection.execute(text(f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
         for statement in statements:
             connection.execute(text(statement))
         try:
@@ -204,11 +201,21 @@ def uncommitted_behind_a_lock(
     engine.dispose()
 
 
-async def until_a_statement_waits(target: DatabaseTarget) -> None:
-    """Returns once a statement of this database waits for a lock; one engine asks on every pass."""
+@contextmanager
+def uncommitted_behind_a_lock(
+    target: DatabaseTarget, table: str, statements: Iterable[str]
+) -> Iterator[Callable[[], None]]:
+    """Another session holds ``table`` and has run ``statements`` without committing them; calling what this yields
+    commits them and lets go of the table, and leaving rolls back what was not committed."""
+    with uncommitted(target, [f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE", *statements]) as commit:
+        yield commit
+
+
+async def until_a_statement_waits(target: DatabaseTarget, count: int = 1) -> None:
+    """Returns once ``count`` statements of this database wait for a lock; one engine asks on every pass."""
     engine = engine_of(target.dbname)
     try:
-        while not await asyncio.to_thread(_waiting_statements_through, engine, target.dbname):
+        while await asyncio.to_thread(_waiting_statements_through, engine, target.dbname) < count:
             continue
     finally:
         engine.dispose()

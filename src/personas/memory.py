@@ -113,7 +113,8 @@ MINIMUM_CONNECT_SECONDS: Final = 2
 """The least connect timeout the driver honours; it raises a smaller one to this and truncates a
 fraction, so the bound is rounded up."""
 RECORD_ROWS_PER_STATEMENT: Final = 1000
-"""The most rows of the record one statement inserts, which keeps its parameters below the driver's limit."""
+"""The most rows one keep statement inserts, of the record or of the lines, which keeps its parameters below the
+driver's limit."""
 
 _ERASED_TABLES: Final = (LINES, HISTORY_ENTRIES, KEPT_ENTRIES, ANSWERED_TURNS)
 """The tables an erase empties, in the order ``MemoryErased`` counts them."""
@@ -400,6 +401,13 @@ def _kept_line(row: Row[Any]) -> KeptLine:
     )
 
 
+async def _owner_held(connection: AsyncConnection, client_id: str) -> None:
+    """Share-locks the agent's owner row until the transaction ends, which an erase's renewal waits for."""
+    await connection.execute(
+        select(AGENT_OWNER.c.client_id).where(AGENT_OWNER.c.client_id == client_id).with_for_update(read=True)
+    )
+
+
 async def _read_mark(connection: AsyncConnection, place: dict[str, str]) -> ReadMark | None:
     """The place's read-through mark, locked until the transaction ends."""
     row = (
@@ -415,7 +423,7 @@ async def _read_mark(connection: AsyncConnection, place: dict[str, str]) -> Read
 def _marked(place: dict[str, str], generation: str, seq: int) -> Insert:
     """The mark moved to the seq; within one visit it never moves back, which only two pods keeping a place's first
     window at once can ask."""
-    marked = insert(READ_MARKS).values(place | {"generation": without_nul(generation), "seq": seq})
+    marked = insert(READ_MARKS).values(place | {"generation": generation, "seq": seq})
     return marked.on_conflict_do_update(
         index_elements=[READ_MARKS.c.client_id, READ_MARKS.c.app, READ_MARKS.c.place_kind, READ_MARKS.c.place_id],
         set_={
@@ -438,9 +446,11 @@ class PostgresLineStore(_PostgresStore):
         """Keeps the window's lines above its place's read-through mark and moves the mark past them, in one
         transaction, or raises ``StoreUnavailable`` or ``StoreDefect`` with a code.
 
-        The mark row is locked first and the people rows next, in ``(iss, sub)`` order; an erase locks people rows in
-        the same order, so the two never wait on each other. The insert's conflict guard only absorbs a second pod at a
-        place's first keep and rows an older release kept above a stale mark.
+        The agent's owner row is share-locked first, so an erase of the agent waits for this keep and a keep that
+        starts after the erase waits for it; the erase would otherwise miss the people row a keep adds and has not
+        committed. The mark row is locked next and the people rows after it, in ``(iss, sub)`` order, as an erase
+        locks them, so the two cannot deadlock. The insert's conflict guard only absorbs a second pod at a place's
+        first keep and rows an older release kept above a stale mark.
         """
         place = {
             "client_id": read.client_id,
@@ -448,16 +458,18 @@ class PostgresLineStore(_PostgresStore):
             "place_kind": without_nul(read.place.kind),
             "place_id": without_nul(read.place.id),
         }
+        window = read.window.model_copy(update={"generation": without_nul(read.window.generation)})
         async with self._bounded_transaction() as connection:
+            await _owner_held(connection, read.client_id)
             mark = await _read_mark(connection, place)
-            lines = lines_past(read.window, mark)
+            lines = lines_past(window, mark)
             if not lines:
                 return
             ids = await people_ids(connection, read.client_id, map(stamp_of, lines))
             for batch in batched(lines, RECORD_ROWS_PER_STATEMENT, strict=False):
                 rows = [_line_row(read, line, ids) for line in batch]
                 await connection.execute(insert(LINES).values(rows).on_conflict_do_nothing())
-            await connection.execute(_marked(place, read.window.generation, max(line.seq for line in lines)))
+            await connection.execute(_marked(place, window.generation, max(line.seq for line in lines)))
 
     async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
         """The entries of the agent's place that hold every word of the text, newest first, at most the rows asked
@@ -753,7 +765,7 @@ class PostgresMemory(_PostgresStore):
         async with self._bounded_transaction() as connection:
             await connection.execute(_renewed(owners))
             await connection.execute(_turns_carried(owners))
-            # The people go before the lines: a keep that holds one finishes first, and the lines delete sees its lines.
+            # The renewal above waited for every keep in flight, so the people delete sees the people each added.
             await people_deleted(connection, people)
             return MemoryErased(*[(await connection.execute(each)).rowcount for each in deletes])
 

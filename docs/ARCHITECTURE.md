@@ -72,8 +72,9 @@ flowchart LR
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
 - **Decisions** (`entries` <- `recall` <- `speech` <- `decision` <- `present` <- `due`) are pure: no process, network or
   clock. `config.py` alone owns the TOML's fields and refusals.
-- **The stores** (`memory.py`, its migrations in `src/personas/migrations`) are the history store, always,
-  and the line store with `[memory]`; `sweep.py` removes old lines.
+- **The stores** (`memory.py`, its migrations in `src/personas/migrations`, `tables.py` for the schema they read
+  and `people.py` for the one owner of the `people` table) are the history store, always, and the line store
+  with `[memory]`; `sweep.py` removes old lines.
 - **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the log, the ready
   marker (`readiness.py`) and the stores, each behind a narrow port so the loop is driven with scripted ones.
 - **Characters** (`src/characters/<name>.md`) are the agents' persona files, shipped in the image. Their
@@ -167,8 +168,9 @@ was present and whose relayed call made it, each unknown where the app gave none
 kept without. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
 never the account. A view's present is the window's present united with the view's audience, since one who
 left between the two reads still received the view, and is unknown where the window gave none. The keep
-resolves every account of a batch through one statement that locks the `people` rows in `(iss, sub)` order,
-as the erase does, so the two cannot wait on each other.
+resolves every account of a batch in one call that locks the `people` rows in `(iss, sub)` order, as the erase
+does, so the two cannot deadlock. A line keep also share-locks the agent's owner row first, so an erase of the
+agent waits for every keep in flight and deletes the `people` rows each added.
 
 The record is written in the same transaction as his history, under his generation, and the cut never drops
 a row of it: every entry his history takes is kept with the next write, even one that entered and left
@@ -201,8 +203,8 @@ the apps' tools and the gateway's budget bounds what the model then does. A turn
 app where the agent sits, so what is said in one app can lead to a call in another, and so can a lookup's
 result. Postgres holds content verbatim: names, lines, table states, tool arguments and answers, the
 views, calls and results of the record for as long as `lines_keep_days`. It also holds the account ids
-(issuer and subject) of the people at each entry an app serves them for, which it serves only to an agent
-account: once per agent in `people`, and as the app gave them in the history's entries until the cut. The
+(issuer and subject) of the people at each entry an app serves them for; an app serves them only to an agent
+account, and Postgres holds them once per agent in `people` and, until the cut, in the history's entries. The
 record names them by `people` id only, and they reach no prompt, log line, error or repr. Whoever holds the
 database password reads it. The runner sets no TLS mode, so the driver's defaults apply;
 encryption at rest and network access to the database are the platform's and unknown here. The model

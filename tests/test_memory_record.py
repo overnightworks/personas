@@ -49,6 +49,9 @@ from tests.support.postgres import (
     kept_record,
     people_by_subject,
     run_sql,
+    uncommitted,
+    uncommitted_behind_a_lock,
+    until_a_statement_waits,
 )
 from tests.support.standings import line, party
 
@@ -368,11 +371,30 @@ async def test_erasing_every_agent_deletes_every_people_row_and_keeps_every_mark
 @pytest.mark.parametrize(
     "erase", [lambda memory: memory.erase_agent(AGENT), lambda memory: memory.erase_all()], ids=["agent", "all"]
 )
-async def test_a_window_still_open_after_an_erase_keeps_only_the_lines_said_after_it(store, database, erase):
-    await store.keep(a_read_in(a_visit(VISIT), line(1, "before"), line(2, "before too")))
+async def test_an_erase_waits_for_a_keep_in_flight_and_deletes_the_person_it_added(store, database, erase):
+    ada, bo = two_people()
+    run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608
+    with uncommitted_behind_a_lock(database, "lines", []) as commit:
+        keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
+        await until_a_statement_waits(database)
+        erasing = asyncio.create_task(erase(PostgresMemory(database)))
+        await until_a_statement_waits(database, count=2)
+        commit()
+    await asyncio.gather(keeping, erasing)
+
+    assert kept_people(database, "id") == []
+    assert kept_lines(database, "seq") == []
+
+
+@pytest.mark.parametrize(
+    "erase", [lambda memory: memory.erase_agent(AGENT), lambda memory: memory.erase_all()], ids=["agent", "all"]
+)
+@pytest.mark.parametrize("visit", [VISIT, "visit\x00one"], ids=["plain generation", "generation with a NUL"])
+async def test_a_window_still_open_after_an_erase_keeps_only_the_lines_said_after_it(store, database, erase, visit):
+    await store.keep(a_read_in(a_visit(visit), line(1, "before"), line(2, "before too")))
     await erase(PostgresMemory(database))
 
-    await store.keep(a_read_in(a_visit(VISIT), line(1, "before"), line(2, "before too"), line(3, "after")))
+    await store.keep(a_read_in(a_visit(visit), line(1, "before"), line(2, "before too"), line(3, "after")))
 
     assert kept_lines(database, "text") == [("after",)]
 
@@ -386,13 +408,39 @@ async def test_a_new_visit_keeps_its_whole_window_and_the_mark_moves_to_it(store
     assert kept_marks(database, "generation, seq") == [("another", 2)]
 
 
-async def test_a_window_read_again_in_its_visit_moves_the_mark_only_forward(store, database):
+async def test_a_window_read_again_at_or_below_its_mark_keeps_nothing_and_leaves_the_mark(store, database):
     await store.keep(a_read_in(a_visit(VISIT), line(1, "one"), line(2, "two"), line(3, "three")))
 
     await store.keep(a_read_in(a_visit(VISIT), line(1, "one"), line(2, "two")))
 
     assert kept_marks(database, "generation, seq") == [(VISIT, 3)]
     assert len(kept_lines(database, "text")) == 3
+
+
+async def test_a_keep_that_meets_a_mark_another_pod_moved_further_in_its_visit_leaves_the_mark_where_it_is(
+    store, database
+):
+    marked_at_five = (
+        f"INSERT INTO read_marks (client_id, app, place_kind, place_id, generation, seq)"  # noqa: S608
+        f" VALUES ('{AGENT}', '{APP}', 'call', '{PLACE_ID}', '{VISIT}', 5)"
+    )
+    with uncommitted(database, [marked_at_five]) as commit:
+        keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), *(line(seq, "x") for seq in range(1, 5)))))
+        await until_a_statement_waits(database)
+        commit()
+    await keeping
+
+    assert kept_marks(database, "generation, seq") == [(VISIT, 5)]
+
+
+async def test_a_keep_adds_the_people_of_its_window_in_account_order_whatever_order_the_app_names_them(store, database):
+    late, early = "zz" + secrets.token_hex(8), "aa" + secrets.token_hex(8)
+    stamped = line(1, "stamped", by=party(late), audience=(party(late), party(early)))
+
+    await store.keep(a_read_in(a_visit(VISIT), stamped))
+
+    ids = people_by_subject(database, AGENT)
+    assert ids[early] < ids[late]
 
 
 async def test_two_stores_keeping_the_same_window_at_once_keep_each_line_once(database):
