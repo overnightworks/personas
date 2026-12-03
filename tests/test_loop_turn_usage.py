@@ -17,7 +17,7 @@ from tests.support.logs import lines_of
 from tests.support.pictures import a_picture, base64_of
 from tests.support.skills import SONGMAKER, skilled
 from tests.support.standings import AGENT_SUBJECT, active
-from tests.support.voice import HOLD_ID, THREE_SENTENCES, a_voice_call, holding_sentence_ends, play_out
+from tests.support.voice import HOLD_ID, SAID, THREE_SENTENCES, a_voice_call, decided, holding_sentence_ends, play_out
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -247,3 +247,20 @@ async def test_the_text_that_tells_him_he_went_on_counts_in_no_new_bytes(runner,
     _, spoke, went_on, next_turn = lines_of(caplog.get_records("call"), "turn.ended")
 
     assert history_before(next_turn) == spoke["told_bytes"] + went_on["told_new_bytes"]
+
+
+async def test_the_text_that_tells_him_of_a_hold_counts_in_no_new_bytes(runner, caplog):
+    """LOG-44."""
+    await a_voice_call(runner, completion("block"), completion("plain"), completion(ANSWER), completion("[silent]"))
+    for count in (1, 2):
+        say_in_the_call(runner, ADDRESSED, spoken=True)
+        await runner.reports.until_a_turn_ended(count=count)
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await decided(runner)
+    await runner.reports.until_a_turn_ended(count=3)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.reports.until_a_turn_ended(count=4)
+
+    _, plain, held, next_turn = lines_of(caplog.get_records("call"), "turn.ended")
+
+    assert history_before(next_turn) == plain["told_bytes"] + held["told_new_bytes"]
