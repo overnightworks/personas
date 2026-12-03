@@ -237,13 +237,21 @@ async def test_a_401_after_a_served_pass_is_a_first_one_again_with_the_token_sti
     assert Event.SUSPENDED not in {event for event, _ in runner.reports.reported()}
 
 
-def arranged_for_a_request_of_a_turn(runner, method, *rounds):
-    """The own app's request the turn makes at ``method``: ``skills/get`` is the model's read, ``tools/list`` the
-    turn's setup. Its model rounds are what the gateway answers once that request went through."""
+REQUEST_IDS = ["the block's skill read", "the model's skill read", "the tool list"]
+
+
+async def restarted_for_a_request_of_a_turn(runner, method, after_a_block, *rounds):
+    """The own app's request the turn makes at ``method``: ``skills/get`` is the skill read of the turn's block, or,
+    once a first turn appended the block, the model's own read; ``tools/list`` is the turn's setup. Its model rounds
+    are what the gateway answers once that request went through."""
     if method == SKILLS_GET:
         runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
         rounds = (tool_round(reading(HOPIN)), *rounds)
-    runner.gateway = Gateway(*rounds)
+    runner.gateway = Gateway(*([completion("first")] if after_a_block else []), *rounds)
+    await restarted_in_the_call(runner)
+    if after_a_block:
+        say_in_the_call(runner, ADDRESSED)
+        await runner.reports.until_a_turn_completed()
 
 
 async def unauthorized(reply):
@@ -258,12 +266,17 @@ def saying_in_the_call(text):
     return (tool_round(tool_call("say-0", SAY_TOOL, {"place": PLACE_ID, "text": text})), completion("[silent]"))
 
 
-@pytest.mark.parametrize(("method", "model_requests"), [(SKILLS_GET, 2), (LIST_TOOLS, 0)])
+@pytest.mark.parametrize(
+    ("method", "after_a_block", "model_requests"),
+    [(SKILLS_GET, False, 0), (SKILLS_GET, True, 2), (LIST_TOOLS, False, 0)],
+    ids=REQUEST_IDS,
+)
 async def test_a_401_that_persists_on_a_request_of_a_turn_to_its_own_app_suspends_the_loop_after_one_renewal(
-    runner, method, model_requests
+    runner, method, after_a_block, model_requests
 ):
-    arranged_for_a_request_of_a_turn(runner, method, tool_round(reading(HOPIN)), completion("done"))
-    await restarted_in_the_call(runner)
+    await restarted_for_a_request_of_a_turn(
+        runner, method, after_a_block, tool_round(reading(HOPIN)), completion("done")
+    )
     issued = len(runner.realm.issued)
     runner.app.refuse_with = HTTPStatus.UNAUTHORIZED
     runner.app.refused_method = method
@@ -272,15 +285,16 @@ async def test_a_401_that_persists_on_a_request_of_a_turn_to_its_own_app_suspend
 
     assert (Event.SUSPENDED, status_code(HTTPStatus.UNAUTHORIZED)) in runner.reports.reported(started=False)
     assert len(runner.realm.issued) == issued + 1
-    assert runner.gateway.arrivals == model_requests
+    assert runner.gateway.arrivals == model_requests + after_a_block
 
 
-@pytest.mark.parametrize("method", [SKILLS_GET, LIST_TOOLS])
+@pytest.mark.parametrize(
+    ("method", "after_a_block"), [(SKILLS_GET, False), (SKILLS_GET, True), (LIST_TOOLS, False)], ids=REQUEST_IDS
+)
 async def test_a_single_401_on_a_request_of_a_turn_renews_once_and_the_line_is_answered_once_without_a_new_line(
-    runner, method
+    runner, method, after_a_block
 ):
-    arranged_for_a_request_of_a_turn(runner, method, *saying_in_the_call("the answer"))
-    await restarted_in_the_call(runner)
+    await restarted_for_a_request_of_a_turn(runner, method, after_a_block, *saying_in_the_call("the answer"))
     issued = len(runner.realm.issued)
     runner.app.script(method, unauthorized)
     say_in_the_call(runner, ADDRESSED)
