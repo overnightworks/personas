@@ -33,6 +33,8 @@ WRAPPER = "scripts/test_postgres.sh"
 DATABASE_NAME_BYTES = 8
 LOOPBACK = "127.0.0.1"
 FORWARD_CHUNK_BYTES = 65536
+STAMP_COLUMNS = "speaker_id, audience, present, origin"
+"""The four columns of a kept row that name its parties."""
 
 
 def server_url() -> URL:
@@ -115,6 +117,12 @@ def kept_record(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]
 def kept_people(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
     """The rows of the people table, read with plain SQL in the order of agent and id."""
     return _rows_of(target, f"SELECT {columns} FROM people ORDER BY client_id, id")  # noqa: S608 - test-chosen column names
+
+
+def people_by_subject(target: DatabaseTarget, client_id: str | None = None) -> dict[str, int]:
+    """The id of each account's people row, by its subject, of one agent or of all of them."""
+    rows = kept_people(target, "client_id, sub, id")
+    return {str(sub): int(str(person)) for owner, sub, person in rows if client_id in (None, owner)}
 
 
 def kept_marks(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:

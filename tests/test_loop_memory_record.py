@@ -23,7 +23,7 @@ from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, at_table, bounded_history, url_of
 from tests.support.logs import formatted
 from tests.support.ownership import KeptHistories
-from tests.support.postgres import kept_lines, kept_people, kept_record
+from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_record, people_by_subject
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import party
 
@@ -100,9 +100,6 @@ async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dr
     assert (call["tool"], call["arguments"]["text"]) == ("say", call_word)
 
 
-CIRCLE = "speaker_id, audience, present, origin"
-
-
 @dataclass(frozen=True)
 class Subjects:
     """The accounts of one scenario, generated for it: Ada speaks to Bo, Cy is also there, Bo's agent relays it."""
@@ -127,10 +124,6 @@ async def said_in_the_call_and_taken(app, **stamps) -> None:
     await settled(app)
 
 
-def people_by_sub(database) -> dict[str, int]:
-    return {str(sub): int(str(person)) for sub, person in kept_people(database, "sub, id")}
-
-
 async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_was_present_by_people_id(
     runner, lines, database
 ):
@@ -141,10 +134,10 @@ async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_
 
     await said_in_the_call_and_taken(runner.app, **people.stamps())
 
-    ids = people_by_sub(database)
+    ids = people_by_subject(database)
     ada, bo, cy = (ids[each] for each in people.all())
     person, agent = (lambda who: {"people_id": who, "kind": "person"}), {"people_id": bo, "kind": "agent"}
-    assert kept_lines(database, CIRCLE) == [
+    assert kept_lines(database, STAMP_COLUMNS) == [
         (person(ada), [person(ada), person(bo)], [person(ada), person(bo), person(cy)], agent)
     ]
 
@@ -155,7 +148,7 @@ async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_p
 
     await said_in_the_call_and_taken(runner.app, **Subjects().stamps())
 
-    assert kept_lines(database, CIRCLE) == [(None, None, None, None)]
+    assert kept_lines(database, STAMP_COLUMNS) == [(None, None, None, None)]
     assert kept_people(database, "id") == []
 
 
@@ -174,7 +167,7 @@ async def test_a_view_row_is_present_where_the_window_was_united_with_those_the_
     await runner.gateway.until_turns(1, why="view")
     await runner.reports.until_a_turn_completed()
 
-    ids = people_by_sub(database)
+    ids = people_by_subject(database)
     ((audience, present),) = [
         (each[1], each[2]) for each in kept_record(database, "kind, audience, present") if each[0] == "view"
     ]

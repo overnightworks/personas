@@ -24,6 +24,7 @@ from personas.main import (
 )
 from tests.support.pods import ENTRY_POINT_CALL
 from tests.support.postgres import (
+    STAMP_COLUMNS,
     at_an_unknown_revision,
     kept_lines,
     kept_marks,
@@ -120,9 +121,8 @@ def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp
 
     migrate(files, monkeypatch)
 
-    stamps = "speaker_id, audience, present, origin"
-    assert kept_lines(target, f"client_id, {stamps}") == [("a", None, None, None, None)]
-    assert kept_record(target, f"client_id, {stamps}") == [("a", None, None, None, None)]
+    assert kept_lines(target, f"client_id, {STAMP_COLUMNS}") == [("a", None, None, None, None)]
+    assert kept_record(target, f"client_id, {STAMP_COLUMNS}") == [("a", None, None, None, None)]
     assert (kept_people(target, "id"), kept_marks(target, "client_id")) == ([], [])
 
 
