@@ -110,7 +110,6 @@ events and their fields. A test cites each rule by its ID at the start of its do
   `cache_write_tokens` and `output_tokens`, and `model_request_count`; otherwise all five are absent, never
   zero.
 - LOG-41: Of a turn that sent a model request, `told_new_bytes`: the part of `told_bytes` its own span of his history
-  made. What the turn appends after it counts in `told_bytes` only; a skill block's rounds count once, in the next
-  answered turn's `told_new_bytes`.
+  made. What the turn appends after it counts in `told_bytes` only; a skill block's rounds count in the next turn's.
 
 The counts change nothing the runner does.
