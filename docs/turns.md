@@ -312,17 +312,20 @@ An entry has its app and the time he took it (`at`), and is one of:
 ## Turn state
 
 - TURNS-43: Through the app's `set_turn_state` a turn states at its place that it is thinking before its first round,
-  and once it ends what its end calls for: that his turns answer after an answer, the gateway's refusal
-  (`budget_spent`, `busy`, `not_enabled`) after one, `unavailable` after any failure. A cancelled turn
-  states again what the last turn end in this seat stated, that his turns answer when none did; so does a
-  turn the runner's stop cuts, on a session of its own within the first half of `cancel_margin_seconds`, so his figure
-  is not left thinking, and his last write takes the second half; a statement the app has not answered within the
-  first half is cut and kept as unanswered with the cancelled code, which the last write keeps. At a seat he no
-  longer holds nothing is stated. One app's statements go out in order, so a
-  turn's thinking never overtakes the end of the turn before it; a refused or failed statement, or one the app
-  does not answer within its `call_seconds`, is logged as `turn_state.failed` and the turn goes on. A seat
-  whose app answers that it serves no `set_turn_state` is logged once and gets no more statements until he
-  no longer holds it; a new seat at the same place starts with nothing stated.
+  and once it ends what its end calls for.
+- TURNS-110: A turn's end states that his turns answer after an answer, the gateway's refusal (`budget_spent`, `busy`,
+  `not_enabled`) after one, `unavailable` after any failure.
+- TURNS-111: A cancelled turn states again what the last turn end in this seat stated, that his turns answer when none
+  did; at a seat he no longer holds nothing is stated.
+- TURNS-112: A turn the runner's stop cuts states it again on a session of its own within the first half of
+  `cancel_margin_seconds`, so his figure is not left thinking; his last write takes the second half.
+- TURNS-113: A stop statement the app has not answered within the first half is cut and kept as unanswered with the
+  cancelled code, which the last write keeps.
+- TURNS-114: One app's statements go out in order, so a turn's thinking never overtakes the end of the turn before it.
+- TURNS-115: A refused or failed statement, or one the app does not answer within its `call_seconds`, is logged as
+  `turn_state.failed` and the turn goes on.
+- TURNS-116: A seat whose app answers that it serves no `set_turn_state` is logged once and gets no more statements
+  until he no longer holds it; a new seat at the same place starts with nothing stated.
 - TURNS-44: Once the loop stops taking turns in an app, at a suspension or a backoff past its first retry, it states
   `unavailable` at each seat he holds there, on a session of its own while it waits to retry; a blip that
   recovers on its first retry states nothing. The next full pass of standing, accepts and windows states

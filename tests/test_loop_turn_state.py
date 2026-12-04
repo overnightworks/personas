@@ -124,7 +124,7 @@ async def test_a_turn_states_thinking_at_its_place_before_its_first_round_and_it
     ids=["answered", "budget spent", "busy", "failed"],
 )
 async def test_a_turn_ends_its_thinking_with_none_after_an_answer_or_its_stops_outcome(runner, replies, stopped):
-    """TURNS-43."""
+    """TURNS-110."""
     runner.gateway = Gateway(*replies)
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
@@ -150,7 +150,7 @@ async def test_a_turn_ends_its_thinking_with_none_after_an_answer_or_its_stops_o
 async def test_a_cancelled_turn_ends_its_thinking_with_the_last_turn_end_at_its_seat(
     runner, replies, turns, earlier, restated
 ):
-    """TURNS-43."""
+    """TURNS-111."""
     runner.gateway = Gateway(*replies)
     runner.gateway.hold_request(turns)
     await restarted_in_the_call(runner)
@@ -165,7 +165,7 @@ async def test_a_cancelled_turn_ends_its_thinking_with_the_last_turn_end_at_its_
 
 
 async def test_a_turn_cancelled_because_his_seat_ended_states_no_end(runner):
-    """TURNS-43."""
+    """TURNS-111, TURNS-114."""
     await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
 
     runner.app.stand(SUBJECT)
@@ -183,7 +183,7 @@ async def test_a_turn_cancelled_because_his_seat_ended_states_no_end(runner):
 
 
 async def test_a_turn_cancelled_while_its_thinking_waits_still_ends_its_thinking(runner):
-    """TURNS-43."""
+    """TURNS-111."""
     entered, released = asyncio.Event(), asyncio.Event()
 
     async def fails_once_released(reply: AppReply) -> None:
@@ -227,7 +227,7 @@ def fails_every_statement(runner) -> None:
     ids=["refused", "failed"],
 )
 async def test_a_statement_the_app_refuses_or_fails_is_logged_and_the_turn_goes_on(runner, breaks, reported):
-    """TURNS-43, LOG-34."""
+    """TURNS-115, LOG-34."""
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     breaks(runner)
@@ -509,7 +509,7 @@ async def test_the_runners_stop_that_cuts_a_statement_in_flight_logs_it_as_lost_
 
 @EARLIER_ENDS
 async def test_the_runners_stop_ends_the_thinking_of_the_turn_it_cuts_with_his_last_end(runner, replies, earlier, last):
-    """TURNS-43."""
+    """TURNS-112."""
     await in_the_call_after(runner, replies)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     runner.gateway.hold_request(1)
@@ -524,7 +524,7 @@ async def test_the_runners_stop_ends_the_thinking_of_the_turn_it_cuts_with_his_l
 
 
 async def test_a_stops_statement_that_does_not_go_out_within_its_margin_is_logged_and_the_agent_still_ends(runner):
-    """TURNS-43, LOG-34."""
+    """TURNS-113, LOG-47."""
     runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=0.05))
     await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
@@ -546,7 +546,7 @@ class HistoriesYieldingOnWrite(KeptHistories):
 
 
 async def test_a_stops_statement_cut_by_its_share_of_the_margin_is_kept_as_cancelled_by_the_last_write(runner):
-    """TURNS-109, TURNS-43."""
+    """TURNS-109, TURNS-113."""
     runner.histories = HistoriesYieldingOnWrite()
     runner.remember_in(ScriptedStore())
     runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=0.4))
@@ -569,7 +569,7 @@ async def test_a_stops_statement_cut_by_its_share_of_the_margin_is_kept_as_cance
 
 @pytest.mark.parametrize("status", [HTTPStatus.BAD_REQUEST, HTTPStatus.OK], ids=["error status", "success status"])
 async def test_a_seat_whose_app_answers_an_unknown_tool_gets_no_more_statements_after_one_line(runner, status):
-    """TURNS-43, LOG-34."""
+    """TURNS-116, LOG-34."""
     runner.app.script(SET_TURN_STATE_TOOL, partial(answers_invalid_params, status=status))
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER), *says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
@@ -582,7 +582,7 @@ async def test_a_seat_whose_app_answers_an_unknown_tool_gets_no_more_statements_
 
 
 async def test_a_statement_the_app_does_not_answer_in_time_is_logged_as_failed_and_the_turns_round_starts(runner):
-    """TURNS-43, LOG-34."""
+    """TURNS-115, LOG-34."""
     runner.bound_listening_calls_to(SHORT_CALL_SECONDS)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
@@ -596,7 +596,7 @@ async def test_a_statement_the_app_does_not_answer_in_time_is_logged_as_failed_a
 
 
 async def test_a_new_seat_at_the_place_of_a_seat_whose_app_served_no_statement_starts_with_nothing_stated(runner):
-    """TURNS-43."""
+    """TURNS-116."""
     runner.app.script(SET_TURN_STATE_TOOL, partial(answers_invalid_params, status=HTTPStatus.BAD_REQUEST))
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER), *says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
@@ -695,7 +695,7 @@ def opener_failing_while(stopping: asyncio.Event, defect: Exception):
 
 
 async def test_a_defect_in_a_stops_statement_still_writes_the_turn_the_stop_cut(runner):
-    """TURNS-38, TURNS-43."""
+    """TURNS-38, TURNS-112."""
     stopping = asyncio.Event()
     defect = ValueError("a defect")
     runner.open_session = opener_failing_while(stopping, defect)

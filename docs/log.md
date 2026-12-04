@@ -56,8 +56,11 @@ events and their fields. A test cites each rule by its ID at the start of its do
 | LOG-23 | `agent.lost` | a pod stops an agent it served | `reason`: `hold_lost`, `generation_stale` or the store's code |
 | LOG-24 | `agent.stop_overran` | an agent took longer than `cancel_margin_seconds` to stop | the agent only |
 | LOG-25 | `runner.stop_cut` | the runner had not stopped `stop_seconds` after a SIGTERM and ends at once | none; no agent or app |
-| LOG-34 | `turn_state.failed` | the app refused or failed a statement of his turns at a place, or a stop statement the app has not answered within the first half of `cancel_margin_seconds` is cut and kept as unanswered with the cancelled code | `reason` (the app's refusal code, the failed call's reason, `invalid_params` for a tool the app does not serve, `network` for a stop statement cut at the first half); `status` and `mcp_method` when a call failed |
+| LOG-34 | `turn_state.failed` | the app refused or failed a statement of his turns at a place | `reason` (the app's refusal code, the failed call's reason, `invalid_params` for a tool it does not serve); `status` and `mcp_method` when a call failed |
 | LOG-35 | `turn_state.lost` | a statement whose answer was lost when its session ended on another call's failure or on the runner's stop; the runner recovers on its own, since the next full pass states it again, and the stop states each seat's last end again within its margin, so it logs at info, once for the statement and not again for that restatement | none |
+
+- LOG-47: A stop statement the app has not answered within the first half of `cancel_margin_seconds` is cut, kept as
+  unanswered with the cancelled code and logged as `turn_state.failed` with the `reason` `network`.
 
 - LOG-26: A `status` is the integer of an error status, absent for a JSON-RPC error sent with a success status. A
   `reason` of a failed call is a standard JSON-RPC error or a known media type by name, else one fixed word,
