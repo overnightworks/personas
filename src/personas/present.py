@@ -33,7 +33,6 @@ from personas.entries import (
     ViewSeen,
     Visit,
     entry_size,
-    is_his_own,
     is_told,
     newest_that_fit,
     told_bytes,
@@ -58,7 +57,8 @@ def _holds_revision(entries: Iterable[Entry], view: ViewSeen) -> bool:
 
 
 def _not_his_own(entry: Entry) -> bool:
-    return is_told(entry) and not is_his_own(entry)
+    """Whether the entry is a line someone else said or did; a view's revision alone is no line."""
+    return isinstance(entry, KeptLine) and not entry.own
 
 
 @dataclass(frozen=True)
@@ -167,8 +167,9 @@ def _entered_since(current: History, taken: int) -> tuple[Entry, ...]:
 
 
 def arrived_since(current: History, admitted: History) -> Arrived | None:
-    """What entered ``current`` since ``admitted``, an earlier value of the same history, when any of it is not his own;
-    otherwise ``None``. His own lines, his acts, his spoken sentences and his skills alone arrive as nothing."""
+    """What entered ``current`` since ``admitted``, an earlier value of the same history, when any of it is a line not
+    his own; otherwise ``None``. His own lines, his acts, his spoken sentences, his skills and a view's revision alone
+    arrive as nothing."""
     if current.heard == admitted.heard:
         return None
     return Arrived(_entered_since(current, admitted.taken), current.left_out > admitted.taken)

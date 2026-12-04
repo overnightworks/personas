@@ -61,7 +61,7 @@ class Calls:
 
 @dataclass
 class HoldBack:
-    """Whether a call of the turn is held back: once, when an entry not his own entered his history since the turn's
+    """Whether a call of the turn is held back: once, when a line not his own entered his history since the turn's
     admission, and again when people said words over him that no round told him."""
 
     admitted: History = field(repr=False)
