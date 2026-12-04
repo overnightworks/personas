@@ -200,14 +200,14 @@ An entry has its app and the time he took it (`at`), and is one of:
   only `…` counts as none.
 - TURNS-30: While a spoken turn of his runs at the place, a round beside his parked run is told his history and, once per
   hold id, what was said over him, where every listener heard his sentence to (the part heard and the rest; the
-  whole sentence as unknown when the app cannot tell how far it was heard), his unsaid sentences and his waiting call. A hold the app states no place
-  for is told to no turn: the turn that would tell it fails.
-  Otherwise, once words were said over him or their record is gone, the hold makes the place due for its lines,
-  and that turn is told the hold first. A round or turn told a hold runs on `hold_model` when set. A wordless hold
-  is told to no round and makes no place due. The result of a call or skill read that goes out after a hold went on
-  by itself, or else the next round or turn, once per window generation and hold id, tells that a sound without
-  words held him and he went on (`{"went_on": true}`, a line after the call's or skill's own result in the first
-  case); the runner never sends that id.
+  whole sentence as unknown when the app cannot tell how far it was heard), his unsaid sentences and his waiting call.
+- TURNS-91: A hold the app states no place for is told to no turn: the turn that would tell it fails.
+- TURNS-92: Once words were said over him or their record is gone, the hold makes the place due for its lines, and that
+  turn is told the hold first. A round or turn told a hold runs on `hold_model` when set. A wordless hold is told to
+  no round and makes no place due.
+- TURNS-93: The result of a call or skill read that goes out after a hold went on by itself, or else the next round or
+  turn, once per window generation and hold id, tells that a sound without words held him and he went on
+  (`{"went_on": true}`, a line after the call's or skill's own result in the first case); the runner never sends that id.
 - TURNS-31: He calls `continue_speaking(id)` to go on or `stop_speaking(id)` to drop the rest: no unsent sentence is spoken and a waiting call is never sent. His unsaid sentences include an ended turn's still waiting at the place.
 - TURNS-85: `continue_speaking(id, finish)` plays only the rest of the sentence he was held in and drops what he had not said, as a stop does once the app took it; the hold is logged `finished`.
 - TURNS-86: An app whose `continue_speaking` declares no `finish` is sent nothing. That is no decision: his call is told the app does not serve it, he decides again, and nothing is logged.

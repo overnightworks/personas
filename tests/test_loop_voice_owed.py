@@ -153,7 +153,7 @@ async def test_a_later_spoken_turns_first_sentence_drops_the_unsent_rest_and_que
 async def test_a_hold_over_his_last_sentence_after_the_turn_ended_is_decided_by_the_turn_it_makes_due_at_once(
     runner, tool, cut
 ):
-    """TURNS-30, TURNS-31."""
+    """TURNS-92, TURNS-31."""
     await a_last_sentence_that_plays(runner, deciding(tool), completion("[silent]"))
 
     runner.app.hold_places[PLACE_ID] = hold_place(ANSWER, None)

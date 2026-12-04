@@ -78,7 +78,7 @@ async def test_a_hold_is_told_once_with_what_was_said_over_him_and_what_he_had_n
 
 
 async def test_a_hold_the_app_states_no_place_for_is_told_to_no_round_and_fails_the_turn(runner):
-    """TURNS-30."""
+    """TURNS-91."""
     runner.app.hold_places[PLACE_ID] = None
     await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion())
 
@@ -461,7 +461,7 @@ async def test_a_speaking_tool_called_in_a_written_turn_is_answered_apart_and_ne
 
 @pytest.mark.parametrize("hold_model", ["text/hold-low", None], ids=["set", "unset"])
 async def test_the_round_runs_on_the_hold_model_when_one_is_set_and_on_his_own_model_otherwise(runner, hold_model):
-    """TURNS-30, CONFIG-17."""
+    """TURNS-92, CONFIG-17."""
     runner.config = replace(
         runner.config, agents=tuple(replace(each, hold_model=hold_model) for each in runner.config.agents)
     )

@@ -58,7 +58,7 @@ async def another_turn(runner) -> None:
 
 
 async def test_a_wordless_hold_starts_no_decision_and_his_waiting_call_waits(runner):
-    """TURNS-30, TURNS-31, TURNS-55."""
+    """TURNS-92, TURNS-31, TURNS-55."""
     await calling_while_held(runner, completion(), wordless=True, words=False)
     await settled(runner.app)
 
@@ -68,7 +68,7 @@ async def test_a_wordless_hold_starts_no_decision_and_his_waiting_call_waits(run
 
 
 async def test_a_hold_whose_only_partial_is_an_ellipsis_starts_no_decision(runner):
-    """TURNS-30."""
+    """TURNS-92."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(THREE_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion())
     say_in_the_call(runner, ADDRESSED, spoken=True)
@@ -80,7 +80,7 @@ async def test_a_hold_whose_only_partial_is_an_ellipsis_starts_no_decision(runne
 
 
 async def test_at_its_going_on_the_result_of_his_waiting_call_tells_he_went_on_and_no_later_turn_does(runner):
-    """TURNS-29, TURNS-31, TURNS-55."""
+    """TURNS-29, TURNS-31, TURNS-55, TURNS-93."""
     await calling_while_held(
         runner, completion("[silent]"), completion("[silent]"), completion("[silent]"), wordless=True, words=False
     )
@@ -157,7 +157,7 @@ async def test_a_round_at_a_hold_with_words_after_his_going_on_is_not_told_again
 
 
 async def test_at_its_going_on_the_next_turn_is_told_he_went_on_once_when_no_call_waited(runner):
-    """TURNS-29, TURNS-31, TURNS-55."""
+    """TURNS-29, TURNS-31, TURNS-55, TURNS-93."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(THREE_SENTENCES), *[completion("[silent]")] * 3)
     say_in_the_call(runner, ADDRESSED, spoken=True)
@@ -175,7 +175,7 @@ async def test_at_its_going_on_the_next_turn_is_told_he_went_on_once_when_no_cal
 
 
 async def test_at_its_going_on_a_round_at_a_hold_with_words_is_told_he_went_on_once_when_no_call_waited(runner):
-    """TURNS-29, TURNS-47."""
+    """TURNS-29, TURNS-47, TURNS-93."""
     holding_sentence_ends(runner)
     await a_voice_call(
         runner,
@@ -208,7 +208,7 @@ async def test_at_its_going_on_a_round_at_a_hold_with_words_is_told_he_went_on_o
 async def test_at_its_going_on_the_result_of_a_skill_read_tells_he_went_on_once_and_no_later_call_round_or_turn_does(
     runner,
 ):
-    """TURNS-29, TURNS-30."""
+    """TURNS-29, TURNS-93."""
     runner.app.shelf = Shelf({"hopin": a_skill_file("hopin")})
     entered, released = asyncio.Event(), asyncio.Event()
 
@@ -240,7 +240,7 @@ async def test_at_its_going_on_the_result_of_a_skill_read_tells_he_went_on_once_
 
 
 async def test_at_its_going_on_the_result_of_a_waiting_call_to_another_app_tells_he_went_on_once(runner, songmaker):
-    """TURNS-29, TURNS-31, TURNS-55."""
+    """TURNS-29, TURNS-31, TURNS-55, TURNS-93."""
     entered, released = asyncio.Event(), asyncio.Event()
     songmaker.script(CALL, answers_once_released(entered, released, "made"))
     await a_voice_call(
@@ -264,7 +264,7 @@ async def test_at_its_going_on_the_result_of_a_waiting_call_to_another_app_tells
 
 
 async def test_a_word_said_over_a_wordless_hold_makes_it_decided_as_any_hold(runner):
-    """TURNS-29, TURNS-30."""
+    """TURNS-29, TURNS-93."""
     await calling_while_held(
         runner, deciding(CONTINUE_SPEAKING_TOOL), completion(), completion(), wordless=True, words=False
     )
