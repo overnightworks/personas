@@ -10,12 +10,14 @@ import signal
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING
 
 import anyio
 import httpx2
 import pytest
+from agents.backend.fake_gateway import completion
 from agents.backend.gateway import GatewayBackend
+from agents.tools import HandTool, ToolDeclaration
 from agents.turn import Principal
 from agents.turn_events import FinalEvent
 from logline import current_traceparent, unit_trace
@@ -40,11 +42,13 @@ from personas.readiness import FileReadyMarker
 from personas.reporting import Event, log_state_change
 from personas.sweep import Swept
 from personas.tokens import HttpTokenSource
+from tests.support.configfiles import GATEWAY_ORIGIN
 from tests.support.fakes import FakeClock, credentials
 from tests.support.gateway import Gateway, says
 from tests.support.hopin import FakeApp, trace_id_of
+from tests.support.loopback import over_http, serving
 from tests.support.ownership import AllAgentsOwned
-from tests.support.realm import FakeRealm
+from tests.support.realm import API_GROUP, FakeRealm
 from tests.support.standings import AGENT_SUBJECT, active, invited
 
 pytestmark = pytest.mark.integration
@@ -56,8 +60,6 @@ if TYPE_CHECKING:
 
     from agents.agent_file import TurnRequest
     from agents.backend import TurnEvent, TurnPerson
-    from agents.config import AgentConfig
-    from agents.tools import HandTool
 
     from personas.config import AppTarget, Config
     from personas.entries import WindowRead
@@ -485,53 +487,45 @@ def test_an_addressed_line_gets_one_say_through_the_entry_point_and_nothing_secr
         assert held not in logged
 
 
-class RecordedGatewayBackend(GatewayBackend):
-    """A gateway backend that records what it was built from and runs no request."""
-
-    built: ClassVar[list[tuple[AgentConfig, list[HandTool]]]] = []
-
-    def __init__(self, config: AgentConfig, *, tools: Iterable[HandTool] = ()) -> None:
-        super().__init__(config)
-        self.built.append((config, list(tools)))
-
-    async def run(self, request, person):
-        return
-        yield
-
-
 @pytest.mark.parametrize("binds_tools", [True, False], ids=["tools bound", "lifecycle only"])
 def test_the_real_boundaries_run_turns_through_the_gateway_exactly_when_the_configuration_has_one(
-    files, restored_logging, monkeypatch, binds_tools
+    files, restored_logging, binds_tools
 ):
-    files.text = files.valid_text(binds_tools=binds_tools)
-    config = load_config(files.write())
-    monkeypatch.setattr(RecordedGatewayBackend, "built", [])
-    monkeypatch.setattr("personas.model_gate.GatewayBackend", RecordedGatewayBackend)
-    given_tools = [object()]
+    declared = ToolDeclaration(name="look_around", description="Look around.", parameters={"type": "object"})
+    gateway = Gateway(completion("done"))
 
-    async def open_a_request() -> bool:
-        async with real_boundaries(config, FileReadyMarker(config.ready_file)) as boundaries:
-            if boundaries.gate is None:
-                return False
-            call = TurnCall(
-                Principal(iss="https://issuer.test", sub="subject"),
-                lambda: asyncio.sleep(0, frozenset()),
-                {},
-                (),
-                frozenset(),
-                None,
-                False,
-                None,
-            )
-            persona = config.agents[0].persona
-            assert persona is not None
-            told = Told((), (user_message("hello"),), range(1))
-            async with boundaries.gate.of(persona).events(call, told, given_tools):
-                pass
-            return True
+    async def never_called(principal, arguments):
+        raise AssertionError("the model called no tool")
 
-    assert asyncio.run(open_a_request()) is binds_tools
-    assert RecordedGatewayBackend.built == ([(config.gateway, given_tools)] if binds_tools else [])
+    async def open_a_request() -> None:
+        async with serving(over_http(gateway, GATEWAY_ORIGIN)) as origin:
+            files.text = files.valid_text(binds_tools=binds_tools).replace(GATEWAY_ORIGIN, origin)
+            config = load_config(files.write())
+            async with real_boundaries(config, FileReadyMarker(config.ready_file)) as boundaries:
+                if boundaries.gate is None:
+                    return
+                persona = config.agents[0].persona
+                assert persona is not None
+                call = TurnCall(
+                    Principal(iss="https://issuer.test", sub="subject"),
+                    lambda: asyncio.sleep(0, frozenset({API_GROUP})),
+                    {},
+                    (declared,),
+                    frozenset(),
+                    1,
+                    False,
+                    None,
+                )
+                told = Told((), (user_message("hello"),), range(1))
+                async with boundaries.gate.of(persona).events(call, told, [HandTool(declared, never_called)]) as events:
+                    async for _ in events:
+                        pass
+                assert gateway.body_of(1)["model"] == persona.model
+                assert gateway.offered_tools() == [declared.name]
+
+    asyncio.run(open_a_request())
+
+    assert len(gateway.requests) == (1 if binds_tools else 0)
 
 
 class ReadyTooEarlyError(Exception):
