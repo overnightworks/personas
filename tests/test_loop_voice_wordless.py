@@ -80,7 +80,7 @@ async def test_a_hold_whose_only_partial_is_an_ellipsis_starts_no_decision(runne
 
 
 async def test_at_its_going_on_the_result_of_his_waiting_call_tells_he_went_on_and_no_later_turn_does(runner):
-    """TURNS-29, TURNS-31, TURNS-55, TURNS-93, TURNS-98, TURNS-99."""
+    """TURNS-29, TURNS-31, TURNS-55, TURNS-93, TURNS-100, TURNS-98, TURNS-99."""
     await calling_while_held(
         runner, completion("[silent]"), completion("[silent]"), completion("[silent]"), wordless=True, words=False
     )
@@ -208,7 +208,7 @@ async def test_at_its_going_on_a_round_at_a_hold_with_words_is_told_he_went_on_o
 async def test_at_its_going_on_the_result_of_a_skill_read_tells_he_went_on_once_and_no_later_call_round_or_turn_does(
     runner,
 ):
-    """TURNS-29, TURNS-93, TURNS-98, TURNS-99."""
+    """TURNS-29, TURNS-93, TURNS-100, TURNS-98, TURNS-99."""
     runner.app.shelf = Shelf({"hopin": a_skill_file("hopin")})
     entered, released = asyncio.Event(), asyncio.Event()
 
@@ -240,7 +240,7 @@ async def test_at_its_going_on_the_result_of_a_skill_read_tells_he_went_on_once_
 
 
 async def test_at_its_going_on_the_result_of_a_waiting_call_to_another_app_tells_he_went_on_once(runner, songmaker):
-    """TURNS-29, TURNS-31, TURNS-55, TURNS-93, TURNS-98, TURNS-99."""
+    """TURNS-29, TURNS-31, TURNS-55, TURNS-93, TURNS-100, TURNS-98, TURNS-99."""
     entered, released = asyncio.Event(), asyncio.Event()
     songmaker.script(CALL, answers_once_released(entered, released, "made"))
     await a_voice_call(

@@ -251,8 +251,9 @@ An entry has its app and the time he took it (`at`), and is one of:
   going on. The rule covers a hold decided by a round beside the running turn and, in a turn told the first hold, a
   second hold decided by a round beside that turn.
 - TURNS-32: After he went on, a call of his is not sent while people said words no round told him; its result says
-  so (`sent` false, `talked_over`). A call or skill read that waited through a wordless hold
-  goes out at its going on and its result tells he went on (TURNS-93); no later round or turn tells it again.
+  so (`sent` false, `talked_over`).
+- TURNS-100: A call or skill read that waited through a wordless hold goes out at its going on and its result tells he
+  went on (TURNS-93); no later round or turn tells it again.
 
 ## Pictures
 
