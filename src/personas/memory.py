@@ -16,7 +16,7 @@ import json
 import math
 import re
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
@@ -97,7 +97,6 @@ if TYPE_CHECKING:
     from datetime import datetime
     from decimal import Decimal
 
-    from agents.member import PlaceEntry
     from agents.turn import Principal
     from pydantic import JsonValue
     from sqlalchemy import Cast, ColumnElement, Delete, FromClause, Insert, Select, Update
@@ -410,17 +409,14 @@ def _marked(place: dict[str, str], generation: str, seq: int) -> Insert:
     )
 
 
-async def _unrecorded(
-    connection: AsyncConnection, place: dict[str, str], generation: str, lines: tuple[PlaceEntry, ...]
-) -> tuple[PlaceEntry, ...]:
-    """The lines of the visit that the record holds no line row of, told or not."""
+async def _held_line_seqs(connection: AsyncConnection, place: dict[str, str], generation: str) -> frozenset[int]:
+    """The seqs of the visit's lines that the record holds a line row of, told or not."""
     held = select(_line_seq(KEPT_ENTRIES)).where(
         *(KEPT_ENTRIES.c[name] == value for name, value in place.items()),
         KEPT_ENTRIES.c.generation == generation,
         KEPT_ENTRIES.c.kind == LINE_KIND,
     )
-    held_seqs = {int(seq) for seq in (await connection.execute(held)).scalars()}
-    return tuple(line for line in lines if line.seq not in held_seqs)
+    return frozenset(int(seq) for seq in (await connection.execute(held)).scalars())
 
 
 class PostgresLineStore(_PostgresStore):
@@ -452,8 +448,8 @@ class PostgresLineStore(_PostgresStore):
             past = lines_past(window, mark)
             if not past:
                 return
-            unrecorded = past if mark is not None else await _unrecorded(connection, place, window.generation, past)
-            rows = untold_line_rows(read, unrecorded)
+            held = frozenset[int]() if mark is not None else await _held_line_seqs(connection, place, window.generation)
+            rows = untold_line_rows(replace(read, window=window), mark, held)
             ids = await people_ids(connection, read.client_id, (row.stamp for row in rows))
             for batch in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
                 await connection.execute(
