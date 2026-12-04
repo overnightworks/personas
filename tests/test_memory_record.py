@@ -457,7 +457,7 @@ async def test_two_stores_keeping_the_same_window_at_once_keep_each_line_once(da
     assert kept_marks(database, "seq") == [(5,)]
 
 
-async def test_two_stores_keeping_one_place_in_turn_abort_no_keep(database):
+async def test_two_stores_keeping_one_place_at_once_over_rounds_abort_no_keep(database):
     patient = replace(database, write_seconds=120.0)
     first, second = PostgresLineStore(patient), PostgresLineStore(patient)
     failures: list[BaseException] = []
