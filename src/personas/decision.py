@@ -73,7 +73,7 @@ from personas.secret import Secret
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
-    from agents.member import FigureRef, HttpsFileRef, Invitation, SetTurnStateRefusal, VoiceName
+    from agents.member import FigureRef, HttpsFileRef, Invitation, VoiceName
     from agents.tools import ToolDeclaration, ToolOutcome
     from agents.turn import AgentRole
 
@@ -684,15 +684,10 @@ def speech_outcome(ended: SpeakAnswer | SpeakRefusal | BaseException, *, cancell
     return _unanswered(ended, cancelling=cancelling)
 
 
-def statement_outcome(
-    ended: SetTurnStateRefusal | BaseException | None, *, cut: bool
-) -> SetTurnStateRefusal | Unanswered | None:
-    """The outcome of a statement from how its request ended: ``None`` where the app took it, the refusal where it
-    refused it. A request that ended in a ``CallFailure`` or a cancellation is unanswered, with the cancelled code
-    where the statement was ``cut`` in flight, by a cancel or by the end of its session."""
-    if isinstance(ended, BaseException):
-        return _unanswered(ended, cancelling=cut)
-    return ended
+def statement_unanswered(failure: CallFailure, *, cut: bool) -> Unanswered:
+    """What a statement whose request failed leaves in the record: the cancelled code where it was ``cut`` in flight,
+    by a cancel or by the end of its session, else the failure's code."""
+    return Unanswered(TURN_CANCELLED_CODE if cut else failure_code(failure))
 
 
 @dataclass(frozen=True)
