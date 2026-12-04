@@ -3,6 +3,6 @@ agent = "Claude c160dbb3-820a-461c-b404-320c10d8ea9b"
 role = "builder"
 base = "d58d841abab2b44f16a1fb1c53660e5b0d6551bf"
 branch = "claude/issue-531-hold-decisions-and-lookups-kept"
-scope = ["docs", "quality/baseline.toml", "src/personas/decision.py", "src/personas/entries.py", "src/personas/holds.py", "src/personas/loop.py", "src/personas/memory.py", "src/personas/recall.py", "src/personas/record_search.py", "src/personas/remembering.py", "src/personas/turn_states.py", "src/personas/turning.py", "src/personas/voice.py", "src/personas/write_through.py", "tests"]
+scope = ["AGENTS.md", "docs", "pyproject.toml", "quality/baseline.toml", "src/personas/decision.py", "src/personas/entries.py", "src/personas/holds.py", "src/personas/loop.py", "src/personas/memory.py", "src/personas/present.py", "src/personas/recall.py", "src/personas/record_search.py", "src/personas/record_words.py", "src/personas/remembering.py", "src/personas/speech.py", "src/personas/stored.py", "src/personas/turn_states.py", "src/personas/turning.py", "src/personas/voice.py", "src/personas/write_through.py", "tests"]
 opened_commit = "77b651f4cb08cf6865c47ef2bccf93ca2b909e04"
 whole_reason = "The three keepers share the untold path and one record-id contract for lookups; split, each half would leave the record listing half his acts."
