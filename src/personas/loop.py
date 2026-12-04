@@ -56,7 +56,7 @@ from personas.decision import (
 )
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines, view_taken
-from personas.failures import NETWORK_FAILURE_CODE, failure_code, failure_reason, leaves_of, raise_if_cancelled
+from personas.failures import failure_code, failure_reason, leaves_of, raise_if_cancelled
 from personas.remembering import LineStore, Remembering
 from personas.reporting import (
     LOG,
@@ -743,21 +743,7 @@ class AgentLoop:
         self._turn_states.restate_at_stop()
         if self._turn_states.nothing_queued():
             return
-        stating = asyncio.create_task(self._state_on_own_session(self._turn_states.state_queued))
-        giving_up = asyncio.create_task(self._boundaries.clock.sleep(seconds))
-        try:
-            await asyncio.wait({stating, giving_up}, return_when=asyncio.FIRST_COMPLETED)
-            if stating.done():
-                stating.result()
-            else:
-                self._report(Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)
-        finally:
-            stating.cancel()
-            giving_up.cancel()
-            await asyncio.gather(stating, giving_up, return_exceptions=True)
-            # A cancel can reach the wait after the statement raised, which the cancel would lose.
-            if (defect := _defect_of(stating)) is not None:
-                raise defect
+        await self._turn_states.state_within(seconds, self._state_on_own_session(self._turn_states.state_queued))
 
     async def _state_on_own_session(self, state: Callable[[MemberSession], Awaitable[None]]) -> None:
         """States on a session of its own, outside the loop's; a failure to open it is logged as a failed statement."""

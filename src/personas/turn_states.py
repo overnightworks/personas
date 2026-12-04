@@ -18,11 +18,11 @@ from personas.decision import (
     unanswered_request,
 )
 from personas.entries import TurnStateStated, Unanswered
-from personas.failures import failure_reason, task_is_being_cancelled, within_call_time
+from personas.failures import NETWORK_FAILURE_CODE, failure_reason, task_is_being_cancelled, within_call_time
 from personas.reporting import Event
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Coroutine
 
     from agents.mcp_client import MemberSession
     from agents.member import PlaceRef, SetTurnStateRefusal, Standing
@@ -154,6 +154,22 @@ class TurnStates:
         """Sends what is queued now, in order, on ``session``."""
         while not self._queue.empty():
             await self._send(session, self._queue.get_nowait())
+
+    async def state_within(self, seconds: float, stating: Coroutine[object, object, None]) -> None:
+        """Runs ``stating`` for at most ``seconds``; a statement not answered by then is cut and logged once. What
+        ``stating`` raised is raised even when a cancel reaches the wait after it, which the cancel would lose."""
+        stating_task = asyncio.create_task(stating)
+        giving_up = asyncio.create_task(self._clock.sleep(seconds))
+        try:
+            await asyncio.wait({stating_task, giving_up}, return_when=asyncio.FIRST_COMPLETED)
+            if not stating_task.done():
+                self._report(Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE, None, None)
+        finally:
+            stating_task.cancel()
+            giving_up.cancel()
+            await asyncio.gather(stating_task, giving_up, return_exceptions=True)
+            if not stating_task.cancelled() and (error := stating_task.exception()) is not None:
+                raise error
 
     async def state_unavailable(self, session: MemberSession) -> None:
         """Sends what is queued, then ``unavailable`` at each held seat until the app does not answer one, on a session
