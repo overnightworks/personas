@@ -490,6 +490,7 @@ async def test_two_stores_keeping_one_place_at_once_over_rounds_abort_no_keep(da
 
 
 async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(store, database):
+    """LOG-20."""
     ada, bo = two_people()
     run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608 - test-chosen values
     renewal = f"UPDATE agent_owner SET generation = generation + 1 WHERE client_id = '{AGENT}'"  # noqa: S608 - test-chosen values
@@ -506,6 +507,7 @@ async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(sto
 
 
 async def test_a_keep_the_database_ends_with_a_serialization_failure_leaves_as_a_store_conflict(store, database):
+    """LOG-20."""
     run_sql(
         database,
         """CREATE FUNCTION fail_serialization() RETURNS trigger LANGUAGE plpgsql AS
