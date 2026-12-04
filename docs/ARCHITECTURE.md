@@ -196,15 +196,16 @@ whose words or views the request held, as the `people` ids of the accounts the s
 parts of every answer it showed before the call or the sentence was made. A part whose stamp is unknown for its kind (a
 line or a sentence said needs its speaker, audience and present, a view its audience and present, and a call or a
 sentence of his own, the sentences a hold left unsaid and the call of his that waits carry no stamp yet) makes the
-request's `derived_from` unknown, null, and never a smaller set; so does an entry no request yielded (the runner's own
-stop of a hold, the statements of `set_turn_state`, the skills and tools a turn's block reads), whose column is null. A
-request that held no part of people names nobody, an empty list. The history's entry JSON holds the accounts in the
-field `derived_from` of a call, a sentence, a skill read and a tool load, an entry kept before it as unknown; the
-record's JSON holds none. A view's present is the window's present united with the view's audience, since one who left
-between the two reads still received the view, and is unknown where the window gave none. The keep resolves every
-account of a batch in one call that locks the `people` rows in `(iss, sub)` order, as the erase does, so the two cannot
-deadlock. A line keep also share-locks the agent's owner row first, so an erase of the agent waits for every keep in
-flight and deletes the `people` rows each added.
+request's `derived_from` unknown, null, and never a smaller set. A request that held no part of people names nobody, an
+empty list. A row the runner makes without a model request is no request's yield and keeps `derived_from` unknown, null:
+the `turn_state` rows (the statements of `set_turn_state`, thinking before the first round and stopped after the turn),
+the runner's own stop of a hold, and the skill reads and tool loads of a turn's block, even when the call rows of the
+same turn name people. The history's entry JSON holds the accounts in the field `derived_from` of a call, a sentence, a
+skill read and a tool load, an entry kept before it as unknown; the record's JSON holds none. A view's present is the
+window's present united with the view's audience, since one who left between the two reads still received the view, and
+is unknown where the window gave none. The keep resolves every account of a batch in one call that locks the `people`
+rows in `(iss, sub)` order, as the erase does, so the two cannot deadlock. A line keep also share-locks the agent's
+owner row first, so an erase of the agent waits for every keep in flight and deletes the `people` rows each added.
 
 The record is written in the same transaction as his history, under his generation, and the cut never drops
 a row of it: every entry his history takes is kept with the next write, even one that entered and left

@@ -213,7 +213,8 @@ type Entry = ToldEntry | SkillRead | ToolsLoaded
 @dataclass(frozen=True)
 class TurnStateStated:
     """A ``set_turn_state`` stated for an agent to the app at ``app``, with the wall time its request ended: the
-    ``outcome`` is the app's refusal, the code of the failure that left it unanswered, or none where the app took it."""
+    ``outcome`` is the app's refusal, the code of the failure that left it unanswered, or none where the app took it.
+    The runner makes it without a model request, so it keeps no ``derived_from``: the record holds it as unknown."""
 
     app: str
     statement: SetTurnStateArguments

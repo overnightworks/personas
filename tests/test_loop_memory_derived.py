@@ -15,8 +15,9 @@ from personas.recall import RECALL_TOOL
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, loading, reading, say
+from tests.support.history import url_of
 from tests.support.postgres import kept_history, kept_record, people_by_subject
-from tests.support.skills import SONGMAKER, skilled
+from tests.support.skills import HOPIN, SONGMAKER, Shelf, a_skill_file, skilled
 from tests.support.songmaker import a_song, songmaker_url
 from tests.support.standings import Subjects
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, continuing, deciding
@@ -219,6 +220,29 @@ async def test_a_skill_read_and_a_tool_load_are_kept_with_the_people_their_reque
 
     kept = await history_accounts(postgres_histories, database, kind, songmaker_url(recording_runner))
     assert kept == [sorted(people.all())]
+
+
+async def test_a_turn_state_statement_and_the_skill_read_of_a_block_are_unknown_though_the_turn_call_names_people(
+    recording_runner, postgres_histories, database
+):
+    recording_runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
+    people = Subjects()
+    recording_runner.gateway = Gateway(tool_round(say(secrets.token_hex(4))), completion("done"))
+    await restarted_in_the_call(recording_runner)
+
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
+    await recording_runner.reports.until_a_turn_completed()
+
+    states = await kept_rows(postgres_histories, database, "turn_state", 2)
+    app = url_of(recording_runner, 0)
+
+    def block_entries() -> list[dict[str, object]]:
+        kept = [json.loads(str(entry)) for (entry,) in kept_history(database, "entry")]
+        return [each for each in kept if each["entry"] == "skill" and each["app"] == app]
+
+    await postgres_histories.until_written(lambda: bool(block_entries()))
+    assert (sorted_or_unknown(derived_of(database, "act")), states) == ([people_of(database, people)], [None, None])
+    assert [each["derived_from"] for each in block_entries()] == [None]
 
 
 @pytest.mark.parametrize(

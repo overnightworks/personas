@@ -171,6 +171,7 @@ def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
 
 
 def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
+    # No model request yields a turn-state statement, so its column is unknown.
     derived_from = None if isinstance(decision, TurnStateStated) else decision.derived_from
     stored = stored_untold(decision if derived_from is None else replace(decision, derived_from=None))
     return RecordRow(

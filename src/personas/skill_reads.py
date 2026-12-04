@@ -106,7 +106,7 @@ class SkillReads:
         due (``blocks_due``), its read when its app answered it, then its load. Every read is fetched before the first
         entry joins his history, so no line the loop takes meanwhile comes between the block's rounds. A read that
         fails, is refused or is too large is left out, and its load enters all the same; the own app's refusal of the
-        agent is raised."""
+        agent is raised. No model request yields these entries, so their ``derived_from`` is unknown."""
         present = admitted.apps | {self._app.mcp_url}
         reads = [
             (due, await self._read(session, due, record) if due.read else None)
