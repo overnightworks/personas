@@ -16,6 +16,8 @@ from agents.member import (
     PlaceRef,
     PlaceView,
     PlaceWindow,
+    SetTurnStateArguments,
+    SetTurnStateRefusal,
     SpeakAnswer,
     SpeakRefusal,
     Spoken,
@@ -199,6 +201,22 @@ type ToldEntry = KeptLine | ViewSeen | ActDone | SaidAloud
 type Entry = ToldEntry | SkillRead | ToolsLoaded
 
 
+@dataclass(frozen=True)
+class TurnStateStated:
+    """A ``set_turn_state`` stated for an agent to the app at ``app``, with the wall time its request ended: the
+    ``outcome`` is the app's refusal, the code of the failure that left it unanswered, or none where the app took it."""
+
+    app: str
+    statement: SetTurnStateArguments
+    outcome: SetTurnStateRefusal | Unanswered | None
+    at: datetime
+
+
+type UntoldEntry = TurnStateStated
+"""A decision of his that no turn is told and no history holds: the record keeps it with no ordinal, under the key of
+its owner's generation and its position among the ones his mind took."""
+
+
 def is_told(entry: Entry) -> TypeIs[ToldEntry]:
     """Whether a turn's message tells the entry; a skill and a load are told by their round, never by a message."""
     return not isinstance(entry, SkillRead | ToolsLoaded)
@@ -258,7 +276,8 @@ class HistoryDelta:
     answered turn that told none of the rest. An answered turn's ordinal, not its wall time, is its identity and order.
 
     ``kept`` are the entries the record takes, the first of them at the ordinal ``kept_first``: every entry taken and
-    not yet kept, whether the history still holds it or not.
+    not yet kept, whether the history still holds it or not. ``untold`` are the decisions it takes beside them, the
+    first of them at the position ``untold_first`` among those his mind took.
     """
 
     first: int
@@ -268,6 +287,8 @@ class HistoryDelta:
     left_out: int
     kept_first: int = 0
     kept: tuple[Entry, ...] = field(default=(), repr=False)
+    untold_first: int = 0
+    untold: tuple[UntoldEntry, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)
@@ -341,6 +362,8 @@ _STORED_ENTRIES: Final = {kind: TypeAdapter(of_kind) for kind, of_kind in _ENTRY
 KIND_OF_ENTRY: Final = {of_kind: kind for kind, of_kind in _ENTRY_KINDS}
 """The stored kind of each type of entry."""
 _ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
+_ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
+_UNTOLD_KINDS: Final = ((TurnStateStated, "turn_state"),)
 _STORED_TURN: Final = TypeAdapter(TurnTold)
 _STORED_TURNS: Final = TypeAdapter(KeptTurns)
 
@@ -349,6 +372,12 @@ def stored_entry(entry: Entry) -> JsonObject:
     """The entry as a JSON object, its kind under ``STORED_KIND_KEY``, which ``entry_from_stored`` turns back into an
     equal entry."""
     return {STORED_KIND_KEY: KIND_OF_ENTRY[type(entry)]} | _ANY_ENTRY.dump_python(entry, mode="json")
+
+
+def stored_untold(entry: UntoldEntry) -> JsonObject:
+    """The decision as a JSON object, its kind under ``STORED_KIND_KEY``. No kind of it is one of ``entry_from_stored``,
+    so a history never holds one."""
+    return {STORED_KIND_KEY: dict(_UNTOLD_KINDS)[type(entry)]} | _ANY_UNTOLD.dump_python(entry, mode="json")
 
 
 def entry_from_stored(stored: object) -> Entry:
@@ -403,7 +432,8 @@ class RecordRow:
     """One entry as the record keeps it: its ordinal in his history, none for a line no turn was told, its time and
     kind, the app, place and visit it was taken in, whether he said or did it, the display name of another's line, the
     entry's JSON and the stamp the entry carried, which the JSON leaves out so that the record names people only
-    through the stamp."""
+    through the stamp. A decision no turn is told has no ordinal either, and ``untold_seq`` is its position among the
+    ones his mind took."""
 
     ordinal: int | None
     at: datetime
@@ -415,6 +445,7 @@ class RecordRow:
     speaker: str | None = field(repr=False)
     entry: JsonObject = field(repr=False)
     stamp: Stamp = field(default=UNSTAMPED, repr=False)
+    untold_seq: int | None = None
 
 
 def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
@@ -438,6 +469,29 @@ def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
     """The rows the record takes of entries the history holds from the ordinal ``first``: what a turn is told, each at
     its ordinal; a skill and a load are told by their round and take an ordinal but no row."""
     return tuple(_record_row(ordinal, entry) for ordinal, entry in enumerate(entries, start=first) if is_told(entry))
+
+
+def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
+    stored = stored_untold(decision)
+    return RecordRow(
+        None,
+        decision.at,
+        str(stored[STORED_KIND_KEY]),
+        decision.app,
+        decision.statement.place,
+        None,
+        own=True,
+        speaker=None,
+        entry=stored,
+        untold_seq=seq,
+    )
+
+
+def untold_rows(first: int, decisions: Iterable[UntoldEntry]) -> tuple[RecordRow, ...]:
+    """The rows the record takes of the ``decisions`` no turn is told, the first of them at the position ``first``
+    among those his mind took: his own, in the place and app they were made at, with no stamp, since the wire names no
+    party for them."""
+    return tuple(_untold_row(seq, decision) for seq, decision in enumerate(decisions, start=first))
 
 
 def untold_lines(read: WindowRead, kept: Iterable[PlaceEntry], held_seqs: frozenset[int]) -> tuple[PlaceEntry, ...]:

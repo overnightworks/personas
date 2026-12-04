@@ -1,5 +1,6 @@
-"""The memory: personas' Postgres, which holds each agent's history and the record of every entry his history took and
-of every line he read that no turn was told, verbatim, and the migration that owns its schema.
+"""The memory: personas' Postgres, which holds each agent's history and the record of every entry his history took,
+of every line he read that no turn was told and of every decision of his that no history holds, verbatim, and the
+migration that owns its schema.
 
 The runner writes, searches and sweeps through ``PostgresLineStore``; ``PostgresHistoryStore`` keeps each agent's
 history and record for the pod that owns him; the ``memory`` commands list through both and erase through
@@ -68,6 +69,7 @@ from personas.entries import (
     turns_from_stored,
     untold_line_rows,
     untold_lines,
+    untold_rows,
 )
 from personas.failures import (
     STORE_CONFLICT_CODE,
@@ -541,7 +543,9 @@ def _nullable_text(value: str | None) -> str | None:
     return None if value is None else without_nul(value)
 
 
-def _record_values(client_id: str, row: RecordRow, ids: Mapping[Principal, int]) -> dict[str, object]:
+def _record_values(
+    client_id: str, row: RecordRow, ids: Mapping[Principal, int], owner_generation: int | None = None
+) -> dict[str, object]:
     return {
         "client_id": client_id,
         "ordinal": row.ordinal,
@@ -554,6 +558,8 @@ def _record_values(client_id: str, row: RecordRow, ids: Mapping[Principal, int])
         "own": row.own,
         "speaker": _nullable_text(row.speaker),
         "entry": _storable(row.entry),
+        "owner_generation": owner_generation,
+        "untold_seq": row.untold_seq,
     } | party_columns(row.stamp, ids)
 
 
@@ -616,7 +622,7 @@ class PostgresHistoryStore(_PostgresStore):
                 )
             )
             if delta is not None:
-                await self._append(connection, client_id, delta)
+                await self._append(connection, client_id, generation, delta)
 
     @staticmethod
     async def _keep(connection: AsyncConnection, client_id: str, delta: HistoryDelta) -> None:
@@ -643,9 +649,23 @@ class PostgresHistoryStore(_PostgresStore):
                 .on_conflict_do_nothing(index_elements=[KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.ordinal])
             )
 
+    @staticmethod
+    async def _keep_untold(connection: AsyncConnection, client_id: str, generation: int, delta: HistoryDelta) -> None:
+        """Keeps the decisions the delta hands over, each under the writer's generation and its position among the
+        ones its mind took, so one handed over again after a write whose answer was lost is kept once."""
+        key = [KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.owner_generation, KEPT_ENTRIES.c.untold_seq]
+        rows = untold_rows(delta.untold_first, delta.untold)
+        for batch in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
+            await connection.execute(
+                insert(KEPT_ENTRIES)
+                .values([_record_values(client_id, row, {}, generation) for row in batch])
+                .on_conflict_do_nothing(index_elements=key)
+            )
+
     @classmethod
-    async def _append(cls, connection: AsyncConnection, client_id: str, delta: HistoryDelta) -> None:
+    async def _append(cls, connection: AsyncConnection, client_id: str, generation: int, delta: HistoryDelta) -> None:
         await cls._keep(connection, client_id, delta)
+        await cls._keep_untold(connection, client_id, generation, delta)
         if delta.entries:
             await connection.execute(
                 insert(HISTORY_ENTRIES).values(_entry_rows(client_id, delta)).on_conflict_do_nothing()

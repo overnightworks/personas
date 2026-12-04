@@ -217,6 +217,34 @@ def test_a_copied_line_holds_its_first_read_as_the_record_writes_a_time(
 
 
 @pytest.mark.postgres
+def test_migrating_a_database_at_the_eighth_revision_keeps_its_rows_with_no_key_and_refuses_a_second_decision_at_one(
+    files, unmigrated_database, monkeypatch, restored_logging
+):
+    """The key is of the decisions no turn is told alone: rows of the revision before, told or not, carry none."""
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0008")
+    for ordinal in (1, None, None):
+        run_sql(
+            target,
+            "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
+            f" VALUES ('a', {'NULL' if ordinal is None else ordinal}, now(), 'line', 'b', false, '{{}}')",  # noqa: S608 - test-chosen values
+        )
+
+    migrate(files, monkeypatch)
+
+    assert kept_record(target, "ordinal, owner_generation, untold_seq") == [(1, None, None)] + [(None, None, None)] * 2
+    decision = (
+        "INSERT INTO kept_entries (client_id, at, kind, app, own, entry, owner_generation, untold_seq)"
+        " VALUES ('a', now(), 'turn_state', 'b', true, '{}', 3, :seq)"
+    )
+    run_sql(target, decision, {"seq": 0})
+    run_sql(target, decision, {"seq": 1})
+    with pytest.raises(IntegrityError):
+        run_sql(target, decision, {"seq": 1})
+
+
+@pytest.mark.postgres
 def test_migrating_a_database_at_a_revision_it_does_not_know_changes_nothing_and_stops_with_no_error(
     files, database, monkeypatch, restored_logging
 ):
