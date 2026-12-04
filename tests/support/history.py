@@ -218,6 +218,11 @@ APP = "https://app.test/mcp"
 accepts_here = partial(accepts_for, app=APP)
 
 
+def a_view_seen(revision: int, *, size: int | None = None) -> ViewSeen:
+    state = {"hand": "x" * size} if size is not None else {"hand": secrets.token_hex(4)}
+    return ViewSeen(APP, TABLE, PlaceView(revision=revision, awaits_you=False, state=state), LATER)
+
+
 def said(
     seq: int, text: str, *, name: str = "Bo", visit: Visit = MORNING, spoken: bool = False, act: bool = False
 ) -> KeptLine:

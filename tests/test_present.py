@@ -38,12 +38,10 @@ from personas.present import (
     blocks_due,
     deferred_by_app,
     held_told,
-    looked_up,
     taken_into,
     told,
     told_header,
     told_turn,
-    words_over_him,
 )
 from tests.support.history import (
     APP,
@@ -61,6 +59,7 @@ from tests.support.history import (
     a_skill_read,
     a_tools_load,
     a_view,
+    a_view_seen,
     an_act,
     history_holding,
     message_texts,
@@ -496,11 +495,6 @@ def an_own_line(seq: int, text: str = "mine") -> KeptLine:
     return KeptLine(MORNING, seq, LATER, "Mozart", "message", text, own=True, spoken=False, cut=False, act=False)
 
 
-def a_view_seen(revision: int, *, size: int | None = None) -> ViewSeen:
-    state = {"hand": "x" * size} if size is not None else {"hand": secrets.token_hex(4)}
-    return ViewSeen(APP, TABLE, PlaceView(revision=revision, awaits_you=False, state=state), LATER)
-
-
 def taking(history: History, *entries, size_bytes: int = ROOMY_BYTES) -> History:
     return history_after(history, entries, size_bytes)
 
@@ -798,50 +792,3 @@ def test_a_holds_told_holds_what_people_said_over_him_as_parts_with_their_stamps
         (speech, Stamp(anna, (anna, listener), (anna, listener)))
     ]
     assert "wait" in message_texts(held.messages)[-1]
-
-
-def test_what_people_said_over_him_is_answered_as_parts_with_their_stamps():
-    anna, listener = party("anna"), party("listener")
-    speech = PartialSpeech(name="Anna", text="wait", by=anna, audience=(anna, listener), present=(anna, listener))
-
-    answer = words_over_him([speech])
-
-    assert [(each.speech, each.stamp) for each in answer.parts] == [
-        (speech, Stamp(anna, (anna, listener), (anna, listener)))
-    ]
-    assert "wait" in answer.content
-
-
-def test_a_held_answer_holds_the_arrived_lines_it_tells_as_parts():
-    line = said(2, "Spiel den Buben", name="Ada")
-
-    answer = held_told(Arrived((an_act(at=LATER), line), older_dropped=False))
-
-    assert line in answer.parts
-
-
-@pytest.mark.parametrize(
-    ("sizes", "told_numbers"),
-    [
-        pytest.param((1, 2, 3), (2, 3), id="drops-the-oldest-that-pass-the-bound"),
-        pytest.param((MAX_EVENT_BYTES,), (), id="leaves-out-an-arrival-too-large-on-its-own"),
-    ],
-)
-def test_a_held_answer_holds_as_parts_exactly_the_arrivals_its_content_tells(sizes, told_numbers):
-    size = MAX_EVENT_BYTES // 3 + 1 if len(sizes) > 1 else MAX_EVENT_BYTES
-    views = tuple(a_view_seen(each, size=size) for each in sizes)
-
-    answer = held_told(Arrived(views, older_dropped=False))
-
-    assert answer.parts == tuple(view for view in views if view.view.revision in told_numbers)
-    assert [each["revision"] for each in json.loads(answer.content)["arrived"]["entries"]] == list(told_numbers)
-
-
-def test_a_lookup_answer_holds_as_parts_the_hits_it_shows_and_not_all_that_were_found():
-    found = [said(seq, "y" * 100) for seq in range(30, 0, -1)]
-
-    answer = looked_up(found, 1000)
-
-    shown = json.loads(answer.content)["entries"]
-    assert 0 < len(shown) < 30
-    assert answer.parts == tuple(found[: len(shown)])
