@@ -217,16 +217,22 @@ class TurnStateStated:
         return self.statement.place
 
 
+class NotDecided(StrEnum):
+    """Why the app took no decision of his, which leaves the hold undecided and logs nothing."""
+
+    GONE = "gone"
+    """The hold no longer stands there, or his decision was voided: nothing was dropped or decided for its id."""
+    STALE = "stale"
+    """His decision was told fewer changes of the talk-over than the app counted."""
+    NOT_SERVED = "not_served"
+    """The app's ``continue_speaking`` declares no ``finish``: nothing was sent, and the hold stands."""
+
+
 class HoldAnswer(StrEnum):
-    """What the app answered his decision of a hold, other than that it gave no answer."""
+    """What the app answered his decision of a hold when it took it or refused its line; why it took none is
+    ``NotDecided``."""
 
     DECIDED = "decided"
-    STALE = "stale"
-    """It was told fewer changes of the talk-over than the app counted."""
-    GONE = "gone"
-    """The hold no longer stood there."""
-    NOT_SERVED = "not_served"
-    """The app serves no ``finish``: nothing was sent."""
     REFUSED = "refused"
     """The app refused a line for another reason, so the line was not said and the hold stood undecided."""
 
@@ -244,7 +250,7 @@ class HoldDecisionSent:
     hold_id: str
     ending: HoldEnding
     told_changes: int | None
-    outcome: HoldAnswer | Unanswered
+    outcome: HoldAnswer | NotDecided | Unanswered
     at: datetime
     line: str | None = field(default=None, repr=False)
     style: str | None = field(default=None, repr=False)

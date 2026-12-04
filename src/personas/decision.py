@@ -57,6 +57,7 @@ from personas.entries import (
     Answered,
     HoldAnswer,
     Lines,
+    NotDecided,
     Occasion,
     Reading,
     SpeechOutcome,
@@ -71,7 +72,7 @@ from personas.failures import (
 )
 from personas.recall import RECALL_TOOL
 from personas.secret import Secret
-from personas.speech import NotDecided, hold_ended_as
+from personas.speech import hold_ended_as
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -663,29 +664,26 @@ def unanswered_request(failure: CallFailure | None, *, cut: bool) -> Unanswered:
     return Unanswered(failure_code(failure))
 
 
-_HOLD_ANSWERS: Final = {
-    NotDecided.GONE: HoldAnswer.GONE,
-    NotDecided.STALE: HoldAnswer.STALE,
-    NotDecided.NOT_SERVED: HoldAnswer.NOT_SERVED,
-}
-
-
-def hold_answer(ended: HoldEnding | NotDecided | CallFailure, *, cancelling: bool) -> HoldAnswer | Unanswered:
+def hold_answer(
+    ended: HoldEnding | NotDecided | CallFailure, *, cancelling: bool
+) -> HoldAnswer | NotDecided | Unanswered:
     """What the app answered his decision of a hold, from how the hold ended: the code of a request that failed, else
     decided or why the app took no decision."""
     if isinstance(ended, CallFailure):
         return unanswered_request(ended, cut=cancelling)
-    return _HOLD_ANSWERS[ended] if isinstance(ended, NotDecided) else HoldAnswer.DECIDED
+    return ended if isinstance(ended, NotDecided) else HoldAnswer.DECIDED
 
 
-def line_answer(answered: SpeakAnswer | SpeakRefusal | CallFailure, *, cancelling: bool) -> HoldAnswer | Unanswered:
+def line_answer(
+    answered: SpeakAnswer | SpeakRefusal | CallFailure, *, cancelling: bool
+) -> HoldAnswer | NotDecided | Unanswered:
     """What the app answered the short line of his ``continue_speaking``: the line said, or the reason it took none, a
     refusal that leaves the hold undecided included."""
     if isinstance(answered, SpeakAnswer):
         return HoldAnswer.DECIDED
     if isinstance(answered, SpeakRefusal):
         ended = hold_ended_as(HoldEnding.SAID_THEN_CONTINUED, answered)
-        return HoldAnswer.REFUSED if isinstance(ended, HoldEnding) else _HOLD_ANSWERS[ended]
+        return HoldAnswer.REFUSED if isinstance(ended, HoldEnding) else ended
     return unanswered_request(answered, cut=cancelling)
 
 

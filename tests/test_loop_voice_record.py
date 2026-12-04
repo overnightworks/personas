@@ -14,7 +14,7 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefus
 from agents.member_outcomes import status_code
 
 from personas.decision import TURN_CANCELLED_CODE
-from personas.entries import HoldAnswer, HoldDecisionSent, Unanswered
+from personas.entries import HoldAnswer, HoldDecisionSent, NotDecided, Unanswered
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, say_in_the_call
 from tests.support.history import url_of
@@ -103,7 +103,7 @@ async def test_a_decision_told_fewer_changes_than_the_app_counted_is_kept_as_sta
     ending = HoldEnding.CONTINUED if tool == CONTINUE_SPEAKING_TOOL else HoldEnding.STOPPED
 
     assert await kept(runner, 2) == [
-        (HOLD_ID, ending, None, None, 1, HoldAnswer.STALE),
+        (HOLD_ID, ending, None, None, 1, NotDecided.STALE),
         (HOLD_ID, ending, None, None, 2, HoldAnswer.DECIDED),
     ]
 
@@ -124,7 +124,7 @@ async def test_a_decision_the_app_refuses_as_not_interrupted_is_kept_as_gone(run
 
     (first, *_) = await kept(runner, 2)
 
-    assert first == (HOLD_ID, HoldEnding.CONTINUED, None, None, None, HoldAnswer.GONE)
+    assert first == (HOLD_ID, HoldEnding.CONTINUED, None, None, None, NotDecided.GONE)
 
 
 async def test_a_decision_the_app_does_not_answer_is_kept_with_the_code_of_the_failure_and_the_one_made_again_after_it(

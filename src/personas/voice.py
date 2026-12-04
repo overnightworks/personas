@@ -19,7 +19,7 @@ from agents.voice import StayedSilent
 from agents.voice.reply import ReplyReader
 
 from personas.decision import AppPlace, line_answer, speech_outcome
-from personas.entries import SaidAloud
+from personas.entries import NotDecided, SaidAloud
 from personas.failures import failure_code, task_is_being_cancelled
 from personas.holds import (
     APP_FAILED_TEXT,
@@ -34,7 +34,7 @@ from personas.holds import (
 )
 from personas.present import told_answer, told_refusal
 from personas.reporting import Event, failure_event
-from personas.speech import Answered, DropReason, NotDecided, answered_as, bound_reached, hold_ended_as
+from personas.speech import Answered, DropReason, answered_as, bound_reached, hold_ended_as
 from personas.task_record import (
     RelayFailed,
     TaskRecord,
