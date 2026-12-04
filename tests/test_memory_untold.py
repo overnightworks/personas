@@ -3,34 +3,19 @@ their owner's generation and position, listed by kind and found by no recall."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pytest
 from agents.member import SetTurnStateRefusal
 
 from personas.entries import NO_TURNS_KEPT, HistoryDelta, Unanswered, entry_from_stored
 from personas.failures import StaleGenerationError
-from personas.memory import PostgresHistoryStore
 from tests.support.history import TABLE, a_statement, said
 from tests.support.postgres import kept_record
-
-if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-
-    from personas.config import DatabaseTarget
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
 AGENT = "agent-mozart"
 OTHER_AGENT = "agent-ada"
 ROW_COLUMNS = "ordinal, kind, app, place_kind, place_id, generation, own, speaker, owner_generation, untold_seq"
-
-
-@pytest.fixture
-async def histories(database: DatabaseTarget) -> AsyncIterator[PostgresHistoryStore]:
-    store = PostgresHistoryStore(database)
-    yield store
-    await store.close()
 
 
 def stated(first: int, *decisions) -> HistoryDelta:

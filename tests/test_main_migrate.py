@@ -228,7 +228,8 @@ def test_migrating_a_database_at_the_eighth_revision_keeps_its_rows_with_no_key_
         run_sql(
             target,
             "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
-            f" VALUES ('a', {'NULL' if ordinal is None else ordinal}, now(), 'line', 'b', false, '{{}}')",  # noqa: S608 - test-chosen values
+            " VALUES ('a', :ordinal, now(), 'line', 'b', false, '{}')",
+            {"ordinal": ordinal},
         )
 
     migrate(files, monkeypatch)

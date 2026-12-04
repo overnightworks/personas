@@ -235,6 +235,7 @@ def stated_for_him(runner) -> list[tuple[SetTurnStateArguments, object]]:
 async def test_each_statement_stated_for_him_is_handed_to_the_record_with_its_arguments_and_how_it_came_out(
     runner, breaks, outcomes
 ):
+    """TURNS-108."""
     runner.remember_in(ScriptedStore())
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
@@ -247,6 +248,7 @@ async def test_each_statement_stated_for_him_is_handed_to_the_record_with_its_ar
 
 
 async def test_a_statement_cut_in_flight_is_handed_to_the_record_as_unanswered_with_the_cancelled_code(runner):
+    """TURNS-108."""
     entered, released = asyncio.Event(), asyncio.Event()
 
     async def held_until_released(reply: AppReply) -> None:
@@ -271,6 +273,7 @@ async def test_a_statement_cut_in_flight_is_handed_to_the_record_as_unanswered_w
 
 
 async def test_without_a_memory_no_statement_is_handed_to_the_record(runner):
+    """TURNS-108."""
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)

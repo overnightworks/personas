@@ -73,13 +73,6 @@ async def store(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
     await kept.close()
 
 
-@pytest.fixture
-async def histories(database: DatabaseTarget) -> AsyncIterator[PostgresHistoryStore]:
-    kept = PostgresHistoryStore(database)
-    yield kept
-    await kept.close()
-
-
 CALL_ROOM = PlaceRef(kind="call", id=PLACE_ID)
 VISIT = "visit-1"
 

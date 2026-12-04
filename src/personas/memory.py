@@ -31,23 +31,19 @@ from alembic.script import ScriptDirectory
 from psycopg.errors import DeadlockDetected, SerializationFailure
 from sqlalchemy import (
     URL,
-    Numeric,
     Text,
-    and_,
     case,
     create_engine,
     delete,
     exists,
     func,
     literal,
-    or_,
     select,
     text,
     true,
     union_all,
     update,
 )
-from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
@@ -84,7 +80,8 @@ from personas.failures import (
     task_is_being_cancelled,
 )
 from personas.people import party_columns, people_deleted, people_ids
-from personas.record_words import LINE_KIND, SIMPLE_CONFIGURATION, entry_words
+from personas.record_search import line_seq, recorded_entries
+from personas.record_words import LINE_KIND, SIMPLE_CONFIGURATION
 from personas.sweep import Swept
 from personas.tables import (
     AGENT_OWNER,
@@ -106,7 +103,7 @@ if TYPE_CHECKING:
     from agents.member import PlaceEntry, PlaceWindow
     from agents.turn import Principal
     from pydantic import JsonValue
-    from sqlalchemy import Cast, ColumnElement, Delete, FromClause, Insert, Select, Update
+    from sqlalchemy import ColumnElement, Delete, Insert, Update
 
     from personas.config import DatabaseTarget
     from personas.entries import HistoryDelta, KeptTurns, RecordRow, ToldEntry
@@ -332,54 +329,6 @@ class _PostgresStore:
         await self._engine.dispose()
 
 
-def _line_seq(entries: FromClause) -> Cast[Decimal]:
-    return sql_cast(entries.c.entry["seq"].astext, Numeric(asdecimal=True))
-
-
-def _held_as_told_line() -> ColumnElement[bool]:
-    """Whether the record holds a told row of the same visit and ``seq`` as the row of the enclosing select, which a
-    line that a history took and a read kept again as well would leave twice."""
-    told = KEPT_ENTRIES.alias("told")
-    return exists().where(
-        told.c.ordinal.is_not(None),
-        told.c.kind == LINE_KIND,
-        told.c.client_id == KEPT_ENTRIES.c.client_id,
-        told.c.app == KEPT_ENTRIES.c.app,
-        told.c.place_kind == KEPT_ENTRIES.c.place_kind,
-        told.c.place_id == KEPT_ENTRIES.c.place_id,
-        told.c.generation == KEPT_ENTRIES.c.generation,
-        _line_seq(told) == _line_seq(KEPT_ENTRIES),
-    )
-
-
-def _recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Select[tuple[object]]:
-    """The JSON of the record's entries in the search's room that hold the words, newest first: those below the
-    search's ordinal and the lines no turn was told that were first read before its time, unless a told row holds
-    the line."""
-    before_his_history = or_(
-        KEPT_ENTRIES.c.ordinal < search.first_ordinal,
-        and_(
-            KEPT_ENTRIES.c.ordinal.is_(None),
-            KEPT_ENTRIES.c.kind == LINE_KIND,
-            KEPT_ENTRIES.c.at < search.first_read_before,
-            ~_held_as_told_line(),
-        ),
-    )
-    return (
-        select(KEPT_ENTRIES.c.entry)
-        .where(
-            KEPT_ENTRIES.c.client_id == search.client_id,
-            KEPT_ENTRIES.c.app == search.app,
-            KEPT_ENTRIES.c.place_kind == without_nul(search.place.kind),
-            KEPT_ENTRIES.c.place_id == without_nul(search.place.id),
-            before_his_history,
-            or_(func.numnode(words) == 0, entry_words(KEPT_ENTRIES.c.kind, KEPT_ENTRIES.c.entry).bool_op("@@")(words)),
-        )
-        .order_by(KEPT_ENTRIES.c.at.desc(), KEPT_ENTRIES.c.ordinal.desc().nulls_last(), KEPT_ENTRIES.c.id.desc())
-        .limit(search.rows)
-    )
-
-
 async def _owner_held(connection: AsyncConnection, client_id: str) -> None:
     """Share-locks the agent's owner row until the transaction ends, which an erase's renewal waits for."""
     await connection.execute(
@@ -424,11 +373,11 @@ async def _held_line_seqs(
     connection: AsyncConnection, place: dict[str, str], generation: str, lines: tuple[PlaceEntry, ...]
 ) -> frozenset[int]:
     """The seqs of the lines (ascending) that the record holds a line row of, told or not."""
-    held = select(_line_seq(KEPT_ENTRIES)).where(
+    held = select(line_seq(KEPT_ENTRIES)).where(
         *(KEPT_ENTRIES.c[name] == value for name, value in place.items()),
         KEPT_ENTRIES.c.generation == generation,
         KEPT_ENTRIES.c.kind == LINE_KIND,
-        _line_seq(KEPT_ENTRIES).between(Decimal(lines[0].seq), Decimal(lines[-1].seq)),
+        line_seq(KEPT_ENTRIES).between(Decimal(lines[0].seq), Decimal(lines[-1].seq)),
     )
     return frozenset(int(seq) for seq in (await connection.execute(held)).scalars())
 
@@ -487,7 +436,7 @@ class PostgresLineStore(_PostgresStore):
         """
         words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(without_nul(search.text), Text))
         async with self._bounded_transaction() as connection:
-            stored = (await connection.execute(_recorded_entries(search, words))).scalars().all()
+            stored = (await connection.execute(recorded_entries(search, words))).scalars().all()
         try:
             return tuple(cast("ToldEntry", entry_from_stored(each)) for each in stored)
         except ValueError:
