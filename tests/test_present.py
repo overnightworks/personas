@@ -9,11 +9,24 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import PlaceView, SpeakRefusal, Spoken, Written
+from agents.member import PartialSpeech, PlaceView, SpeakRefusal, Spoken, Written, hold_place
 from agents.turn import MAX_EVENT_BYTES
 
 from personas.decision import TURN_CANCELLED_CODE
-from personas.entries import Answered, Entry, History, KeptLine, Lines, TurnTold, Unanswered, ViewSeen, Waiting
+from personas.entries import (
+    Answered,
+    Entry,
+    History,
+    HoldStanding,
+    KeptLine,
+    Lines,
+    Stamp,
+    TurnTold,
+    Unanswered,
+    ViewSeen,
+    Waiting,
+    held_part,
+)
 from personas.present import (
     EMPTY_PRESENT,
     AppOffer,
@@ -52,6 +65,7 @@ from tests.support.history import (
     said,
     told_line_bytes,
 )
+from tests.support.standings import party
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -767,3 +781,17 @@ def test_every_tool_an_app_offers_is_sent_deferred_and_an_app_that_offers_none_h
     offers = (an_offer(APP, (), "say", "play"), an_offer(SECOND, (), "wave"), an_offer("https://none.test/mcp", ()))
 
     assert deferred_by_app(offers) == {APP: SAY_PLAY, SECOND: ("wave",)}
+
+
+def test_a_holds_told_holds_what_people_said_over_him_as_parts_with_their_stamps():
+    anna, listener = party("anna"), party("listener")
+    speech = PartialSpeech(name="Anna", text="wait", by=anna, audience=(anna, listener), present=(anna, listener))
+    standing = HoldStanding("hold-1", hold_place(None, None), (), (held_part(speech),), None)
+    present = present_with_a_turn_told(1)
+
+    held = told("Mozart", present, a_lines_turn(1, through=1), {}, [standing])
+
+    assert [(each.speech, each.stamp) for each in held.parts] == [
+        (speech, Stamp(anna, (anna, listener), (anna, listener)))
+    ]
+    assert "wait" in message_texts(held.messages)[-1]

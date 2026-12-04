@@ -59,7 +59,7 @@ flowchart LR
 - **A turn** (`turning.py`) runs on its loop's session at its own app, lists the tools of its apps (the place's own
   app's list is kept on the loop's session while a stream that carries the tools notice is open, and a notice, an
   acknowledgement or a stream's end drops it; a turn a notice overtook before it ended does not count for its view's
-  revision), sends the gateway the persona and the told messages, and relays each call; it ends when the backend's
+  revision), tells the model gate the turn and relays each call; it ends when the backend's
   events end, not when its sentences have played. `voice.py` reads an aloud turn's reply into sentences, `turn_bound.py`
   bounds the turn's waits and the sentences it released, `holds.py` decides a hold (the round beside the parked run, the
   decision of a turn told it and the end of the hold in the app), `held_tools.py` and `turn_sessions.py` reach the other
@@ -67,6 +67,12 @@ flowchart LR
   its app and enters it, for the model's `read_skill` and for the block a turn appends at the end of its request. His
   text while a hold is undecided answers it: `voice.py` sends the first sentence to `speak` naming the hold, on a
   session of its own, and puts the rest into the record.
+- **The model gate** (`model_gate.py`) is the one place the model is reached: it builds each request from the persona
+  and a `Told` and runs it on a backend of its own, for a turn and for the round beside a hold, so no other module holds
+  a backend, a `Turn` or a `TurnRequest`. A `Told` (`present.py`) is what a request tells after the persona: the
+  rendered messages, the parts of people's words they hold, each with its stamp, and where the turn's own span ends.
+  Only `present.told` builds one, from the history, the turn and the runner's own message records (`entries.py`: that
+  he went on, the standing of a hold with what was said over him as parts, the skills he read and the tools he loaded).
 - **A sender** (`voice.py`) is a task of the loop's serving group at each place where a turn spoke, on the loop's
   session: it sends the record's unsent sentences to `speak`, one request at a time, also after the turn, and
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
@@ -219,7 +225,10 @@ Tests marked `postgres` drive the stores and several pods against a throwaway Po
 the figures' regeneration check, the offline link check, and quality's shared gate (`quality / verdict`),
 whose `import-contract` rule holds the import direction to the layers contract under `[tool.importlinter]` in
 `pyproject.toml` and keeps the core (the pure decision modules and the mind) free of adapter imports through the
-contract `core-imports-no-adapter` there; its `adapter-import` rule applies that contract to core unit tests and the
+contract `core-imports-no-adapter` there, and keeps the model's backend behind the gate through four `protected`
+contracts there (`agents.backend.gateway`, `agents.agent_file`, `agents.config`, `agents.voice.reply`), each with its
+allowed importers; the structure test `tests/test_model_gate.py` seals what no import contract sees, that only
+`present.py` builds a `Told` and only `model_gate.py` a `Turn` or a `TurnRequest`; its `adapter-import` rule applies that contract to core unit tests and the
 support modules they import, and its `integration-marker` rule has every other test that reaches an adapter carry
 the `integration` mark.
 
