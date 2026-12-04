@@ -60,40 +60,50 @@ async def held_with_a_line(runner, line: object = LINE):
     await held_deciding(runner, False, {"line": line})
 
 
-async def test_a_short_line_is_said_at_once_and_his_unsent_sentences_follow_plain(runner):
-    """TURNS-30, TURNS-46, LOG-17."""
+@pytest.mark.parametrize(
+    ("undeclared_arguments", "speaks", "spoken"),
+    [
+        pytest.param(
+            frozenset(),
+            [(FIRST, None), (SECOND, None), (LINE, HOLD_ID), (THIRD, None)],
+            [FIRST, LINE, SECOND, THIRD],
+            id="the app keeps the queue behind the line",
+        ),
+        pytest.param(
+            frozenset({"keeps_queue"}),
+            [(FIRST, None), (SECOND, None), (LINE, HOLD_ID), (SECOND, None), (THIRD, None)],
+            [FIRST, LINE, SECOND, THIRD],
+            id="an app without keeps_queue drops the queue and he sends the sentence again",
+        ),
+    ],
+)
+async def test_a_short_line_is_said_at_once_and_his_unsent_sentences_follow_plain(
+    runner, undeclared_arguments, speaks, spoken
+):
+    """TURNS-30, TURNS-46, TURNS-71, TURNS-72, LOG-17."""
     await held_with_a_line(runner)
 
-    assert await decided(runner) == ["short_line"]
+    assert await decided(runner) == ["said_then_continued"]
     runner.app.end_sentence()
     await runner.app.spoken_count(3)
     runner.app.end_sentence()
     await runner.app.spoken_count(4)
 
-    assert runner.app.speaks_naming_holds == [
-        (FIRST, None),
-        (SECOND, None),
-        (LINE, HOLD_ID),
-        (SECOND, None),
-        (THIRD, None),
-    ]
-    assert sentences_spoken(runner) == [FIRST, LINE, SECOND, THIRD]
+    assert runner.app.speaks_naming_holds == speaks
+    assert runner.app.kept_queues[2] is ("keeps_queue" not in undeclared_arguments)
+    assert sentences_spoken(runner) == spoken
     assert runner.app.hold_calls == []
     assert Event.SPEAK_REFUSED not in [event for event, _ in runner.reports.reported()]
 
 
-async def test_a_styled_short_line_reaches_speak_with_its_style_and_his_unsent_sentences_follow_plain(runner):
+async def test_a_styled_short_line_reaches_speak_with_its_style(runner):
     """TURNS-46."""
     await held_deciding(runner, False, {"line": LINE, "style": STYLE})
 
-    assert await decided(runner) == ["short_line"]
-    runner.app.end_sentence()
-    await runner.app.spoken_count(3)
-    runner.app.end_sentence()
-    await runner.app.spoken_count(4)
+    assert await decided(runner) == ["said_then_continued"]
 
     assert runner.app.speaks_naming_holds[2] == (LINE, HOLD_ID)
-    assert runner.app.speak_styles == [None, None, STYLE, None, None]
+    assert runner.app.speak_styles[2] == STYLE
 
 
 @ARRANGEMENTS
@@ -101,7 +111,7 @@ async def test_a_styled_short_line_reaches_speak_with_its_style_and_his_unsent_s
 async def test_a_short_line_the_app_refused_sends_no_further_sentence_and_ends_the_hold_as_the_app_says(
     runner, told, refusal, outcome, stops
 ):
-    """TURNS-30, TURNS-46, LOG-17."""
+    """TURNS-30, TURNS-46, TURNS-74, TURNS-75, LOG-17."""
     await refused_ends_the_hold_as_the_app_says(
         runner,
         lambda: held_deciding(runner, told, {"line": LINE}),
@@ -116,12 +126,12 @@ async def test_a_short_line_the_app_refused_sends_no_further_sentence_and_ends_t
 
 @ARRANGEMENTS
 async def test_a_style_the_app_refused_sends_no_further_sentence_stops_him_and_ends_the_hold_undecided(runner, told):
-    """TURNS-46, LOG-17."""
+    """TURNS-46, TURNS-74, TURNS-75, LOG-17."""
     await refused_ends_the_hold_as_the_app_says(
         runner,
         lambda: held_deciding(runner, told, {"line": LINE, "style": STYLE}),
         SpeakRefusal.STYLE_UNAVAILABLE,
-        "undecided",
+        "dropped",
         [(STOP_SPEAKING_TOOL, HOLD_ID)],
         unsent=FIRST if told else THIRD,
         taken_before=0 if told else 2,
@@ -141,20 +151,20 @@ async def test_a_style_the_app_refused_sends_no_further_sentence_stops_him_and_e
     ],
 )
 async def test_a_line_or_style_that_is_no_non_empty_string_decides_nothing(runner, told, arguments):
-    """TURNS-46."""
+    """TURNS-46, TURNS-77."""
     await held_deciding(runner, told, arguments, then="[silent]")
 
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     assert all(hold is None for _, hold in runner.app.speaks_naming_holds)
 
 
 async def test_a_turn_told_a_hold_says_the_short_line_and_its_sentences_follow_it(runner):
-    """TURNS-46, LOG-17."""
+    """TURNS-46, TURNS-71, TURNS-73, TURNS-78, LOG-17."""
     await a_voice_call(runner, continuing({"line": LINE}), completion(f"{FIRST} {SECOND}"))
 
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
-    assert await decided(runner) == ["short_line"]
+    assert await decided(runner) == ["said_then_continued"]
     await runner.app.spoken_count(3)
 
     assert runner.app.speaks_naming_holds == [(LINE, HOLD_ID), (FIRST, None), (SECOND, None)]
@@ -162,10 +172,10 @@ async def test_a_turn_told_a_hold_says_the_short_line_and_its_sentences_follow_i
 
 
 async def test_a_turn_told_a_hold_says_the_styled_line_and_its_sentences_follow_plain(runner):
-    """TURNS-46."""
+    """TURNS-46, TURNS-71."""
     await held_deciding(runner, True, {"line": LINE, "style": STYLE})
 
-    assert await decided(runner) == ["short_line"]
+    assert await decided(runner) == ["said_then_continued"]
     await runner.app.spoken_count(3)
 
     assert runner.app.speaks_naming_holds[0] == (LINE, HOLD_ID)
@@ -173,14 +183,14 @@ async def test_a_turn_told_a_hold_says_the_styled_line_and_its_sentences_follow_
 
 
 async def test_the_short_line_beside_his_parked_run_leaves_the_run_to_go_on(runner):
-    """TURNS-30, LOG-17."""
+    """TURNS-30, TURNS-73, LOG-17."""
     deciding_round = await calling_while_held(
         runner, continuing({"line": LINE}), completion("[silent]"), hold_round=True
     )
     await runner.gateway.until_requested(3)
     deciding_round.set()
 
-    assert await decided(runner) == ["short_line"]
+    assert await decided(runner) == ["said_then_continued"]
     await runner.reports.until_a_turn_completed()
 
     assert [text for text, hold in runner.app.speaks_naming_holds if hold] == [LINE]
@@ -188,7 +198,7 @@ async def test_the_short_line_beside_his_parked_run_leaves_the_run_to_go_on(runn
 
 
 async def test_a_new_hold_voiding_the_one_his_short_line_names_decides_nothing_for_it_and_starts_its_own_round(runner):
-    """TURNS-46."""
+    """TURNS-46, TURNS-79."""
     deciding_round = await calling_while_held(
         runner,
         continuing({"line": LINE}),
@@ -206,7 +216,7 @@ async def test_a_new_hold_voiding_the_one_his_short_line_names_decides_nothing_f
 
 
 async def test_a_line_in_a_turn_that_does_not_speak_is_refused_and_the_hold_stays_undecided(runner):
-    """TURNS-46."""
+    """TURNS-46, TURNS-77."""
     runner.app.state_voice(PLACE_ID, VoiceState.UNAVAILABLE)
     await a_voice_call(runner, completion("done"), continuing({"line": LINE}), completion("[silent]"))
     answer = runner.gateway.hold_request(1)
@@ -216,7 +226,7 @@ async def test_a_line_in_a_turn_that_does_not_speak_is_refused_and_the_hold_stay
     await runner.app.until_window_read(PLACE_ID, runner.app.window_reads(PLACE_ID) + 1)
     answer.set()
 
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     assert runner.gateway.tool_results(3)[0].startswith("Error")
     assert runner.app.speaks_naming_holds == []
 
@@ -224,13 +234,13 @@ async def test_a_line_in_a_turn_that_does_not_speak_is_refused_and_the_hold_stay
 @SECOND_HOLD_DECISIONS
 @ARRANGEMENTS
 async def test_a_second_hold_after_the_short_line_is_decided_as_the_first(runner, told, reply, outcome):
-    """TURNS-47."""
+    """TURNS-47, TURNS-79."""
     await held_deciding(runner, told, {"line": LINE}, THREE_SENTENCES, reply, completion("[silent]"))
-    assert await decided(runner) == ["short_line"]
+    assert await decided(runner) == ["said_then_continued"]
     await runner.app.spoken_count(1 if told else 2)
 
     runner.app.hold(PLACE_ID, SECOND_HOLD, ("Bob", "no, wait"))
-    assert await decided(runner, 2) == ["short_line", outcome]
+    assert await decided(runner, 2) == ["said_then_continued", outcome]
     before_the_line = [] if told else [FIRST]
     after_the_line = [FIRST, SECOND, THIRD] if told else [SECOND, THIRD]
     heard = heard_after_the_second_hold(outcome, [*before_the_line, LINE], after_the_line)

@@ -8,6 +8,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Final
 
 from agents.backend import TurnStopped
+from agents.floor import HoldEnding
 from agents.member_outcomes import CallFailure
 from agents.skills import Skill
 from agents.tools import HandTool, ToolDeclaration, ToolOutcome
@@ -54,7 +55,7 @@ from personas.recall import (
 from personas.reporting import LOG, LoopReport, TurnTally, agent_app_fields, failure_event, stepping
 from personas.sizing import Sizing
 from personas.skill_reads import SkillReads
-from personas.speech import HoldOutcome, Telling
+from personas.speech import Telling
 from personas.task_record import (
     RelayFailed,
     ending_loud_when_cancelled,
@@ -339,7 +340,7 @@ class Turning:
                 inbox,
                 deciding,
                 partial(self._holds.hold_decided, place),
-                lambda hold: self._holds.end_hold(place, record, hold, HoldOutcome.UNDECIDED, bound),
+                lambda hold: self._holds.end_hold(place, record, hold, HoldEnding.DROPPED, bound),
                 partial(self._holds.retold, place, record),
             )
         hold = HoldBack(

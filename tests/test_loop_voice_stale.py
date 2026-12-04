@@ -132,7 +132,7 @@ async def window_read_after(runner, reads: int = 1) -> None:
 
 
 async def test_a_decision_told_fewer_changes_than_the_app_counted_is_decided_again_until_one_plays(runner):
-    """TURNS-31, LOG-17."""
+    """TURNS-31, TURNS-57, LOG-17."""
     runner.app.count_worded_changes()
     runner.app.words_before_decision.extend(more_from_ada("wait a moment please", "wait a moment please do", "stop it"))
     await held_in_the_first_sentence(
@@ -160,7 +160,7 @@ async def test_a_decision_told_fewer_changes_than_the_app_counted_is_decided_aga
 async def test_a_stale_decision_is_no_decision_and_the_one_made_again_plays_what_waited(
     runner, beside_parked_run, tool, line
 ):
-    """TURNS-31, TURNS-46."""
+    """TURNS-31, TURNS-46, TURNS-58, TURNS-76."""
     runner.app.count_worded_changes()
     runner.app.words_before_decision.extend(more_from_ada("wait a moment please"))
     await held_and_decided_by(
@@ -185,13 +185,13 @@ async def test_a_stale_decision_is_no_decision_and_the_one_made_again_plays_what
 async def test_decisions_told_too_few_changes_past_the_bound_end_the_hold_undecided_and_stop_him_naming_no_count(
     runner, beside_parked_run, tool, line
 ):
-    """TURNS-22, TURNS-31."""
+    """TURNS-83, TURNS-31, TURNS-57, TURNS-58, TURNS-59, TURNS-60."""
     runner.config = replace(runner.config, apps=(replace(runner.config.apps[0], max_tool_calls=1),))
     runner.app.count_worded_changes()
     runner.app.words_before_decision.extend(more_from_ada(*[f"wait {each}" for each in range(DECISION_CALLS)]))
     await held_and_decided_by(runner, beside_parked_run, *deciding_times(tool, DECISION_CALLS + 1, line))
 
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     await runner.reports.until_a_turn_ended()
 
     assert len(runner.app.hold_told) == DECISION_CALLS + 1
@@ -205,7 +205,7 @@ async def test_decisions_told_too_few_changes_past_the_bound_end_the_hold_undeci
 async def test_a_decision_the_app_refused_as_not_interrupted_keeps_what_waited_and_the_new_hold_is_decided_first(
     runner, beside_parked_run, tool, line
 ):
-    """TURNS-31, TURNS-47."""
+    """TURNS-31, TURNS-47, TURNS-62."""
     runner.app.new_holds_before_decision.append((SECOND_HOLD, BOB_SAYS))
     await held_and_decided_by(
         runner,
@@ -230,7 +230,7 @@ async def test_a_decision_the_app_refused_as_not_interrupted_keeps_what_waited_a
 async def test_a_stale_decision_whose_hold_is_gone_when_he_is_told_what_was_said_decides_nothing_for_it(
     runner, beside_parked_run, tool
 ):
-    """TURNS-31."""
+    """TURNS-31, TURNS-58."""
     runner.app.hold_outcomes.append(stale(tool))
     release = await held_with_the_first_request_waiting(
         runner,
@@ -252,7 +252,7 @@ async def test_a_stale_decision_whose_hold_is_gone_when_he_is_told_what_was_said
 async def test_a_stale_decision_whose_hold_he_cannot_read_again_is_told_so_and_he_decides_again(
     runner, beside_parked_run
 ):
-    """TURNS-31."""
+    """TURNS-31, TURNS-58."""
     runner.app.hold_outcomes.append(stale(CONTINUE_SPEAKING_TOOL))
     release = await held_with_the_first_request_waiting(
         runner,
@@ -277,7 +277,7 @@ async def test_a_stale_decision_whose_hold_he_cannot_read_again_is_told_so_and_h
 
 
 async def test_a_turn_that_does_not_speak_is_told_what_was_said_since_a_stale_decision_and_decides_again(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-58."""
     runner.app.state_voice(PLACE_ID, VoiceState.UNAVAILABLE)
     runner.app.count_worded_changes()
     runner.app.words_before_decision.extend(more_from_ada("wait a moment please"))
@@ -302,7 +302,7 @@ async def test_a_turn_that_does_not_speak_is_told_what_was_said_since_a_stale_de
 async def test_a_decision_that_waits_and_is_voided_by_a_new_hold_keeps_what_waited_and_the_new_hold_is_decided_first(
     runner,
 ):
-    """TURNS-31, TURNS-47."""
+    """TURNS-31, TURNS-47, TURNS-62."""
     runner.app.count_worded_changes()
     runner.app.choices_wait = True
     await held_in_the_first_sentence(
@@ -331,7 +331,7 @@ async def test_a_decision_that_waits_and_is_voided_by_a_new_hold_keeps_what_wait
 
 
 async def test_a_retry_after_an_expired_call_replaces_the_decision_that_still_waits_at_the_app(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-61."""
     runner.app.count_worded_changes()
     runner.app.choices_wait = True
     runner.bound_listening_calls_to(SHORT_CALL_SECONDS)
@@ -355,7 +355,7 @@ async def test_a_retry_after_an_expired_call_replaces_the_decision_that_still_wa
 
 
 async def test_a_line_that_repeats_the_words_he_was_told_makes_no_turn_due_and_another_line_does(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-63."""
     await held_in_the_first_sentence(
         runner,
         completion(TWO_SENTENCES),
@@ -379,7 +379,7 @@ async def test_a_line_that_repeats_the_words_he_was_told_makes_no_turn_due_and_a
 
 
 async def test_an_app_that_states_no_worded_changes_is_told_no_count_and_decides_as_before(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-57."""
     await held_in_the_first_sentence(
         runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion(), said=(SAID,)
     )

@@ -377,15 +377,13 @@ class ScriptedSessions(BareSession):
     """
 
     def __init__(self, files, backend) -> None:
-        self.config = load_config(files.write())
+        self.config = config = load_config(files.write())
         self.clock = FakeClock()
         self.reports = Reports()
         self._windows = [window_of(line(1, "Mozart?"))]
         tokens = FakeTokens(self.clock, [jwt_grant() for _ in range(5)])
         boundaries = Boundaries(tokens, self.open, self.clock, self.reports, FakeReadyMarker(), gate=ModelGate(backend))
-        self.loop = AgentLoop(
-            self.config.agents[0], self.config.apps[0], boundaries, unstored_mind(), self.config.apps, None
-        )
+        self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), config.apps, None)
 
     @asynccontextmanager
     async def listen(self):

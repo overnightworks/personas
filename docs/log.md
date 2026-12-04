@@ -44,8 +44,8 @@ events and their fields. A test cites each rule by its ID at the start of its do
 | LOG-14 | `token_request.ended` | each token request | `duration_ms`, `outcome`; `reason` and `error_type` of a failed request |
 | LOG-15 | `turns.paused` | a turn without an answer pauses his turns | `reason` (the turn's code, `budget_spent` among them), `pause_ms` |
 | LOG-16 | `speak.refused` | the app refused a sentence, which drops the unsent ones at its place; his own stop's or answer's refusal of a request it cut is not logged | `reason` (the app's code) |
-| LOG-36 | `speech.dropped` | sentences were dropped unsent, once per drop | `reason`: `replaced` (a later spoken turn's first sentence, or his answer instead of a hold), `limit_exceeded` (unsent at its bound, or a request not answered by it), `stopped` (a hold's stop or undecided end, a runner stop) or `failed` (its turn ended without an answer, a `speak` failed as a call, the session ended); `sentence_count` |
-| LOG-17 | `hold.decided` | once per hold id the app took a decision of | `reason`: `continued`, `short_line` (the app took his short line, then his unsent sentences follow), `stopped`, `answered` (the app took the first sentence of his answer instead), or `undecided`; `hold_id`, the app's id for the hold, which comes again in a new window generation |
+| LOG-36 | `speech.dropped` | sentences were dropped unsent, once per drop | `reason` (LOG-45, LOG-46), `sentence_count` |
+| LOG-17 | `hold.decided` | once per hold id the app took a decision of, or the runner dropped | `reason`: a `HoldEnding` value (`continued`, `finished`, `said_then_continued`, `stopped`, `answered`, `dropped`); `hold_id` |
 | LOG-40 | `skill.refused` | the app served a skill file that is not what its listing promised, so `read_skill` answered an error or a turn's block left that read out | `reason` (the refusal's code), never a name or text |
 | LOG-18 | `tools.left_out` | an app lost tool names to an earlier app, once per session | `tool_count`, never a name |
 | LOG-39 | `argument.left_out` | a call went out without an optional argument its tool's declared schema does not name (`figure`, `voices`, `looks` and `looks[].room`, the `room` of each entry of `looks`, of `accept_invitation`, `style` and `interrupted` of `speak`, `thinking` of `set_turn_state`), once per tool and argument per app session, so an app that renamed an argument shows instead of losing the feature quietly; a required argument is never left out; an `accept_invitation` that carries `figure`, `voices` or `looks` on a session with no list yet asks the app for its tools first, so an app whose list fails fails that accept with the list's failure; logged at info | `tool`, `argument`, never a value |
@@ -110,6 +110,10 @@ events and their fields. A test cites each rule by its ID at the start of its do
   loaded and each one a load of the turn loaded, once when its load answers.
 - LOG-44: What the turn appends after it counts in `told_bytes` only: a skill block's rounds, the went-on text and a
   hold's text. A block's rounds count once, in the next answered turn's `told_new_bytes`; the two texts count in none.
+- LOG-45: A `speech.dropped` has `reason` `replaced` (a later spoken turn's first sentence, or his answer instead of a hold)
+  or `limit_exceeded` (unsent at its bound, or a request not answered by it).
+- LOG-46: A `speech.dropped` has `reason` `stopped` (a hold's stop or dropped end, a runner stop) or `failed` (its turn
+  ended without an answer, a `speak` failed as a call, the session ended).
 - LOG-31: Of a turn that got the final answer, when the gateway reported them for every round, the sums
   `input_tokens` (cached included; a picture counts once per round), `cached_input_tokens`,
   `cache_write_tokens` and `output_tokens`, and `model_request_count`; otherwise all five are absent, never

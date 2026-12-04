@@ -6,11 +6,12 @@ import asyncio
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal
 
 from agents.backend import TurnStopped
+from agents.floor import HoldEnding
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, hold_place
-from agents.member_outcomes import CallFailure, Delivery
+from agents.member_outcomes import CallFailure
 from agents.tools import HandTool, ToolDeclaration, ToolEffect, ToolOutcome
 
 from personas.decision import AppPlace, call_within_bound, round_seconds
@@ -23,7 +24,6 @@ from personas.speech import (
     DropReason,
     Held,
     HoldKey,
-    HoldOutcome,
     NotDecided,
     hold_ended_as,
     hold_stated,
@@ -36,7 +36,8 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Generator
 
     from agents.mcp_client import MemberSession
-    from agents.member import PartialSpeech, PlaceRef, PlaceWindow
+    from agents.member import ContinueSpeakingRefusal, PartialSpeech, PlaceRef, PlaceWindow, StopSpeakingRefusal
+    from agents.member_outcomes import Delivery
     from agents.turn import JsonObject, Principal
     from agents.turn_events import FinalEvent, ToolCallEvent
 
@@ -53,18 +54,23 @@ if TYPE_CHECKING:
 
 DECISION_CALLS: Final = 8
 """The decisions one hold is told, in a round or in a turn: his first and seven more after the app took none, one it
-refused as stale counting as any other. Past them the hold ends undecided and stops him, as any hold without a
+refused as stale counting as any other. Past them the hold ends `dropped` and stops him, as any hold without a
 decision does; the turn's own bound stays the turn's."""
 ROUND_CALLS: Final = DECISION_CALLS + 1
 """The calls a round's run may make whatever the turn it began beside is bound to: the decisions and the call past
 them, which the hold answers that it takes no more. Every call of the round counts, one that takes no decision
 (another tool, a call after the decision, a malformed line) included, so each such call leaves one less for the
 decisions and the call past them, and a model that wastes a second one is cut before its eighth decision and the hold
-ends undecided."""
+ends `dropped`."""
 _APART_DECISION_CALLS: Final = 1
 DECISIONS_BOUND_TEXT: Final = "this hold takes no more decisions"
 LINE_ARGUMENT: Final = "line"
 STYLE_ARGUMENT: Final = "style"
+FINISH_ARGUMENT: Final = "finish"
+FINISH_ALONE_TEXT: Final = "finish comes without a line or a style"
+NOT_SERVED_TEXT: Final = (
+    "this app does not serve finish: call continue_speaking without it, or stop_speaking, or reply with text"
+)
 _NO_SPEECH_FOR_LINE_TEXT: Final = "this turn does not speak: continue_speaking without a line"
 APP_FAILED_TEXT: Final = "the app did not answer"
 CONTINUED_TEXT: Final = '{"continued": true}'
@@ -76,6 +82,15 @@ _ANSWER_INSTEAD: Final = (
     "yet said is dropped."
 )
 _HOLD_ID: Final = {"id": {"type": "string", "description": "The id of the hold you were told."}}
+_FINISH: Final = {
+    FINISH_ARGUMENT: {
+        "type": "boolean",
+        "description": (
+            "True to let only the rest of the sentence you were held in play to its end and drop everything you had "
+            "not yet said. Without `line` and `style`."
+        ),
+    },
+}
 _SHORT_LINE: Final = {
     LINE_ARGUMENT: {
         "type": "string",
@@ -111,8 +126,9 @@ DECISION_DECLARATIONS: Final = tuple(
             CONTINUE_SPEAKING_TOOL,
             "Lets the sentence you were held in go on to its end, and your next sentences follow. With `line`, that "
             "one short line is said at once instead, the sentence you were held in is cut, and your next sentences "
-            "follow the line.",
-            _SHORT_LINE,
+            "follow the line. With `finish`, only the rest of that sentence plays and everything you had not yet "
+            "said is dropped.",
+            {**_SHORT_LINE, **_FINISH},
         ),
         (
             STOP_SPEAKING_TOOL,
@@ -137,7 +153,7 @@ class TurnHold:
 
     def __init__(self, held: Held) -> None:
         self.held = held
-        self.outcome: HoldOutcome | NotDecided | None = None
+        self.outcome: HoldEnding | NotDecided | None = None
         self._decisions = 0
 
     def take_decision(self) -> bool:
@@ -154,14 +170,14 @@ class TurnHold:
     @property
     def silenced(self) -> bool:
         """His answer instead of this hold failed: the rest of its reply is dropped."""
-        return self.outcome is HoldOutcome.UNDECIDED
+        return self.outcome is HoldEnding.DROPPED
 
     def dropped(self) -> bool:
         """The turn's speech was cut before he decided this hold: it counts as undecided, once. Whether it was still
         pending."""
         if not self.pending:
             return False
-        self.outcome = HoldOutcome.UNDECIDED
+        self.outcome = HoldEnding.DROPPED
         return True
 
 
@@ -182,6 +198,33 @@ def carries_line(arguments: JsonObject) -> bool:
     return LINE_ARGUMENT in arguments or STYLE_ARGUMENT in arguments
 
 
+def finishes(arguments: JsonObject) -> bool:
+    """Whether a ``continue_speaking`` names ``finish``."""
+    return arguments.get(FINISH_ARGUMENT) is True
+
+
+def finish_refusal(arguments: JsonObject) -> ToolOutcome | None:
+    """The refusal of a ``finish`` that comes with a line or a style, which has no sentence to finish."""
+    if finishes(arguments) and carries_line(arguments):
+        return ToolOutcome(FINISH_ALONE_TEXT, is_error=True)
+    return None
+
+
+def continue_ending(arguments: JsonObject) -> HoldEnding:
+    """How a ``continue_speaking`` of his ends the hold, a short line apart, which `Answering.line_decided` ends."""
+    return HoldEnding.FINISHED if finishes(arguments) else HoldEnding.CONTINUED
+
+
+def decided_ending(name: str, arguments: JsonObject) -> HoldEnding:
+    """How his call of ``continue_speaking`` or ``stop_speaking`` ends the hold."""
+    return HoldEnding.STOPPED if name == STOP_SPEAKING_TOOL else continue_ending(arguments)
+
+
+def decision_ending(name: str, arguments: JsonObject) -> ToolOutcome | HoldEnding:
+    """The refusal of his call, or else how it ends the hold."""
+    return finish_refusal(arguments) or decided_ending(name, arguments)
+
+
 def deciding_first(told: TurnHold | None) -> bool:
     """Whether the turn was told a hold that he has not decided."""
     return told is not None and told.pending
@@ -190,6 +233,17 @@ def deciding_first(told: TurnHold | None) -> bool:
 async def close_when_over(inbox: HoldInbox, *speech: asyncio.Task[object]) -> None:
     await asyncio.wait(speech)
     inbox.close()
+
+
+async def _decision_sent(
+    session: MemberSession, place: PlaceRef, hold: Held, outcome: HoldEnding, told_changes: int | None
+) -> ContinueSpeakingRefusal | StopSpeakingRefusal | Literal[Delivery.NOT_SERVED] | None:
+    """His decision as the app's call: a stop, a continue, or a continue that finishes."""
+    if outcome in (HoldEnding.STOPPED, HoldEnding.DROPPED):
+        return await session.stop_speaking(place, hold.id, told_changes=told_changes)
+    return await session.continue_speaking(
+        place, hold.id, finish=outcome is HoldEnding.FINISHED, told_changes=told_changes
+    )
 
 
 class HoldInbox:
@@ -368,7 +422,7 @@ class HoldDeciding:
     def _inbox_at(self, place: PlaceRef) -> HoldInbox | None:
         return self._listening[1] if self._listening is not None and self._listening[0] == place else None
 
-    def hold_decided(self, place: PlaceRef, held: Held, outcome: HoldOutcome) -> None:
+    def hold_decided(self, place: PlaceRef, held: Held, outcome: HoldEnding) -> None:
         self._mind.hold_decided(self._at(place), held.key)
         if (inbox := self._inbox_at(place)) is not None:
             inbox.decided(held.key)
@@ -415,26 +469,25 @@ class HoldDeciding:
         except TurnStopped:
             pass
         if not answered_instead and self._mind.hold_decided_key(self._at(admitted.place)) != hold.key:
-            ended = await self.end_hold(
-                admitted.place, voiced.record, turn_hold.held, HoldOutcome.UNDECIDED, voiced.bound
-            )
+            ended = await self.end_hold(admitted.place, voiced.record, turn_hold.held, HoldEnding.DROPPED, voiced.bound)
             if not isinstance(ended, NotDecided):
                 await self._cut_parked_run(voiced, hearing)
-            if isinstance(ended, HoldOutcome):
+            if isinstance(ended, HoldEnding):
                 self._report_told_hold_dropped(voiced)
 
     async def _answer_round(
         self, voiced: Voiced, hearing: _Hearing, told: TurnHold, name: str, _principal: Principal, arguments: JsonObject
     ) -> ToolOutcome:
         """A call of the round: only his two decisions reach the app, for the hold he was told."""
-        outcomes = {CONTINUE_SPEAKING_TOOL: HoldOutcome.CONTINUED, STOP_SPEAKING_TOOL: HoldOutcome.STOPPED}
-        outcome = outcomes.get(name)
-        if outcome is None:
+        if name not in (CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL):
             return ToolOutcome(DECIDING_FIRST_TEXT, is_error=True)
         at = self._at(voiced.admitted.place)
         if self._mind.hold_decided_key(at) == told.held.key:
             return ToolOutcome(DECIDED_TEXT, is_error=True)
-        if outcome is HoldOutcome.CONTINUED and carries_line(arguments):
+        outcome = decision_ending(name, arguments)
+        if isinstance(outcome, ToolOutcome):
+            return outcome
+        if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             return await voiced.answering.line_decided(told, arguments)
         if not told.take_decision():
             return ToolOutcome(DECISIONS_BOUND_TEXT, is_error=True)
@@ -444,7 +497,7 @@ class HoldDeciding:
             return ToolOutcome(APP_FAILED_TEXT, is_error=True)
         if isinstance(ended, NotDecided):
             return await self._not_decided(voiced.admitted.place, voiced.record, told, ended)
-        if outcome is HoldOutcome.CONTINUED:
+        if outcome is HoldEnding.CONTINUED:
             return ToolOutcome(CONTINUED_TEXT, is_error=False)
         waiting = await self._cut_parked_run(voiced, hearing)
         self._report_told_hold_dropped(voiced)
@@ -472,7 +525,7 @@ class HoldDeciding:
         ended already: the older id gets its line."""
         told = voiced.held.told
         if told is not None and told.dropped():
-            self._report(Event.HOLD_DECIDED, HoldOutcome.UNDECIDED.value, None, None, hold_id=told.held.id)
+            self._report(Event.HOLD_DECIDED, HoldEnding.DROPPED.value, None, None, hold_id=told.held.id)
 
     async def _asked[Answer](
         self, record: TaskRecord, ask: Callable[[MemberSession], Awaitable[Answer]]
@@ -487,36 +540,31 @@ class HoldDeciding:
         return answer
 
     async def end_hold(
-        self, place: PlaceRef, record: TaskRecord, hold: Held, outcome: HoldOutcome, bound: TurnBound
-    ) -> HoldOutcome | NotDecided | None:
+        self, place: PlaceRef, record: TaskRecord, hold: Held, outcome: HoldEnding, bound: TurnBound
+    ) -> HoldEnding | NotDecided | None:
         """Sends his decision in a session of its own; how the hold ended, ``NotDecided`` when the app took no decision
         of his, or ``None`` when the app did not answer.
 
         A continue gives the unsent sentences the deciding turn's ``bound``, since a read of the window can end the hold
-        in the record before the app's answer arrives, and names the changes of the talk-over he was told. A stop of
-        his names them too; one of the runner's own (``UNDECIDED``) names none, so it acts at once. A stop drops the
-        unsent sentences once the app took it; until then the sender sends nothing and what waited stays.
+        in the record before the app's answer arrives, and names the changes of the talk-over he was told. A stop or a
+        finish of his names them too; one of the runner's own (``DROPPED``) names none, so it acts at once. Either
+        drops the unsent sentences once the app took it; until then the sender sends nothing and what waited stays. An
+        app that serves no ``finish`` takes nothing, and the hold stands.
         """
         at = self._at(place)
-        stops = outcome is not HoldOutcome.CONTINUED
-        told_changes = None if outcome is HoldOutcome.UNDECIDED else hold.worded_changes
-        if not stops:
+        drops = outcome is not HoldEnding.CONTINUED
+        told_changes = None if outcome is HoldEnding.DROPPED else hold.worded_changes
+        if not drops:
             self._mind.speech_continued(at, bound.ends_at())
-        with dropping(self._mind, at, self._inbox_at(place)) if stops else nullcontext():
+        with dropping(self._mind, at, self._inbox_at(place)) if drops else nullcontext():
             answer = await self._asked(
-                record,
-                lambda session: (
-                    session.stop_speaking(place, hold.id, told_changes=told_changes)
-                    if stops
-                    else session.continue_speaking(place, hold.id, told_changes=told_changes)
-                ),
+                record, lambda session: _decision_sent(session, place, hold, outcome, told_changes)
             )
             if isinstance(answer, CallFailure):
                 return None
-            assert answer is not Delivery.NOT_SERVED  # noqa: S101 - a continue without ``finish`` is always sent
             ended = hold_ended_as(outcome, answer)
-            if isinstance(ended, HoldOutcome):
-                if stops:
+            if isinstance(ended, HoldEnding):
+                if drops:
                     self.stop_speech(place)
                 self.hold_decided(place, hold, ended)
             return ended
@@ -553,6 +601,8 @@ class HoldDeciding:
         hold is gone otherwise, which leaves what waited and the parked run as they were."""
         if why is NotDecided.STALE:
             return await self.retold(place, record, told)
+        if why is NotDecided.NOT_SERVED:
+            return ToolOutcome(NOT_SERVED_TEXT, is_error=True)
         told.outcome = NotDecided.GONE
         return ToolOutcome(GONE_TEXT, is_error=False)
 
@@ -560,8 +610,8 @@ class HoldDeciding:
         """The runner's own stop of a hold whose turn ended without deciding it, in the loop's session: it names no
         changes, so it acts at once, and drops the unsent sentences once the app took it."""
         with dropping(self._mind, self._at(place), None):
-            ended = hold_ended_as(HoldOutcome.UNDECIDED, await session.stop_speaking(place, held.id))
-            if isinstance(ended, HoldOutcome):
+            ended = hold_ended_as(HoldEnding.DROPPED, await session.stop_speaking(place, held.id))
+            if isinstance(ended, HoldEnding):
                 self.stop_speech(place)
                 self.hold_decided(place, held, ended)
 
@@ -577,10 +627,12 @@ class HoldDeciding:
         arguments: JsonObject,
     ) -> ToolOutcome:
         """His decision of the hold the turn was told, sent to the app with the standing id; a second one is refused."""
-        outcome = HoldOutcome.CONTINUED if name == CONTINUE_SPEAKING_TOOL else HoldOutcome.STOPPED
         if not deciding.pending:
             return ToolOutcome(DECIDED_TEXT, is_error=True)
-        if outcome is HoldOutcome.CONTINUED and carries_line(arguments):
+        outcome = decision_ending(name, arguments)
+        if isinstance(outcome, ToolOutcome):
+            return outcome
+        if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             if answering is None:
                 return ToolOutcome(_NO_SPEECH_FOR_LINE_TEXT, is_error=True)
             return await answering.line_decided(deciding, arguments)
@@ -595,5 +647,5 @@ class HoldDeciding:
         if isinstance(ended, NotDecided):
             deciding.outcome = None
             return await self._not_decided(place, record, deciding, ended)
-        told = CONTINUED_TEXT if outcome is HoldOutcome.CONTINUED else told_stop(unsaid, None)
+        told = CONTINUED_TEXT if outcome is HoldEnding.CONTINUED else told_stop(unsaid, None)
         return ToolOutcome(told, is_error=False)

@@ -141,7 +141,7 @@ async def test_a_lifecycle_connection_lost_while_a_sentence_is_sent_ends_the_sen
 async def test_a_speak_that_fails_as_a_call_or_answers_no_spoken_ends_the_session_into_the_reaction_and_next_speaks(
     runner, break_speak, mend_speak, events
 ):
-    """TURNS-27."""
+    """TURNS-27, LOG-46."""
     await a_voice_call(runner, completion(TWO_SENTENCES), completion("Later."))
     sleeps = gated(runner)
     break_speak(runner.app)
@@ -264,7 +264,7 @@ async def sentences_playing_with_the_next_open(runner, sent):
 
 
 async def test_a_sentence_unsent_at_its_bound_is_dropped_and_logged_and_the_turn_that_released_it_ended_ok(runner):
-    """TURNS-28."""
+    """TURNS-28, LOG-45."""
     holding_sentence_ends(runner)
     sent = SENT_BEFORE_THE_DEADLINE
     await a_voice_call(runner, completion(THREE_SENTENCES), completion("Later."))
@@ -286,7 +286,7 @@ async def test_a_sentence_unsent_at_its_bound_is_dropped_and_logged_and_the_turn
 
 
 async def test_a_request_not_answered_at_its_bound_is_given_up_and_the_rest_dropped_in_one_line(runner):
-    """TURNS-28."""
+    """TURNS-28, LOG-45."""
     sleeps = holding_sentence_ends(runner)
     sent = SENT_BEFORE_THE_DEADLINE
     await a_voice_call(runner, completion(THREE_SENTENCES), completion("Later."))
@@ -314,6 +314,7 @@ async def test_a_request_not_answered_at_its_bound_is_given_up_and_the_rest_drop
 
 
 async def test_a_runner_stopped_while_sentences_wait_sends_nothing_more_and_logs_them_dropped_stopped(runner):
+    """LOG-46."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(THREE_SENTENCES))
     say_in_the_call(runner, ADDRESSED)
