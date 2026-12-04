@@ -85,7 +85,7 @@ def implicit_skill(runner, songmaker):
 async def test_a_skill_read_and_a_tools_load_are_not_held_back_by_what_arrived_and_do_not_use_up_the_hold(
     runner, songmaker, call
 ):
-    """TURNS-20."""
+    """TURNS-20, TURNS-128."""
     skilled(runner, songmaker)
     runner.gateway = Gateway(tool_round(call), tool_round(say(ANSWER)), completion("done"))
     running = runner.gateway.hold_request(1)
@@ -109,6 +109,7 @@ async def test_a_skill_read_and_a_tools_load_are_not_held_back_by_what_arrived_a
 async def test_load_tools_answers_references_to_a_skills_deferred_tools_and_the_next_round_calls_one(
     runner, songmaker, arranging, reads_first
 ):
+    """TURNS-119, TURNS-127, TURNS-132."""
     name = arranging(runner, songmaker)
     first_round = tool_round(reading(name), loading(name)) if reads_first else tool_round(loading(name))
     runner.gateway = Gateway(first_round, tool_round(a_song("model-song")), completion("done"))
@@ -149,6 +150,36 @@ async def test_the_next_turn_tells_a_load_as_a_load_tools_round_under_its_id_and
 
 async def test_a_loads_round_is_byte_equal_after_a_restart(runner, songmaker):
     await assert_a_round_is_told_byte_for_byte_after_a_restart(runner, songmaker, loading(SONGMAKER))
+
+
+async def test_a_tool_no_skill_of_its_app_names_is_shown_and_a_call_to_it_is_served(runner, songmaker):
+    """TURNS-118."""
+    songmaker.shelf = Shelf({SONGMAKER: a_skill_file(SONGMAKER, tools=None)})
+    runner.gateway = Gateway(tool_round(a_song("model-song")), completion("done"))
+    await restarted_in_the_call(runner)
+
+    await a_turn(runner, 1)
+    await runner.gateway.until_requested(2)
+
+    assert deferred_in(runner, 1) == []
+    assert [name for name in runner.gateway.offered_tools(1) if name in SONG_TOOLS] == SONG_TOOLS
+    assert [name for name, _ in songmaker.called] == [CREATE_SONG]
+
+
+async def test_of_two_tools_one_a_skill_names_is_deferred_and_loaded_by_the_skill_and_the_other_is_shown(
+    runner, songmaker
+):
+    """TURNS-118, TURNS-127."""
+    songmaker.shelf = Shelf({SONGMAKER: a_skill_file(SONGMAKER, tools=CREATE_SONG)})
+    runner.gateway = Gateway(tool_round(loading(SONGMAKER)), completion("done"))
+    await restarted_in_the_call(runner)
+
+    await a_turn(runner, 1)
+    await runner.gateway.until_requested(2)
+
+    assert deferred_in(runner, 1) == [CREATE_SONG]
+    assert GENERATE_SONG in runner.gateway.offered_tools(1)
+    assert referenced(runner.gateway.tool_results(2)[-1]) == [CREATE_SONG]
 
 
 @pytest.mark.parametrize(

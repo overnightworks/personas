@@ -109,7 +109,7 @@ async def after_a_first_turn(runner, other=None, *replies) -> None:
 async def test_a_turn_after_a_join_ends_with_the_apps_read_and_load_rounds_and_tells_earlier_messages_byte_for_byte(
     runner, other
 ):
-    """TURNS-15, TURNS-18."""
+    """TURNS-15, TURNS-120, TURNS-124."""
     await after_a_first_turn(runner, other)
 
     await a_turn(runner, 2)
@@ -157,7 +157,7 @@ async def test_the_turn_after_a_block_appends_none_and_tells_it_at_its_place(run
     ],
 )
 async def test_a_second_place_at_an_app_whose_block_his_history_holds_appends_none(runner, other, standings, appended):
-    """TURNS-18."""
+    """TURNS-124."""
     await after_a_first_turn(runner)
 
     counts = []
@@ -174,7 +174,7 @@ async def test_a_second_place_at_an_app_whose_block_his_history_holds_appends_no
 async def test_a_rejoin_at_an_app_whose_block_his_history_holds_appends_none_and_its_load_names_the_tools_again(
     runner, other
 ):
-    """TURNS-18."""
+    """TURNS-124."""
     await after_a_first_turn(runner, other)
     await a_turn(runner, 2)
     await runner.reports.until_a_turn_completed(count=2)
@@ -194,7 +194,7 @@ async def test_a_rejoin_at_an_app_whose_block_his_history_holds_appends_none_and
 async def test_a_declared_apps_block_is_a_read_and_a_load_per_skill_in_listing_order_loaded_tools_read_alone(
     runner, other
 ):
-    """TURNS-18."""
+    """TURNS-121, TURNS-122, TURNS-123."""
     alpha, beta, quiet = (secrets.token_hex(4) for _ in range(3))
     other.shelf = Shelf(
         {
@@ -224,7 +224,7 @@ async def test_a_declared_apps_block_is_a_read_and_a_load_per_skill_in_listing_o
 
 
 async def test_two_present_apps_whose_skills_share_a_name_each_get_a_block_that_loads_their_own_tools(runner, other):
-    """TURNS-18."""
+    """TURNS-120."""
     await seated_in_the_call(runner, other, *turn_answers())
 
     await a_turn(runner, 1)
@@ -294,7 +294,7 @@ async def test_a_restart_tells_every_block_byte_for_byte_under_the_same_ids_and_
 async def test_every_tool_a_turn_lists_is_sent_deferred_and_each_present_apps_is_loaded_by_a_round_of_its_request(
     runner, other, songmaker
 ):
-    """TURNS-18."""
+    """TURNS-118, TURNS-120."""
     await seated_in_the_call(runner, other, *turn_answers())
 
     await a_turn(runner, 1)
@@ -438,7 +438,7 @@ async def test_a_block_read_past_one_results_bound_is_left_out_and_its_load_ente
 
 
 async def test_a_spoken_turn_after_a_join_appends_the_block_and_speaks_under_one_call_per_reply(runner):
-    """TURNS-15, TURNS-18."""
+    """TURNS-15, TURNS-120."""
     await a_voice_call(runner, completion(ANSWER))
 
     say_in_the_call(runner, ADDRESSED, spoken=True)

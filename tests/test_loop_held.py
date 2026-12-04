@@ -130,7 +130,7 @@ async def test_the_move_his_call_turn_made_leaves_no_second_act_at_the_revision_
 async def test_a_call_turn_declares_the_tools_of_the_apps_he_holds_a_place_at_in_configuration_order_and_no_other(
     runner, other, songmaker
 ):
-    """TURNS-18, CONFIG-12."""
+    """TURNS-117, CONFIG-12."""
     await seated_in_the_call(runner, other, completion("done"))
     say_in_the_call(runner, ADDRESSED)
     await runner.gateway.until_requested(1)

@@ -208,7 +208,7 @@ async def test_a_turn_that_stays_silent_says_nothing_relays_nothing_and_logs_not
 
 
 async def test_a_written_turn_after_a_spoken_one_sends_the_spoken_turns_front_and_messages_byte_for_byte(runner):
-    """TURNS-9, TURNS-15, TURNS-18."""
+    """TURNS-9, TURNS-15, TURNS-18, TURNS-129."""
     await a_voice_call(runner, completion(ANSWER), completion(WRITTEN))
     say_in_the_call(runner, ADDRESSED)
     await runner.app.spoken_count(1)

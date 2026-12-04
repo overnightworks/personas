@@ -198,7 +198,7 @@ async def test_a_listing_across_the_end_and_the_acknowledgement_of_a_stream_is_n
 
 
 async def test_a_tool_a_tools_notice_adds_is_loaded_by_one_load_tools_round_at_the_end_of_his_next_turn(runner):
-    """TURNS-15, TURNS-18."""
+    """TURNS-15, TURNS-123."""
     runner.app.withheld_tools = {SAY_TOOL}
     runner.gateway = Gateway(completion("done"), completion("done"))
     await restarted_in_the_call(runner)

@@ -471,9 +471,14 @@ class AppOffer:
 
 
 def deferred_by_app(offers: Iterable[AppOffer]) -> Deferred:
-    """The tools a turn sends deferred by the URL of their app, in its listing's order: every tool of every app the
-    turn lists."""
-    return {offer.app: tuple(each.name for each in offer.declarations) for offer in offers if offer.declarations}
+    """The tools a turn sends deferred by the URL of their app, in its listing's order: those a skill of the same app
+    names. Every other tool is shown, as no block or load could ever show it."""
+    deferred: dict[str, tuple[str, ...]] = {}
+    for offer in offers:
+        named = {name for skill in offer.skills for name in skill.tools}
+        if names := tuple(each.name for each in offer.declarations if each.name in named):
+            deferred[offer.app] = names
+    return deferred
 
 
 @dataclass(frozen=True)

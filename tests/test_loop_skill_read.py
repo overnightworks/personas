@@ -65,6 +65,7 @@ async def test_a_turn_tells_the_skill_lines_of_the_apps_it_lists_after_the_reply
 
 
 async def test_read_skill_answers_a_listed_skills_body_and_the_next_turn_tells_it_as_a_round(runner, songmaker):
+    """TURNS-126."""
     skilled(runner, songmaker)
     runner.gateway = Gateway(
         tool_round(reading(SONGMAKER)), tool_round(a_song("model-song")), completion("done"), completion("again")
@@ -388,6 +389,7 @@ async def test_a_skill_body_past_the_bound_of_one_result_answers_an_error_and_en
 
 
 async def test_read_skill_answers_the_instructions_of_an_app_without_the_extension_and_sends_nothing(runner, songmaker):
+    """TURNS-119, TURNS-126."""
     instructions = f"Instructions {secrets.token_hex(6)}."
     songmaker.shelf = Shelf(instructions=instructions, declares=False)
     runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN, description=HOPIN_DESCRIPTION)})
