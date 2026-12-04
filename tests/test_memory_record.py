@@ -350,6 +350,27 @@ async def test_a_stamped_window_names_each_person_once_per_agent_and_two_agents_
     assert people_by_subject(database, AGENT)[ada] != people_by_subject(database, SECOND_AGENT)[ada]
 
 
+async def test_a_first_keep_of_the_largest_window_an_app_serves_lands_within_the_default_write_seconds(store, database):
+    # HopIn's window holds at most 100 lines; a room seats six, so each line names its own six and the agent's relay.
+    lines_per_window = 100
+    window = tuple(
+        line(
+            seq,
+            f"line {seq}",
+            by=(circle := tuple(party(secrets.token_hex(8)) for _ in range(6)))[0],
+            audience=circle,
+            present=circle,
+            origin=party(secrets.token_hex(8), PartyKind.AGENT),
+        )
+        for seq in range(1, lines_per_window + 1)
+    )
+
+    await store.keep(a_read_in(a_visit(VISIT), *window))
+
+    assert len(kept_lines(database, "seq")) == lines_per_window
+    assert kept_marks(database, "generation, seq") == [(VISIT, lines_per_window)]
+
+
 async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_and_no_row_holds_an_account(
     store, database
 ):
