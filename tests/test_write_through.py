@@ -84,7 +84,7 @@ async def test_the_first_write_after_a_load_hands_the_store_every_entry_the_load
 
 
 async def test_a_decision_the_store_did_not_take_is_handed_again_with_the_next_write_and_kept_once(runner):
-    """TURNS-108."""
+    """TURNS-109."""
     runner.histories = HistoriesDownOnce()
     runner.remember_in(ScriptedStore())
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))

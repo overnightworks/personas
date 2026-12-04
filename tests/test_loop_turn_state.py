@@ -262,7 +262,7 @@ def stated_for_him(runner) -> list[tuple[SetTurnStateArguments, object]]:
 async def test_each_statement_stated_for_him_is_handed_to_the_record_with_its_arguments_and_how_it_came_out(
     runner, breaks, outcomes
 ):
-    """TURNS-108."""
+    """TURNS-109."""
     runner.remember_in(ScriptedStore())
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
@@ -275,7 +275,7 @@ async def test_each_statement_stated_for_him_is_handed_to_the_record_with_its_ar
 
 
 async def test_a_stop_keeps_the_statement_it_cuts_as_unanswered_and_the_end_it_states_again_after_it(runner):
-    """TURNS-108."""
+    """TURNS-109."""
     runner.remember_in(ScriptedStore())
     first_round = await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
@@ -294,7 +294,7 @@ async def test_a_stop_keeps_the_statement_it_cuts_as_unanswered_and_the_end_it_s
 
 
 async def test_a_stop_keeps_the_unavailable_it_cuts_in_flight_as_unanswered(runner):
-    """TURNS-108."""
+    """TURNS-109."""
     runner.remember_in(ScriptedStore())
     await restarted_in_the_call(runner)
     held = HeldStatement(runner)
@@ -309,7 +309,7 @@ async def test_a_stop_keeps_the_unavailable_it_cuts_in_flight_as_unanswered(runn
 
 
 async def test_without_a_memory_no_statement_is_handed_to_the_record(runner):
-    """TURNS-108."""
+    """TURNS-109."""
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
@@ -546,7 +546,7 @@ class HistoriesYieldingOnWrite(KeptHistories):
 
 
 async def test_a_stops_statement_cut_by_its_share_of_the_margin_is_kept_as_cancelled_by_the_last_write(runner):
-    """TURNS-108, TURNS-43."""
+    """TURNS-109, TURNS-43."""
     runner.histories = HistoriesYieldingOnWrite()
     runner.remember_in(ScriptedStore())
     runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=0.4))

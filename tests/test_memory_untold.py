@@ -56,7 +56,7 @@ async def test_a_decision_is_kept_with_its_arguments_and_the_apps_refusal_or_the
 async def test_decisions_handed_over_again_after_an_unknown_outcome_are_kept_once_and_the_next_ones_after_them(
     histories, database
 ):
-    """TURNS-108."""
+    """TURNS-109."""
     mine = await histories.take_over(AGENT)
     first, second, third = a_statement(), a_statement(thinking=False), a_statement()
     await histories.write(AGENT, mine, stated(0, first, second), NO_TURNS_KEPT)

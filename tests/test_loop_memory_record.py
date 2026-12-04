@@ -234,7 +234,7 @@ async def test_no_account_reaches_a_log_line_in_a_stamped_run_of_a_turn_and_a_ke
 async def test_each_statement_a_turn_stated_is_kept_once_as_a_turn_state_and_listed_by_its_kind(
     runner, postgres_histories, lines, database
 ):
-    """TURNS-108."""
+    """TURNS-109."""
     runner.histories = postgres_histories
     runner.remember_in(lines, memory_target())
     runner.gateway = Gateway(completion("done"))
