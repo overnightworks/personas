@@ -68,8 +68,8 @@ none an instruction:
 4. The block the runner appends when one is due (TURNS-18): its rounds, after the turn's own message and before what
    the turn is told of a hold.
 
-- TURNS-10: A turn's message holds its admission time (`at`, UTC to the whole second), what woke him (`woke`) and the
-  entries he took since the message or round before it (`entries`), each once. A message before a round has `entries`
+- TURNS-10: A message holds its admission (`at`, UTC to the whole second), what woke him (`woke`) and entries he took
+  since the message or round before (`entries`), each told once, in order taken. A message before a round has `entries`
   alone.
 - TURNS-49: `woke` names its app and place. A line wake adds the `seqs` of the lines it is for, `missed` when older
   lines were missed, and whether his answer is heard aloud.
