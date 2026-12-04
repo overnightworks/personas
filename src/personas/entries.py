@@ -365,6 +365,7 @@ _ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
 _ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
 _UNTOLD_KINDS: Final = (("turn_state", TurnStateStated),)
 KIND_OF_UNTOLD: Final = {of_kind: kind for kind, of_kind in _UNTOLD_KINDS}
+assert set(KIND_OF_UNTOLD.values()).isdisjoint(KIND_OF_ENTRY.values())  # noqa: S101 - a kind names one stored shape
 _STORED_TURN: Final = TypeAdapter(TurnTold)
 _STORED_TURNS: Final = TypeAdapter(KeptTurns)
 
