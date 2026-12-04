@@ -476,7 +476,7 @@ async def test_a_turn_told_a_hold_tells_the_hold_after_the_block(runner):
 
 
 async def test_a_block_takes_none_of_the_models_reads_or_loads(runner):
-    """TURNS-22."""
+    """TURNS-82."""
     names = ("alpha", "beta", "gamma")
     runner.app.shelf = Shelf({each: a_skill_file(each, tools=SAY_TOOL if each == "alpha" else None) for each in names})
     calls = [reading("beta", f"model-read-{each}") for each in range(READ_SKILL_CALLS)] + [
