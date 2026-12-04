@@ -555,7 +555,7 @@ async def a_call_held_after_his_own_act_with_the_view_moved(runner, other, *, al
 
 
 async def test_a_call_after_his_own_act_whose_only_arrival_is_the_views_new_revision_goes_out_unheld(runner, other):
-    """TURNS-20."""
+    """TURNS-108."""
     written = await a_call_held_after_his_own_act_with_the_view_moved(runner, other, also_taken=False)
 
     assert runner.gateway.held_results(3) == []
