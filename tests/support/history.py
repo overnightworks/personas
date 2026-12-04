@@ -156,8 +156,9 @@ def act_entry(
     return {"entry": "act", "app": app_url, "at": at, "tool": tool, "arguments": arguments, "outcome": outcome}
 
 
-def woke_at_table(app_url: str, revision: int) -> dict[str, object]:
-    return {"why": "view", "app": app_url, "place": {"kind": TABLE.kind, "id": TABLE.id}, "revision": revision}
+def woke_at_table(app_url: str, revision: int, *, missed: bool = False) -> dict[str, object]:
+    woke = {"why": "view", "app": app_url, "place": {"kind": TABLE.kind, "id": TABLE.id}, "revision": revision}
+    return woke | {"missed": True} if missed else woke
 
 
 def woke_at_lines(app_url: str, place_id: str, seqs: list[int], *, missed: bool = False) -> dict[str, object]:
