@@ -301,7 +301,7 @@ async def test_a_result_holds_the_newest_lines_within_lookup_bytes_and_says_when
 async def test_a_lookup_counts_a_hit_too_large_for_its_result_so_the_model_knows_one_matched_that_it_cannot_be_shown(
     runner,
 ):
-    """TURNS-40."""
+    """TURNS-40, TURNS-90."""
     state = {"hand": "x" * 3000}
     huge = ViewSeen(url_of(runner, 0), TABLE, PlaceView(revision=4, awaits_you=True, state=state), LATER)
     store = ScriptedStore()

@@ -55,9 +55,9 @@ from tests.support.postgres import (
     Forwarder,
     at_an_unknown_revision,
     kept_lines,
-    lines_table_locked,
     migrated_to,
     run_sql,
+    table_locked,
     waiting_statements,
 )
 from tests.support.realm import AGENT_NAME
@@ -82,7 +82,7 @@ FRACTIONAL_SEQ_ROW = (
     "INSERT INTO lines VALUES ('agent', 'app', 'call', 'room', 'visit', 1.5, now(), 'Ada', 'message', 'text',"
     " false, false, false, false)"
 )
-REFUSE_EVERY_NEW_ROW = "ALTER TABLE lines ADD CONSTRAINT refuses_every_row CHECK (false) NOT VALID"
+REFUSE_EVERY_NEW_ROW = "ALTER TABLE kept_entries ADD CONSTRAINT refuses_every_row CHECK (false) NOT VALID"
 """Its error names the failing row, so only the adapter's own wording keeps the row out of a traceback."""
 
 
@@ -131,9 +131,10 @@ async def ended_by(task):
 
 
 async def test_a_window_read_again_and_after_a_restart_keeps_each_line_once_with_the_time_of_its_first_read(
-    runner, store, database
+    runner, store, postgres_histories, database
 ):
-    runner.lines = store
+    runner.histories = postgres_histories
+    runner.remember_in(store)
     await restarted_in_the_call(runner)
     say_in_the_call(runner, "First line")
     await store.until_finished(1)
@@ -147,6 +148,7 @@ async def test_a_window_read_again_and_after_a_restart_keeps_each_line_once_with
     runner.clock.time += 3600
     runner.start()
     await store.until_finished(3)
+    await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 2)
 
     assert kept_lines(database, "seq, text, first_read_at") == [
         (1, "First line", first_read_at),
@@ -155,9 +157,10 @@ async def test_a_window_read_again_and_after_a_restart_keeps_each_line_once_with
 
 
 async def test_his_own_line_a_spoken_line_and_one_said_during_a_pause_are_kept_as_the_window_gave_them(
-    runner, store, database
+    runner, store, postgres_histories, database
 ):
-    runner.lines = store
+    runner.histories = postgres_histories
+    runner.remember_in(store)
     await restarted_in_the_call(runner)
     say_in_the_call(runner, "Said aloud", spoken=True)
     await store.until_finished(1)
@@ -170,6 +173,7 @@ async def test_his_own_line_a_spoken_line_and_one_said_during_a_pause_are_kept_a
     runner.app.stand(SUBJECT, active(PLACE_ID))
     pause_seen.set()
     await store.until_finished(3)
+    await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 3)
 
     assert kept_lines(database, "seq, speaker, text, own, spoken") == [
         (1, "Ada", "Said aloud", False, True),
@@ -178,8 +182,11 @@ async def test_his_own_line_a_spoken_line_and_one_said_during_a_pause_are_kept_a
     ]
 
 
-async def test_two_agents_in_one_place_keep_each_their_own_rows_under_their_own_client_id(runner, store, database):
-    runner.lines = store
+async def test_two_agents_in_one_place_keep_each_their_own_rows_under_their_own_client_id(
+    runner, store, postgres_histories, database
+):
+    runner.histories = postgres_histories
+    runner.remember_in(store)
     runner.add_agent(SECOND_AGENT, SECOND_SUBJECT)
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
@@ -188,6 +195,7 @@ async def test_two_agents_in_one_place_keep_each_their_own_rows_under_their_own_
     say_in_the_call(runner, "Hello both")
     await store.until_finished_for(runner.agent.client_id)
     await store.until_finished_for(SECOND_AGENT)
+    await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 2)
 
     assert kept_lines(database, "client_id, app, seq, text") == [
         (SECOND_AGENT, runner.app_url, 1, "Hello both"),
@@ -217,7 +225,7 @@ async def test_a_write_waiting_on_a_lock_ends_within_its_bound_releases_its_stat
     await store.keep(a_read(line(1, "Before the lock")))
     bounded = PostgresLineStore(replace(database, write_seconds=BOUND_SECONDS))
     try:
-        with lines_table_locked(database):
+        with table_locked(database, "kept_entries"):
             started = time.monotonic()
             during_the_lock = a_read(line(2, "During the lock"))
             async with asyncio.timeout(LIMIT_SECONDS):
@@ -381,8 +389,8 @@ async def test_a_runner_met_by_a_database_error_that_is_no_outage_ends_with_a_co
     runner.lines = store
     await store.keep(a_read(line(1, "Kept before")))
     run_sql(database, REFUSE_EVERY_NEW_ROW)
-    await restarted_in_the_call(runner)
     say_in_the_call(runner, "A line to be lost")
+    await restarted_in_the_call(runner)
 
     ended = await ended_by(runner.task)
 
@@ -459,7 +467,7 @@ async def test_a_write_slower_than_its_bound_is_cut_as_a_timeout_and_the_turn_an
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     try:
-        with lines_table_locked(database):
+        with table_locked(database, "kept_entries"):
             say_in_the_call(runner, ADDRESSED)
             await runner.app.said_count(1)
     finally:
@@ -480,7 +488,7 @@ async def test_every_line_first_read_before_the_time_is_erased_of_every_agent_wh
 
     erased = await store.erase_before(cutoff)
 
-    assert erased == Swept(lines=2, entries=0)
+    assert erased == Swept(lines=0, entries=2)
     assert kept_lines(database, "text") == [("Younger",), ("Exactly at the time",)]
 
 
@@ -561,7 +569,7 @@ async def test_a_line_is_found_when_it_holds_every_word_and_a_text_without_a_wor
 async def test_a_line_first_read_at_or_after_the_time_is_not_found_and_the_newest_rows_come_first_up_to_the_bound(
     store,
 ):
-    """TURNS-40."""
+    """TURNS-88, TURNS-89."""
     await store.keep(a_read_in(a_visit("v"), line(1, "one"), line(2, "two"), hours_after_start=1))
     await store.keep(a_read_in(a_visit("v"), line(3, "three"), hours_after_start=2))
     await store.keep(a_read_in(a_visit("v"), line(4, "four"), hours_after_start=3))
@@ -604,7 +612,7 @@ async def test_a_search_met_by_a_database_error_that_is_no_outage_raises_a_defec
     store, database
 ):
     await store.keep(a_read(line(1, "Kept before")))
-    run_sql(database, "ALTER TABLE lines RENAME COLUMN text TO body")
+    run_sql(database, "ALTER TABLE kept_entries RENAME COLUMN entry TO body")
     secret_words = "words-" + secrets.token_hex(8)
     search = a_search(secret_words)
 
@@ -656,7 +664,7 @@ async def test_a_search_waiting_on_a_lock_ends_within_the_write_bound_as_a_timeo
     bounded = PostgresLineStore(replace(database, write_seconds=BOUND_SECONDS))
     searching_during_the_lock = a_search()
     try:
-        with lines_table_locked(database):
+        with table_locked(database, "kept_entries"):
             started = time.monotonic()
             async with asyncio.timeout(LIMIT_SECONDS):
                 with pytest.raises(StoreUnavailable) as cut:
@@ -721,8 +729,9 @@ async def test_a_line_a_window_held_at_a_restart_and_one_said_in_a_pause_are_tol
 
 
 async def test_a_lookup_gives_none_of_the_lines_kept_in_a_pause_while_the_first_entry_of_his_history_is_older(
-    runner, store, database
+    runner, store, postgres_histories, database
 ):
+    runner.histories = postgres_histories
     runner.remember_in(store)
     runner.gateway = Gateway(
         *says(PLACE_ID, ANSWER), tool_round(tool_call("call-1", RECALL_TOOL, {"text": ""})), completion("done")
@@ -733,7 +742,7 @@ async def test_a_lookup_gives_none_of_the_lines_kept_in_a_pause_while_the_first_
     runner.clock.time += 3600
     say_in_the_call(runner, ADDRESSED)
     await runner.reports.until_a_turn_completed()
-    await until_rows(store, database, 3)
+    await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 3)
     runner.clock.time += 3600
     await said_in_a_pause(runner, store, database, PAUSE_LINE, 4)
     runner.clock.time += 3600

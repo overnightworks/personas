@@ -36,13 +36,15 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class WindowRead:
-    """A window as one agent read it from one app's place, and the wall time of that read."""
+    """A window as one agent read it from one app's place, the wall time of that read and the seqs of the lines the read
+    took into his history, which the record holds under their ordinals."""
 
     client_id: str
     app: str
     place: PlaceRef
     window: PlaceWindow = field(repr=False)
     read_at: datetime
+    taken: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -398,11 +400,12 @@ def entry_room(entry: Entry) -> Room | None:
 
 @dataclass(frozen=True)
 class RecordRow:
-    """One entry as the record keeps it: its ordinal in his history, its time and kind, the app, place and visit it was
-    taken in, whether he said or did it, the display name of another's line, the entry's JSON and the stamp the entry
-    carried, which the JSON leaves out so that the record names people only through the stamp."""
+    """One entry as the record keeps it: its ordinal in his history, none for a line no turn was told, its time and
+    kind, the app, place and visit it was taken in, whether he said or did it, the display name of another's line, the
+    entry's JSON and the stamp the entry carried, which the JSON leaves out so that the record names people only
+    through the stamp."""
 
-    ordinal: int
+    ordinal: int | None
     at: datetime
     kind: str
     app: str
@@ -414,7 +417,7 @@ class RecordRow:
     stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
-def _record_row(ordinal: int, entry: ToldEntry) -> RecordRow:
+def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
     stamp = UNSTAMPED
     if isinstance(entry, KeptLine | ViewSeen):
         stamp, entry = entry.stamp, replace(entry, stamp=UNSTAMPED)
@@ -435,6 +438,17 @@ def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
     """The rows the record takes of entries the history holds from the ordinal ``first``: what a turn is told, each at
     its ordinal; a skill and a load are told by their round and take an ordinal but no row."""
     return tuple(_record_row(ordinal, entry) for ordinal, entry in enumerate(entries, start=first) if is_told(entry))
+
+
+def untold_line_rows(read: WindowRead, mark: ReadMark | None, held_seqs: frozenset[int]) -> tuple[RecordRow, ...]:
+    """The rows the record takes of the lines a read keeps that it did not take into his history: each as a told line
+    would be, with no ordinal, since no turn is told it. A line said while his place was paused or before a restart is
+    one. The lines kept are those past the mark; a place with no mark was read before the marks existed or never, so
+    the seqs of its visit's lines the record already holds, told or copied from the lines table, are not kept again."""
+    already = read.taken if mark is not None else read.taken | held_seqs
+    visit = Visit(read.app, read.place, read.window.generation)
+    untold = (line for line in lines_past(read.window, mark) if line.seq not in already)
+    return tuple(_record_row(None, line) for line in taken_lines(visit, untold, read.read_at))
 
 
 def told_time(at: datetime) -> str:

@@ -1,5 +1,5 @@
-"""The sweep: the task that removes the lines and the record's entries kept longer than the keep period, beside the
-loops."""
+"""The sweep: the task that removes the record's entries, and the rows of the lines table, kept longer than the keep
+period, beside the loops."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Swept:
-    """What one sweep removed: lines, and entries of the record."""
+    """What one sweep removed: rows of the lines table, and entries of the record."""
 
     lines: int
     entries: int
@@ -31,16 +31,16 @@ class SweptStore(Protocol):
     """What the sweep asks of the store."""
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
-        """Deletes every line first read before the time and every entry of the record that entered before it and that
-        no history holds, and returns how many; ``StoreUnavailable`` when it cannot now."""
+        """Deletes every row of the lines table first read before the time and every entry of the record that entered
+        before it and that no history holds, and returns how many; ``StoreUnavailable`` when it cannot now."""
         ...
 
 
-async def sweep_lines(store: SweptStore, memory: MemoryTarget, clock: Clock, report: Reporter) -> None:
+async def sweep_memory(store: SweptStore, memory: MemoryTarget, clock: Clock, report: Reporter) -> None:
     """Sweeps once and then after every ``sweep_minutes``; it ends when nothing is ever swept or after the first
     sweep when the minutes are infinite. A store that cannot be reached is reported once per outage."""
     outage = StoreOutage(lambda event, code: report(StateChange(event, None, None, code)))
-    while (cutoff := swept_before(clock.wall(), memory.lines_keep_days)) is not None:
+    while (cutoff := swept_before(clock.wall(), memory.keep_days)) is not None:
         try:
             removed = await store.erase_before(cutoff)
         except StoreUnavailable as unavailable:

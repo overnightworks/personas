@@ -13,16 +13,15 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member_party import PartyKind
 
-from personas.memory import PostgresHistoryStore, PostgresLineStore
+from personas.memory import PostgresLineStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from tests.support.app_driving import settled, shows, waits
-from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call
+from tests.support.call import ADDRESSED, PERSON, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, at_table, bounded_history, url_of
 from tests.support.logs import formatted
-from tests.support.ownership import KeptHistories
 from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_record, people_by_subject
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import party
@@ -31,34 +30,10 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     from personas.config import DatabaseTarget
-    from personas.entries import HistoryDelta, KeptTurns
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
-
-@dataclass
-class HistoriesInPostgres(KeptHistories):
-    """The histories a runner test holds, which every write also reaches in the real store, record included."""
-
-    postgres: PostgresHistoryStore | None = None
-    owned: dict[str, int] = field(default_factory=dict[str, int])
-
-    async def take_over(self, client_id: str) -> int:
-        assert self.postgres is not None
-        self.owned[client_id] = await self.postgres.take_over(client_id)
-        return await super().take_over(client_id)
-
-    async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
-        assert self.postgres is not None
-        await self.postgres.write(client_id, self.owned[client_id], delta, turns)
-        await super().write(client_id, generation, delta, turns)
-
-
-@pytest.fixture
-async def histories(database: DatabaseTarget) -> AsyncIterator[HistoriesInPostgres]:
-    postgres = PostgresHistoryStore(database)
-    yield HistoriesInPostgres(postgres=postgres)
-    await postgres.close()
+ONE_HOUR_SECONDS = 3600.0
 
 
 @pytest.fixture
@@ -69,10 +44,10 @@ async def lines(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
 
 
 async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dropped_from_his_history(
-    runner, histories, lines
+    runner, postgres_histories, lines
 ):
     """TURNS-39, TURNS-40."""
-    runner.histories = histories
+    runner.histories = postgres_histories
     runner.remember_in(lines, memory_target())
     runner.config = bounded_history(runner.config, 1)
     call_word = secrets.token_hex(4)
@@ -100,6 +75,31 @@ async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dr
     assert (call["tool"], call["arguments"]["text"]) == ("say", call_word)
 
 
+async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_his_next_turn_finds_it_by_its_words(
+    runner, postgres_histories, lines, database
+):
+    """TURNS-39, TURNS-88."""
+    runner.histories = postgres_histories
+    runner.remember_in(lines, memory_target())
+    word = secrets.token_hex(4)
+    say_in_the_call(runner, f"Before you came {word}")
+    runner.gateway = Gateway(
+        tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word})), completion("done")
+    )
+    await restarted_in_the_call(runner)
+    runner.clock.time += ONE_HOUR_SECONDS
+
+    await a_turn(runner, 1)
+    await runner.gateway.until_requested(2)
+
+    (result,) = runner.gateway.tool_results(2)
+    assert [each["text"] for each in json.loads(str(result))["entries"]] == [f"Before you came {word}"]
+    assert [(ordinal, "Before you came" in text) for text, ordinal in kept_lines(database, "text, ordinal")] == [
+        (None, True),
+        (0, False),
+    ]
+
+
 @dataclass(frozen=True)
 class Subjects:
     """The accounts of one scenario, generated for it: Ada speaks to Bo, Cy is also there, Bo's agent relays it."""
@@ -125,8 +125,9 @@ async def said_in_the_call_and_taken(app, **stamps) -> None:
 
 
 async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_was_present_by_people_id(
-    runner, lines, database
+    runner, postgres_histories, lines, database
 ):
+    runner.histories = postgres_histories
     runner.app.serves_parties = True
     runner.remember_in(lines, memory_target())
     people = Subjects()
@@ -142,7 +143,10 @@ async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_
     ]
 
 
-async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_person_is_kept(runner, lines, database):
+async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_person_is_kept(
+    runner, postgres_histories, lines, database
+):
+    runner.histories = postgres_histories
     runner.remember_in(lines, memory_target())
     await restarted_in_the_call(runner)
 
@@ -153,9 +157,9 @@ async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_p
 
 
 async def test_a_view_row_is_present_where_the_window_was_united_with_those_the_view_reached(
-    runner, histories, lines, database
+    runner, postgres_histories, lines, database
 ):
-    runner.histories = histories
+    runner.histories = postgres_histories
     runner.app.serves_parties = True
     runner.remember_in(lines, memory_target())
     people = Subjects()

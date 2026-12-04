@@ -141,8 +141,8 @@ release path is in [the release runbook](runbooks/release.md).
 | `answered_turns` | what each answered turn's message told | the entries it told left, or `memory erase` |
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
-| `lines`, with `[memory]` | every line of every window he read, with who spoke, received it and was present and whose call it came from, as party records by `people` id; `recall` reads the ones before his history's first entry that the record does not hold | a sweep past `lines_keep_days`, or `memory erase` |
-| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, each with its app, place and visit, and a line's or view's party records by `people` id; `recall` finds by words in it what his history no longer holds | a sweep past `lines_keep_days` once his history no longer holds it, or `memory erase` |
+| `lines`, with `[memory]` | nothing is written or read: its rows were copied into the record, and a release before the fold may still write it during a rollout | a sweep past `keep_days`, or `memory erase`, until a later release drops it |
+| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, and every line no turn was told, each with its app, place and visit, and a line's or view's party records by `people` id; `recall` finds by words in it what his history no longer holds | a sweep past `keep_days` once his history no longer holds it, or `memory erase` |
 | `people`, with `[memory]` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | `memory erase` |
 | `read_marks`, with `[memory]` | for each place he read, its visit and the highest line seq kept of it | a new visit replaces it; it stays across `memory erase` and the sweep |
 
@@ -156,12 +156,15 @@ read before resumes where reading stood, so a line said while no pod served him 
 reads is in [the turns reference](turns.md), Joining and reading. A history entry keeps a call's arguments
 and answer; how the cut shrinks the history to `history_keep_bytes` is in
 [the turns reference](turns.md), What a turn is told. A kept line holds its text verbatim, its speaker and
-its first-read time, from which the sweep counts `lines_keep_days`. A read of a window keeps only the lines past
-the place's read-through mark, so neither a sweep nor an erase brings back a line the app still holds, and a
-new visit, which the window's generation names, keeps its whole window; a place's keeps run one after another
-under its advisory lock, so two pods keeping one place never deadlock on its mark and the `people` rows. A place read for the first time after the release that added
-the marks keeps its whole window once. Without `[memory]` no sweep runs, so lines kept before stay until
-`memory erase`. No picture byte is kept anywhere.
+its first-read time, from which the sweep counts `keep_days`. A line his history took is in the record at its
+ordinal, written with his history; a line no history took, as one said while his place was paused or read past a
+restart, is kept by the read itself, as a row of the record with no ordinal, and `recall` gives it only before his
+history's first entry. A read of a window keeps only the lines past the place's read-through mark, so neither a
+sweep nor an erase brings back a line the app still holds, and a new visit, which the window's generation names,
+keeps its whole window; a place's keeps run one after another under its advisory lock, so two pods keeping one
+place never deadlock on its mark and the `people` rows. A place with no mark keeps of its visit only the lines the
+record does not hold. Without `[memory]` no sweep runs, so what was kept before stays until `memory erase`. No
+picture byte is kept anywhere.
 
 A line, and a view revision, is kept with who was there as the app gave it: who spoke, whom it reached, who
 was present and whose relayed call made it, each unknown where the app gave none; a call and a sentence are
@@ -186,8 +189,8 @@ an ordinal a write hands over is a store defect: the write takes nothing and he 
 until `memory erase` removes the leftover. Without `[memory]` the record is neither written, copied into nor
 swept. A release before the record works on the migrated schema and never reads or cuts it.
 `recall` reads the record in the turn's own app and place, every visit, for the entries below the ordinal his history
-begins at, of every kind, and `lines` for the lines before his history that the record lacks; a line both hold is
-told once, from the record. It writes nothing and uses no index of its own.
+begins at, of every kind, and the lines no turn was told that were first read before his history; a line his history
+holds is told once. It writes nothing and uses no index of its own.
 `personas memory list` and `personas memory erase` show and erase what an agent keeps; see
 [the runbook](runbooks/erase-memory.md).
 `personas migrate` is the only code that changes the schema, and a release only adds to it while two
@@ -202,7 +205,7 @@ table states and tool answers reach the model as user messages, none of them an 
 the apps' tools and the gateway's budget bounds what the model then does. A turn holds the tools of every
 app where the agent sits, so what is said in one app can lead to a call in another, and so can a lookup's
 result. Postgres holds content verbatim: names, lines, table states, tool arguments and answers, the
-views, calls and results of the record for as long as `lines_keep_days`. It also holds the account ids
+views, calls and results of the record for as long as `keep_days`. It also holds the account ids
 (issuer and subject) of the people at each entry an app serves them for; an app serves them only to an agent
 account, and Postgres holds them once per agent in `people` and, until the cut, in the history's entries. The
 record names them by `people` id only, and they reach no prompt, log line, error or repr. Whoever holds the

@@ -1,5 +1,5 @@
-"""The memory's search against a real Postgres: what of the record it finds by their words, in which room, and what it
-leaves to the lines table; and whom the rows it keeps name and how far each place's reading has been kept."""
+"""The memory's search against a real Postgres: what of the record it finds by their words, in which room, and which
+lines no turn was told it finds; and whom the rows it keeps name and how far each place's reading has been kept."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import PlaceRef, PlaceView, Spoken
+from agents.member import PlaceEntry, PlaceRef, PlaceView, Spoken
 from agents.member_party import PartyKind
 from sqlalchemy import text
 
@@ -60,8 +60,6 @@ from tests.support.standings import line, party
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
     from datetime import datetime
-
-    from agents.member import PlaceEntry
 
     from personas.config import DatabaseTarget
 
@@ -168,7 +166,7 @@ async def test_an_entry_that_left_his_history_is_found_by_a_word_of_its_own_kind
     ],
 )
 async def test_a_key_a_kind_an_app_or_a_place_name_matches_nothing(store, histories, name):
-    """TURNS-40."""
+    """TURNS-40, TURNS-87."""
     await recorded(
         histories,
         a_view_of({"hand": "zebra", "bid": 12}),
@@ -234,10 +232,10 @@ async def test_a_call_without_a_room_is_given_to_no_search_and_a_view_and_a_sent
     assert await store.search(a_search("auction")) == ()
 
 
-async def test_a_line_both_tables_hold_is_given_once_from_the_record_matched_by_its_visit_and_seq_not_by_time(
+async def test_a_line_both_his_history_and_a_read_kept_is_given_once_matched_by_its_visit_and_seq_not_by_time(
     store, histories
 ):
-    """TURNS-40."""
+    """TURNS-88."""
     in_both = a_line_of(1, "In both tables", hours=5)
     await store.keep(a_read_in(a_visit(VISIT), line(1, "In both tables"), line(2, "Only a line"), hours_after_start=1))
     await store.keep(a_read_in(a_visit("another"), line(1, "In both tables"), hours_after_start=2))
@@ -249,8 +247,8 @@ async def test_a_line_both_tables_hold_is_given_once_from_the_record_matched_by_
     assert texts_found(await store.search(a_search("Only"))) == ["Only a line"]
 
 
-async def test_a_line_only_the_lines_table_holds_is_found_only_before_the_time_his_history_begins(store, histories):
-    """TURNS-40."""
+async def test_an_untold_line_is_found_only_before_the_time_his_history_begins(store, histories):
+    """TURNS-88."""
     await store.keep(a_read_in(a_visit(VISIT), line(1, "Before"), hours_after_start=1))
     await store.keep(a_read_in(a_visit(VISIT), line(2, "After"), hours_after_start=3))
     await recorded(histories, a_sentence_of("Recorded", hours=4))
@@ -258,6 +256,55 @@ async def test_a_line_only_the_lines_table_holds_is_found_only_before_the_time_h
     found = await store.search(a_search(first_read_before=hours_in(2)))
 
     assert [getattr(each, "text", None) for each in found] == ["Recorded", "Before"]
+
+
+async def test_a_read_keeps_without_an_ordinal_only_the_lines_his_history_did_not_take_and_moves_its_mark_past_all(
+    store, database
+):
+    """TURNS-88."""
+    read = a_read_in(a_visit(VISIT), line(1, "Taken"), line(2, "Said in a pause"), line(3, "Taken too"))
+
+    await store.keep(replace(read, taken=frozenset({1, 3})))
+
+    assert kept_lines(database, "seq, text, ordinal") == [(2, "Said in a pause", None)]
+    assert kept_marks(database, "generation, seq") == [(VISIT, 3)]
+
+
+async def test_an_untold_line_is_found_with_the_marks_the_window_gave_it(store):
+    """TURNS-40."""
+    marks = [
+        PlaceEntry(seq=1, kind="message", name="Mozart", text="mine", own=True, spoken=True),
+        PlaceEntry(seq=2, kind="message", name="Ada", text="cut off", own=False, spoken=True, cut=True),
+        PlaceEntry(seq=3, kind="message", name="Ada", text="took a card", own=False, act=True),
+    ]
+    await store.keep(a_read_in(a_visit(VISIT), *marks))
+
+    found = await store.search(a_search())
+
+    assert [(each.seq, each.own, each.spoken, each.cut, each.act) for each in found if isinstance(each, KeptLine)] == [
+        (3, False, False, False, True),
+        (2, False, True, True, False),
+        (1, True, True, False, False),
+    ]
+
+
+async def test_a_place_with_no_mark_keeps_of_its_visit_only_the_lines_the_record_does_not_hold(
+    store, histories, database
+):
+    await recorded(histories, a_line_of(1, "Told"))
+
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "Told"), line(2, "Untold")))
+
+    assert kept_lines(database, "seq, ordinal") == [(1, 0), (2, None)]
+
+
+async def test_an_untold_line_and_a_told_one_are_given_newest_first_in_one_search(store, histories):
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "First, untold"), hours_after_start=1))
+    await recorded(histories, a_line_of(2, "Second, told", hours=2), a_sentence_of("Third, said", hours=3))
+
+    found = await store.search(a_search(first_read_before=hours_in(4)))
+
+    assert [getattr(each, "text", None) for each in found] == ["Third, said", "Second, told", "First, untold"]
 
 
 async def test_a_record_row_that_is_no_entry_is_a_store_defect_that_holds_none_of_its_words(store, histories, database):
@@ -376,7 +423,7 @@ async def test_erasing_every_agent_deletes_every_people_row_and_keeps_every_mark
 async def test_an_erase_waits_for_a_keep_in_flight_and_deletes_the_person_it_added(store, database, erase):
     ada, bo = two_people()
     run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608 - test-chosen values
-    with uncommitted_behind_a_lock(database, "lines", []) as commit:
+    with uncommitted_behind_a_lock(database, "kept_entries", []) as commit:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
         await until_a_statement_waits(database)
         erasing = asyncio.create_task(erase(PostgresMemory(database)))
@@ -494,10 +541,10 @@ async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(sto
     ada, bo = two_people()
     run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608 - test-chosen values
     renewal = f"UPDATE agent_owner SET generation = generation + 1 WHERE client_id = '{AGENT}'"  # noqa: S608 - test-chosen values
-    with uncommitted_session(database, ["LOCK TABLE lines IN ACCESS EXCLUSIVE MODE"]) as holder:
+    with uncommitted_session(database, ["LOCK TABLE kept_entries IN ACCESS EXCLUSIVE MODE"]) as holder:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
         await until_a_statement_waits(database)
-        # The renewal waits for the keep's share lock on the owner row while the keep waits for the lines table.
+        # The renewal waits for the keep's share lock on the owner row while the keep waits for the kept_entries table.
         renewing = asyncio.create_task(asyncio.to_thread(holder.execute, text(renewal)))
         with pytest.raises(StoreUnavailable) as ended:
             await keeping
@@ -515,7 +562,8 @@ async def test_a_keep_the_database_ends_with_a_serialization_failure_leaves_as_a
     )
     run_sql(
         database,
-        "CREATE TRIGGER fail_serialization BEFORE INSERT ON lines FOR EACH ROW EXECUTE FUNCTION fail_serialization()",
+        "CREATE TRIGGER fail_serialization BEFORE INSERT ON kept_entries"
+        " FOR EACH ROW EXECUTE FUNCTION fail_serialization()",
     )
     ada, bo = two_people()
     reading = a_read_in(a_visit(VISIT), a_circle_of(ada, bo))
