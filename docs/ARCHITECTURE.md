@@ -75,7 +75,7 @@ flowchart LR
 - **The stores** (`memory.py`, its migrations in `src/personas/migrations`, `tables.py` for the schema they read,
   `record_search.py` for the record lookup's SQL, `record_words.py` for the words of a row it matches and
   `people.py` for the one owner of the `people` table) are the history store, always, and the line store with
-  `[memory]`; `sweep.py` removes old lines. No other module holds SQL.
+  `[memory]`; `sweep.py` removes old lines. Only `locks.py`, for ownership's advisory locks, holds SQL beside them.
 - **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the log, the ready
   marker (`readiness.py`) and the stores, each behind a narrow port so the loop is driven with scripted ones.
 - **Characters** (`src/characters/<name>.md`) are the agents' persona files, shipped in the image. Their
