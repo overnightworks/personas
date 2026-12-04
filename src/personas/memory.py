@@ -16,7 +16,7 @@ import json
 import math
 import re
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
@@ -54,6 +54,7 @@ from personas.entries import (
     KeptHistory,
     ReadMark,
     Visit,
+    WindowRead,
     entry_from_stored,
     entry_time,
     lines_past,
@@ -102,7 +103,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Cast, ColumnElement, Delete, FromClause, Insert, Select, Update
 
     from personas.config import DatabaseTarget
-    from personas.entries import HistoryDelta, KeptTurns, RecordRow, ToldEntry, WindowRead
+    from personas.entries import HistoryDelta, KeptTurns, RecordRow, ToldEntry
     from personas.recall import EntrySearch
 
 MIGRATIONS_DIRECTORY: Final = Path(__file__).parent / "migrations"
@@ -449,7 +450,8 @@ class PostgresLineStore(_PostgresStore):
             if not past:
                 return
             held = frozenset[int]() if mark is not None else await _held_line_seqs(connection, place, window.generation)
-            rows = untold_line_rows(replace(read, window=window), mark, held)
+            read_of_window = WindowRead(read.client_id, read.app, read.place, window, read.read_at, read.taken)
+            rows = untold_line_rows(read_of_window, mark, held)
             ids = await people_ids(connection, read.client_id, (row.stamp for row in rows))
             for batch in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
                 await connection.execute(
