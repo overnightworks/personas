@@ -76,6 +76,32 @@ async def a_turn_in_its_first_round(runner, *replies: Reply):
     return first_round
 
 
+class HeldStatement:
+    """The app's next statement, held until ``released`` is set: scripted at construction."""
+
+    def __init__(self, runner) -> None:
+        self.entered = asyncio.Event()
+        self.released = asyncio.Event()
+        runner.app.script(SET_TURN_STATE_TOOL, self._held)
+
+    async def _held(self, reply: AppReply) -> None:
+        self.entered.set()
+        await self.released.wait()
+
+    async def until_entered(self) -> None:
+        async with asyncio.timeout(LIMIT_SECONDS):
+            await self.entered.wait()
+
+
+async def stopped_while_held(runner, held: HeldStatement) -> BaseException:
+    """Cancels the runner's task, waits for it to end and lets the held statement go."""
+    runner.task.cancel()
+    try:
+        return await ended_by(runner.task)
+    finally:
+        held.released.set()
+
+
 async def test_a_turn_states_thinking_at_its_place_before_its_first_round_and_its_model_never_sees_the_tool(runner):
     """TURNS-43, TURNS-18."""
     first_round = await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
@@ -249,25 +275,14 @@ async def test_each_statement_stated_for_him_is_handed_to_the_record_with_its_ar
 
 async def test_a_stop_keeps_the_statement_it_cuts_as_unanswered_and_the_end_it_states_again_after_it(runner):
     """TURNS-108."""
-    entered, released = asyncio.Event(), asyncio.Event()
-
-    async def held_until_released(reply: AppReply) -> None:
-        entered.set()
-        await released.wait()
-
     runner.remember_in(ScriptedStore())
     first_round = await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
-    runner.app.script(SET_TURN_STATE_TOOL, held_until_released)
+    held = HeldStatement(runner)
     first_round.set()
-    async with asyncio.timeout(LIMIT_SECONDS):
-        await entered.wait()
+    await held.until_entered()
 
-    runner.task.cancel()
-    try:
-        await ended_by(runner.task)
-    finally:
-        released.set()
+    await stopped_while_held(runner, held)
 
     assert stated_for_him(runner) == [
         (THINKING, None),
@@ -278,25 +293,14 @@ async def test_a_stop_keeps_the_statement_it_cuts_as_unanswered_and_the_end_it_s
 
 async def test_a_stop_keeps_the_unavailable_it_cuts_in_flight_as_unanswered(runner):
     """TURNS-108."""
-    entered, released = asyncio.Event(), asyncio.Event()
-
-    async def held_until_released(reply: AppReply) -> None:
-        entered.set()
-        await released.wait()
-
     runner.remember_in(ScriptedStore())
     await restarted_in_the_call(runner)
-    runner.app.script(SET_TURN_STATE_TOOL, held_until_released)
+    held = HeldStatement(runner)
     fails_the_window_reads(runner)
     runner.app.stand(SUBJECT, active(PLACE_ID))
-    async with asyncio.timeout(LIMIT_SECONDS):
-        await entered.wait()
+    await held.until_entered()
 
-    runner.task.cancel()
-    try:
-        await ended_by(runner.task)
-    finally:
-        released.set()
+    await stopped_while_held(runner, held)
 
     assert stated_for_him(runner) == [(UNAVAILABLE, Unanswered(TURN_CANCELLED_CODE))]
 
@@ -468,23 +472,16 @@ async def test_a_statement_lost_with_its_session_is_logged_as_lost_and_stated_ag
     runner, caplog
 ):
     """TURNS-44, LOG-1, LOG-34, LOG-35: the recovered blip writes no line at ERROR or above from any logger."""
-    entered, released = asyncio.Event(), asyncio.Event()
-
-    async def held_until_released(reply: AppReply) -> None:
-        entered.set()
-        await released.wait()
-
     first_round = await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
-    runner.app.script(SET_TURN_STATE_TOOL, held_until_released)
+    held = HeldStatement(runner)
     first_round.set()
-    async with asyncio.timeout(LIMIT_SECONDS):
-        await entered.wait()
+    await held.until_entered()
 
     fails_the_next_read(runner)
     runner.app.stand(SUBJECT, active(PLACE_ID))
     await runner.app.until_turn_states(2)
-    released.set()
+    held.released.set()
 
     assert statements(runner) == [THINKING, ended(None)]
     reported = [event for event, _ in runner.reports.reported(started=False)]
@@ -494,24 +491,13 @@ async def test_a_statement_lost_with_its_session_is_logged_as_lost_and_stated_ag
 
 async def test_the_runners_stop_that_cuts_a_statement_in_flight_logs_it_as_lost_once_and_states_the_end_again(runner):
     """LOG-35, TURNS-44."""
-    entered, released = asyncio.Event(), asyncio.Event()
-
-    async def held_until_released(reply: AppReply) -> None:
-        entered.set()
-        await released.wait()
-
     first_round = await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
-    runner.app.script(SET_TURN_STATE_TOOL, held_until_released)
+    held = HeldStatement(runner)
     first_round.set()
-    async with asyncio.timeout(LIMIT_SECONDS):
-        await entered.wait()
+    await held.until_entered()
 
-    runner.task.cancel()
-    try:
-        await ended_by(runner.task)
-    finally:
-        released.set()
+    await stopped_while_held(runner, held)
 
     assert statements(runner) == [THINKING, ended(None)]
     assert [event for event, _ in runner.reports.reported(started=False)] == [Event.TURN_STATE_LOST]
@@ -534,21 +520,12 @@ async def test_the_runners_stop_ends_the_thinking_of_the_turn_it_cuts_with_his_l
 
 async def test_a_stops_statement_that_does_not_go_out_within_its_margin_is_logged_and_the_agent_still_ends(runner):
     """TURNS-43, LOG-34."""
-    released = asyncio.Event()
-
-    async def held_until_released(reply: AppReply) -> None:
-        await released.wait()
-
     runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=0.05))
     await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
-    runner.app.script(SET_TURN_STATE_TOOL, held_until_released)
+    held = HeldStatement(runner)
 
-    runner.task.cancel()
-    try:
-        ended_as = await ended_by(runner.task)
-    finally:
-        released.set()
+    ended_as = await stopped_while_held(runner, held)
 
     assert isinstance(ended_as, asyncio.CancelledError)
     assert runner.reports.reported(started=False).count((Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)) == 1
