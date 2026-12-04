@@ -276,6 +276,31 @@ async def test_a_stop_keeps_the_statement_it_cuts_as_unanswered_and_the_end_it_s
     ]
 
 
+async def test_a_stop_keeps_the_unavailable_it_cuts_in_flight_as_unanswered(runner):
+    """TURNS-108."""
+    entered, released = asyncio.Event(), asyncio.Event()
+
+    async def held_until_released(reply: AppReply) -> None:
+        entered.set()
+        await released.wait()
+
+    runner.remember_in(ScriptedStore())
+    await restarted_in_the_call(runner)
+    runner.app.script(SET_TURN_STATE_TOOL, held_until_released)
+    fails_the_window_reads(runner)
+    runner.app.stand(SUBJECT, active(PLACE_ID))
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await entered.wait()
+
+    runner.task.cancel()
+    try:
+        await ended_by(runner.task)
+    finally:
+        released.set()
+
+    assert stated_for_him(runner) == [(UNAVAILABLE, Unanswered(TURN_CANCELLED_CODE))]
+
+
 async def test_without_a_memory_no_statement_is_handed_to_the_record(runner):
     """TURNS-108."""
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
