@@ -3,20 +3,23 @@ request held, or is unknown, never a smaller set."""
 
 from __future__ import annotations
 
+import json
 import secrets
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.member import STOP_SPEAKING_TOOL
+from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 
 from personas.recall import RECALL_TOOL
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call
 from tests.support.fakes import memory_target
-from tests.support.gateway import Gateway, say
-from tests.support.postgres import kept_record, people_by_subject
+from tests.support.gateway import Gateway, loading, reading, say
+from tests.support.postgres import kept_history, kept_record, people_by_subject
+from tests.support.skills import SONGMAKER, skilled
+from tests.support.songmaker import a_song, songmaker_url
 from tests.support.standings import Subjects
-from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, deciding
+from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, continuing, deciding
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
@@ -26,15 +29,39 @@ pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 ONE_HOUR_SECONDS = 3600.0
 
 
-def derived_of(database: DatabaseTarget, kind: str) -> list[object]:
-    """The ``derived_from`` of each row of the record of one kind, in the order kept."""
-    return [derived for row_kind, derived in kept_record(database, "kind, derived_from") if row_kind == kind]
+def derived_of(database: DatabaseTarget, kind: str, app: str | None = None) -> list[object]:
+    """The ``derived_from`` of each row of the record of one kind (of one app, if named), in the order kept."""
+    rows = kept_record(database, "kind, app, derived_from")
+    return [derived for row_kind, row_app, derived in rows if row_kind == kind and app in (None, row_app)]
 
 
-async def kept_rows(histories, database: DatabaseTarget, kind: str, count: int) -> list[object]:
+async def kept_rows(histories, database: DatabaseTarget, kind: str, count: int, app: str | None = None) -> list[object]:
     """The ``derived_from`` of the ``count`` rows of ``kind`` once they are in the record."""
-    await histories.until_written(lambda: len(derived_of(database, kind)) >= count)
-    return derived_of(database, kind)
+    await histories.until_written(lambda: len(derived_of(database, kind, app)) >= count)
+    return derived_of(database, kind, app)
+
+
+async def history_accounts(histories, database: DatabaseTarget, kind: str, app: str) -> list[list[str]]:
+    """The subjects the ``derived_from`` of each entry of ``kind`` of ``app`` in his history names, sorted, once one is
+    there; the history's JSON keeps the accounts themselves."""
+
+    def entries() -> list[dict[str, object]]:
+        kept = [json.loads(str(entry)) for (entry,) in kept_history(database, "entry")]
+        return [each for each in kept if each["entry"] == kind and each["app"] == app]
+
+    await histories.until_written(lambda: bool(entries()))
+    return [sorted(account["sub"] for account in each["derived_from"]) for each in entries()]
+
+
+def people_of(database: DatabaseTarget, people: Subjects) -> list[int]:
+    """The ids the people of a scenario have in the record, sorted."""
+    ids = people_by_subject(database)
+    return sorted(ids[each] for each in people.all())
+
+
+def sorted_or_unknown(rows: list[object]) -> list[object]:
+    """The people of each row in a fixed order, a row of unknown people as it is."""
+    return [None if each is None else sorted(each) for each in rows]
 
 
 async def test_a_call_made_after_a_stamped_line_is_kept_with_the_people_the_line_names(
@@ -138,3 +165,125 @@ async def test_a_call_after_a_lookup_showed_a_line_with_no_party_is_unknown_and_
     (act,) = await kept_rows(postgres_histories, database, "act", 1)
     assert sorted(lookup) == sorted(ids[each] for each in now.all())
     assert act is None
+
+
+@pytest.mark.parametrize(
+    ("replies", "kind", "rows_after_the_first"),
+    [
+        pytest.param(
+            [tool_round(say(secrets.token_hex(4))), tool_round(say(secrets.token_hex(4))), completion("done")],
+            "act",
+            2,
+            id="a call of the app",
+        ),
+        pytest.param(
+            [tool_round(a_song("model-song")), tool_round(say(secrets.token_hex(4))), completion("done")],
+            "act",
+            2,
+            id="a call of another app",
+        ),
+    ],
+)
+async def test_a_call_made_after_the_answer_of_a_relayed_call_is_unknown_and_the_relayed_call_is_not(
+    runner, songmaker, postgres_histories, lines, database, replies, kind, rows_after_the_first
+):
+    runner.histories = postgres_histories
+    runner.app.serves_parties = True
+    runner.remember_in(lines, memory_target())
+    skilled(runner, songmaker)
+    people = Subjects()
+    runner.gateway = Gateway(*replies)
+    await restarted_in_the_call(runner)
+
+    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
+    await runner.reports.until_a_turn_completed()
+
+    rows = await kept_rows(postgres_histories, database, kind, rows_after_the_first)
+    assert sorted_or_unknown(rows) == [people_of(database, people), None]
+
+
+async def test_a_sentence_spoken_after_the_answer_of_a_relayed_call_is_unknown_and_the_relayed_call_is_not(
+    runner, postgres_histories, lines, database
+):
+    runner.histories = postgres_histories
+    runner.app.serves_parties = True
+    runner.remember_in(lines, memory_target())
+    people = Subjects()
+    await a_voice_call(runner, tool_round(say(secrets.token_hex(4))), completion(TWO_SENTENCES))
+
+    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.stamps())
+
+    assert await kept_rows(postgres_histories, database, "speech", 2) == [None, None]
+    assert sorted_or_unknown(derived_of(database, "act")) == [people_of(database, people)]
+
+
+@pytest.mark.parametrize(
+    ("call", "kind"),
+    [
+        pytest.param(reading(SONGMAKER), "skill", id="a skill read"),
+        pytest.param(loading(SONGMAKER), "load", id="a load"),
+    ],
+)
+async def test_a_skill_read_and_a_tool_load_are_kept_with_the_people_their_request_held(
+    runner, songmaker, postgres_histories, lines, database, call, kind
+):
+    runner.histories = postgres_histories
+    runner.app.serves_parties = True
+    runner.remember_in(lines, memory_target())
+    skilled(runner, songmaker)
+    people = Subjects()
+    runner.gateway = Gateway(tool_round(call), completion("done"))
+    await restarted_in_the_call(runner)
+
+    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
+
+    kept = await history_accounts(postgres_histories, database, kind, songmaker_url(runner))
+    assert kept == [sorted(people.all())]
+
+
+@pytest.mark.parametrize(
+    ("reply", "decisions", "sentences"),
+    [
+        pytest.param(deciding(CONTINUE_SPEAKING_TOOL), 1, 0, id="go on"),
+        pytest.param(deciding(STOP_SPEAKING_TOOL), 1, 0, id="stop"),
+        pytest.param(continuing({"line": "One moment."}), 1, 1, id="a short line first"),
+        pytest.param(completion("I hear you."), 0, 1, id="an answer instead"),
+    ],
+)
+async def test_a_hold_decision_and_the_sentence_of_it_are_kept_with_the_people_who_talked_over_him(
+    runner, postgres_histories, lines, database, reply, decisions, sentences
+):
+    runner.histories = postgres_histories
+    runner.app.serves_parties = True
+    runner.remember_in(lines, memory_target())
+    people = Subjects()
+    await a_voice_call(runner, reply, completion(TWO_SENTENCES))
+    runner.app.partial_parties = people.said_over()
+
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+
+    sentence_rows = await kept_rows(postgres_histories, database, "speech", sentences)
+    decision_rows = await kept_rows(postgres_histories, database, "hold_decision", decisions)
+    expected = [people_of(database, people)]
+    assert sorted_or_unknown(decision_rows) == expected * decisions
+    assert sorted_or_unknown(sentence_rows) == expected * sentences
+
+
+async def test_a_hold_decision_of_the_round_beside_his_turn_is_kept_with_the_people_of_the_line_and_the_talk_over(
+    runner, postgres_histories, lines, database
+):
+    runner.histories = postgres_histories
+    runner.app.serves_parties = True
+    runner.remember_in(lines, memory_target())
+    people = Subjects()
+    await a_voice_call(runner, deciding(STOP_SPEAKING_TOOL))
+    resumed = runner.gateway.pause_request(1, "Still ", "thinking.")
+    runner.app.partial_parties = people.said_over()
+    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.stamps())
+    await runner.gateway.until_requested(1)
+
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+
+    (decision,) = await kept_rows(postgres_histories, database, "hold_decision", 1)
+    resumed.release()
+    assert sorted(decision) == people_of(database, people)

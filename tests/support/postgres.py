@@ -176,6 +176,11 @@ def kept_record(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]
     return _rows_of(target, f"SELECT {columns} FROM kept_entries ORDER BY client_id, ordinal")  # noqa: S608 - test-chosen column names
 
 
+def kept_history(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+    """The entries of his history, read with plain SQL in the order of agent and ordinal."""
+    return _rows_of(target, f"SELECT {columns} FROM history_entries ORDER BY client_id, ordinal")  # noqa: S608 - test-chosen column names
+
+
 def kept_people(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
     """The rows of the people table, read with plain SQL in the order of agent and id."""
     return _rows_of(target, f"SELECT {columns} FROM people ORDER BY client_id, id")  # noqa: S608 - test-chosen column names

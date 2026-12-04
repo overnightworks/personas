@@ -103,9 +103,13 @@ class Subjects:
     bo: str = field(default_factory=lambda: secrets.token_hex(8))
     cy: str = field(default_factory=lambda: secrets.token_hex(8))
 
-    def stamps(self) -> dict[str, object]:
+    def said_over(self) -> dict[str, object]:
+        """The party fields of what Ada says to Bo with Cy there, as a partial utterance states them."""
         ada, bo, cy = party(self.ada), party(self.bo), party(self.cy)
-        return {"by": ada, "audience": (ada, bo), "present": (ada, bo, cy), "origin": party(self.bo, PartyKind.AGENT)}
+        return {"by": ada, "audience": (ada, bo), "present": (ada, bo, cy)}
+
+    def stamps(self) -> dict[str, object]:
+        return {**self.said_over(), "origin": party(self.bo, PartyKind.AGENT)}
 
     def all(self) -> tuple[str, str, str]:
         return self.ada, self.bo, self.cy
