@@ -13,9 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.member import PlaceRef, PlaceView, Spoken
 from agents.member_party import PartyKind
-from psycopg.errors import DeadlockDetected, SerializationFailure
 from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
 
 from personas.entries import (
     NO_TURNS_KEPT,
@@ -32,7 +30,7 @@ from personas.entries import (
     view_taken,
 )
 from personas.failures import STORE_CONFLICT_CODE, StoreDefect, StoreUnavailable
-from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory, _as_store_failure
+from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.memory_search import (
@@ -507,11 +505,19 @@ async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(sto
     assert ended.value.code == STORE_CONFLICT_CODE
 
 
-@pytest.mark.parametrize(
-    "conflict", [DeadlockDetected, SerializationFailure], ids=["deadlock", "serialization failure"]
-)
-def test_a_conflict_the_store_ended_leaves_as_a_store_conflict(conflict):
-    with pytest.raises(StoreUnavailable) as ended, _as_store_failure():
-        raise OperationalError("statement", {}, conflict())
+async def test_a_keep_the_database_ends_with_a_serialization_failure_leaves_as_a_store_conflict(store, database):
+    run_sql(
+        database,
+        """CREATE FUNCTION fail_serialization() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN RAISE EXCEPTION 'serialization' USING ERRCODE = '40001'; END $$""",
+    )
+    run_sql(
+        database,
+        "CREATE TRIGGER fail_serialization BEFORE INSERT ON lines FOR EACH ROW EXECUTE FUNCTION fail_serialization()",
+    )
+    ada, bo = two_people()
+
+    with pytest.raises(StoreUnavailable) as ended:
+        await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
 
     assert ended.value.code == STORE_CONFLICT_CODE
