@@ -15,7 +15,7 @@ from personas.decision import (
     answers_unknown_tool,
     sync_seat_ends,
     turn_end_state,
-    unanswered_request,
+    unanswered_by,
 )
 from personas.entries import TurnStateStated, Unanswered
 from personas.failures import NETWORK_FAILURE_CODE, failure_reason, task_is_being_cancelled, within_call_time
@@ -195,12 +195,12 @@ class TurnStates:
             async with within_call_time(self._app.call_seconds):
                 await self._renew_token()
                 refusal = await session.set_turn_state(statement)
-        except asyncio.CancelledError:
-            self._kept(statement, unanswered_request(None, cut=True))
+        except asyncio.CancelledError as cancelled:
+            self._kept(statement, unanswered_by(cancelled, cancelling=task_is_being_cancelled()))
             raise
         except CallFailure as failure:
             lost = session is self._ended_session
-            self._kept(statement, unanswered_request(failure, cut=lost or task_is_being_cancelled()))
+            self._kept(statement, unanswered_by(failure, cancelling=lost or task_is_being_cancelled()))
             if lost:
                 self._report(Event.TURN_STATE_LOST, None, None, None)
                 return False

@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 import personas
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE
-from personas.entries import KeptLine, Visit, entry_from_stored, stored_entry
+from personas.entries import KeptLine, Visit
 from personas.failures import STORE_UNREACHABLE_CODE
 from personas.main import (
     CONFIGURATION_ERROR_EXIT_CODE,
@@ -25,6 +25,7 @@ from personas.main import (
     command_line,
     main,
 )
+from personas.stored import entry_from_stored, stored_entry
 from tests.support.pods import ENTRY_POINT_CALL
 from tests.support.postgres import (
     LINES_FIRST_READ_AT,

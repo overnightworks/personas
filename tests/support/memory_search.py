@@ -17,6 +17,8 @@ from tests.support.standings import window_of
 if TYPE_CHECKING:
     from agents.member import PlaceEntry
 
+    from personas.memory import PostgresLineStore
+
 APP = "https://app.test/mcp"
 AGENT = "agent-mozart"
 SECOND_AGENT = "agent-ada"
@@ -52,6 +54,11 @@ def a_search(
         first_read_before or WALL_START + timedelta(days=1),
         rows,
     )
+
+
+async def entries_found(store: PostgresLineStore, search: EntrySearch) -> tuple[ToldEntry, ...]:
+    """The entries the store finds for the search, newest first."""
+    return tuple(hit.entry for hit in await store.search(search))
 
 
 def texts_found(found: tuple[ToldEntry, ...]) -> list[str]:

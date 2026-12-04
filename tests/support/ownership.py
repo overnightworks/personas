@@ -59,6 +59,15 @@ class KeptHistories:
         }
         return sorted(positioned.items())
 
+    def untold_of[Untold: UntoldEntry](self, kind: type[Untold]) -> list[Untold]:
+        """The decisions of one kind written for the record, in order."""
+        return [each for _, each in self.untold() if isinstance(each, kind)]
+
+    async def until_untold[Untold: UntoldEntry](self, kind: type[Untold], count: int) -> list[Untold]:
+        """The decisions of one kind written for the record, once ``count`` were."""
+        await self.until_written(lambda: len(self.untold_of(kind)) >= count)
+        return self.untold_of(kind)
+
     async def take_over(self, client_id: str) -> int:
         self.generations[client_id] = self.generations.get(client_id, 0) + 1
         return self.generations[client_id]

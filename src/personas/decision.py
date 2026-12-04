@@ -10,6 +10,7 @@ Within the pure chain it imports ``entries`` and ``recall`` and is imported by `
 
 from __future__ import annotations
 
+import asyncio
 import math
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -17,6 +18,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Final
 
 from agents.backend import TurnStopped
+from agents.floor import HoldEnding
 from agents.member import (
     ACCEPT_INVITATION_TOOL,
     CONTINUE_SPEAKING_TOOL,
@@ -54,7 +56,9 @@ from logline import Outcome
 from personas.entries import (
     ActOutcome,
     Answered,
+    HoldAnswer,
     Lines,
+    NotDecided,
     Occasion,
     Reading,
     SpeechOutcome,
@@ -69,6 +73,7 @@ from personas.failures import (
 )
 from personas.recall import RECALL_TOOL
 from personas.secret import Secret
+from personas.speech import hold_ended_as
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -652,23 +657,44 @@ def turn_invalid(place: PlaceRef, standings: tuple[Standing, ...]) -> bool:
     return not any(standing.place == place and standing.state is StandingState.ACTIVE for standing in standings)
 
 
-def unanswered_request(failure: CallFailure | None, *, cut: bool) -> Unanswered:
-    """What a request that ended without an answer leaves in the record: the cancelled code where it was ``cut`` in
-    flight or ended by a cancel with no failure, else the failure's code."""
-    if cut or failure is None:
+def unanswered_by(ended: asyncio.CancelledError | CallFailure, *, cancelling: bool) -> Unanswered:
+    """What a request that ended without an answer leaves in the record: the cancelled code where a cancel cut it in
+    flight, or where it ended while cancelling (a cancellation can come out of a request as a failure), else the code
+    of its failure."""
+    if cancelling or isinstance(ended, asyncio.CancelledError):
         return Unanswered(TURN_CANCELLED_CODE)
-    return Unanswered(failure_code(failure))
+    return Unanswered(failure_code(ended))
+
+
+def hold_answer(
+    ended: HoldEnding | NotDecided | CallFailure, *, cancelling: bool
+) -> HoldAnswer | NotDecided | Unanswered:
+    """What the app answered his decision of a hold, from how the hold ended: the code of a request that failed, else
+    decided or why the app took no decision."""
+    if isinstance(ended, CallFailure):
+        return unanswered_by(ended, cancelling=cancelling)
+    return ended if isinstance(ended, NotDecided) else HoldAnswer.DECIDED
+
+
+def line_answer(
+    answered: SpeakAnswer | SpeakRefusal | CallFailure, *, cancelling: bool
+) -> HoldAnswer | NotDecided | Unanswered:
+    """What the app answered the short line of his ``continue_speaking``: the line said, or the reason it took none, a
+    refusal that leaves the hold undecided included."""
+    if isinstance(answered, SpeakAnswer):
+        return HoldAnswer.DECIDED
+    if isinstance(answered, SpeakRefusal):
+        ended = hold_ended_as(HoldEnding.SAID_THEN_CONTINUED, answered)
+        return HoldAnswer.REFUSED if isinstance(ended, HoldEnding) else ended
+    return unanswered_by(answered, cancelling=cancelling)
 
 
 def _unanswered(ended: BaseException, *, cancelling: bool) -> Unanswered | None:
-    """The outcome of a request that ended without an answer. A cancellation can come out of a request as a failure,
-    so any ending while cancelling is a request cut in flight. Without a cancel a failure is told by its code, and any
-    other error is a defect, which records nothing."""
-    if cancelling:
-        return unanswered_request(None, cut=True)
-    if isinstance(ended, CallFailure):
-        return unanswered_request(ended, cut=False)
-    return None
+    """The outcome of a request that ended without an answer. A cancellation, or any ending while cancelling, is a
+    request cut in flight; a failure is told by its code, and any other error is a defect, which records nothing."""
+    if isinstance(ended, asyncio.CancelledError | CallFailure):
+        return unanswered_by(ended, cancelling=cancelling)
+    return Unanswered(TURN_CANCELLED_CODE) if cancelling else None
 
 
 def act_outcome(ended: ToolOutcome | BaseException, *, cancelling: bool) -> ActOutcome | None:

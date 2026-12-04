@@ -15,7 +15,7 @@ from agents.tools import ToolEffect
 from agents.turn import FailureCode
 from mcp_types import ListToolsResult
 
-from personas.entries import ViewSeen
+from personas.entries import LookupMade, LookupRefusal, ViewSeen
 from personas.failures import (
     NETWORK_FAILURE_CODE,
     STORE_DEFECT_CODE,
@@ -54,7 +54,7 @@ from tests.support.logs import formatted, lines_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.store import ScriptedStore
-from tests.support.voice import deciding
+from tests.support.voice import HOLD_ID, SAID, a_voice_call, deciding
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -185,6 +185,11 @@ async def looking_at_a_table(runner, store: ScriptedStore, *replies, **memory_fi
     runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
     waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
+
+
+async def lookups_kept(runner, count: int) -> list[tuple[str | None, tuple[int, ...], LookupRefusal | None]]:
+    """The lookups handed to the record once ``count`` were: each with its text, the ids of its hits and its refusal."""
+    return [(each.text, each.hits, each.refusal) for each in await runner.histories.until_untold(LookupMade, count)]
 
 
 async def lists_nothing(reply) -> None:
@@ -495,3 +500,75 @@ async def test_a_turn_counts_the_lookups_declaration_in_its_tools_bytes(runner, 
 
     with_lookup, without = (line["tools_bytes"] for line in lines_of(caplog.get_records("call"), "turn.ended"))
     assert with_lookup - without >= len(RECALL_DECLARATION.description) + len(json.dumps(RECALL_DECLARATION.parameters))
+
+
+async def test_a_lookup_is_kept_with_its_text_and_the_ids_of_the_hits_its_result_shows_and_no_other(runner):
+    """TURNS-136."""
+    result_bytes = 1000
+    store = ScriptedStore()
+    store.found = tuple(said(seq, "x" * 200) for seq in range(5, 0, -1))
+    await looking_in_the_call(
+        runner, store, tool_round(recalling("xxx")), completion("done"), lookup_bytes=result_bytes
+    )
+    await runner.gateway.until_requested(2)
+
+    shown = len(result_of(runner, 2)["entries"])
+    assert 0 < shown < 5
+    assert await lookups_kept(runner, 1) == [("xxx", tuple(range(1, shown + 1)), None)]
+    (made,) = runner.histories.untold_of(LookupMade)
+    assert (made.app, made.place) == (url_of(runner, 0), CALL_PLACE)
+
+
+async def test_a_lookup_that_found_nothing_is_kept_with_no_hit_and_no_refusal(runner):
+    """TURNS-136."""
+    await looking_in_the_call(runner, ScriptedStore(), tool_round(recalling("nothing")), completion("done"))
+
+    assert await lookups_kept(runner, 1) == [("nothing", (), None)]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [{}, {"text": 5}, {"text": "x" * (SMALLEST_RESULT_BYTES + 1)}],
+    ids=["missing", "no string", "too long"],
+)
+async def test_a_text_the_lookup_refuses_is_kept_as_the_refusal_alone(runner, arguments):
+    """TURNS-137."""
+    await looking_in_the_call(
+        runner,
+        ScriptedStore(),
+        tool_round(tool_call("call-0", RECALL_TOOL, arguments)),
+        completion("done"),
+        lookup_bytes=SMALLEST_RESULT_BYTES,
+    )
+
+    assert await lookups_kept(runner, 1) == [(None, (), LookupRefusal.TEXT)]
+
+
+async def test_a_lookup_past_lookup_calls_is_kept_as_spent_after_the_ones_that_were_taken(runner):
+    """TURNS-137."""
+    await looking_in_the_call(
+        runner, ScriptedStore(), tool_round(recalling("one"), recalling("two")), completion("done"), lookup_calls=1
+    )
+
+    assert await lookups_kept(runner, 2) == [("one", (), None), (None, (), LookupRefusal.SPENT)]
+
+
+async def test_a_lookup_the_store_could_not_answer_is_kept_with_its_text_and_the_refusal(runner):
+    """TURNS-137."""
+    store = ScriptedStore()
+    store.search_failure = StoreUnavailable(STORE_UNREACHABLE_CODE)
+    await looking_in_the_call(runner, store, tool_round(recalling("lost")), completion("done"))
+
+    assert await lookups_kept(runner, 1) == [("lost", (), LookupRefusal.STORE_UNAVAILABLE)]
+
+
+async def test_a_lookup_of_a_turn_told_a_hold_he_has_not_decided_is_kept_as_refused_for_it(runner):
+    """TURNS-137."""
+    runner.remember_in(ScriptedStore())
+    await a_voice_call(
+        runner, tool_round(recalling("anything")), deciding(CONTINUE_SPEAKING_TOOL), completion("[silent]")
+    )
+
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+
+    assert await lookups_kept(runner, 1) == [(None, (), LookupRefusal.DECIDING_FIRST)]

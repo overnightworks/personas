@@ -11,8 +11,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
+from agents.member import STOP_SPEAKING_TOOL
 from agents.member_party import PartyKind
 
+from personas.entries import HoldDecisionSent, LookupMade
 from personas.memory import PostgresHistoryStore, PostgresLineStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
@@ -25,6 +27,7 @@ from tests.support.logs import formatted
 from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_record, people_by_subject
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import party
+from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, deciding
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -98,6 +101,51 @@ async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_
         (None, True),
         (0, False),
     ]
+
+
+async def test_a_lookup_is_kept_with_the_ids_of_the_record_rows_its_result_showed(
+    runner, postgres_histories, lines, database
+):
+    """TURNS-136."""
+    runner.histories = postgres_histories
+    runner.remember_in(lines, memory_target())
+    word = secrets.token_hex(4)
+    say_in_the_call(runner, f"Before you came {word}")
+    runner.gateway = Gateway(
+        tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word})), completion("done")
+    )
+    await restarted_in_the_call(runner)
+    runner.clock.time += ONE_HOUR_SECONDS
+    await a_turn(runner, 1)
+    await postgres_histories.until_written(
+        lambda: any(isinstance(each, LookupMade) for _, each in postgres_histories.untold())
+    )
+
+    rows = kept_record(database, "id, kind, entry")
+    (line_id,) = [row_id for row_id, kind, entry in rows if kind == "line" and word in entry["text"]]
+    (lookup,) = [entry for _, kind, entry in rows if kind == "lookup"]
+    assert (lookup["text"], lookup["hits"], lookup["refusal"]) == (word, [line_id], None)
+
+
+async def test_a_hold_decision_of_his_is_kept_in_the_record_with_no_ordinal_and_the_apps_answer(
+    runner, postgres_histories, lines, database
+):
+    """TURNS-133."""
+    runner.histories = postgres_histories
+    runner.remember_in(lines, memory_target())
+    await a_voice_call(runner, deciding(STOP_SPEAKING_TOOL), completion(TWO_SENTENCES))
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await postgres_histories.until_written(
+        lambda: any(isinstance(each, HoldDecisionSent) for _, each in postgres_histories.untold())
+    )
+
+    ((ordinal, own, decision),) = [
+        (ordinal, own, entry)
+        for kind, ordinal, own, entry in kept_record(database, "kind, ordinal, own, entry")
+        if kind == "hold_decision"
+    ]
+    assert (ordinal, own) == (None, True)
+    assert (decision["hold_id"], decision["ending"], decision["outcome"]) == (HOLD_ID, "stopped", "decided")
 
 
 @dataclass(frozen=True)

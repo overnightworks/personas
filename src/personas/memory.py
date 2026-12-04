@@ -48,25 +48,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
-from personas.entries import (
-    NO_TURNS_KEPT,
-    KeptHistory,
-    ReadMark,
-    Visit,
-    WindowRead,
-    entry_from_stored,
-    entry_time,
-    lines_past,
-    record_rows,
-    stored_entry,
-    stored_turn,
-    stored_turns,
-    turn_from_stored,
-    turns_from_stored,
-    untold_line_rows,
-    untold_lines,
-    untold_rows,
-)
+from personas.entries import NO_TURNS_KEPT, KeptHistory, ReadMark, Visit, WindowRead, entry_time, lines_past
 from personas.failures import (
     STORE_CONFLICT_CODE,
     STORE_DEFECT_CODE,
@@ -80,8 +62,21 @@ from personas.failures import (
     task_is_being_cancelled,
 )
 from personas.people import party_columns, people_deleted, people_ids
+from personas.recall import Hit
 from personas.record_search import line_seq, recorded_entries
 from personas.record_words import LINE_KIND, SIMPLE_CONFIGURATION
+from personas.stored import (
+    entry_from_stored,
+    record_rows,
+    stored_entry,
+    stored_turn,
+    stored_turns,
+    turn_from_stored,
+    turns_from_stored,
+    untold_line_rows,
+    untold_lines,
+    untold_rows,
+)
 from personas.sweep import Swept
 from personas.tables import (
     AGENT_OWNER,
@@ -106,8 +101,9 @@ if TYPE_CHECKING:
     from sqlalchemy import ColumnElement, Delete, Insert, Update
 
     from personas.config import DatabaseTarget
-    from personas.entries import HistoryDelta, KeptTurns, RecordRow, ToldEntry
+    from personas.entries import HistoryDelta, KeptTurns, ToldEntry
     from personas.recall import EntrySearch
+    from personas.stored import RecordRow
 
 MIGRATIONS_DIRECTORY: Final = Path(__file__).parent / "migrations"
 # Serialises concurrent `personas migrate` runs; any constant shared by all of them does.
@@ -427,18 +423,18 @@ class PostgresLineStore(_PostgresStore):
             await connection.execute(_marked(place, window.generation, (batch if more else past)[-1].seq))
             return more
 
-    async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
-        """The entries of the agent's place that hold every word of the text, newest first, at most the rows asked
-        for: those of the record below the ordinal, of every kind, and its lines no turn was told that were first read
-        before the time. A text without a word matches every entry.
+    async def search(self, search: EntrySearch) -> tuple[Hit, ...]:
+        """The entries of the agent's place that hold every word of the text, each with the id of its row, newest first,
+        at most the rows asked for: those of the record below the ordinal, of every kind, and its lines no turn was
+        told that were first read before the time. A text without a word matches every entry.
 
         It raises as a write does: ``StoreUnavailable`` or ``StoreDefect`` with a code, never the text searched for.
         """
         words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(without_nul(search.text), Text))
         async with self._bounded_transaction() as connection:
-            stored = (await connection.execute(recorded_entries(search, words))).scalars().all()
+            stored = (await connection.execute(recorded_entries(search, words))).all()
         try:
-            return tuple(cast("ToldEntry", entry_from_stored(each)) for each in stored)
+            return tuple(Hit(row_id, cast("ToldEntry", entry_from_stored(each))) for row_id, each in stored)
         except ValueError:
             raise StoreDefect(STORE_DEFECT_CODE) from None
 

@@ -10,7 +10,7 @@ from agents.turn import MAX_EVENT_BYTES
 
 from personas.entries import Stamp
 from personas.present import Arrived, held_told, looked_up, words_over_him
-from tests.support.history import LATER, a_view_seen, an_act, said
+from tests.support.history import LATER, a_view_seen, an_act, result_of_lookup, said
 from tests.support.standings import party
 
 
@@ -54,7 +54,7 @@ def test_a_held_answer_holds_as_parts_exactly_the_arrivals_its_content_tells(siz
 def test_a_lookup_answer_holds_as_parts_the_hits_it_shows_and_not_all_that_were_found():
     found = [said(seq, "y" * 100) for seq in range(30, 0, -1)]
 
-    answer = looked_up(found, 1000)
+    answer = looked_up(result_of_lookup(found, 1000))
 
     shown = json.loads(answer.content)["entries"]
     assert 0 < len(shown) < 30

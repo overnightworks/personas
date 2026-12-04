@@ -39,8 +39,8 @@ def _held_as_told_line() -> ColumnElement[bool]:
     )
 
 
-def recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Select[tuple[object]]:
-    """The JSON of the record's entries in the search's room that hold the words, newest first: those below the
+def recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Select[int, object]:
+    """The id and JSON of the record's entries in the search's room that hold the words, newest first: those below the
     search's ordinal and the lines no turn was told that were first read before its time, unless a told row holds
     the line."""
     before_his_history = or_(
@@ -53,7 +53,7 @@ def recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Selec
         ),
     )
     return (
-        select(KEPT_ENTRIES.c.entry)
+        select(KEPT_ENTRIES.c.id, KEPT_ENTRIES.c.entry)
         .where(
             KEPT_ENTRIES.c.client_id == search.client_id,
             KEPT_ENTRIES.c.app == search.app,

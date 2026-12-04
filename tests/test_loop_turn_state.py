@@ -245,9 +245,7 @@ def takes_every_statement(runner) -> None:
 
 def stated_for_him(runner) -> list[tuple[SetTurnStateArguments, object]]:
     """Each statement handed to the record, with how it came out."""
-    return [
-        (each.statement, each.outcome) for _, each in runner.histories.untold() if isinstance(each, TurnStateStated)
-    ]
+    return [(each.statement, each.outcome) for each in runner.histories.untold_of(TurnStateStated)]
 
 
 @pytest.mark.parametrize(

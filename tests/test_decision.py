@@ -914,12 +914,16 @@ def test_an_accept_shows_neither_its_figure_nor_its_voice_in_its_repr():
         pytest.param(StatusFailure(502), False, Unanswered("http_502"), id="a failure"),
         pytest.param(Unreachable("cut"), False, Unanswered(NETWORK_FAILURE_CODE), id="an unreachable app"),
         pytest.param(asyncio.CancelledError(), True, Unanswered(TURN_CANCELLED_CODE), id="a cancellation"),
+        pytest.param(asyncio.CancelledError(), False, Unanswered(TURN_CANCELLED_CODE), id="an unasked cancellation"),
         pytest.param(RuntimeError("defect"), True, Unanswered(TURN_CANCELLED_CODE), id="another error while cancelled"),
         pytest.param(RuntimeError("defect"), False, None, id="another error"),
     ],
 )
 def test_how_a_request_ended_decides_the_outcome_of_the_act_it_made(ended, cancelling, expected):
     assert act_outcome(ended, cancelling=cancelling) == expected
+
+
+GIVEN_UP = TurnStopped(TurnStopKind.FAILED, FailureCode.LIMIT_EXCEEDED)
 
 
 @pytest.mark.parametrize(
@@ -934,16 +938,10 @@ def test_how_a_request_ended_decides_the_outcome_of_the_act_it_made(ended, cance
         pytest.param(RuntimeError("defect"), True, Unanswered(TURN_CANCELLED_CODE), id="another error while cancelled"),
         pytest.param(RuntimeError("defect"), False, None, id="another error"),
         pytest.param(
-            TurnStopped(TurnStopKind.FAILED, FailureCode.LIMIT_EXCEEDED),
-            False,
-            Unanswered(FailureCode.LIMIT_EXCEEDED.value),
-            id="a request given up at the turn's deadline",
+            GIVEN_UP, False, Unanswered(FailureCode.LIMIT_EXCEEDED.value), id="a request given up at the deadline"
         ),
         pytest.param(
-            TurnStopped(TurnStopKind.FAILED, FailureCode.LIMIT_EXCEEDED),
-            True,
-            Unanswered(TURN_CANCELLED_CODE),
-            id="a request given up at the deadline while cancelled",
+            GIVEN_UP, True, Unanswered(TURN_CANCELLED_CODE), id="a request given up at the deadline, cancelled"
         ),
     ],
 )

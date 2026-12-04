@@ -25,10 +25,10 @@ from personas.entries import (
     Room,
     TurnTold,
     ViewSeen,
-    stored_entry,
 )
 from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreDefect
 from personas.memory import PostgresMemory
+from personas.stored import stored_entry
 from tests.support.history import (
     APP,
     LATER,

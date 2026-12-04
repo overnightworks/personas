@@ -149,21 +149,29 @@ def text_refused_text(longest_bytes: int) -> str:
 
 
 @dataclass(frozen=True)
+class Hit:
+    """An entry a search found and the id of the record's row that holds it."""
+
+    id: int
+    entry: ToldEntry
+
+
+@dataclass(frozen=True)
 class LookedUp:
-    """What a lookup shows: its result's ``text`` and the ``entries`` that text holds, newest first."""
+    """What a lookup shows: its result's ``text`` and the ``hits`` that text holds, newest first."""
 
     text: str
-    entries: tuple[ToldEntry, ...]
+    hits: tuple[Hit, ...]
 
 
-def lookup_result(entries_newest_first: Sequence[ToldEntry], result_bytes: int) -> LookedUp:
-    """The result of a lookup: its scope, the newest entries that fit ``result_bytes`` and the wire's bound for one
+def lookup_result(hits_newest_first: Sequence[Hit], result_bytes: int) -> LookedUp:
+    """The result of a lookup: its scope, the newest hits that fit ``result_bytes`` and the wire's bound for one
     result, in the history's form, whether more matched, and how many hits are too large to be shown at all."""
-    told = [told_entry(each) for each in entries_newest_first]
+    told = [told_entry(each.entry) for each in hits_newest_first]
     alone = _room_for_entries(result_bytes, older_dropped=True, too_large=len(told))
     shown = [
-        (entry, each)
-        for entry, each in zip(entries_newest_first, told, strict=True)
+        (hit, each)
+        for hit, each in zip(hits_newest_first, told, strict=True)
         if told_bytes(each) + len(_SEPARATOR) <= alone
     ]
     too_large = len(told) - len(shown)
@@ -178,11 +186,9 @@ def lookup_result(entries_newest_first: Sequence[ToldEntry], result_bytes: int) 
     return _looked_up(shown[: max(kept, 0)], older_dropped=True, too_large=too_large)
 
 
-def _looked_up(
-    shown: Sequence[tuple[ToldEntry, dict[str, object]]], *, older_dropped: bool, too_large: int
-) -> LookedUp:
+def _looked_up(shown: Sequence[tuple[Hit, dict[str, object]]], *, older_dropped: bool, too_large: int) -> LookedUp:
     text = _result_json([each for _, each in shown], older_dropped=older_dropped, too_large=too_large)
-    return LookedUp(text, tuple(entry for entry, _ in shown))
+    return LookedUp(text, tuple(hit for hit, _ in shown))
 
 
 def swept_before(now: datetime, keep_days: float) -> datetime | None:

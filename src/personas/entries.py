@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import itertools
 import json
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final, TypeIs, cast
+from enum import StrEnum
+from typing import TYPE_CHECKING, Final, TypeIs
 
+from agents.floor import HoldEnding  # noqa: TC002 - pydantic resolves the fields' types at run time
 from agents.member import (
     HoldPlace,
     PartialSpeech,
@@ -28,7 +30,6 @@ from agents.member_party import Parties, Party, without_parties
 from agents.turn import JsonObject, Principal  # noqa: TC002 - pydantic resolves the fields' types at run time
 from agents.voice.conversation import told_hold as agents_told_hold
 from agents.voice.conversation import told_went_on as agents_told_went_on
-from pydantic import TypeAdapter
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -211,8 +212,74 @@ class TurnStateStated:
     outcome: SetTurnStateRefusal | Unanswered | None
     at: datetime
 
+    @property
+    def place(self) -> PlaceRef:
+        return self.statement.place
 
-type UntoldEntry = TurnStateStated
+
+class NotDecided(StrEnum):
+    """Why the app took no decision of his, which leaves the hold undecided and logs nothing."""
+
+    GONE = "gone"
+    """The hold no longer stands there, or his decision was voided: nothing was dropped or decided for its id."""
+    STALE = "stale"
+    """His decision was told fewer changes of the talk-over than the app counted."""
+    NOT_SERVED = "not_served"
+    """The app's ``continue_speaking`` declares no ``finish``: nothing was sent, and the hold stands."""
+
+
+class HoldAnswer(StrEnum):
+    """What the app answered his decision of a hold when it took it or refused its line; why it took none is
+    ``NotDecided``."""
+
+    DECIDED = "decided"
+    REFUSED = "refused"
+    """The app refused a line for another reason, so the line was not said and the hold stood undecided."""
+
+
+@dataclass(frozen=True)
+class HoldDecisionSent:
+    """A ``continue_speaking`` or ``stop_speaking`` sent for an agent to the app at ``app``, with the wall time its
+    request ended: the hold, how it was to end (``DROPPED`` is the runner's own stop of a hold his turn left undecided,
+    every other ending his decision), the short ``line`` and ``style`` of a continue that says one, the changes of the
+    talk-over he was told where the decision names them, and the app's answer or the code of the failure that left it
+    unanswered."""
+
+    app: str
+    place: PlaceRef
+    hold_id: str
+    ending: HoldEnding
+    told_changes: int | None
+    outcome: HoldAnswer | NotDecided | Unanswered
+    at: datetime
+    line: str | None = field(default=None, repr=False)
+    style: str | None = field(default=None, repr=False)
+
+
+class LookupRefusal(StrEnum):
+    """Why a lookup of his gave no result."""
+
+    DECIDING_FIRST = "deciding_first"
+    SPENT = "spent"
+    TEXT = "text"
+    STORE_UNAVAILABLE = "store_unavailable"
+
+
+@dataclass(frozen=True)
+class LookupMade:
+    """A lookup an agent made at its place of the app at ``app``, with the wall time it ended: its ``text`` where the
+    lookup took it (none where it was refused before, or because the text was no string or too long), the ids of the
+    record's rows its result showed, newest first, and why it gave no result."""
+
+    app: str
+    place: PlaceRef
+    at: datetime
+    text: str | None = field(default=None, repr=False)
+    hits: tuple[int, ...] = ()
+    refusal: LookupRefusal | None = None
+
+
+type UntoldEntry = TurnStateStated | HoldDecisionSent | LookupMade
 """A decision of his that no turn is told and no history holds: the record keeps it with no ordinal, under the key of
 its owner's generation and its position among the ones his mind took."""
 
@@ -348,67 +415,6 @@ class KeptHistory:
     turns: KeptTurns = NO_TURNS_KEPT
 
 
-STORED_KIND_KEY: Final = "entry"
-"""The key of a stored entry that names its kind."""
-_ENTRY_KINDS: Final = (
-    ("line", KeptLine),
-    ("view", ViewSeen),
-    ("act", ActDone),
-    ("speech", SaidAloud),
-    ("skill", SkillRead),
-    ("load", ToolsLoaded),
-)
-_STORED_ENTRIES: Final = {kind: TypeAdapter(of_kind) for kind, of_kind in _ENTRY_KINDS}
-KIND_OF_ENTRY: Final = {of_kind: kind for kind, of_kind in _ENTRY_KINDS}
-"""The stored kind of each type of entry."""
-_ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
-_ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
-_UNTOLD_KINDS: Final = (("turn_state", TurnStateStated),)
-KIND_OF_UNTOLD: Final = {of_kind: kind for kind, of_kind in _UNTOLD_KINDS}
-_STORED_TURN: Final = TypeAdapter(TurnTold)
-_STORED_TURNS: Final = TypeAdapter(KeptTurns)
-
-
-def stored_entry(entry: Entry) -> JsonObject:
-    """The entry as a JSON object, its kind under ``STORED_KIND_KEY``, which ``entry_from_stored`` turns back into an
-    equal entry."""
-    return {STORED_KIND_KEY: KIND_OF_ENTRY[type(entry)]} | _ANY_ENTRY.dump_python(entry, mode="json")
-
-
-def stored_untold(entry: UntoldEntry) -> JsonObject:
-    """The decision as a JSON object, its kind under ``STORED_KIND_KEY``. No kind of it is one of ``entry_from_stored``,
-    so a history never holds one."""
-    return {STORED_KIND_KEY: KIND_OF_UNTOLD[type(entry)]} | _ANY_UNTOLD.dump_python(entry, mode="json")
-
-
-def entry_from_stored(stored: object) -> Entry:
-    """The entry ``stored_entry`` made ``stored`` of; a value it did not make raises a ``ValueError``."""
-    kind = cast("dict[str, object]", stored).get(STORED_KIND_KEY) if isinstance(stored, dict) else None
-    if not isinstance(kind, str) or kind not in _STORED_ENTRIES:
-        raise ValueError("the stored value names no kind of entry")
-    return _STORED_ENTRIES[kind].validate_python(stored)
-
-
-def stored_turn(turn: TurnTold) -> JsonObject:
-    """The answered turn as a JSON object, which ``turn_from_stored`` turns back into an equal turn."""
-    return _STORED_TURN.dump_python(turn, mode="json")
-
-
-def turn_from_stored(stored: JsonObject) -> TurnTold:
-    """The answered turn ``stored_turn`` made ``stored`` of; a value it did not make raises a ``ValueError``."""
-    return _STORED_TURN.validate_python(stored)
-
-
-def stored_turns(turns: KeptTurns) -> JsonObject:
-    """His kept turns as a JSON object, which ``turns_from_stored`` turns back into equal turns."""
-    return _STORED_TURNS.dump_python(turns, mode="json")
-
-
-def turns_from_stored(stored: JsonObject) -> KeptTurns:
-    """The kept turns ``stored_turns`` made ``stored`` of; a value it did not make raises a ``ValueError``."""
-    return _STORED_TURNS.validate_python(stored)
-
-
 def entry_time(entry: Entry) -> datetime:
     """The wall time an entry was first read, seen or done."""
     if isinstance(entry, KeptLine):
@@ -426,88 +432,6 @@ def entry_room(entry: Entry) -> Room | None:
     if isinstance(entry, ViewSeen | SaidAloud):
         return Room(entry.app, entry.place, entry.generation)
     return entry.room if isinstance(entry, ActDone) else None
-
-
-@dataclass(frozen=True)
-class RecordRow:
-    """One entry as the record keeps it: its ordinal in his history, none for a line no turn was told, its time and
-    kind, the app, place and visit it was taken in, whether he said or did it, the display name of another's line, the
-    entry's JSON and the stamp the entry carried, which the JSON leaves out so that the record names people only
-    through the stamp. A decision no turn is told has no ordinal either, and ``untold_seq`` is its position among the
-    ones his mind took."""
-
-    ordinal: int | None
-    at: datetime
-    kind: str
-    app: str
-    place: PlaceRef | None
-    generation: str | None
-    own: bool
-    speaker: str | None = field(repr=False)
-    entry: JsonObject = field(repr=False)
-    stamp: Stamp = field(default=UNSTAMPED, repr=False)
-    untold_seq: int | None = None
-
-
-def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
-    stamp = UNSTAMPED
-    if isinstance(entry, KeptLine | ViewSeen):
-        stamp, entry = entry.stamp, replace(entry, stamp=UNSTAMPED)
-    stored = stored_entry(entry)
-    room = entry_room(entry)
-    # Only a call a release before the room took has none: it keeps its target app, and no place.
-    app, place, generation = (
-        (cast("ActDone", entry).app, None, None) if room is None else (room.app, room.place, room.generation)
-    )
-    speaker = entry.name if isinstance(entry, KeptLine) and not entry.own else None
-    kind = str(stored[STORED_KIND_KEY])
-    return RecordRow(
-        ordinal, entry_time(entry), kind, app, place, generation, is_his_own(entry), speaker, stored, stamp
-    )
-
-
-def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
-    """The rows the record takes of entries the history holds from the ordinal ``first``: what a turn is told, each at
-    its ordinal; a skill and a load are told by their round and take an ordinal but no row."""
-    return tuple(_record_row(ordinal, entry) for ordinal, entry in enumerate(entries, start=first) if is_told(entry))
-
-
-def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
-    stored = stored_untold(decision)
-    return RecordRow(
-        None,
-        decision.at,
-        str(stored[STORED_KIND_KEY]),
-        decision.app,
-        decision.statement.place,
-        None,
-        own=True,
-        speaker=None,
-        entry=stored,
-        untold_seq=seq,
-    )
-
-
-def untold_rows(first: int, decisions: Iterable[UntoldEntry]) -> tuple[RecordRow, ...]:
-    """The rows the record takes of the ``decisions`` no turn is told, the first of them at the position ``first``
-    among those his mind took: his own, in the place and app they were made at, with no stamp, since the wire names no
-    party for them."""
-    return tuple(_untold_row(seq, decision) for seq, decision in enumerate(decisions, start=first))
-
-
-def untold_lines(read: WindowRead, kept: Iterable[PlaceEntry], held_seqs: frozenset[int]) -> tuple[PlaceEntry, ...]:
-    """The lines ``kept`` that the read did not take into his history and whose seqs the record does not hold: a place
-    read before the marks existed, or a retried keep, would otherwise keep a line twice."""
-    already = read.taken | held_seqs
-    return tuple(line for line in kept if line.seq not in already)
-
-
-def untold_line_rows(read: WindowRead, generation: str, untold: Iterable[PlaceEntry]) -> tuple[RecordRow, ...]:
-    """The rows the record takes of the ``untold`` lines of a read, of the visit of ``generation``: each as a told line
-    would be, with no ordinal, since no turn is told it. A line said while his place was paused or before a restart is
-    one."""
-    visit = Visit(read.app, read.place, generation)
-    return tuple(_record_row(None, line) for line in taken_lines(visit, untold, read.read_at))
 
 
 def told_time(at: datetime) -> str:

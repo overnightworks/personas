@@ -18,6 +18,8 @@ from agents.member import (
 from agents.member_outcomes import Delivery
 from agents.member_speaking import words_of
 
+from personas.entries import NotDecided
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -262,17 +264,6 @@ class Held:
     @property
     def key(self) -> HoldKey:
         return HoldKey(self.generation, self.id)
-
-
-class NotDecided(StrEnum):
-    """Why the app took no decision of his, which leaves the hold undecided and logs nothing."""
-
-    GONE = "gone"
-    """The hold no longer stands there, or his decision was voided: nothing was dropped or decided for its id."""
-    STALE = "stale"
-    """His decision was told fewer changes of the talk-over than the app counted."""
-    NOT_SERVED = "not_served"
-    """The app's ``continue_speaking`` declares no ``finish``: nothing was sent, and the hold stands."""
 
 
 _NOT_DECIDED: Final = {

@@ -14,9 +14,18 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from agents.member_outcomes import CallFailure
 from agents.tools import ToolDeclaration, ToolEffect
 
-from personas.decision import AppPlace, call_within_bound, round_seconds
-from personas.entries import HoldStanding, OwnMessage, TurnTold, WentOn, held_part, told_stop
-from personas.failures import failure_code
+from personas.decision import AppPlace, call_within_bound, hold_answer, round_seconds, unanswered_by
+from personas.entries import (
+    HoldDecisionSent,
+    HoldStanding,
+    NotDecided,
+    OwnMessage,
+    TurnTold,
+    WentOn,
+    held_part,
+    told_stop,
+)
+from personas.failures import failure_code, task_is_being_cancelled
 from personas.model_gate import RoundBounds
 from personas.present import AnswerTool, ToolAnswer, told, told_answer, told_refusal, words_over_him
 from personas.reporting import Event, failure_event
@@ -24,7 +33,6 @@ from personas.speech import (
     DropReason,
     Held,
     HoldKey,
-    NotDecided,
     hold_ended_as,
     hold_stated,
     hold_tellable,
@@ -42,7 +50,9 @@ if TYPE_CHECKING:
     from agents.turn_events import FinalEvent, ToolCallEvent
 
     from personas.admission import Admitted
+    from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
+    from personas.entries import HoldAnswer, Unanswered
     from personas.held_tools import HeldTools
     from personas.mind import Mind
     from personas.model_gate import AgentGate, TurnCall
@@ -235,6 +245,34 @@ async def close_when_over(inbox: HoldInbox, *speech: asyncio.Task[object]) -> No
     inbox.close()
 
 
+@contextmanager
+def unanswered_kept(keep: Callable[[Unanswered], None]) -> Generator[None]:
+    """A request of his that ends with no answer, by a cancel or by a failure that leaves the block, is handed to
+    ``keep`` as unanswered with its code, and ends as it did."""
+    try:
+        yield
+    except (asyncio.CancelledError, CallFailure) as ended:
+        keep(unanswered_by(ended, cancelling=task_is_being_cancelled()))
+        raise
+
+
+def keep_decision(
+    mind: Mind,
+    clock: Clock,
+    app: str,
+    place: PlaceRef,
+    hold_id: str,
+    ending: HoldEnding,
+    told_changes: int | None,
+    outcome: HoldAnswer | NotDecided | Unanswered,
+    *,
+    line: str | None = None,
+    style: str | None = None,
+) -> None:
+    """Hands the record the decision of his that the app answered with ``outcome``."""
+    mind.decided(HoldDecisionSent(app, place, hold_id, ending, told_changes, outcome, clock.wall(), line, style))
+
+
 async def _decision_sent(
     session: MemberSession, place: PlaceRef, hold: Held, outcome: HoldEnding, told_changes: int | None
 ) -> ContinueSpeakingRefusal | StopSpeakingRefusal | Literal[Delivery.NOT_SERVED] | None:
@@ -389,6 +427,7 @@ class HoldDeciding:
         app: AppTarget,
         sessions: TurnSessions,
         mind: Mind,
+        clock: Clock,
         report: LoopReport,
         report_dropped: DropReporter,
     ) -> None:
@@ -396,6 +435,7 @@ class HoldDeciding:
         self._app = app
         self._sessions = sessions
         self._mind = mind
+        self._clock = clock
         self._report = report
         self._report_dropped = report_dropped
         self._listening: tuple[PlaceRef, HoldInbox] | None = None
@@ -556,13 +596,17 @@ class HoldDeciding:
         told_changes = None if outcome is HoldEnding.DROPPED else hold.worded_changes
         if not drops:
             self._mind.speech_continued(at, bound.ends_at())
+        keep = partial(keep_decision, self._mind, self._clock, self._app.mcp_url, place, hold.id, outcome, told_changes)
         with dropping(self._mind, at, self._inbox_at(place)) if drops else nullcontext():
-            answer = await self._asked(
-                record, lambda session: _decision_sent(session, place, hold, outcome, told_changes)
-            )
+            with unanswered_kept(keep):
+                answer = await self._asked(
+                    record, lambda session: _decision_sent(session, place, hold, outcome, told_changes)
+                )
             if isinstance(answer, CallFailure):
+                keep(hold_answer(answer, cancelling=task_is_being_cancelled()))
                 return None
             ended = hold_ended_as(outcome, answer)
+            keep(hold_answer(ended, cancelling=False))
             if isinstance(ended, HoldEnding):
                 if drops:
                     self.stop_speech(place)
@@ -608,8 +652,14 @@ class HoldDeciding:
     async def stop_undecided(self, session: MemberSession, place: PlaceRef, held: Held) -> None:
         """The runner's own stop of a hold whose turn ended without deciding it, in the loop's session: it names no
         changes, so it acts at once, and drops the unsent sentences once the app took it."""
+        keep = partial(
+            keep_decision, self._mind, self._clock, self._app.mcp_url, place, held.id, HoldEnding.DROPPED, None
+        )
         with dropping(self._mind, self._at(place), None):
-            ended = hold_ended_as(HoldEnding.DROPPED, await session.stop_speaking(place, held.id))
+            with unanswered_kept(keep):
+                answer = await session.stop_speaking(place, held.id)
+            ended = hold_ended_as(HoldEnding.DROPPED, answer)
+            keep(hold_answer(ended, cancelling=False))
             if isinstance(ended, HoldEnding):
                 self.stop_speech(place)
                 self.hold_decided(place, held, ended)

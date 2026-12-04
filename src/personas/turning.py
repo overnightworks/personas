@@ -17,7 +17,7 @@ from agents.turn_events import FinalEvent, ToolCallEvent
 from logline import StepTimer
 
 from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, act_outcome, turn_call_bound
-from personas.entries import ActDone, OwnMessage, Room, TurnTold, WentOn
+from personas.entries import ActDone, LookupMade, LookupRefusal, OwnMessage, Room, TurnTold, WentOn
 from personas.failures import failure_code, leaves_of, raise_if_cancelled, task_is_being_cancelled
 from personas.held_tools import Calls, HeldTools, HoldBack, ToolLoads, TurnOffer
 from personas.holds import (
@@ -55,6 +55,7 @@ from personas.recall import (
     RECALL_DECLARATION,
     STORE_DID_NOT_ANSWER_TEXT,
     line_search,
+    lookup_result,
     search_text,
     text_refused_text,
 )
@@ -164,7 +165,7 @@ class Turning:
         self._voicing = Voicing(self._sessions, app, report, clock, mind, report_dropped)
         self._left_out_reported: set[str] = set()
         self._remembering = remembering
-        self._holds = HoldDeciding(agent, app, self._sessions, mind, report, report_dropped)
+        self._holds = HoldDeciding(agent, app, self._sessions, mind, clock, report, report_dropped)
         self._aloud_at: PlaceRef | None = None
         self._calls_in_flight = 0
         self._at_safe_point: Callable[[], None] | None = None
@@ -550,24 +551,42 @@ class Turning:
         arguments: JsonObject,
     ) -> ToolAnswer:
         """Looks up what the agent's own place held before its history: nothing enters the history, and a lookup is
-        never held back by what arrived, only by a hold he has not decided."""
+        never held back by what arrived, only by a hold he has not decided. Each lookup is kept with its text, the ids
+        of the hits its result shows or why it gave none."""
+        place = admitted.place
         if hold.deciding_first:
-            return told_refusal(DECIDING_FIRST_TEXT)
+            return self._lookup_refused(place, LookupRefusal.DECIDING_FIRST, DECIDING_FIRST_TEXT)
         if not calls.take():
-            return told_refusal(LOOKUPS_SPENT_TEXT)
+            return self._lookup_refused(place, LookupRefusal.SPENT, LOOKUPS_SPENT_TEXT)
         text = search_text(arguments, lookup.result_bytes)
         if text is None:
-            return told_refusal(text_refused_text(lookup.result_bytes))
+            return self._lookup_refused(place, LookupRefusal.TEXT, text_refused_text(lookup.result_bytes))
         search = line_search(
-            self._agent.client_id, self._app.mcp_url, admitted.place, admitted.history, text, lookup.result_bytes
+            self._agent.client_id, self._app.mcp_url, place, admitted.history, text, lookup.result_bytes
         )
         try:
             found = await self._remembering.search(search)
         except Exception as error:
             raise RelayFailed(error) from None
         if found is None:
-            return told_refusal(STORE_DID_NOT_ANSWER_TEXT)
-        return looked_up(found, lookup.result_bytes)
+            return self._lookup_refused(place, LookupRefusal.STORE_UNAVAILABLE, STORE_DID_NOT_ANSWER_TEXT, text)
+        result = lookup_result(found, lookup.result_bytes)
+        self._lookup_kept(place, text, hits=tuple(hit.id for hit in result.hits))
+        return looked_up(result)
+
+    def _lookup_kept(
+        self,
+        place: PlaceRef,
+        text: str | None,
+        *,
+        hits: tuple[int, ...] = (),
+        refusal: LookupRefusal | None = None,
+    ) -> None:
+        self._mind.decided(LookupMade(self._app.mcp_url, place, self._clock.wall(), text, hits, refusal))
+
+    def _lookup_refused(self, place: PlaceRef, refusal: LookupRefusal, why: str, text: str | None = None) -> ToolAnswer:
+        self._lookup_kept(place, text, refusal=refusal)
+        return told_refusal(why)
 
     async def _read_skill(
         self,

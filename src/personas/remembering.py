@@ -10,8 +10,8 @@ from personas.reporting import StoreOutage
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from personas.entries import ToldEntry, WindowRead
-    from personas.recall import EntrySearch, LookupBounds
+    from personas.entries import WindowRead
+    from personas.recall import EntrySearch, Hit, LookupBounds
     from personas.reporting import Event
 
 
@@ -24,8 +24,9 @@ class LineStore(Protocol):
         was there; raises ``StoreUnavailable`` when it cannot now."""
         ...
 
-    async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
-        """The entries the search asks for, newest first; raises ``StoreUnavailable`` when it cannot answer now."""
+    async def search(self, search: EntrySearch) -> tuple[Hit, ...]:
+        """The entries the search asks for, each with the id of its row, newest first; raises ``StoreUnavailable`` when
+        it cannot answer now."""
         ...
 
 
@@ -60,8 +61,8 @@ class Remembering:
         else:
             self._outage.answered()
 
-    async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...] | None:
-        """The entries a turn's lookup asked for, or ``None`` after the report of a store that could not answer.
+    async def search(self, search: EntrySearch) -> tuple[Hit, ...] | None:
+        """The hits a turn's lookup asked for, or ``None`` after the report of a store that could not answer.
 
         A defect of the store leaves as itself and ends the runner.
         """

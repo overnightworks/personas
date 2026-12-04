@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 from agents.backend import TurnStopKind, TurnStopped
@@ -17,8 +18,8 @@ from agents.turn_events import FinalEvent, ToolCallEvent
 from agents.voice import StayedSilent
 from agents.voice.reply import ReplyReader
 
-from personas.decision import AppPlace, speech_outcome
-from personas.entries import SaidAloud
+from personas.decision import AppPlace, line_answer, speech_outcome
+from personas.entries import NotDecided, SaidAloud
 from personas.failures import failure_code, task_is_being_cancelled
 from personas.holds import (
     APP_FAILED_TEXT,
@@ -28,10 +29,12 @@ from personas.holds import (
     LINE_ARGUMENT,
     STYLE_ARGUMENT,
     dropping,
+    keep_decision,
+    unanswered_kept,
 )
 from personas.present import told_answer, told_refusal
 from personas.reporting import Event, failure_event
-from personas.speech import Answered, DropReason, NotDecided, answered_as, bound_reached, hold_ended_as
+from personas.speech import Answered, DropReason, answered_as, bound_reached, hold_ended_as
 from personas.task_record import (
     RelayFailed,
     TaskRecord,
@@ -222,7 +225,23 @@ class Answering:
         after it; a line the app refused or never answered sends no further sentence. The inbox stays open: a hold
         that stands after it is a new hold."""
         self._mind.speech_line_said(self._at, self._bound.ends_at())
-        return await self._sent_naming(told, line, HoldEnding.SAID_THEN_CONTINUED, (), style)
+        hold = told.held
+        keep = partial(
+            keep_decision,
+            self._mind,
+            self._clock,
+            self._app.mcp_url,
+            self._place,
+            hold.id,
+            HoldEnding.SAID_THEN_CONTINUED,
+            hold.worded_changes,
+            line=line,
+            style=style,
+        )
+        with unanswered_kept(keep):
+            answer = await self._speak_naming(told, line, HoldEnding.SAID_THEN_CONTINUED, style)
+        keep(line_answer(answer, cancelling=task_is_being_cancelled()))
+        return await self._ended_by(answer, hold, HoldEnding.SAID_THEN_CONTINUED, ())
 
     async def _sent_naming(
         self,
@@ -235,6 +254,15 @@ class Answering:
         """The sentence goes to ``speak`` naming the hold ``told`` and the changes he was told; once the app took it the
         hold ends as ``ended_as``, what he had not said drops if his answer replaces it, and the rest follows; how the
         hold ended."""
+        hold = told.held
+        answer = await self._speak_naming(told, first, ended_as, style)
+        return await self._ended_by(answer, hold, ended_as, rest)
+
+    async def _speak_naming(
+        self, told: TurnHold, first: str, ended_as: HoldEnding, style: str | None
+    ) -> SpeakAnswer | SpeakRefusal | CallFailure:
+        """The sentence goes to ``speak`` naming the hold ``told`` and the changes he was told, and enters the history
+        however the app answered."""
         hold = told.held
         self._tally.sentence_released()
         answer = await self._speak(
@@ -254,6 +282,17 @@ class Answering:
                 ),
             )
         )
+        return answer
+
+    async def _ended_by(
+        self,
+        answer: SpeakAnswer | SpeakRefusal | CallFailure,
+        hold: Held,
+        ended_as: HoldEnding,
+        rest: list[str] | tuple[str, ...],
+    ) -> HoldEnding | NotDecided:
+        """How the hold ended once the app answered the sentence that named it: as ``ended_as`` when the app took it,
+        else as the failure or the refusal says."""
         if isinstance(answer, Spoken | Written):
             self._decided(hold, ended_as)
             if ended_as is HoldEnding.ANSWERED:
