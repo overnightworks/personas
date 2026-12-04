@@ -165,8 +165,8 @@ keeps its whole window; a place's keeps run one after another under its advisory
 place never deadlock on its mark and the `people` rows. A keep takes a window in bounded batches, each its own
 transaction under `write_seconds` that moves the mark past its lines, so a keep that fails or times out keeps the
 batches before it and the next read goes on from the mark; each batch leaves out the lines the record already holds, so
-a place with no mark keeps of its visit only the lines the record does not hold. Without `[memory]` no sweep runs, so what was kept before stays until
-`memory erase`. No picture byte is kept anywhere.
+a place with no mark keeps of its visit only the lines the record does not hold. Without `[memory]` no sweep runs, so
+what was kept before stays until `memory erase`. No picture byte is kept anywhere.
 
 A line, and a view revision, is kept with who was there as the app gave it: who spoke, whom it reached, who
 was present and whose relayed call made it, each unknown where the app gave none; a call and a sentence are
