@@ -247,6 +247,26 @@ def test_migrating_a_database_at_the_eighth_revision_keeps_its_rows_with_no_key_
 
 
 @pytest.mark.postgres
+def test_migrating_a_database_at_the_ninth_revision_keeps_its_rows_with_the_people_of_their_request_unknown(
+    files, unmigrated_database, monkeypatch, restored_logging
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0009")
+    for ordinal in (1, None):
+        run_sql(
+            target,
+            "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
+            " VALUES ('a', :ordinal, now(), 'call', 'b', true, '{}')",
+            {"ordinal": ordinal},
+        )
+
+    migrate(files, monkeypatch)
+
+    assert kept_record(target, "ordinal, derived_from") == [(1, None), (None, None)]
+
+
+@pytest.mark.postgres
 def test_migrating_a_database_at_a_revision_it_does_not_know_changes_nothing_and_stops_with_no_error(
     files, database, monkeypatch, restored_logging
 ):
