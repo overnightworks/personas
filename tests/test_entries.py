@@ -17,6 +17,8 @@ from agents.member import (
 from agents.member_party import PartyKind
 
 from personas.entries import (
+    KIND_OF_ENTRY,
+    KIND_OF_UNTOLD,
     UNSTAMPED,
     Answered,
     KeptLine,
@@ -42,6 +44,8 @@ from personas.entries import (
     told_line,
     told_outcome,
     turn_from_stored,
+    untold_line_rows,
+    untold_lines,
     view_taken,
 )
 from tests.support.history import (
@@ -331,6 +335,43 @@ def test_the_record_keeps_what_a_turn_is_told_and_every_row_has_the_ordinal_its_
     assert [(row.ordinal, row.kind) for row in rows] == [(10, "line"), (12, "act"), (14, "speech")]
 
 
+@pytest.mark.parametrize(
+    ("taken", "held", "untold"),
+    [
+        ([], [], [1, 2, 3]),
+        ([1, 2, 3], [], []),
+        ([2], [], [1, 3]),
+        ([], [2], [1, 3]),
+        ([1], [3], [2]),
+    ],
+    ids=[
+        "a read that took nothing, as after a pause or a restart: every kept line",
+        "a read that took every line: none",
+        "a read that took some: the others",
+        "the lines the record holds are left out",
+        "those the read took and those the record holds are both left out",
+    ],
+)
+def test_the_untold_lines_are_those_the_read_did_not_take_and_the_record_does_not_hold(taken, held, untold):
+    window = window_of(line(1, "a"), line(2, "b"), line(3, "c"), generation="morning")
+    read = WindowRead("agent", APP, MORNING.place, window, LATER, frozenset(taken))
+
+    lines = untold_lines(read, window.entries, frozenset(held))
+
+    assert [kept.seq for kept in lines] == untold
+
+
+def test_an_untold_row_is_the_row_a_told_line_of_the_same_read_would_be_with_no_ordinal():
+    """The record has one shape for a line, told or not."""
+    said_by_ada = line(4, "hello", by=party("ada"))
+    read = WindowRead("agent", APP, MORNING.place, window_of(said_by_ada, generation="morning"), LATER)
+
+    (untold,) = untold_line_rows(read, MORNING.generation, read.window.entries)
+    (told,) = record_rows(0, taken_lines(MORNING, (said_by_ada,), LATER))
+
+    assert untold == replace(told, ordinal=None)
+
+
 def a_stamp(secret: str) -> Stamp:
     """A stamp that names the same account in each of its four fields, under the one subject."""
     who = party(secret)
@@ -470,3 +511,7 @@ def test_no_account_of_a_stamp_shows_in_the_repr_of_what_holds_it(built):
     secret = secrets.token_hex(8)
 
     assert secret not in repr(built(secret))
+
+
+def test_no_kind_of_an_untold_entry_is_the_kind_of_a_history_entry():
+    assert set(KIND_OF_UNTOLD.values()).isdisjoint(KIND_OF_ENTRY.values())

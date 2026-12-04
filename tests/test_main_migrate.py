@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import pytest
+from agents.member import PlaceRef
 from sqlalchemy.exc import IntegrityError
 
 import personas
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE
+from personas.entries import KeptLine, Visit, entry_from_stored, stored_entry
 from personas.failures import STORE_UNREACHABLE_CODE
 from personas.main import (
     CONFIGURATION_ERROR_EXIT_CODE,
@@ -24,12 +27,15 @@ from personas.main import (
 )
 from tests.support.pods import ENTRY_POINT_CALL
 from tests.support.postgres import (
+    LINES_FIRST_READ_AT,
     STAMP_COLUMNS,
+    a_line_of_the_lines_table,
     at_an_unknown_revision,
     kept_lines,
     kept_marks,
     kept_people,
     kept_record,
+    legacy_lines,
     migrated_to,
     revision_of,
     run_sql,
@@ -57,11 +63,11 @@ def test_migrating_an_empty_database_creates_the_schema_and_migrating_again_chan
     files.use_database(target)
     migrate(files, monkeypatch)
     run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',1,now(),'f','g','h',false,false,false,false)")
-    after_the_first = (tables_of(target), revision_of(target), kept_lines(target, "client_id, seq, first_read_at"))
+    after_the_first = (tables_of(target), revision_of(target), legacy_lines(target, "client_id, seq, first_read_at"))
 
     migrate(files, monkeypatch)
 
-    after_the_second = (tables_of(target), revision_of(target), kept_lines(target, "client_id, seq, first_read_at"))
+    after_the_second = (tables_of(target), revision_of(target), legacy_lines(target, "client_id, seq, first_read_at"))
 
     tables, revision, _ = after_the_first
     assert {"alembic_version", "lines"} <= set(tables)
@@ -80,7 +86,7 @@ def test_migrating_a_database_at_the_first_revision_keeps_its_lines_and_reads_th
 
     migrate(files, monkeypatch)
 
-    assert kept_lines(target, "client_id, spoken, cut") == [("a", True, False)]
+    assert legacy_lines(target, "client_id, spoken, cut") == [("a", True, False)]
 
 
 @pytest.mark.postgres
@@ -94,7 +100,7 @@ def test_migrating_a_database_at_the_second_revision_keeps_its_lines_and_reads_t
 
     migrate(files, monkeypatch)
 
-    assert kept_lines(target, "client_id, cut, act") == [("a", True, False)]
+    assert legacy_lines(target, "client_id, cut, act") == [("a", True, False)]
     with pytest.raises(IntegrityError):
         run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',2,now(),'f','g','h',false,true,true,NULL)")
     with pytest.raises(IntegrityError):
@@ -121,9 +127,122 @@ def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp
 
     migrate(files, monkeypatch)
 
-    assert kept_lines(target, f"client_id, {STAMP_COLUMNS}") == [("a", None, None, None, None)]
-    assert kept_record(target, f"client_id, {STAMP_COLUMNS}") == [("a", None, None, None, None)]
+    assert legacy_lines(target, f"client_id, {STAMP_COLUMNS}") == [("a", None, None, None, None)]
+    assert kept_record(target, f"ordinal, {STAMP_COLUMNS}") == [
+        (1, None, None, None, None),
+        (None, None, None, None, None),
+    ]
     assert (kept_people(target, "id"), kept_marks(target, "client_id")) == ([], [])
+
+
+VISIT: Final = Visit("app", PlaceRef(kind="call", id="room"), "visit")
+A_STAMP: Final = {
+    "speaker_id": {"people_id": 7, "kind": "person"},
+    "audience": [{"people_id": 8, "kind": "person"}],
+    "present": [{"people_id": 9, "kind": "person"}, {"people_id": 7, "kind": "person"}],
+    "origin": {"people_id": 10, "kind": "agent"},
+}
+LINES_THE_RECORD_LACKS: Final = [
+    # seq, speaker, text, own, spoken, cut, act, stamp
+    (1, "Ada", "hello", False, True, False, False, {}),
+    (2, "Mozart", "my own", True, True, False, False, {}),
+    (3, "Ada", "cut off", False, True, True, False, {}),
+    (4, "Ada", "took a card", False, False, False, True, {}),
+    (5, "Ada", "stamped", False, False, False, False, A_STAMP),
+    (6, "Ada", "with a replacement \ufffd", False, False, False, False, {}),
+]
+HELD_SEQ: Final = 7
+LINE_COLUMNS: Final = (
+    "client_id, app, place_kind, place_id, generation, seq, first_read_at, speaker, kind, text, own, spoken, cut, act,"
+    f" {STAMP_COLUMNS}"
+)
+
+
+@pytest.mark.postgres
+def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_record_lacks_and_none_it_holds(
+    files, unmigrated_database, monkeypatch, restored_logging
+):
+    """A line said in a pause or past a restart stays findable: each copy is the line the table held, in its place
+    and with its four stamps."""
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0007")
+    for seq, speaker, text, own, spoken, cut, act, stamp in LINES_THE_RECORD_LACKS:
+        a_line_of_the_lines_table(
+            target, seq=seq, speaker=speaker, text=text, own=own, spoken=spoken, cut=cut, act=act, **stamp
+        )
+    a_line_of_the_lines_table(target, seq=HELD_SEQ, text="held")
+    run_sql(
+        target,
+        "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, place_kind, place_id, generation, own, entry)"
+        " VALUES ('agent', 3, now(), 'line', 'app', 'call', 'room', 'visit', false, CAST(:entry AS jsonb))",
+        {"entry": json.dumps({"seq": HELD_SEQ})},
+    )
+
+    migrate(files, monkeypatch)
+
+    copies = [row[:-1] for row in kept_lines(target, f"{LINE_COLUMNS}, ordinal") if row[-1] is None]
+    assert copies == [row for row in legacy_lines(target, LINE_COLUMNS) if row[5] != HELD_SEQ]
+    copied = sorted(
+        (row for row in kept_record(target, "ordinal, entry, own, speaker") if row[0] is None),
+        key=lambda row: row[1]["seq"],
+    )
+    stored = [entry for _, entry, _, _ in copied]
+    assert [(own, speaker) for _, _, own, speaker in copied] == [
+        (own, None if own else speaker) for _, speaker, _, own, *_ in LINES_THE_RECORD_LACKS
+    ]
+    assert [entry_from_stored(entry) for entry in stored] == [
+        KeptLine(VISIT, seq, LINES_FIRST_READ_AT, speaker, "message", text, own, spoken, cut, act)
+        for seq, speaker, text, own, spoken, cut, act, _ in LINES_THE_RECORD_LACKS
+    ]
+    assert len(legacy_lines(target, "seq")) == len(LINES_THE_RECORD_LACKS) + 1
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize("microsecond", [0, 500000], ids=["whole second", "fraction"])
+def test_a_copied_line_holds_its_first_read_as_the_record_writes_a_time(
+    files, unmigrated_database, monkeypatch, restored_logging, microsecond
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0007")
+    first_read_at = LINES_FIRST_READ_AT.replace(microsecond=microsecond)
+    a_line_of_the_lines_table(target, first_read_at=first_read_at)
+
+    migrate(files, monkeypatch)
+
+    [(stored,)] = kept_record(target, "entry")
+    written = stored_entry(KeptLine(VISIT, 1, first_read_at, "Ada", "message", "text", False, False, False, False))
+    assert stored["first_read_at"] == written["first_read_at"]
+
+
+@pytest.mark.postgres
+def test_migrating_a_database_at_the_eighth_revision_keeps_its_rows_with_no_key_and_refuses_a_second_decision_at_one(
+    files, unmigrated_database, monkeypatch, restored_logging
+):
+    """The key is of the decisions no turn is told alone: rows of the revision before, told or not, carry none."""
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0008")
+    for ordinal in (1, None, None):
+        run_sql(
+            target,
+            "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
+            " VALUES ('a', :ordinal, now(), 'line', 'b', false, '{}')",
+            {"ordinal": ordinal},
+        )
+
+    migrate(files, monkeypatch)
+
+    assert kept_record(target, "ordinal, owner_generation, untold_seq") == [(1, None, None)] + [(None, None, None)] * 2
+    decision = (
+        "INSERT INTO kept_entries (client_id, at, kind, app, own, entry, owner_generation, untold_seq)"
+        " VALUES ('a', now(), 'turn_state', 'b', true, '{}', 3, :seq)"
+    )
+    run_sql(target, decision, {"seq": 0})
+    run_sql(target, decision, {"seq": 1})
+    with pytest.raises(IntegrityError):
+        run_sql(target, decision, {"seq": 1})
 
 
 @pytest.mark.postgres

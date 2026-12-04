@@ -56,7 +56,7 @@ from personas.decision import (
 )
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines, view_taken
-from personas.failures import NETWORK_FAILURE_CODE, failure_code, failure_reason, leaves_of, raise_if_cancelled
+from personas.failures import failure_code, failure_reason, leaves_of, raise_if_cancelled
 from personas.remembering import LineStore, Remembering
 from personas.reporting import (
     LOG,
@@ -188,7 +188,7 @@ class AgentLoop:
             self._report_dropped,
             self._remembering,
         )
-        self._turn_states = TurnStates(self._renew_token, self._report, app.call_seconds)
+        self._turn_states = TurnStates(self._renew_token, self._report, app, mind, boundaries.clock)
         self._token = NO_TOKEN
         self._memory = Memory()
         self._failures = 0
@@ -442,11 +442,13 @@ class AgentLoop:
                 continue
             present[place] = window.present
             read_at = self._boundaries.clock.wall()
-            self._take_lines(place, window, read_at, began, serves_view=place in serving_view)
+            taken = self._take_lines(place, window, read_at, began, serves_view=place in serving_view)
             if await self._turning.hold(session, place, window):
                 at = AppPlace(self._app.mcp_url, place)
                 self._report_fell_due(at, lines_of_a_hold(window.generation), DueOccasion.HOLD, began)
-            await self._remembering.keep(WindowRead(self._agent.client_id, self._app.mcp_url, place, window, read_at))
+            await self._remembering.keep(
+                WindowRead(self._agent.client_id, self._app.mcp_url, place, window, read_at, taken)
+            )
         return lost, present
 
     async def _read_views(
@@ -528,9 +530,9 @@ class AgentLoop:
 
     def _take_lines(
         self, place: PlaceRef, window: PlaceWindow, read_at: datetime, began: float, *, serves_view: bool
-    ) -> None:
-        """Moves the place's checkpoint and takes the new lines into the agent's history; ``waking_line`` decides
-        whether they make a turn due, and in whose trace. No await stands in it."""
+    ) -> frozenset[int]:
+        """Moves the place's checkpoint and takes the new lines into the agent's history, and returns their seqs;
+        ``waking_line`` decides whether they make a turn due, and in whose trace. No await stands in it."""
         at = AppPlace(self._app.mcp_url, place)
         checkpoint = self._mind.checkpoint(at)
         assert checkpoint is not None  # noqa: S101 - the standing read before gave every active window place one
@@ -546,6 +548,7 @@ class AgentLoop:
             lines = Lines(window.generation, seqs, perception.missed, waking.traceparent)
             if self._mind.due(at, lines, self._boundaries.clock.now()):
                 self._report_fell_due(at, lines, DueOccasion.LINE, began)
+        return frozenset(line.seq for line in perception.new)
 
     def _report_fell_due(self, at: AppPlace, occasion: Occasion, kind: DueOccasion, began: float) -> None:
         """Writes that the pass made ``at`` due, in the occasion's trace when it carries one; a hold has none."""
@@ -738,11 +741,7 @@ class AgentLoop:
         self._turn_states.restate_at_stop()
         if self._turn_states.nothing_queued():
             return
-        try:
-            async with asyncio.timeout(seconds):
-                await self._state_on_own_session(self._turn_states.state_queued)
-        except TimeoutError:
-            self._report(Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)
+        await self._turn_states.state_within(seconds, self._state_on_own_session(self._turn_states.state_queued))
 
     async def _state_on_own_session(self, state: Callable[[MemberSession], Awaitable[None]]) -> None:
         """States on a session of its own, outside the loop's; a failure to open it is logged as a failed statement."""

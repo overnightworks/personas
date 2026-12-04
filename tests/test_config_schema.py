@@ -6,7 +6,7 @@ from typing import Annotated, Self
 import pytest
 from pydantic import AfterValidator, ValidationInfo, field_validator, model_validator
 
-from personas.config import ConfigError, _Entry, configuration_schema, load_config
+from personas.config import ConfigError, TableModel, configuration_schema, load_config
 
 pytestmark = pytest.mark.integration
 
@@ -47,7 +47,7 @@ def test_a_rule_across_fields_that_refuses_a_file_is_named_in_the_configuration_
     assert [sentence for sentence in schema_refusals(configuration_schema()) if sentence in str(refused.value)]
 
 
-class CheckedByTheModel(_Entry):
+class CheckedByTheModel(TableModel):
     low: int = 1
     high: int = 2
 
@@ -58,7 +58,7 @@ class CheckedByTheModel(_Entry):
         return self
 
 
-class CheckedByAField(_Entry):
+class CheckedByAField(TableModel):
     low: int = 1
     high: int = 2
 
@@ -76,12 +76,12 @@ def high_is_above_low(high: int, info: ValidationInfo) -> int:
     return high
 
 
-class CheckedByAnAnnotatedField(_Entry):
+class CheckedByAnAnnotatedField(TableModel):
     low: int = 1
     high: Annotated[int, AfterValidator(high_is_above_low)] = 2
 
 
-class CheckedAfterInit(_Entry):
+class CheckedAfterInit(TableModel):
     low: int = 1
     high: int = 2
 
@@ -90,7 +90,7 @@ class CheckedAfterInit(_Entry):
             raise ValueError("high: must be above low")
 
 
-class CheckedInInit(_Entry):
+class CheckedInInit(TableModel):
     low: int = 1
     high: int = 2
 

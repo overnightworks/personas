@@ -37,7 +37,6 @@ from personas.entries import (
     Visit,
     WentOn,
     entry_size,
-    is_his_own,
     is_told,
     newest_that_fit,
     told_bytes,
@@ -54,6 +53,8 @@ if TYPE_CHECKING:
     from agents.member import PlaceRef
     from agents.turn import JsonObject
 
+    from personas.entries import UntoldEntry
+
 
 def _revision_key(view: ViewSeen) -> tuple[str, PlaceRef, int]:
     return view.app, view.place, view.view.revision
@@ -64,7 +65,8 @@ def _holds_revision(entries: Iterable[Entry], view: ViewSeen) -> bool:
 
 
 def _not_his_own(entry: Entry) -> bool:
-    return is_told(entry) and not is_his_own(entry)
+    """Whether the entry is a line someone else said or did; a view's revision alone is no line."""
+    return isinstance(entry, KeptLine) and not entry.own
 
 
 @dataclass(frozen=True)
@@ -137,18 +139,26 @@ def answered_into(present: Present, turn: TurnTold) -> Present:
 
 
 def history_delta(
-    written: Present, current: Present, kept_first: int = 0, kept: tuple[Entry, ...] = ()
+    written: Present,
+    current: Present,
+    kept_first: int = 0,
+    kept: tuple[Entry, ...] = (),
+    untold_first: int = 0,
+    untold: tuple[UntoldEntry, ...] = (),
 ) -> HistoryDelta | None:
     """What ``current`` gained and lost since ``written``, an earlier value of the same present that the store holds,
-    and the entries to keep in the record from the ordinal ``kept_first``; ``None`` when nothing. What entered and left
-    again between the two is never written to the history, and is kept."""
+    the entries to keep in the record from the ordinal ``kept_first`` and the decisions to keep beside them from the
+    position ``untold_first``; ``None`` when nothing. What entered and left again between the two is never written to
+    the history, and is kept."""
     first = max(written.history.taken, current.history.left_out)
     first_told = max(written.answered, current.told_left_out)
     entries = current.history.entries[first - current.history.left_out :]
     told = current.told[first_told - current.told_left_out :]
-    if not entries and not told and not kept and current.history.left_out == written.history.left_out:
+    if not (entries or told or kept or untold) and current.history.left_out == written.history.left_out:
         return None
-    return HistoryDelta(first, entries, first_told, told, current.history.left_out, kept_first, kept)
+    return HistoryDelta(
+        first, entries, first_told, told, current.history.left_out, kept_first, kept, untold_first, untold
+    )
 
 
 def present_of(kept: KeptHistory) -> Present:
@@ -173,8 +183,9 @@ def _entered_since(current: History, taken: int) -> tuple[Entry, ...]:
 
 
 def arrived_since(current: History, admitted: History) -> Arrived | None:
-    """What entered ``current`` since ``admitted``, an earlier value of the same history, when any of it is not his own;
-    otherwise ``None``. His own lines, his acts, his spoken sentences and his skills alone arrive as nothing."""
+    """What entered ``current`` since ``admitted``, an earlier value of the same history, when any of it is a line not
+    his own; otherwise ``None``. His own lines, his acts, his spoken sentences, his skills and a view's revision alone
+    arrive as nothing."""
     if current.heard == admitted.heard:
         return None
     return Arrived(_entered_since(current, admitted.taken), current.left_out > admitted.taken)

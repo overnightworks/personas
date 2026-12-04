@@ -62,10 +62,12 @@ if TYPE_CHECKING:
     from personas.app_session import SessionOpener
     from personas.config import DatabaseTarget
     from personas.decision import Refusal
+    from personas.memory import PostgresHistoryStore
     from personas.remembering import LineStore
     from personas.reporting import StateChange
     from personas.sweep import SweptStore
     from personas.tokens import GrantedToken
+    from tests.support.histories_in_postgres import HistoriesInPostgres
 
 pytest_plugins = ["tests.support.app_session"]
 
@@ -177,7 +179,7 @@ class Harness:
         """
         self.lines = store
         self.swept = store
-        self.config = replace(self.config, memory=memory or MemoryTarget(lines_keep_days=math.inf))
+        self.config = replace(self.config, memory=memory or MemoryTarget(keep_days=math.inf))
 
     def add_tools_only_app(self, app: ToolsOnlyApp, url: str, scope: str = TOOLS_ONLY_SCOPE) -> None:
         """Binds the tools of an app that listens to nothing and lets the agent's tokens for its scope into it."""
@@ -366,6 +368,27 @@ def postgres_template() -> Iterator[str]:
 
     with migrated_template() as name:
         yield name
+
+
+@pytest.fixture
+async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[HistoriesInPostgres]:
+    """The histories a runner test holds, which every write also reaches in the database."""
+    from personas.memory import PostgresHistoryStore
+    from tests.support.histories_in_postgres import HistoriesInPostgres
+
+    postgres = PostgresHistoryStore(database)
+    yield HistoriesInPostgres(postgres=postgres)
+    await postgres.close()
+
+
+@pytest.fixture
+async def histories(database: DatabaseTarget) -> AsyncIterator[PostgresHistoryStore]:
+    """The store of the histories and the record, of this test's database."""
+    from personas.memory import PostgresHistoryStore
+
+    store = PostgresHistoryStore(database)
+    yield store
+    await store.close()
 
 
 @pytest.fixture

@@ -9,7 +9,7 @@ from dataclasses import replace
 import pytest
 
 from personas.reporting import Event
-from personas.sweep import Swept, sweep_lines
+from personas.sweep import Swept, sweep_memory
 from tests.support.call import restarted_in_the_call
 from tests.support.fakes import FakeClock, Reports, SweepClock, memory_target
 from tests.support.hopin import LIMIT_SECONDS
@@ -56,10 +56,10 @@ async def test_a_task_with_nothing_to_remove_or_no_next_sweep_ends_after_the_sta
     keep_days, sweep_minutes, statements
 ):
     store = ScriptedSweeps()
-    memory = replace(memory_target(), lines_keep_days=keep_days, sweep_minutes=sweep_minutes)
+    memory = replace(memory_target(), keep_days=keep_days, sweep_minutes=sweep_minutes)
 
     async with asyncio.timeout(LIMIT_SECONDS):
-        await sweep_lines(store, memory, FakeClock(), Reports())
+        await sweep_memory(store, memory, FakeClock(), Reports())
 
     assert store.statements == statements
 
@@ -75,7 +75,7 @@ async def test_a_sweep_reports_its_line_and_entry_counts_only_when_it_erased_any
     memory = replace(memory_target(), sweep_minutes=math.inf)
 
     async with asyncio.timeout(LIMIT_SECONDS):
-        await sweep_lines(
+        await sweep_memory(
             ScriptedSweeps(removes=removes, removes_entries=removes_entries), memory, FakeClock(), reports
         )
 

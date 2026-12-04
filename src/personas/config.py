@@ -29,11 +29,12 @@ its hold is given to stop its loops and ``grace_seconds`` how long a pod that to
 starts; the grace is above the first three together, so that the pod that lost the agent has stopped by then.
 ``stop_seconds`` is how long after a SIGTERM the runner may take to stop before it ends at once; it is above the
 cancel margin, so that it never cuts the write a stopping agent's margin allows.
-The optional ``[memory]`` table keeps every line the agents read in that database: how long a line is
-kept (``lines_keep_days``) and how often older ones are swept (``sweep_minutes``); ``inf`` keeps every line or sweeps
-once, at the start. A turn may look up what was said in its place before its history (``lookup_calls``, the lookups one
-turn makes, and ``lookup_bytes``, the bytes of one result and the longest text a lookup accepts); both are integers,
-the calls above 0 and the bytes at least what a result without a line takes, and neither turns the lookup off.
+The optional ``[memory]`` table keeps every entry of the record in that database: how long an entry stays once his
+history no longer holds it (``keep_days``) and how often older ones are swept (``sweep_minutes``); ``inf`` keeps every
+entry or sweeps once, at the start. A turn may look up what was said in its place before its history
+(``lookup_calls``, the lookups one turn makes, and ``lookup_bytes``, the bytes of one result and the longest text a
+lookup accepts); both are integers, the calls above 0 and the bytes at least what a result without a line takes, and
+neither turns the lookup off.
 Every value is validated at start and an error names the field or path, never a secret.
 """
 
@@ -77,7 +78,7 @@ DEFAULT_CALL_SECONDS: Final = 30.0
 DEFAULT_WRITE_SECONDS: Final = 2.0
 DEFAULT_HISTORY_BYTES: Final = 49152
 DEFAULT_HISTORY_KEEP_BYTES: Final = 32768
-DEFAULT_LINES_KEEP_DAYS: Final = 30.0
+DEFAULT_KEEP_DAYS: Final = 30.0
 DEFAULT_SWEEP_MINUTES: Final = 60.0
 DEFAULT_LOOKUP_CALLS: Final = 2
 DEFAULT_LOOKUP_BYTES: Final = 8192
@@ -146,9 +147,9 @@ class OwnershipTimings:
 
 @dataclass(frozen=True)
 class MemoryTarget:
-    """How long a line is kept, how often older ones are swept, and what a turn's lookups may take."""
+    """How long an entry of the record is kept, how often older ones are swept, and what a turn's lookups may take."""
 
-    lines_keep_days: float = DEFAULT_LINES_KEEP_DAYS
+    keep_days: float = DEFAULT_KEEP_DAYS
     sweep_minutes: float = DEFAULT_SWEEP_MINUTES
     lookup_calls: int = DEFAULT_LOOKUP_CALLS
     lookup_bytes: int = DEFAULT_LOOKUP_BYTES
@@ -207,7 +208,7 @@ def _validators_given_the_fields(core_schema: object) -> Iterator[str]:
         yield from _validators_given_the_fields(value)
 
 
-def _with_refusals(schema: JsonDict, model: type[_Entry]) -> None:
+def _with_refusals(schema: JsonDict, model: type[TableModel]) -> None:
     """Writes the sentence of each rule across the entry's fields into its JSON schema, as ``refusals``.
 
     The JSON schema has no word for such a rule and the release notes read the schema alone, so a check across
@@ -215,7 +216,7 @@ def _with_refusals(schema: JsonDict, model: type[_Entry]) -> None:
     validator, a ``model_post_init``, an ``__init__`` or a validator that takes the ``ValidationInfo`` holding the
     fields validated before its own.
     """
-    own = _Entry.holds_its_refusals.__name__
+    own = TableModel.holds_its_refusals.__name__
     checks = [name for name in model.__pydantic_decorators__.model_validators if name != own]
     checks.extend(
         method.__name__
@@ -228,7 +229,7 @@ def _with_refusals(schema: JsonDict, model: type[_Entry]) -> None:
     schema["refusals"] = [refusal.sentence for refusal in model.refusals()]
 
 
-class _Entry(BaseModel):
+class TableModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, ignored_types=(_Refusal,), json_schema_extra=_with_refusals)
 
     @classmethod
@@ -243,7 +244,7 @@ class _Entry(BaseModel):
         return self
 
 
-class _AppEntry(_Entry):
+class _AppEntry(TableModel):
     mcp_url: AnyHttpUrl
     scope: str = Field(min_length=1)
     max_tool_calls: PositiveInt | None = None
@@ -264,11 +265,11 @@ class _AppEntry(_Entry):
         return self.listens or self.max_tool_calls is not None
 
 
-class _VoiceEntry(_Entry):
+class _VoiceEntry(TableModel):
     names: Voices | None = None
 
 
-class _AgentEntry(_Entry):
+class _AgentEntry(TableModel):
     client_id: str = Field(min_length=1)
     secret_file: Path
     persona_file: Path | None = None
@@ -298,7 +299,7 @@ class _AgentEntry(_Entry):
         return self.hold_model is None or self.persona_file is not None
 
 
-class _DatabaseEntry(_Entry):
+class _DatabaseEntry(TableModel):
     host: str = Field(min_length=1)
     port: int = Field(ge=1, le=65535, strict=True)
     dbname: str = Field(min_length=1)
@@ -307,7 +308,7 @@ class _DatabaseEntry(_Entry):
     write_seconds: PositiveFloat = Field(default=DEFAULT_WRITE_SECONDS, strict=True)
 
 
-class _OwnershipEntry(_Entry):
+class _OwnershipEntry(TableModel):
     contend_seconds: PositiveFloat = Field(default=DEFAULT_CONTEND_SECONDS, strict=True, allow_inf_nan=False)
     heartbeat_timeout_seconds: PositiveFloat = Field(
         default=DEFAULT_HEARTBEAT_TIMEOUT_SECONDS, strict=True, allow_inf_nan=False
@@ -332,14 +333,14 @@ class _OwnershipEntry(_Entry):
         return self.grace_seconds > stopped_by
 
 
-class _MemoryEntry(_Entry):
-    lines_keep_days: PositiveFloat = Field(default=DEFAULT_LINES_KEEP_DAYS, strict=True)
+class _MemoryEntry(TableModel):
+    keep_days: PositiveFloat = Field(default=DEFAULT_KEEP_DAYS, strict=True)
     sweep_minutes: PositiveFloat = Field(default=DEFAULT_SWEEP_MINUTES, strict=True)
     lookup_calls: PositiveInt = Field(default=DEFAULT_LOOKUP_CALLS, strict=True)
     lookup_bytes: int = Field(default=DEFAULT_LOOKUP_BYTES, strict=True, ge=SMALLEST_RESULT_BYTES)
 
 
-class _FileModel(_Entry):
+class _FileModel(TableModel):
     token_endpoint: AnyHttpUrl
     ready_file: Path
     apps: tuple[_AppEntry, ...] = Field(min_length=1)
@@ -475,7 +476,7 @@ def _memory_target(entry: _MemoryEntry | None) -> MemoryTarget | None:
     if entry is None:
         return None
     return MemoryTarget(
-        entry.lines_keep_days,
+        entry.keep_days,
         entry.sweep_minutes,
         entry.lookup_calls,
         entry.lookup_bytes,

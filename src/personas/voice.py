@@ -254,8 +254,6 @@ class Answering:
             )
         )
         if isinstance(answer, Spoken | Written):
-            if isinstance(answer, Spoken):
-                self._mind.speech_started(self._at, first)
             self._decided(hold, ended_as)
             if ended_as is HoldEnding.ANSWERED:
                 _, dropped = self._mind.speech_stopped(self._at)

@@ -117,8 +117,8 @@ class Turning:
 
     It holds no state across turns beyond what it records into the agent's mind: each relayed call that passed its
     app's bound, once its request ended, and each tools-only app the realm refuses the agent, which no turn holds
-    until its retry is due. A call is held back, once per turn, when something not his own arrived in
-    his history since the turn's admission: it is not sent and the model is told what arrived. The token, its use on
+    until its retry is due. A call is held back, once per turn, when a line not his own arrived in
+    his history since the turn's admission: it is not sent and the model is told all that arrived. The token, its use on
     a session and the two reports are the loop's, handed over as callables and read at each call. A lookup reads the
     memory through the loop's ``Remembering``, takes nothing into the agent's history and is never held back.
     """

@@ -7,6 +7,8 @@ prose without an ID is context.
 
 ## Joining and reading
 
+Ruled by the operator.
+
 - TURNS-1: An agent accepts an invitation to a call only while it holds no active place other than that call, of any kind and
   in any of its apps, and one call at a time, also when two apps invite it in the same instant: a place counts as held
   from the moment its accept is decided, until the accept is refused or fails, and a parked app's places count as
@@ -28,6 +30,8 @@ An agent appears under the name the realm gives it and with the AI mark the app 
 seat, its lease or its client.
 
 ## When a turn is due
+
+Ruled by the operator.
 
 - TURNS-5: Every line by someone else gives one turn, unless the app marked it as an act or as followed by more of the
   same speaker's speech, or it was said at a place with a view. His own lines give none.
@@ -51,6 +55,8 @@ seat, its lease or its client.
   pause, and two agents in one call can keep each other talking.
 
 ## What a turn is told
+
+Ruled by the operator.
 
 Every turn, written, aloud or at a view, is sent the same front: the persona followed by the reply rules in
 the system text, then one line for each skill of the apps the turn lists, and the runner's own tools,
@@ -106,6 +112,8 @@ An entry has its app and the time he took it (`at`), and is one of:
 
 ## Tools and calls
 
+Ruled by the operator.
+
 - TURNS-18: A turn holds every tool its own app listed after its last tools notice on the loop's open stream, or at the
   turn's start when that stream carries no notice, the tools of every other app where he holds an active place, and
   those of the tools-only apps, declared in the configuration's order, every one of them sent deferred: the model is
@@ -145,8 +153,9 @@ An entry has its app and the time he took it (`at`), and is one of:
   A 401 from the turn's own app, at its tool list or on any call or skill read, a block's included, is the loop's: the
   first renews the token and the line the turn left unanswered is answered after it, and a second on the renewed
   token suspends the loop.
-- TURNS-20: Before the turn's next call goes out, once per turn, anything not his own that arrived since the turn
-  began holds that call: it is not sent, the model is told what arrived, and decides again.
+- TURNS-20: Before the turn's next call goes out, once per turn, a line not his own that arrived since the turn
+  began holds that call: it is not sent, the model is told all that arrived, and decides again.
+- TURNS-108: A view's revision alone holds nothing.
 - TURNS-21: Every relayed call enters his history when the app answers or the relay ends without an answer, with the
   failure's code or `cancelled`; a call past an app's bound was never sent and does not enter. An answered
   `read_skill` enters as a skill entry instead, and a `load_tools` that loaded tools as a load entry; a block enters
@@ -167,6 +176,8 @@ An entry has its app and the time he took it (`at`), and is one of:
 
 ## Spoken turns
 
+Ruled by the operator.
+
 - TURNS-24: In an app that declares `speak`, an agent with a `[agents.voice]` table speaks at its call places; the turn
   is told `"aloud": true`. Where the place's last window states his voice unavailable (`voice_state`) the
   turn is written instead.
@@ -182,31 +193,41 @@ An entry has its app and the time he took it (`at`), and is one of:
   nothing. A sentence the app wrote instead is entered as written. A `speak` that fails as a call ends the
   loop's session, and a turn running on it, into the loop's reaction.
 - TURNS-28: The persona's `maxDurationSeconds` bounds the turn and each sentence it released: a turn past it ends
-  `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands, and a
-  continue gives it the deciding turn's bound. A hold going on by itself (TURNS-29) gives the unsent sentences, and
-  the request the app holds in its queue, the bound they were given for, from that moment.
+  `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands.
+- TURNS-106: A continue gives a sentence that waited at a hold the deciding turn's bound.
+- TURNS-107: A hold going on by itself (TURNS-103) gives the unsent sentences, and the request the app holds in its
+  queue, the bound they were given for, from that moment.
 - TURNS-45: A later spoken turn's first sentence at the place drops the earlier turn's unsent sentences, which is
   logged as `speech.dropped`; the sentence that plays and the one already sent stay, and the new one queues
   behind them. A silent or written turn keeps them.
 
 ## Holds
 
-- TURNS-29: While he speaks the app may hold him: a person's voice over him lasts longer than about 0.4 s (the app's
-  trigger) and the window states the hold (`interrupted`, with an `id` and, when the app can tell, the `place` it
-  stopped him at) and what each person said (`talked_over`). He is decided on `interrupted` alone, unless the app
-  states it `wordless`: no word (a letter or a digit) of the talk-over was heard, and the app ends such a hold by
-  itself once no one speaks (`went_on`), at the place where it stopped him, so that what waited plays. A hold is
-  decided as any hold from the change in which a word is heard. A sound without words is no word: a partial of
-  only `…` counts as none.
+Ruled by the operator.
+
+- TURNS-29: While he speaks the app may hold him when a person's voice over him lasts longer than about 0.4 s, the
+  app's trigger.
+- TURNS-101: The window states the hold (`interrupted`, with an `id` and the `place` it stopped him at) and what each
+  person said (`talked_over`).
+- TURNS-102: He is decided on `interrupted` alone, unless the app states it `wordless`: no word (a letter or a digit) of
+  the talk-over was heard.
+- TURNS-103: The app ends a wordless hold by itself (`went_on`) once no one speaks, at the place where it stopped him, so
+  that what waited plays.
+- TURNS-104: A hold is decided as any hold from the change in which a word is heard.
+- TURNS-105: A sound without words is no word: a partial of only `…` counts as none.
 - TURNS-30: While a spoken turn of his runs at the place, a round beside his parked run is told his history and, once per
-  hold id, what was said over him, where every listener heard his sentence to (the part heard and the rest, or the
-  whole sentence when the app states no place), his unsaid sentences and his waiting call.
-  Otherwise, once words were said over him or their record is gone, the hold makes the place due for its lines,
-  and that turn is told the hold first. A round or turn told a hold runs on `hold_model` when set. A wordless hold
-  is told to no round and makes no place due. The result of a call or skill read that goes out after a hold went on
-  by itself, or else the next round or turn, once per window generation and hold id, tells that a sound without
-  words held him and he went on (`{"went_on": true}`, a line after the call's or skill's own result in the first
-  case); the runner never sends that id.
+  hold id, what was said over him.
+- TURNS-94: That round is told where every listener heard his sentence to: the part heard and the rest, or the whole
+  sentence as unknown when the app cannot tell how far it was heard.
+- TURNS-95: That round is told his unsaid sentences and his waiting call.
+- TURNS-92: Once words were said over him or their record is gone, the hold makes the place due for its lines, and that
+  turn is told the hold first.
+- TURNS-96: A round or turn told a hold runs on `hold_model` when set.
+- TURNS-97: A wordless hold is told to no round and makes no place due.
+- TURNS-93: After a hold went on by itself, the result of a call or skill read that goes out then, or else the next round
+  or turn, tells that a sound without words held him and he went on.
+- TURNS-98: That telling happens once per window generation and hold id, and the runner never sends that id.
+- TURNS-99: It reads `{"went_on": true}`, a line after the call's or skill's own result in the first case.
 - TURNS-31: He calls `continue_speaking(id)` to go on or `stop_speaking(id)` to drop the rest: no unsent sentence is spoken and a waiting call is never sent. His unsaid sentences include an ended turn's still waiting at the place.
 - TURNS-85: `continue_speaking(id, finish)` plays only the rest of the sentence he was held in and drops what he had not said, as a stop does once the app took it; the hold is logged `finished`.
 - TURNS-86: An app whose `continue_speaking` declares no `finish` is sent nothing. That is no decision: his call is told the app does not serve it, he decides again, and nothing is logged.
@@ -246,16 +267,21 @@ An entry has its app and the time he took it (`at`), and is one of:
   going on. The rule covers a hold decided by a round beside the running turn and, in a turn told the first hold, a
   second hold decided by a round beside that turn.
 - TURNS-32: After he went on, a call of his is not sent while people said words no round told him; its result says
-  so (`sent` false, `talked_over`). A call or skill read that waited through a wordless hold
-  goes out at its going on and its result tells he went on (TURNS-30); no later round or turn tells it again.
+  so (`sent` false, `talked_over`).
+- TURNS-100: A call or skill read that waited through a wordless hold goes out at its going on and its result tells he
+  went on (TURNS-93); no later round or turn tells it again.
 
 ## Pictures
+
+Decided by the head.
 
 - TURNS-33: A tool result may carry one `image/jpeg` block: the model sees it in each later round of that turn, and the
   history tells the call with `"image": true`. Another media type, a second picture or data that is no JPEG
   is an unusable answer; audio and resource blocks are ignored.
 
 ## Places with a view
+
+Ruled by the operator.
 
 - TURNS-34: A place whose standing has `serves_view` is read through its view (newest state: `revision`, whether it
   waits for him, the app's `state`) and its window (lines). After every standing read he reads the views of
@@ -265,6 +291,8 @@ An entry has its app and the time he took it (`at`), and is one of:
 - TURNS-36: An app that lists no window beside a view, or answers its read as unknown, costs no turn and no failure.
 
 ## Pauses and retries
+
+Decided by the head.
 
 - TURNS-37: A turn that ends without an answer (the gateway refuses or fails it, a limit is exceeded) pauses all his
   turns: 1 second, doubling with each such turn in a row, up to `budget_pause_cap_seconds` for a spent
@@ -277,21 +305,27 @@ An entry has its app and the time he took it (`at`), and is one of:
 
 ## Recall
 
+Ruled by the operator.
+
 - TURNS-39: With `[memory]` every turn holds `recall`, first among its tools: one string `text`, read only from what he
   kept in the turn's own app and place, every visit of it: lines, views, his calls with their results and his
   sentences.
-- TURNS-40: An entry matches when its words hold every word of `text` (Postgres full text, `simple`: no stemming): a
-  line's and a sentence's text, a view's state values, a call's tool name, its arguments' values and its result's
-  text, never a key, a kind, an app or a place name; a `text` with no word matches every entry. Only entries from
-  before his history are given: those of the record below the ordinal his history begins at, and the lines first read
-  before his history's first entry that the record does not hold. They are given newest first in the form his history
-  tells them, as many as fit `lookup_bytes`, with `older_dropped` when more matched and `too_large` counting the
-  matches too large for a result on their own, so `entries` is empty when every match is too large, and `older_dropped`
-  is true there only when the row cap cut off more matches, which are then not reached.
+- TURNS-40: An entry matches when its words hold every word of `text` (Postgres full text, `simple`: no stemming); a
+  `text` with no word matches every entry.
+- TURNS-87: The words of an entry are a line's and a sentence's text, a view's state values, a call's tool name, its
+  arguments' values and its result's text, never a key, a kind, an app or a place name.
+- TURNS-88: Only entries from before his history are given: those of the record below the ordinal his history begins
+  at, and the record's lines no turn was told, first read before his history's first entry.
+- TURNS-89: The entries are given newest first in the form his history tells them, as many as fit `lookup_bytes`, with
+  `older_dropped` when more matched.
+- TURNS-90: `too_large` counts the matches too large for a result on their own, so `entries` is empty when all are, and
+  `older_dropped` is true there only when the row cap cut off more matches, which are then not reached.
 - TURNS-41: A lookup takes nothing into his history and is never held back. A store that cannot answer gives an error
   result; the turn goes on.
 
 ## Grants
+
+Ruled by the operator.
 
 - TURNS-42: Which apps an agent reaches is the realm's group membership. When the realm or an app refuses him, that loop
   is suspended and resumes when the refusal ends, without a restart; a tools-only app that refuses him is
@@ -299,16 +333,23 @@ An entry has its app and the time he took it (`at`), and is one of:
 
 ## Turn state
 
+Decided by the head.
+
 - TURNS-43: Through the app's `set_turn_state` a turn states at its place that it is thinking before its first round,
-  and once it ends what its end calls for: that his turns answer after an answer, the gateway's refusal
-  (`budget_spent`, `busy`, `not_enabled`) after one, `unavailable` after any failure. A cancelled turn
-  states again what the last turn end in this seat stated, that his turns answer when none did; so does a
-  turn the runner's stop cuts, on a session of its own within `cancel_margin_seconds`, so his figure is not
-  left thinking. At a seat he no longer holds nothing is stated. One app's statements go out in order, so a
-  turn's thinking never overtakes the end of the turn before it; a refused or failed statement, or one the app
-  does not answer within its `call_seconds`, is logged as `turn_state.failed` and the turn goes on. A seat
-  whose app answers that it serves no `set_turn_state` is logged once and gets no more statements until he
-  no longer holds it; a new seat at the same place starts with nothing stated.
+  and once it ends what its end calls for.
+- TURNS-110: A turn's end states that his turns answer after an answer, the gateway's refusal (`budget_spent`, `busy`,
+  `not_enabled`) after one, `unavailable` after any failure.
+- TURNS-111: A cancelled turn states again what the last turn end in this seat stated, that his turns answer when none
+  did; at a seat he no longer holds nothing is stated, the runner's stop included.
+- TURNS-112: A turn the runner's stop cuts restates the last turn end in this seat, that his turns answer when none
+  did, on its own session within the first half of `cancel_margin_seconds`; his last write takes the second half.
+- TURNS-113: A stop statement the app has not answered within the first half of `cancel_margin_seconds` is cut and kept
+  as unanswered with the cancelled code, which the last write keeps.
+- TURNS-114: One app's statements go out in order, so a turn's thinking never overtakes the end of the turn before it.
+- TURNS-115: A refused or failed statement, or one the app does not answer within its `call_seconds`, is logged as
+  `turn_state.failed` and the turn goes on.
+- TURNS-116: A seat whose app answers that it serves no `set_turn_state` is logged once and gets no more statements
+  until he no longer holds it; a new seat at the same place starts with nothing stated.
 - TURNS-44: Once the loop stops taking turns in an app, at a suspension or a backoff past its first retry, it states
   `unavailable` at each seat he holds there, on a session of its own while it waits to retry; a blip that
   recovers on its first retry states nothing. The next full pass of standing, accepts and windows states
@@ -317,3 +358,5 @@ An entry has its app and the time he took it (`at`), and is one of:
   while that is still due and `unavailable` does not stand. Where `unavailable` stands, the stop states nothing
   more, because no full pass went through since: `unavailable` is what the app holds. Stating `unavailable`
   stops at the first seat whose statement the app does not answer.
+- TURNS-109: With `[memory]` each statement sent is kept as a `turn_state` with its arguments and the app's refusal or
+  failure code, once across write retries; without `[memory]` nothing is kept.

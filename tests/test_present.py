@@ -507,7 +507,7 @@ def taking(history: History, *entries, size_bytes: int = ROOMY_BYTES) -> History
     ("entries", "heard"),
     [
         pytest.param((said(1, "a"), said(2, "b")), 2, id="lines of others count as heard"),
-        pytest.param((a_view_seen(1),), 1, id="a view revision counts as heard"),
+        pytest.param((a_view_seen(1),), 0, id="a view revision alone is not heard"),
         pytest.param(
             (an_own_line(1), an_act(), a_sentence()),
             0,
@@ -521,13 +521,13 @@ def test_the_history_counts_the_entries_not_his_own_it_took_in(entries, heard):
     assert (history.heard, history.taken) == (heard, len(entries))
 
 
-def test_a_revision_the_history_already_holds_is_not_heard_again():
+def test_a_revision_the_history_already_holds_is_taken_once():
     """TURNS-35."""
     held = a_view_seen(3)
 
     history = taking(taking(EMPTY_HISTORY, held), a_view_seen(3))
 
-    assert history.heard == 1
+    assert history.taken == 1
 
 
 def test_the_history_counts_what_the_bound_removed_and_every_entry_ever_taken(told_one_bytes):
@@ -548,6 +548,7 @@ def test_the_history_counts_what_the_bound_removed_and_every_entry_ever_taken(to
             id="only his own line, his act and his spoken sentence were taken",
         ),
         pytest.param((a_view_seen(3),), (a_view_seen(3),), id="a revision the history already held was taken again"),
+        pytest.param((a_view_seen(3),), (a_view_seen(4),), id="a new revision alone was taken"),
     ],
 )
 def test_nothing_arrived_when_nothing_not_his_own_and_new_was_taken_since_the_admission(held, taken):
@@ -565,7 +566,7 @@ def test_the_entries_taken_since_the_admission_arrived_in_the_order_taken_his_ow
     assert arrived == Arrived((act, own, theirs, view), older_dropped=False)
 
 
-def test_a_revision_that_left_by_the_bound_and_is_read_again_arrives(told_one_bytes):
+def test_a_revision_that_left_by_the_bound_and_is_read_again_arrives_with_the_line_that_pushed_it_out(told_one_bytes):
     revision = a_view_seen(3)
     admitted = taking(EMPTY_HISTORY, revision)
     pushed_out = taking(admitted, said(1, "x" * 50), size_bytes=told_one_bytes)
@@ -592,7 +593,7 @@ def test_arrivals_the_bound_removed_before_the_hold_are_left_out_and_older_dropp
         pytest.param(
             (said(1, "a"), said(2, "b")),
             (),
-            (a_view_seen(1, size=200),),
+            (said(3, "x" * 200),),
             False,
             id="the newest arrival alone past the bound is all that arrived",
         ),

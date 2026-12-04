@@ -35,7 +35,7 @@ from personas.due import (
     without_due,
     yields_to_spoken,
 )
-from personas.entries import KeptLine, Reading, SkillRead, ToolsLoaded
+from personas.entries import Reading, SkillRead, ToolsLoaded
 from personas.present import EMPTY_PRESENT, answered_into, appended_by, round_call_id, taken_into
 from personas.speech import (
     NO_SPEECH,
@@ -60,9 +60,7 @@ from personas.speech import (
     speech_dropping,
     speech_dropping_ended,
     speech_ended,
-    speech_line_entered,
     speech_line_said,
-    speech_started,
     speech_stopped,
     speech_unsaid,
     talk_told,
@@ -79,7 +77,7 @@ if TYPE_CHECKING:
 
     from personas.decision import Checkpoint
     from personas.due import Due
-    from personas.entries import Entry, History, Occasion, TurnTold
+    from personas.entries import Entry, History, Occasion, TurnTold, UntoldEntry
     from personas.present import Present
 
 
@@ -106,6 +104,8 @@ class Mind:
         self._keeping_record = keeping_record
         self._unrecorded_first = present.history.left_out
         self._unrecorded = present.history.entries if keeping_record else ()
+        self._untold_first = 0
+        self._untold: tuple[UntoldEntry, ...] = ()
         self._changed = asyncio.Event()
         self._changes = 0
         self._written_changes = 0
@@ -138,10 +138,6 @@ class Mind:
         taken = tuple(entries)
         if not taken:
             return
-        for entry in taken:
-            if isinstance(entry, KeptLine) and entry.own and entry.spoken:
-                at = AppPlace(entry.visit.app, entry.visit.place)
-                self._set_speech(at, speech_line_entered(self._speech.get(at, NO_SPEECH)))
         if self._keeping_record:
             self._unrecorded = (*self._unrecorded, *appended_by(self._present.history.entries, taken))
         self._present = taken_into(self._present, taken, self._history_bytes, self._history_keep_bytes)
@@ -157,6 +153,23 @@ class Mind:
         if self._keeping_record:
             self._unrecorded = self._unrecorded[through - self._unrecorded_first :]
             self._unrecorded_first = through
+
+    def decided(self, decision: UntoldEntry) -> None:
+        """He made a decision no turn is told: it waits for the record to keep it, and no history ever holds it. Without
+        a record it is dropped."""
+        if self._keeping_record:
+            self._untold = (*self._untold, decision)
+            self._change()
+
+    def untold(self) -> tuple[int, tuple[UntoldEntry, ...]]:
+        """The decisions made and not yet kept in the record, the position of the first of them among all his mind
+        made and the decisions: a position names a decision for as long as his mind lives."""
+        return self._untold_first, self._untold
+
+    def untold_recorded(self, through: int) -> None:
+        """The record keeps every decision before the position ``through`` now."""
+        self._untold = self._untold[through - self._untold_first :]
+        self._untold_first = through
 
     def sentences_released(
         self, at: AppPlace, texts: Iterable[str], bound: float, allowed: float, *, replacing: bool
@@ -183,10 +196,6 @@ class Mind:
         self._set_speech(at, speech_answered(record, answered))
         return record.in_flight
 
-    def speech_saying(self, at: AppPlace) -> str | None:
-        """The sentence that plays at the place: the one last answered as spoken, until his own line enters."""
-        return self._speech.get(at, NO_SPEECH).saying
-
     def speech_unsaid(self, at: AppPlace) -> tuple[str, ...]:
         """The sentences not said yet at the place: the one in flight, then the unsent ones."""
         return speech_unsaid(self._speech.get(at, NO_SPEECH))
@@ -207,7 +216,7 @@ class Mind:
 
     def speech_ended(self, at: AppPlace) -> int:
         """The sender at the place ended: its request in flight is gone and its unsent sentences drop, how many. The
-        sentence that plays and the hold that stands stay."""
+        hold stays."""
         record, dropped = speech_ended(self._speech.get(at, NO_SPEECH))
         self._set_speech(at, record)
         return dropped
@@ -291,10 +300,6 @@ class Mind:
         """His short line before he goes on is on its way at the place: the unsent sentences have the deciding turn's
         ``bound``, and the request in flight, if the app drops it for the line, goes back first among them."""
         self._set_speech(at, speech_line_said(self._speech.get(at, NO_SPEECH), bound))
-
-    def speech_started(self, at: AppPlace, text: str) -> None:
-        """The sentence that answered his hold at the place plays now."""
-        self._set_speech(at, speech_started(self._speech.get(at, NO_SPEECH), text))
 
     def hold_decided_key(self, at: AppPlace) -> HoldKey | None:
         """The key of the hold decided last at the place."""

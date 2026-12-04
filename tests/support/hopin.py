@@ -53,7 +53,7 @@ from tests.support.hopin_places import ACCEPTED_NAME, ISSUER
 from tests.support.hopin_voice import CONTINUE_DECLARATION, SPEAK_DECLARATION, STOP_DECLARATION, AppVoice
 from tests.support.loopback import serving
 from tests.support.pictures import base64_of
-from tests.support.standings import GENERATION
+from tests.support.standings import GENERATION, NO_PLACE
 from tests.support.wire import ConnectionCut, Handler, Reply, Rpc
 
 if TYPE_CHECKING:
@@ -431,7 +431,7 @@ class FakeApp(AppVoice):
             if hold_id is None
             else Interrupted(
                 id=hold_id,
-                place=self.hold_places.get(place.id),
+                place=self.hold_places.get(place.id, NO_PLACE),
                 wordless=place.id in self.wordless,
                 worded_changes=self.worded.get(place.id),
             ),

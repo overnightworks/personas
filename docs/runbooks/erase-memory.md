@@ -5,7 +5,7 @@ table state, call, sentence, skill he read and tool he loaded of his history, an
 entry of the record, and the people they name, of the agent or agents named.
 
 Both commands run only with a release that keeps the record: an older one neither lists nor erases it, and its
-erase prints its count but leaves the record, which holds views, calls and results, and an erase by a release
+erase prints its count but leaves the record, which holds views, calls and results and the lines no turn was told, and an erase by a release
 before the one that keeps the people at each entry leaves its people rows: erase again with this one.
 
 Both commands load the runner's whole configuration, so `PERSONAS_CONFIG` names a valid one whose secret
@@ -15,7 +15,7 @@ table and run under `write_seconds`.
 ## Check
 
 `personas memory list [--agent <client id>]` prints, tab-separated, one row per visit (client id, app,
-place, generation, lines kept, first and last read), a blank line, one row per agent's history (client
+place, generation, lines of the record, first and last read), a blank line, one row per agent's history (client
 id, history entries, answered turns, first and last entry), a blank line, then one row per agent and kind of the
 record (client id, kind, kept entries, first and last time). It never prints content.
 

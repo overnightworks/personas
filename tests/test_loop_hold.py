@@ -271,9 +271,7 @@ def _reloaded(runner):
     return load_config(runner.files.write())
 
 
-async def test_the_table_state_his_own_card_caused_holds_his_next_call_once_and_the_call_after_it_goes_out(
-    runner, other
-):
+async def test_the_table_state_his_own_card_caused_holds_none_of_his_calls(runner, other):
     other.says_move_the_view = True
     card, remark = words(2)
     _, (first, second) = await at_the_table_with_news_to_come(
@@ -293,11 +291,9 @@ async def test_the_table_state_his_own_card_caused_holds_his_next_call_once_and_
     await other.said_count(2)
     await runner.gateway.until_requested(4)
 
-    assert [text for _, _, text in other.said] == [card, remark]
-    (held,) = runner.gateway.held_results(3)
-    kinds = sorted(each["entry"] for each in held["arrived"]["entries"])
-    assert kinds == ["act", "line", "view"]
-    assert len(runner.gateway.held_results(4)) == 1
+    assert [text for _, _, text in other.said] == [card, remark, remark]
+    assert runner.gateway.held_results(3) == []
+    assert runner.gateway.held_results(4) == []
 
 
 async def test_an_act_line_of_someone_else_at_his_table_holds_the_first_call_of_his_turn_once(runner, other):

@@ -65,15 +65,17 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
                     write_through.stopping(config.ownership.cancel_margin_seconds)
         finally:
             if agent_task.cancelling():
-                # The statements share his stop's margin with the write, beside it, so neither waits on the other; the
-                # write runs outside their group, so a statement's defect does not cancel his last write.
+                # The statements have their share of his stop's margin and leave the rest to his last write; the write
+                # beside them runs outside their group, so a statement's defect does not cancel his last write.
                 flush = asyncio.create_task(write_through.flush_on_stop())
                 try:
                     async with asyncio.TaskGroup() as stop:
                         for loop in loops:
-                            stop.create_task(loop.state_on_stop(write_through.seconds_left_to_stop()))
+                            stop.create_task(loop.state_on_stop(write_through.seconds_left_for_statements()))
                 finally:
                     await flush
+                    # The statements decided more, which the write beside them could not see.
+                    await write_through.flush_on_stop()
         raise AssertionError("a loop ended")  # pragma: no cover
 
     await ownership.serve(list(agents), serve_agent, boundaries.ready.announce)

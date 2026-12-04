@@ -6,6 +6,8 @@ events and their fields. A test cites each rule by its ID at the start of its do
 
 ## Shape
 
+Ruled by the operator.
+
 - LOG-1: Every line is one JSON object through [logline](https://github.com/overnightworks/logline), with
   `service` `personas`. `LOG_LEVEL` sets the level (default `info`) on every command, `SERVICE_VERSION` the `version`.
   alembic, which checks the memory's schema at the start, writes only its warnings and errors. The MCP SDK's client
@@ -30,6 +32,8 @@ events and their fields. A test cites each rule by its ID at the start of its do
 
 ## Events
 
+Decided by the head.
+
 | ID | Event | Written when | Fields beyond the ids |
 |---|---|---|---|
 | LOG-6 | `loop.started` | a loop starts | `model` when the agent can take turns |
@@ -51,13 +55,16 @@ events and their fields. A test cites each rule by its ID at the start of its do
 | LOG-39 | `argument.left_out` | a call went out without an optional argument its tool's declared schema does not name (`figure`, `voices`, `looks` and `looks[].room`, the `room` of each entry of `looks`, of `accept_invitation`, `style` and `interrupted` of `speak`, `thinking` of `set_turn_state`), once per tool and argument per app session, so an app that renamed an argument shows instead of losing the feature quietly; a required argument is never left out; an `accept_invitation` that carries `figure`, `voices` or `looks` on a session with no list yet asks the app for its tools first, so an app whose list fails fails that accept with the list's failure; logged at info | `tool`, `argument`, never a value |
 | LOG-19 | `held_app.failed`, `tools_only_app.failed` | a call to another app failed, a read of a skill included, a block's read too | `status`, `mcp_method`, `reason` |
 | LOG-20 | `store.failed`, `store.resumed` | once per store outage, and when it answers again | `reason` `store_unreachable`, `store_timeout` or `store_conflict` (the store ended a write itself, as a deadlock or a serialization failure; a later write may win) |
-| LOG-21 | `lines.swept` | a sweep that erased lines or record entries | `line_count`, `entry_count`; no agent or app |
+| LOG-21 | `memory.swept` | a sweep that erased lines or record entries | `line_count`, `entry_count`; no agent or app |
 | LOG-22 | `agent.taken` | a pod holds an agent's lock | the agent only |
 | LOG-23 | `agent.lost` | a pod stops an agent it served | `reason`: `hold_lost`, `generation_stale` or the store's code |
 | LOG-24 | `agent.stop_overran` | an agent took longer than `cancel_margin_seconds` to stop | the agent only |
 | LOG-25 | `runner.stop_cut` | the runner had not stopped `stop_seconds` after a SIGTERM and ends at once | none; no agent or app |
-| LOG-34 | `turn_state.failed` | the app refused or failed a statement of his turns at a place, or a stop's statements did not go out within its margin | `reason` (the app's refusal code, the failed call's reason, `invalid_params` for a tool the app does not serve, `network` for a stop's margin); `status` and `mcp_method` when a call failed |
+| LOG-34 | `turn_state.failed` | the app refused or failed a statement of his turns at a place | `reason` (the app's refusal code, the failed call's reason, `invalid_params` for a tool it does not serve); `status` and `mcp_method` when a call failed |
 | LOG-35 | `turn_state.lost` | a statement whose answer was lost when its session ended on another call's failure or on the runner's stop; the runner recovers on its own, since the next full pass states it again, and the stop states each seat's last end again within its margin, so it logs at info, once for the statement and not again for that restatement | none |
+
+- LOG-47: A stop statement the app has not answered within the first half of `cancel_margin_seconds` is cut, kept as
+  unanswered with the cancelled code and logged as `turn_state.failed` with the `reason` `network`.
 
 - LOG-26: A `status` is the integer of an error status, absent for a JSON-RPC error sent with a success status. A
   `reason` of a failed call is a standard JSON-RPC error or a known media type by name, else one fixed word,
@@ -92,6 +99,8 @@ events and their fields. A test cites each rule by its ID at the start of its do
   - `turn.fell_due`; written when: a pass made a place due that was not due; fields beyond the ids: `occasion` (`line`, `view` or `hold`), `spoken` (whether its turn would be spoken), `read_ms`
 
 ## `turn.ended`
+
+Ruled by the operator.
 
 - LOG-28: `duration_ms` from the turn's start to its last model round's end (its sentences' sending is no part of
   it), and an `outcome`: `ok` for an answer, `refused` by the gateway,

@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
-from agents.member import PlaceRef, PlaceView, Spoken
+from agents.member import PlaceRef, PlaceView, SetTurnStateArguments, Spoken
 from agents.skills import Skill, SkillIdentity
 from agents.tools import ToolDeclaration
 
@@ -20,6 +20,7 @@ from personas.entries import (
     SaidAloud,
     SkillRead,
     ToolsLoaded,
+    TurnStateStated,
     ViewSeen,
     Visit,
 )
@@ -232,6 +233,11 @@ def an_act(*, arguments=None, outcome=None, tool="say", app=APP, room=None, at=L
         at,
         room,
     )
+
+
+def a_statement(*, thinking=True, outcome=None, app=APP, place=TABLE, at=LATER - timedelta(seconds=9)):
+    """A ``set_turn_state`` stated for him, by default one that says a turn is running and that the app took."""
+    return TurnStateStated(app, SetTurnStateArguments(place=place, thinking=thinking), outcome, at)
 
 
 def a_sentence(*, text="Guten Tag.", outcome=None, generation=None, at=LATER - timedelta(seconds=9)) -> SaidAloud:

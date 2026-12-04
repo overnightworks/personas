@@ -63,7 +63,7 @@ async def window_read_after_the_hold(runner, reads: int = 1) -> None:
 
 
 async def test_a_hold_is_told_once_with_what_was_said_over_him_and_what_he_had_not_said(runner):
-    """TURNS-29, TURNS-30."""
+    """TURNS-29, TURNS-101, TURNS-30, TURNS-95."""
     await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion())
 
     await decided(runner)
@@ -72,8 +72,6 @@ async def test_a_hold_is_told_once_with_what_was_said_over_him_and_what_he_had_n
     assert runner.gateway.hold_told(number) == {
         "id": HOLD_ID,
         "talked_over": [{"name": SAID[0], "text": SAID[1]}],
-        "heard": "unknown",
-        "sentence": FIRST,
         "unsaid": [SECOND],
     }
 
@@ -93,7 +91,7 @@ HEARD_PLACES = pytest.mark.parametrize(
 
 @HEARD_PLACES
 async def test_a_hold_with_a_place_tells_where_every_listener_heard_his_sentence_to(runner, place, told):
-    """TURNS-29, TURNS-30."""
+    """TURNS-29, TURNS-101, TURNS-94."""
     runner.app.hold_places[PLACE_ID] = place
     await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion())
 
@@ -451,7 +449,7 @@ async def test_a_speaking_tool_called_in_a_written_turn_is_answered_apart_and_ne
 
 @pytest.mark.parametrize("hold_model", ["text/hold-low", None], ids=["set", "unset"])
 async def test_the_round_runs_on_the_hold_model_when_one_is_set_and_on_his_own_model_otherwise(runner, hold_model):
-    """TURNS-30, CONFIG-17."""
+    """TURNS-96, CONFIG-17."""
     runner.config = replace(
         runner.config, agents=tuple(replace(each, hold_model=hold_model) for each in runner.config.agents)
     )

@@ -5,7 +5,16 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from agents.member import Invitation, ParentPlace, PlaceEntry, PlaceRef, PlaceWindow, Standing, StandingState
+from agents.member import (
+    Invitation,
+    ParentPlace,
+    PlaceEntry,
+    PlaceRef,
+    PlaceWindow,
+    Standing,
+    StandingState,
+    hold_place,
+)
 from agents.member_party import Parties, Party, PartyKind
 from agents.turn import Principal
 
@@ -13,6 +22,7 @@ from tests.support.hopin_places import ISSUER
 
 AGENT_SUBJECT = "agent-subject"
 GENERATION = "generation-1"
+NO_PLACE = hold_place(None, None)
 
 
 def invited(

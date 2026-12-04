@@ -1,11 +1,12 @@
-"""The memory: personas' Postgres, which holds the lines every agent read, verbatim, each agent's history and the record
-of every entry his history took, and the migration that owns its schema.
+"""The memory: personas' Postgres, which holds each agent's history and the record of every entry his history took,
+of every line he read that no turn was told and of every decision of his that no history holds, verbatim, and the
+migration that owns its schema.
 
 The runner writes, searches and sweeps through ``PostgresLineStore``; ``PostgresHistoryStore`` keeps each agent's
 history and record for the pod that owns him; the ``memory`` commands list through both and erase through
-``PostgresMemory``; ``migrate`` is the only code that changes the schema. A line is keyed by the agent, the app, the
-place, the visit and its ``seq``, and a place's read-through mark says how far its visit is kept, so reading a window
-again keeps only what is past it and the time of the first read stands. No database error reaches a log or a
+``PostgresMemory``; ``migrate`` is the only code that changes the schema. A line is identified by the agent, the app,
+the place, the visit and its ``seq``, and a place's read-through mark says how far its visit is kept, so reading a
+window again keeps only what is past it and the time of the first read stands. No database error reaches a log or a
 traceback with a parameter or a row in it.
 """
 
@@ -17,9 +18,10 @@ import math
 import re
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from decimal import Decimal
 from itertools import batched
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Final, cast
 
 from agents.member import PlaceRef
 from alembic import command
@@ -29,7 +31,6 @@ from alembic.script import ScriptDirectory
 from psycopg.errors import DeadlockDetected, SerializationFailure
 from sqlalchemy import (
     URL,
-    Numeric,
     Text,
     case,
     create_engine,
@@ -37,14 +38,12 @@ from sqlalchemy import (
     exists,
     func,
     literal,
-    or_,
     select,
     text,
     true,
     union_all,
     update,
 )
-from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
@@ -52,19 +51,21 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_en
 from personas.entries import (
     NO_TURNS_KEPT,
     KeptHistory,
-    KeptLine,
     ReadMark,
     Visit,
+    WindowRead,
     entry_from_stored,
     entry_time,
     lines_past,
     record_rows,
-    stamp_of,
     stored_entry,
     stored_turn,
     stored_turns,
     turn_from_stored,
     turns_from_stored,
+    untold_line_rows,
+    untold_lines,
+    untold_rows,
 )
 from personas.failures import (
     STORE_CONFLICT_CODE,
@@ -79,7 +80,8 @@ from personas.failures import (
     task_is_being_cancelled,
 )
 from personas.people import party_columns, people_deleted, people_ids
-from personas.record_words import LINE_KIND, SIMPLE_CONFIGURATION, entry_words
+from personas.record_search import line_seq, recorded_entries
+from personas.record_words import LINE_KIND, SIMPLE_CONFIGURATION
 from personas.sweep import Swept
 from personas.tables import (
     AGENT_OWNER,
@@ -98,13 +100,13 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Mapping
     from datetime import datetime
 
-    from agents.member import PlaceEntry
+    from agents.member import PlaceEntry, PlaceWindow
     from agents.turn import Principal
     from pydantic import JsonValue
-    from sqlalchemy import ColumnElement, Delete, Insert, Row, Select, Update
+    from sqlalchemy import ColumnElement, Delete, Insert, Update
 
     from personas.config import DatabaseTarget
-    from personas.entries import HistoryDelta, KeptTurns, RecordRow, ToldEntry, WindowRead
+    from personas.entries import HistoryDelta, KeptTurns, RecordRow, ToldEntry
     from personas.recall import EntrySearch
 
 MIGRATIONS_DIRECTORY: Final = Path(__file__).parent / "migrations"
@@ -117,6 +119,9 @@ fraction, so the bound is rounded up."""
 RECORD_ROWS_PER_STATEMENT: Final = 1000
 """The most rows one keep statement inserts, of the record or of the lines, which keeps its parameters below the
 driver's limit."""
+LINES_PER_KEEP: Final = 250
+"""The most lines one keep transaction takes, so that a window of thousands of lines, each naming people the record has
+not met, keeps in transactions that each stay far below the default ``write_seconds``."""
 
 _ERASED_TABLES: Final = (LINES, HISTORY_ENTRIES, KEPT_ENTRIES, ANSWERED_TURNS)
 """The tables an erase empties, in the order ``MemoryErased`` counts them."""
@@ -265,25 +270,6 @@ def _storable(value: JsonValue) -> JsonValue:
     return value
 
 
-def _line_row(read: WindowRead, line: PlaceEntry, ids: Mapping[Principal, int]) -> dict[str, object]:
-    return {
-        "client_id": read.client_id,
-        "app": read.app,
-        "place_kind": without_nul(read.place.kind),
-        "place_id": without_nul(read.place.id),
-        "generation": without_nul(read.window.generation),
-        "seq": line.seq,
-        "first_read_at": read.read_at,
-        "speaker": without_nul(line.name),
-        "kind": without_nul(line.kind),
-        "text": without_nul(line.text),
-        "own": line.own,
-        "spoken": line.spoken,
-        "cut": line.cut,
-        "act": line.act,
-    } | party_columns(stamp_of(line), ids)
-
-
 class _PostgresStore:
     """A store in the database the configuration names, with no connection until its first statement, which checks
     the schema is at its head; a schema that is not ends the runner. A pooled connection is not checked before its use:
@@ -343,67 +329,6 @@ class _PostgresStore:
         await self._engine.dispose()
 
 
-def _recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Select[tuple[object]]:
-    """The JSON of the record's entries in the search's room below its ordinal that hold the words, newest first."""
-    return (
-        select(KEPT_ENTRIES.c.entry)
-        .where(
-            KEPT_ENTRIES.c.client_id == search.client_id,
-            KEPT_ENTRIES.c.app == search.app,
-            KEPT_ENTRIES.c.place_kind == without_nul(search.place.kind),
-            KEPT_ENTRIES.c.place_id == without_nul(search.place.id),
-            KEPT_ENTRIES.c.ordinal < search.first_ordinal,
-            or_(func.numnode(words) == 0, entry_words(KEPT_ENTRIES.c.kind, KEPT_ENTRIES.c.entry).bool_op("@@")(words)),
-        )
-        .order_by(KEPT_ENTRIES.c.at.desc(), KEPT_ENTRIES.c.ordinal.desc())
-        .limit(search.rows)
-    )
-
-
-def _lines_the_record_lacks(search: EntrySearch, words: ColumnElement[object]) -> Select[tuple[object, ...]]:
-    """The lines of the search's room first read before its time that hold the words and that the record does not hold
-    under the same visit and ``seq``, newest first."""
-    in_the_record = exists().where(
-        KEPT_ENTRIES.c.client_id == LINES.c.client_id,
-        KEPT_ENTRIES.c.kind == LINE_KIND,
-        KEPT_ENTRIES.c.app == LINES.c.app,
-        KEPT_ENTRIES.c.place_kind == LINES.c.place_kind,
-        KEPT_ENTRIES.c.place_id == LINES.c.place_id,
-        KEPT_ENTRIES.c.generation == LINES.c.generation,
-        sql_cast(KEPT_ENTRIES.c.entry["seq"].astext, Numeric) == LINES.c.seq,
-    )
-    holds_every_word = func.to_tsvector(SIMPLE_CONFIGURATION, LINES.c.text).bool_op("@@")(words)
-    return (
-        select(LINES)
-        .where(
-            LINES.c.client_id == search.client_id,
-            LINES.c.app == search.app,
-            LINES.c.place_kind == without_nul(search.place.kind),
-            LINES.c.place_id == without_nul(search.place.id),
-            LINES.c.first_read_at < search.first_read_before,
-            ~in_the_record,
-            or_(func.numnode(words) == 0, holds_every_word),
-        )
-        .order_by(LINES.c.first_read_at.desc(), LINES.c.seq.desc())
-        .limit(search.rows)
-    )
-
-
-def _kept_line(row: Row[Any]) -> KeptLine:
-    return KeptLine(
-        Visit(row.app, PlaceRef(kind=row.place_kind, id=row.place_id), row.generation),
-        int(row.seq),
-        row.first_read_at,
-        row.speaker,
-        row.kind,
-        row.text,
-        own=row.own,
-        spoken=row.spoken,
-        cut=row.cut,
-        act=row.act,
-    )
-
-
 async def _owner_held(connection: AsyncConnection, client_id: str) -> None:
     """Share-locks the agent's owner row until the transaction ends, which an erase's renewal waits for."""
     await connection.execute(
@@ -444,19 +369,27 @@ def _marked(place: dict[str, str], generation: str, seq: int) -> Insert:
     )
 
 
+async def _held_line_seqs(
+    connection: AsyncConnection, place: dict[str, str], generation: str, lines: tuple[PlaceEntry, ...]
+) -> frozenset[int]:
+    """The seqs of the lines (ascending) that the record holds a line row of, told or not."""
+    held = select(line_seq(KEPT_ENTRIES)).where(
+        *(KEPT_ENTRIES.c[name] == value for name, value in place.items()),
+        KEPT_ENTRIES.c.generation == generation,
+        KEPT_ENTRIES.c.kind == LINE_KIND,
+        line_seq(KEPT_ENTRIES).between(Decimal(lines[0].seq), Decimal(lines[-1].seq)),
+    )
+    return frozenset(int(seq) for seq in (await connection.execute(held)).scalars())
+
+
 class PostgresLineStore(_PostgresStore):
-    """Keeps the lines of the windows the loops read."""
+    """Keeps the lines of the windows the loops read that no history took, and searches the record."""
 
     async def keep(self, read: WindowRead) -> None:
-        """Keeps the window's lines above its place's read-through mark and moves the mark past them, in one
-        transaction, or raises ``StoreUnavailable`` or ``StoreDefect`` with a code.
-
-        The agent's owner row is share-locked first, so an erase waits for this keep and a keep that starts after the
-        erase waits for it; the erase would otherwise miss the people row a keep adds. The place's advisory lock
-        follows, so the keeps of one place run one after another, mark row or none; the mark row and the people rows,
-        in ``(iss, sub)`` order as an erase locks them, come last, so no two can deadlock. The lines' conflict guard
-        absorbs what a pod of an older release, which keeps by key and takes no advisory lock, kept above a stale mark.
-        """
+        """Keeps the window's lines above its place's read-through mark that no history took as rows of the record
+        without an ordinal and moves the mark past all of them, or raises ``StoreUnavailable`` or ``StoreDefect`` with
+        a code. The lines go ``LINES_PER_KEEP`` at a time, each batch in its own transaction that moves the mark, so a
+        failed keep keeps the batches before it, and a batch leaves out the lines the record holds."""
         place = {
             "client_id": read.client_id,
             "app": read.app,
@@ -464,51 +397,69 @@ class PostgresLineStore(_PostgresStore):
             "place_id": without_nul(read.place.id),
         }
         window = read.window.model_copy(update={"generation": without_nul(read.window.generation)})
+        more = True
+        while more:
+            more = await self._keep_batch(place, read, window)
+
+    async def _keep_batch(self, place: dict[str, str], read: WindowRead, window: PlaceWindow) -> bool:
+        """Keeps the next batch of lines past the mark and answers whether lines remain.
+
+        The locks come in one order: the agent's owner row first, so an erase waits for this keep and would otherwise
+        miss the people row it adds; the place's advisory lock; then the mark row and the people rows, in
+        ``(iss, sub)`` order as an erase locks them, so no two deadlock.
+        """
         async with self._bounded_transaction() as connection:
             await _owner_held(connection, read.client_id)
             await _place_held(connection, place)
             mark = await _read_mark(connection, place)
-            lines = lines_past(window, mark)
-            if not lines:
-                return
-            ids = await people_ids(connection, read.client_id, map(stamp_of, lines))
-            for batch in batched(lines, RECORD_ROWS_PER_STATEMENT, strict=False):
-                rows = [_line_row(read, line, ids) for line in batch]
-                await connection.execute(insert(LINES).values(rows).on_conflict_do_nothing())
-            await connection.execute(_marked(place, window.generation, max(line.seq for line in lines)))
+            past = lines_past(window, mark)
+            if not past:
+                return False
+            pending = untold_lines(read, past, await _held_line_seqs(connection, place, window.generation, past))
+            batch = pending[:LINES_PER_KEEP]
+            rows = untold_line_rows(read, window.generation, batch)
+            ids = await people_ids(connection, read.client_id, (row.stamp for row in rows))
+            for rows_of_statement in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
+                await connection.execute(
+                    insert(KEPT_ENTRIES).values([_record_values(read.client_id, row, ids) for row in rows_of_statement])
+                )
+            more = len(batch) < len(pending)
+            await connection.execute(_marked(place, window.generation, (batch if more else past)[-1].seq))
+            return more
 
     async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
         """The entries of the agent's place that hold every word of the text, newest first, at most the rows asked
-        for: those of the record below the ordinal, of every kind, and the lines first read before the time that the
-        record does not hold. A text without a word matches every entry.
+        for: those of the record below the ordinal, of every kind, and its lines no turn was told that were first read
+        before the time. A text without a word matches every entry.
 
         It raises as a write does: ``StoreUnavailable`` or ``StoreDefect`` with a code, never the text searched for.
         """
         words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(without_nul(search.text), Text))
         async with self._bounded_transaction() as connection:
-            stored = (await connection.execute(_recorded_entries(search, words))).scalars().all()
-            kept_lines = (await connection.execute(_lines_the_record_lacks(search, words))).all()
+            stored = (await connection.execute(recorded_entries(search, words))).scalars().all()
         try:
-            found = [
-                *(cast("ToldEntry", entry_from_stored(each)) for each in stored),
-                *(_kept_line(row) for row in kept_lines),
-            ]
+            return tuple(cast("ToldEntry", entry_from_stored(each)) for each in stored)
         except ValueError:
             raise StoreDefect(STORE_DEFECT_CODE) from None
-        # Python's sort is stable, so of two entries read at the same time the record's comes first.
-        return tuple(sorted(found, key=entry_time, reverse=True)[: search.rows])
 
     async def kept_visits(self, client_id: str | None) -> tuple[KeptVisit, ...]:
         """Every agent's visits, or those of one agent, ordered by agent and first read; no line's content."""
-        visit = (LINES.c.client_id, LINES.c.app, LINES.c.place_kind, LINES.c.place_id, LINES.c.generation)
-        first_read_at = func.min(LINES.c.first_read_at)
+        visit = (
+            KEPT_ENTRIES.c.client_id,
+            KEPT_ENTRIES.c.app,
+            KEPT_ENTRIES.c.place_kind,
+            KEPT_ENTRIES.c.place_id,
+            KEPT_ENTRIES.c.generation,
+        )
+        first_read_at = func.min(KEPT_ENTRIES.c.at)
         statement = (
-            select(*visit, func.count(), first_read_at, func.max(LINES.c.first_read_at))
+            select(*visit, func.count(), first_read_at, func.max(KEPT_ENTRIES.c.at))
+            .where(KEPT_ENTRIES.c.kind == LINE_KIND)
             .group_by(*visit)
-            .order_by(LINES.c.client_id, first_read_at, *visit[1:])
+            .order_by(KEPT_ENTRIES.c.client_id, first_read_at, *visit[1:])
         )
         if client_id is not None:
-            statement = statement.where(LINES.c.client_id == client_id)
+            statement = statement.where(KEPT_ENTRIES.c.client_id == client_id)
         async with self._bounded_transaction() as connection:
             rows = (await connection.execute(statement)).all()
         return tuple(
@@ -517,9 +468,9 @@ class PostgresLineStore(_PostgresStore):
         )
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
-        """Deletes, in one transaction, every line of every agent first read before the time and every entry of the
-        record that entered before it and whose client and ordinal his history holds no entry for, and returns how many
-        of each."""
+        """Deletes, in one transaction, every row of the lines table first read before the time, which only a release
+        before the fold still writes, and every entry of the record that entered before it and whose client and
+        ordinal his history holds no entry for, and returns how many of each."""
         held_by_history = exists().where(
             HISTORY_ENTRIES.c.client_id == KEPT_ENTRIES.c.client_id,
             HISTORY_ENTRIES.c.ordinal == KEPT_ENTRIES.c.ordinal,
@@ -541,7 +492,9 @@ def _nullable_text(value: str | None) -> str | None:
     return None if value is None else without_nul(value)
 
 
-def _record_values(client_id: str, row: RecordRow, ids: Mapping[Principal, int]) -> dict[str, object]:
+def _record_values(
+    client_id: str, row: RecordRow, ids: Mapping[Principal, int], owner_generation: int | None = None
+) -> dict[str, object]:
     return {
         "client_id": client_id,
         "ordinal": row.ordinal,
@@ -554,6 +507,8 @@ def _record_values(client_id: str, row: RecordRow, ids: Mapping[Principal, int])
         "own": row.own,
         "speaker": _nullable_text(row.speaker),
         "entry": _storable(row.entry),
+        "owner_generation": owner_generation,
+        "untold_seq": row.untold_seq,
     } | party_columns(row.stamp, ids)
 
 
@@ -616,7 +571,7 @@ class PostgresHistoryStore(_PostgresStore):
                 )
             )
             if delta is not None:
-                await self._append(connection, client_id, delta)
+                await self._append(connection, client_id, generation, delta)
 
     @staticmethod
     async def _keep(connection: AsyncConnection, client_id: str, delta: HistoryDelta) -> None:
@@ -643,9 +598,23 @@ class PostgresHistoryStore(_PostgresStore):
                 .on_conflict_do_nothing(index_elements=[KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.ordinal])
             )
 
+    @staticmethod
+    async def _keep_untold(connection: AsyncConnection, client_id: str, generation: int, delta: HistoryDelta) -> None:
+        """Keeps the decisions the delta hands over, each under the writer's generation and its position among the
+        ones its mind took, so one handed over again after a write whose answer was lost is kept once."""
+        key = [KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.owner_generation, KEPT_ENTRIES.c.untold_seq]
+        rows = untold_rows(delta.untold_first, delta.untold)
+        for batch in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
+            await connection.execute(
+                insert(KEPT_ENTRIES)
+                .values([_record_values(client_id, row, {}, generation) for row in batch])
+                .on_conflict_do_nothing(index_elements=key)
+            )
+
     @classmethod
-    async def _append(cls, connection: AsyncConnection, client_id: str, delta: HistoryDelta) -> None:
+    async def _append(cls, connection: AsyncConnection, client_id: str, generation: int, delta: HistoryDelta) -> None:
         await cls._keep(connection, client_id, delta)
+        await cls._keep_untold(connection, client_id, generation, delta)
         if delta.entries:
             await connection.execute(
                 insert(HISTORY_ENTRIES).values(_entry_rows(client_id, delta)).on_conflict_do_nothing()

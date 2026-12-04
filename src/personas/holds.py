@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, Literal
 
 from agents.backend import TurnStopped
 from agents.floor import HoldEnding
-from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, hold_place
+from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from agents.member_outcomes import CallFailure
 from agents.tools import HandTool, ToolDeclaration, ToolEffect, ToolOutcome
 
@@ -570,14 +570,13 @@ class HoldDeciding:
             return ended
 
     def standing_of(self, place: PlaceRef, held: Held, waiting: tuple[str, JsonObject] | None = None) -> HoldStanding:
-        """The telling of the hold: what was said over him, the place the app states for it or, when it states none, his
-        playing sentence as unknown, his unsaid sentences and the call of his that waits. The words told are noted, so
-        that a line of theirs that repeats them says nothing new."""
+        """The telling of the hold: what was said over him, the place the app states for it, his unsaid sentences and
+        the call of his that waits. The words told are noted, so that a line of theirs that repeats them says nothing
+        new."""
         at = self._at(place)
         self._mind.talk_told(at, held.speech)
-        stopped_at = held.place or hold_place(self._mind.speech_saying(at), None)
         unsaid = tuple(self._mind.speech_unsaid(at))
-        return HoldStanding(held.id, stopped_at, unsaid, tuple(map(held_part, held.speech)), waiting)
+        return HoldStanding(held.id, held.place, unsaid, tuple(map(held_part, held.speech)), waiting)
 
     async def retold(self, place: PlaceRef, record: TaskRecord, told: TurnHold) -> ToolOutcome:
         """The app took no decision of his because people said more over him than he was told: the result tells what

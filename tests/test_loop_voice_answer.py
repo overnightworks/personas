@@ -228,9 +228,7 @@ async def test_text_then_a_decision_call_in_the_round_beside_his_parked_run_is_a
 
 
 @pytest.mark.parametrize("written", [False, True], ids=["spoken", "written"])
-async def test_the_first_answer_sentence_enters_the_history_and_is_the_sentence_that_plays_only_when_spoken(
-    runner, written
-):
+async def test_the_first_answer_sentence_enters_the_history_as_spoken_or_written(runner, written):
     """TURNS-27, TURNS-30, LOG-17."""
     await a_voice_call(runner, completion(ANSWER), completion("[silent]"))
     runner.app.written_speaks = int(written)
@@ -244,9 +242,7 @@ async def test_the_first_answer_sentence_enters_the_history_and_is_the_sentence_
     assert await decided(runner, 2) == ["answered", "dropped"]
     await runner.reports.until_a_turn_completed(count=2)
 
-    told = runner.gateway.hold_told(2)
-    assert told.get("sentence") == (None if written else ANSWER_FIRST)
-    assert told["unsaid"] == [ANSWER_REST]
+    assert runner.gateway.hold_told(2)["unsaid"] == [ANSWER_REST]
     outcome = {"answered": True, **({"written": True} if written else {})}
     said = [
         (each["text"], each["outcome"])
