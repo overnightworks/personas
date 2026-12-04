@@ -198,6 +198,7 @@ class AgentLoop:
         self._backing_off = False
         self._standings: tuple[Standing, ...] = ()
         self._turned_revisions: dict[PlaceRef, int] = {}
+        self._missed_at_views: set[PlaceRef] = set()
         self._turn: ActiveTurn | None = None
         self._senders: dict[PlaceRef, asyncio.Task[None]] = {}
         self._pause_wake: asyncio.Task[None] | None = None
@@ -327,6 +328,7 @@ class AgentLoop:
         self._mind.sync_checkpoints(self._app.mcp_url, standing.standings, self._standings)
         self._standings = standing.standings
         self._turned_revisions = sync_turned_revisions(self._turned_revisions, standing.standings)
+        self._missed_at_views &= set(active_view_places(standing.standings))
         self._turn_states.sync_seats(standing.standings)
         self._mind.left(left_standing(self._app.mcp_url, standing.standings))
         self._mind.stand_at(
@@ -479,7 +481,7 @@ class AgentLoop:
                 continue
             self._mind.take((view_taken(seen, self._mind.generation_at(at), present.get(place)),))
             if view_turn_due(self._turned_revisions.get(place), seen.view):
-                waiting = Waiting(seen.view.revision, seen.view.traceparent)
+                waiting = Waiting(seen.view.revision, seen.view.traceparent, missed=place in self._missed_at_views)
                 if self._mind.due(at, waiting, self._boundaries.clock.now()):
                     self._report_fell_due(at, waiting, DueOccasion.VIEW, began)
             elif not seen.view.awaits_you:
@@ -503,6 +505,7 @@ class AgentLoop:
         occasion = due.occasion
         if isinstance(occasion, Waiting):
             self._turned_revisions[at.place] = occasion.revision
+            self._missed_at_views.discard(at.place)
         aloud = self._mind.speaks(at, occasion)
         apps = self._mind.held_apps(self._app.mcp_url)
         held = self._mind.hold_to_tell(at)
@@ -537,6 +540,8 @@ class AgentLoop:
         self._mind.move_checkpoint(at, perception.checkpoint)
         self._mind.take(taken_lines(Visit(self._app.mcp_url, place, window.generation), perception.new, read_at))
         answerable = self._mind.answerable_lines(at, perception.new)
+        if serves_view and perception.missed:
+            self._missed_at_views.add(place)
         waking = waking_line(answerable, serves_view=serves_view)
         if waking is not None:
             seqs = frozenset(line.seq for line in answerable)

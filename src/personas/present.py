@@ -217,12 +217,13 @@ def _told_wake(turn: TurnTold) -> dict[str, object]:
             "seqs": sorted(occasion.seqs),
         }
         return woke | {"aloud": True} if turn.aloud else woke
-    return {
+    woke = {
         "why": WakeReason.VIEW,
         "app": turn.app,
         "place": told_place(turn.place),
         "revision": occasion.revision,
     }
+    return woke | {"missed": True} if occasion.missed else woke
 
 
 def told_header(you: str, history: History) -> str:
