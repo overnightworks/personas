@@ -247,7 +247,7 @@ async def test_each_statement_stated_for_him_is_handed_to_the_record_with_its_ar
     assert stated_for_him(runner) == [(THINKING, outcomes[0]), (ended(None), outcomes[1])]
 
 
-async def test_a_statement_cut_in_flight_is_handed_to_the_record_as_unanswered_with_the_cancelled_code(runner):
+async def test_a_stop_keeps_the_statement_it_cuts_as_unanswered_and_the_end_it_states_again_after_it(runner):
     """TURNS-108."""
     entered, released = asyncio.Event(), asyncio.Event()
 
@@ -269,7 +269,11 @@ async def test_a_statement_cut_in_flight_is_handed_to_the_record_as_unanswered_w
     finally:
         released.set()
 
-    assert stated_for_him(runner) == [(THINKING, None), (ended(None), Unanswered(TURN_CANCELLED_CODE))]
+    assert stated_for_him(runner) == [
+        (THINKING, None),
+        (ended(None), Unanswered(TURN_CANCELLED_CODE)),
+        (ended(None), None),
+    ]
 
 
 async def test_without_a_memory_no_statement_is_handed_to_the_record(runner):

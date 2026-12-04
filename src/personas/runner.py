@@ -74,6 +74,8 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
                             stop.create_task(loop.state_on_stop(write_through.seconds_left_to_stop()))
                 finally:
                     await flush
+                    # The statements decided more, which the write beside them could not see.
+                    await write_through.flush_on_stop()
         raise AssertionError("a loop ended")  # pragma: no cover
 
     await ownership.serve(list(agents), serve_agent, boundaries.ready.announce)
