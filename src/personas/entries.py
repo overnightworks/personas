@@ -441,7 +441,8 @@ def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
 
 
 def untold_lines(read: WindowRead, kept: Iterable[PlaceEntry], held_seqs: frozenset[int]) -> tuple[PlaceEntry, ...]:
-    """The lines ``kept`` that the read did not take into his history and whose seqs the record does not hold."""
+    """The lines ``kept`` that the read did not take into his history and whose seqs the record does not hold: a place
+    read before the marks existed, or a retried keep, would otherwise keep a line twice."""
     already = read.taken | held_seqs
     return tuple(line for line in kept if line.seq not in already)
 
