@@ -29,9 +29,9 @@ release changes the runner, its characters, their figures and their rooms togeth
    version `pyproject.toml` pins on `main`, has apps take that change first without a condition on what each
    app does or does not place it, and holds nothing when it has runners take it first. An entry that has a
    runner take the change only once every app it serves does something (states a field, sends a value) holds
-   when a kept app's `main` lacks that behaviour, judged there and cited by path and line; an app that never
-   does what the condition governs meets it, and the agents pin decides nothing
-   for it. The section places a change only where it names that change (its
+   when a kept app's `main` lacks that behaviour, judged there and cited by path and line; an app that holds
+   no window the change touches (never does what the condition governs) meets it, and the agents pin decides
+   nothing for it. The section places a change only where it names that change (its
    tool, record or field) with the side that takes it first; its general sentence that runners take each release
    first places nothing on its own. Agents owns the order: read it there.
    For each name that holds, keep the served apps from the deployment's runner configuration
