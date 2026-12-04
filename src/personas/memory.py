@@ -429,7 +429,7 @@ async def _read_mark(connection: AsyncConnection, place: dict[str, str]) -> Read
 
 
 def _marked(place: dict[str, str], generation: str, seq: int) -> Insert:
-    """The mark moved to the seq; within one visit it never moves back, which a pod of an older release can ask."""
+    """The mark moved to the seq; within one visit it never moves back."""
     marked = insert(READ_MARKS).values(place | {"generation": generation, "seq": seq})
     same_visit = READ_MARKS.c.generation == marked.excluded.generation
     return marked.on_conflict_do_update(
@@ -451,8 +451,8 @@ class PostgresLineStore(_PostgresStore):
         The agent's owner row is share-locked first, so an erase waits for this keep and a keep that starts after the
         erase waits for it; the erase would otherwise miss the people row a keep adds. The place's advisory lock
         follows, so the keeps of one place run one after another, mark row or none; the mark row and the people rows,
-        in ``(iss, sub)`` order as an erase locks them, come last, so no two can deadlock. The conflict guards only
-        absorb what a pod of an older release, which takes no advisory lock, keeps in a rolling deploy.
+        in ``(iss, sub)`` order as an erase locks them, come last, so no two can deadlock. The lines' conflict guard
+        absorbs what a pod of an older release, which keeps by key and takes no advisory lock, kept above a stale mark.
         """
         place = {
             "client_id": read.client_id,
