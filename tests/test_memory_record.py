@@ -164,7 +164,7 @@ async def test_an_entry_that_left_his_history_is_found_by_a_word_of_its_own_kind
     ],
 )
 async def test_a_key_a_kind_an_app_or_a_place_name_matches_nothing(store, histories, name):
-    """TURNS-40."""
+    """TURNS-40, TURNS-49."""
     await recorded(
         histories,
         a_view_of({"hand": "zebra", "bid": 12}),
@@ -233,7 +233,7 @@ async def test_a_call_without_a_room_is_given_to_no_search_and_a_view_and_a_sent
 async def test_a_line_both_his_history_and_a_read_kept_is_given_once_matched_by_its_visit_and_seq_not_by_time(
     store, histories
 ):
-    """TURNS-40."""
+    """TURNS-50."""
     in_both = a_line_of(1, "In both tables", hours=5)
     await store.keep(a_read_in(a_visit(VISIT), line(1, "In both tables"), line(2, "Only a line"), hours_after_start=1))
     await store.keep(a_read_in(a_visit("another"), line(1, "In both tables"), hours_after_start=2))
@@ -246,7 +246,7 @@ async def test_a_line_both_his_history_and_a_read_kept_is_given_once_matched_by_
 
 
 async def test_an_untold_line_is_found_only_before_the_time_his_history_begins(store, histories):
-    """TURNS-40."""
+    """TURNS-50."""
     await store.keep(a_read_in(a_visit(VISIT), line(1, "Before"), hours_after_start=1))
     await store.keep(a_read_in(a_visit(VISIT), line(2, "After"), hours_after_start=3))
     await recorded(histories, a_sentence_of("Recorded", hours=4))
@@ -259,7 +259,7 @@ async def test_an_untold_line_is_found_only_before_the_time_his_history_begins(s
 async def test_a_read_keeps_without_an_ordinal_only_the_lines_his_history_did_not_take_and_moves_its_mark_past_all(
     store, database
 ):
-    """TURNS-40."""
+    """TURNS-50."""
     read = a_read_in(a_visit(VISIT), line(1, "Taken"), line(2, "Said in a pause"), line(3, "Taken too"))
 
     await store.keep(replace(read, taken=frozenset({1, 3})))

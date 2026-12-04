@@ -569,7 +569,7 @@ async def test_a_line_is_found_when_it_holds_every_word_and_a_text_without_a_wor
 async def test_a_line_first_read_at_or_after_the_time_is_not_found_and_the_newest_rows_come_first_up_to_the_bound(
     store,
 ):
-    """TURNS-40."""
+    """TURNS-50, TURNS-51."""
     await store.keep(a_read_in(a_visit("v"), line(1, "one"), line(2, "two"), hours_after_start=1))
     await store.keep(a_read_in(a_visit("v"), line(3, "three"), hours_after_start=2))
     await store.keep(a_read_in(a_visit("v"), line(4, "four"), hours_after_start=3))

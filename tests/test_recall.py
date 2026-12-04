@@ -166,7 +166,7 @@ def test_a_result_without_an_entry_is_the_same_form_with_none():
 
 
 def test_a_result_holds_the_newest_entries_that_fit_and_says_when_more_matched():
-    """TURNS-40, CONFIG-37."""
+    """TURNS-51, CONFIG-37."""
     whole = len(lookup_result(_lines_said(5), 100_000).encode())
 
     all_fit = json.loads(lookup_result(_lines_said(5), whole))

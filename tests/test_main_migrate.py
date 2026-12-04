@@ -133,10 +133,26 @@ def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp
     assert (kept_people(target, "id"), kept_marks(target, "client_id")) == ([], [])
 
 
-A_LINE_SAID: Final = (
-    "INSERT INTO lines VALUES ('agent','app','call','room','visit',{seq},'2026-11-02 10:00:00.5+00',{values})"
-)
 A_STAMP: Final = '{"people_id": 7, "kind": "person"}'
+FIRST_READ_AT: Final = datetime(2026, 11, 2, 10, 0, 0, 500000, tzinfo=UTC)
+VISIT: Final = Visit("app", PlaceRef(kind="call", id="room"), "visit")
+LINES_THE_RECORD_LACKS: Final = [
+    # seq, speaker, text, own, spoken, cut, act, stamp
+    (1, "Ada", "hello", False, True, False, False, None),
+    (2, "Mozart", "my own", True, True, False, False, None),
+    (3, "Ada", "cut off", False, True, True, False, None),
+    (4, "Ada", "took a card", False, False, False, True, None),
+    (5, "Ada", "stamped", False, False, False, False, A_STAMP),
+    (6, "Ada", "with a replacement \ufffd", False, False, False, False, None),
+]
+
+
+def a_line_of_the_table(seq: int, speaker: str, text: str, *marks: bool, stamp: str | None) -> str:
+    own, spoken, cut, act = (str(each).lower() for each in marks)
+    return (
+        f"INSERT INTO lines VALUES ('agent','app','call','room','visit',{seq},'2026-11-02 10:00:00.5+00','{speaker}',"
+        f"'message','{text}',{own},{spoken},{cut},{act},{'NULL' if stamp is None else repr(stamp)},NULL,NULL,NULL)"
+    )
 
 
 @pytest.mark.postgres
@@ -147,22 +163,9 @@ def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_recor
     target = unmigrated_database
     files.use_database(target)
     migrated_to(target, "0007")
-    lacking = {
-        1: ("'Ada','message','hello',false,true,false,false", None),
-        2: ("'Mozart','message','my own',true,true,false,false", None),
-        3: ("'Ada','message','cut off',false,false,true,false", None),
-        4: ("'Ada','message','took a card',false,false,false,true", None),
-        5: ("'Ada','message','stamped',false,false,false,false", A_STAMP),
-        6: ("'Ada','message','with a replacement �',false,false,false,false", None),
-    }
-    for seq, (values, stamp) in lacking.items():
-        run_sql(
-            target,
-            A_LINE_SAID.format(seq=seq, values=values + f",{'NULL' if stamp is None else repr(stamp)},NULL,NULL,NULL"),
-        )
-    run_sql(
-        target, A_LINE_SAID.format(seq=7, values="'Ada','message','held',false,false,false,false,NULL,NULL,NULL,NULL")
-    )
+    for seq, speaker, text, *marks, stamp in LINES_THE_RECORD_LACKS:
+        run_sql(target, a_line_of_the_table(seq, speaker, text, *marks, stamp=stamp))
+    run_sql(target, a_line_of_the_table(7, "Ada", "held", False, False, False, False, stamp=None))
     run_sql(
         target,
         "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, place_kind, place_id, generation, own, entry)"
@@ -172,67 +175,21 @@ def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_recor
     migrate(files, monkeypatch)
 
     copies = [row for row in kept_record(target, "ordinal, entry, own, speaker, at, speaker_id") if row[0] is None]
-    visit = Visit("app", PlaceRef(kind="call", id="room"), "visit")
-    first_read_at = datetime(2026, 11, 2, 10, 0, 0, 500000, tzinfo=UTC)
-    assert [(entry_from_stored(entry), own, speaker, at) for _, entry, own, speaker, at, _ in copies] == [
+    expected = [
         (
-            KeptLine(visit, 1, first_read_at, "Ada", "message", "hello", own=False, spoken=True, cut=False, act=False),
-            False,
-            "Ada",
-            first_read_at,
-        ),
-        (
-            KeptLine(
-                visit, 2, first_read_at, "Mozart", "message", "my own", own=True, spoken=True, cut=False, act=False
-            ),
-            True,
-            None,
-            first_read_at,
-        ),
-        (
-            KeptLine(
-                visit, 3, first_read_at, "Ada", "message", "cut off", own=False, spoken=False, cut=True, act=False
-            ),
-            False,
-            "Ada",
-            first_read_at,
-        ),
-        (
-            KeptLine(
-                visit, 4, first_read_at, "Ada", "message", "took a card", own=False, spoken=False, cut=False, act=True
-            ),
-            False,
-            "Ada",
-            first_read_at,
-        ),
-        (
-            KeptLine(
-                visit, 5, first_read_at, "Ada", "message", "stamped", own=False, spoken=False, cut=False, act=False
-            ),
-            False,
-            "Ada",
-            first_read_at,
-        ),
-        (
-            KeptLine(
-                visit,
-                6,
-                first_read_at,
-                "Ada",
-                "message",
-                "with a replacement �",
-                own=False,
-                spoken=False,
-                cut=False,
-                act=False,
-            ),
-            False,
-            "Ada",
-            first_read_at,
-        ),
+            KeptLine(VISIT, seq, FIRST_READ_AT, speaker, "message", text, own, spoken, cut, act),
+            own,
+            speaker,
+            FIRST_READ_AT,
+            stamp,
+        )
+        for seq, speaker, text, own, spoken, cut, act, stamp in LINES_THE_RECORD_LACKS
     ]
-    assert [row[5] for row in copies] == [None, None, None, None, json.loads(A_STAMP), None]
-    assert len(legacy_lines(target, "seq")) == len(lacking) + 1
+    assert [(entry_from_stored(entry), own, speaker, at, stamp) for _, entry, own, speaker, at, stamp in copies] == [
+        (line, own, None if own else speaker, at, None if stamp is None else json.loads(stamp))
+        for line, own, speaker, at, stamp in expected
+    ]
+    assert len(legacy_lines(target, "seq")) == len(LINES_THE_RECORD_LACKS) + 1
 
 
 @pytest.mark.postgres

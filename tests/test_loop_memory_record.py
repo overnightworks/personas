@@ -78,7 +78,7 @@ async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dr
 async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_his_next_turn_finds_it_by_its_words(
     runner, postgres_histories, lines, database
 ):
-    """TURNS-39, TURNS-40."""
+    """TURNS-39, TURNS-50."""
     runner.histories = postgres_histories
     runner.remember_in(lines, memory_target())
     word = secrets.token_hex(4)
