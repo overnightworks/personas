@@ -197,7 +197,7 @@ class Mind:
 
     def speech_ended(self, at: AppPlace) -> int:
         """The sender at the place ended: its request in flight is gone and its unsent sentences drop, how many. The
-        sentence that plays and the hold that stands stay."""
+        hold stays."""
         record, dropped = speech_ended(self._speech.get(at, NO_SPEECH))
         self._set_speech(at, record)
         return dropped

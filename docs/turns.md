@@ -199,8 +199,8 @@ An entry has its app and the time he took it (`at`), and is one of:
   decided as any hold from the change in which a word is heard. A sound without words is no word: a partial of
   only `…` counts as none.
 - TURNS-30: While a spoken turn of his runs at the place, a round beside his parked run is told his history and, once per
-  hold id, what was said over him, where every listener heard his sentence to (the part heard and the rest, or the
-  whole sentence when no seat heard it), his unsaid sentences and his waiting call. A hold the app states no place
+  hold id, what was said over him, where every listener heard his sentence to (the part heard and the rest; the
+  whole sentence as unknown when the app cannot tell how far it was heard), his unsaid sentences and his waiting call. A hold the app states no place
   for is told to no turn: the turn that would tell it fails.
   Otherwise, once words were said over him or their record is gone, the hold makes the place due for its lines,
   and that turn is told the hold first. A round or turn told a hold runs on `hold_model` when set. A wordless hold
