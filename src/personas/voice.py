@@ -254,8 +254,9 @@ class Answering:
         """The sentence goes to ``speak`` naming the hold ``told`` and the changes he was told; once the app took it the
         hold ends as ``ended_as``, what he had not said drops if his answer replaces it, and the rest follows; how the
         hold ended."""
+        hold = told.held
         answer = await self._speak_naming(told, first, ended_as, style)
-        return await self._ended_by(answer, told.held, ended_as, rest)
+        return await self._ended_by(answer, hold, ended_as, rest)
 
     async def _speak_naming(
         self, told: TurnHold, first: str, ended_as: HoldEnding, style: str | None

@@ -50,7 +50,7 @@ from tests.support.history import (
 CLIENT = "mozart-client"
 
 
-def a_lookup(found, result_bytes):
+def result_of_lookup(found, result_bytes):
     """The result of a lookup that found the entries, the row id of each its position from one."""
     return lookup_result([Hit(row, entry) for row, entry in enumerate(found, start=1)], result_bytes)
 
@@ -127,7 +127,7 @@ def test_a_search_asks_for_one_row_more_than_the_smallest_entries_that_fit_so_th
     search = line_search(CLIENT, APP, TABLE, history_holding((said(1, "x"),)), "", result_bytes)
     smallest = min(_empty_entries(), key=lambda each: told_bytes(told_entry(each)))
 
-    kept = json.loads(a_lookup([smallest] * search.rows, result_bytes).text)["entries"]
+    kept = json.loads(result_of_lookup([smallest] * search.rows, result_bytes).text)["entries"]
 
     assert len(kept) == search.rows - 1
 
@@ -136,7 +136,7 @@ def test_a_search_asks_for_one_row_more_than_the_smallest_entries_that_fit_so_th
 def test_a_search_never_asks_for_fewer_rows_than_the_entries_of_any_kind_that_fit_the_result(empty):
     search = line_search(CLIENT, APP, TABLE, history_holding((said(1, "x"),)), "", 1000)
 
-    kept = json.loads(a_lookup([empty] * search.rows, 1000).text)["entries"]
+    kept = json.loads(result_of_lookup([empty] * search.rows, 1000).text)["entries"]
 
     assert len(kept) < search.rows
 
@@ -164,21 +164,21 @@ def test_a_result_holds_its_scope_and_the_entries_of_every_kind_in_the_historys_
         said(1, "a line"),
     ]
 
-    result = json.loads(a_lookup(found, 100_000).text)
+    result = json.loads(result_of_lookup(found, 100_000).text)
 
     assert result == _envelope([told_entry(each) for each in found])
 
 
 def test_a_result_without_an_entry_is_the_same_form_with_none():
-    assert json.loads(a_lookup([], 100_000).text) == _envelope([])
+    assert json.loads(result_of_lookup([], 100_000).text) == _envelope([])
 
 
 def test_a_result_holds_the_newest_entries_that_fit_and_says_when_more_matched():
     """TURNS-89, CONFIG-37."""
-    whole = len(a_lookup(_lines_said(5), 100_000).text.encode())
+    whole = len(result_of_lookup(_lines_said(5), 100_000).text.encode())
 
-    all_fit = json.loads(a_lookup(_lines_said(5), whole).text)
-    one_byte_short = a_lookup(_lines_said(5), whole - 1).text
+    all_fit = json.loads(result_of_lookup(_lines_said(5), whole).text)
+    one_byte_short = result_of_lookup(_lines_said(5), whole - 1).text
     kept = json.loads(one_byte_short)
 
     assert all_fit["entries"] == _told(5)
@@ -190,7 +190,7 @@ def test_a_result_holds_the_newest_entries_that_fit_and_says_when_more_matched()
 
 
 def test_a_result_within_the_least_bound_holds_no_entry_counts_the_hit_as_too_large_and_passes_no_bound():
-    result = a_lookup(_lines_said(1), SMALLEST_RESULT_BYTES).text
+    result = result_of_lookup(_lines_said(1), SMALLEST_RESULT_BYTES).text
 
     assert json.loads(result) == _envelope([], older_dropped=True, too_large=1)
     assert len(result.encode()) <= SMALLEST_RESULT_BYTES
@@ -200,7 +200,7 @@ def test_a_result_that_says_more_matched_holds_the_newest_entry_when_it_fits_tha
     newest, older = _lines_said(2)
     bound = SMALLEST_RESULT_BYTES + told_bytes(told_entry(newest)) - 1
 
-    result = a_lookup([newest, older], bound).text
+    result = result_of_lookup([newest, older], bound).text
 
     assert json.loads(result) == _envelope(_told(2)[:1], older_dropped=True)
     assert len(result.encode()) == bound
@@ -209,7 +209,7 @@ def test_a_result_that_says_more_matched_holds_the_newest_entry_when_it_fits_tha
 def test_a_result_never_passes_what_the_wire_carries_in_one_result_whatever_lookup_bytes_allows():
     lines = _lines_said(4, "x" * (MAX_EVENT_BYTES // 3))
 
-    result = a_lookup(lines, MAX_EVENT_BYTES * 10).text
+    result = result_of_lookup(lines, MAX_EVENT_BYTES * 10).text
 
     assert len(result.encode()) <= MAX_EVENT_BYTES
     assert json.loads(result)["entries"] == _told(4, "x" * (MAX_EVENT_BYTES // 3))[:2]
@@ -220,7 +220,7 @@ def test_a_hit_too_large_for_the_result_on_its_own_is_counted_and_the_others_are
     huge = ViewSeen(APP, TABLE, PlaceView(revision=3, awaits_you=True, state={"hand": "x" * 5000}), LATER)
     newer, older = said(2, "newer"), said(1, "older")
 
-    result = a_lookup([newer, huge, older], 1000).text
+    result = result_of_lookup([newer, huge, older], 1000).text
 
     assert json.loads(result) == _envelope([told_entry(newer), told_entry(older)], too_large=1)
     assert len(result.encode()) <= 1000
@@ -230,7 +230,7 @@ def test_a_hit_too_large_for_the_result_is_counted_beside_the_older_hits_that_di
     huge = ViewSeen(APP, TABLE, PlaceView(revision=3, awaits_you=True, state={"hand": "x" * 5000}), LATER)
     found = [huge, *_lines_said(30, "y" * 100)]
 
-    result = json.loads(a_lookup(found, 1000).text)
+    result = json.loads(result_of_lookup(found, 1000).text)
 
     assert result["too_large"] == 1
     assert 0 < len(result["entries"]) < 30
@@ -241,7 +241,7 @@ def test_a_result_holds_as_parts_exactly_the_entries_it_shows_and_not_all_that_w
     huge = ViewSeen(APP, TABLE, PlaceView(revision=3, awaits_you=True, state={"hand": "x" * 5000}), LATER)
     found = [huge, *_lines_said(30, "y" * 100)]
 
-    result = a_lookup(found, 1000)
+    result = result_of_lookup(found, 1000)
 
     shown = json.loads(result.text)["entries"]
     assert 0 < len(shown) < 30
