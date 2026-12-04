@@ -17,6 +17,7 @@ import math
 import re
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
@@ -98,7 +99,6 @@ from personas.tables import (
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Mapping
     from datetime import datetime
-    from decimal import Decimal
 
     from agents.member import PlaceEntry
     from agents.turn import Principal
@@ -425,7 +425,7 @@ async def _held_line_seqs(
         *(KEPT_ENTRIES.c[name] == value for name, value in place.items()),
         KEPT_ENTRIES.c.generation == generation,
         KEPT_ENTRIES.c.kind == LINE_KIND,
-        _line_seq(KEPT_ENTRIES).between(batch[0].seq, batch[-1].seq),
+        _line_seq(KEPT_ENTRIES).between(Decimal(batch[0].seq), Decimal(batch[-1].seq)),
     )
     return frozenset(int(seq) for seq in (await connection.execute(held)).scalars())
 
