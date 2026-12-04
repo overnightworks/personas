@@ -30,6 +30,7 @@ from personas.decision import SUSPENDED_RETRY_SECONDS, TURN_CANCELLED_CODE
 from personas.entries import HistoryDelta, KeptTurns, TurnStateStated, Unanswered
 from personas.failures import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, leaves_of
 from personas.reporting import Event
+from personas.write_through import STATEMENTS_SHARE_OF_STOP
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import FakeClock
 from tests.support.gateway import BUDGET_SPENT, Gateway, says
@@ -78,14 +79,18 @@ async def a_turn_in_its_first_round(runner, *replies: Reply):
 
 
 class HeldStatement:
-    """The app's next statement, held until ``released`` is set: scripted at construction."""
+    """The app's next statement, held until ``released`` is set: scripted at construction. It takes
+    ``seconds_taken`` of the runner's fake clock as it starts."""
 
-    def __init__(self, runner) -> None:
+    def __init__(self, runner, seconds_taken: float = 0.0) -> None:
         self.entered = asyncio.Event()
         self.released = asyncio.Event()
+        self._clock = runner.clock
+        self._seconds_taken = seconds_taken
         runner.app.script(SET_TURN_STATE_TOOL, self._held)
 
     async def _held(self, reply: AppReply) -> None:
+        self._clock.time += self._seconds_taken
         self.entered.set()
         await self.released.wait()
 
@@ -548,7 +553,8 @@ async def test_a_stops_statement_cut_by_its_share_of_the_margin_is_kept_as_cance
     runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=0.4))
     await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
-    held = HeldStatement(runner)
+    margin = runner.config.ownership.cancel_margin_seconds
+    held = HeldStatement(runner, seconds_taken=margin * STATEMENTS_SHARE_OF_STOP)
 
     await stopped_while_held(runner, held)
 
