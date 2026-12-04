@@ -192,7 +192,7 @@ An entry has its app and the time he took it (`at`), and is one of:
 ## Holds
 
 - TURNS-29: While he speaks the app may hold him: a person's voice over him lasts longer than about 0.4 s (the app's
-  trigger) and the window states the hold (`interrupted`, with an `id` and, when the app can tell, the `place` it
+  trigger) and the window states the hold (`interrupted`, with an `id` and the `place` it
   stopped him at) and what each person said (`talked_over`). He is decided on `interrupted` alone, unless the app
   states it `wordless`: no word (a letter or a digit) of the talk-over was heard, and the app ends such a hold by
   itself once no one speaks (`went_on`), at the place where it stopped him, so that what waited plays. A hold is
