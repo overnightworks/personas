@@ -188,7 +188,7 @@ class AgentLoop:
             self._report_dropped,
             self._remembering,
         )
-        self._turn_states = TurnStates(self._renew_token, self._report, app.call_seconds)
+        self._turn_states = TurnStates(self._renew_token, self._report, app, mind, boundaries.clock)
         self._token = NO_TOKEN
         self._memory = Memory()
         self._failures = 0

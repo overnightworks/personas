@@ -19,9 +19,9 @@ if TYPE_CHECKING:
 
 
 class WriteThrough:
-    """Writes what his present gained and how his turns changed, after each change of his mind, with the entries his
-    mind holds that the record does not keep yet. A write the store could not take is reported once per outage and
-    retried after a backoff, with whatever changed meanwhile; a write the fence refused raises
+    """Writes what his present gained and how his turns changed, after each change of his mind, with the entries and
+    the decisions his mind holds that the record does not keep yet. A write the store could not take is reported once
+    per outage and retried after a backoff, with whatever changed meanwhile; a write the fence refused raises
     ``StaleGenerationError`` and one that reuses an ordinal of the record raises ``OrdinalReusedError``, each of which
     stops him on this pod."""
 
@@ -65,13 +65,15 @@ class WriteThrough:
             clock = self._boundaries.clock
             paused_until = pause_deadline(state.turns.not_before, clock.now(), clock.wall())
         kept_first, kept = self._mind.unrecorded()
-        delta = history_delta(self._written, present, kept_first, kept)
+        untold_first, untold = self._mind.untold()
+        delta = history_delta(self._written, present, kept_first, kept, untold_first, untold)
         turns = kept_turns(state, paused_until)
         if delta is not None or turns != self._written_turns:
             await self._owned.write(delta, turns)
             self._written, self._written_turns = present, turns
             self._paused = (state.turns.not_before, paused_until)
             self._mind.recorded(kept_first + len(kept))
+            self._mind.untold_recorded(untold_first + len(untold))
         self._mind.written(changes)
 
     def stopping(self, margin_seconds: float) -> None:

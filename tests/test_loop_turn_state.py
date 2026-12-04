@@ -21,11 +21,13 @@ from agents.member import (
     SetTurnStateRefusal,
     SetTurnStateRefused,
 )
+from agents.member_outcomes import status_code
 from agents.tools import ToolOutcome
 from agents.turn import StopOutcome
 
 from personas.app_session import open_app_session
-from personas.decision import SUSPENDED_RETRY_SECONDS
+from personas.decision import SUSPENDED_RETRY_SECONDS, TURN_CANCELLED_CODE
+from personas.entries import TurnStateStated, Unanswered
 from personas.failures import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, leaves_of
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -36,6 +38,7 @@ from tests.support.logs import lines_of
 from tests.support.openers import ClosingHold, opener_whose_request_raises
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
+from tests.support.store import ScriptedStore
 from tests.support.voice import ended_by
 from tests.support.wire import answers_invalid_params, hangs
 
@@ -207,6 +210,75 @@ async def test_a_statement_the_app_refuses_or_fails_is_logged_and_the_turn_goes_
     await runner.reports.until(Event.TURN_STATE_FAILED, count=len(reported))
 
     assert runner.reports.reported(started=False) == reported
+
+
+def takes_every_statement(runner) -> None:
+    """The app's statements are taken, as they are without a script."""
+
+
+def stated_for_him(runner) -> list[tuple[SetTurnStateArguments, object]]:
+    """Each statement handed to the record, with how it came out."""
+    return [
+        (each.statement, each.outcome) for _, each in runner.histories.untold() if isinstance(each, TurnStateStated)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("breaks", "outcomes"),
+    [
+        (takes_every_statement, [None, None]),
+        (refuses_the_thinking, [SetTurnStateRefusal.NOT_HELD, None]),
+        (fails_every_statement, [Unanswered(status_code(HTTPStatus.SERVICE_UNAVAILABLE))] * 2),
+    ],
+    ids=["taken", "refused", "failed"],
+)
+async def test_each_statement_stated_for_him_is_handed_to_the_record_with_its_arguments_and_how_it_came_out(
+    runner, breaks, outcomes
+):
+    runner.remember_in(ScriptedStore())
+    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+    await restarted_in_the_call(runner)
+    breaks(runner)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.reports.until_a_turn_completed()
+    await runner.histories.until_written(lambda: len(stated_for_him(runner)) >= len(outcomes))
+
+    assert stated_for_him(runner) == [(THINKING, outcomes[0]), (ended(None), outcomes[1])]
+
+
+async def test_a_statement_cut_in_flight_is_handed_to_the_record_as_unanswered_with_the_cancelled_code(runner):
+    entered, released = asyncio.Event(), asyncio.Event()
+
+    async def held_until_released(reply: AppReply) -> None:
+        entered.set()
+        await released.wait()
+
+    runner.remember_in(ScriptedStore())
+    first_round = await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
+    await runner.app.until_turn_states(1)
+    runner.app.script(SET_TURN_STATE_TOOL, held_until_released)
+    first_round.set()
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await entered.wait()
+
+    runner.task.cancel()
+    try:
+        await ended_by(runner.task)
+    finally:
+        released.set()
+
+    assert stated_for_him(runner) == [(THINKING, None), (ended(None), Unanswered(TURN_CANCELLED_CODE))]
+
+
+async def test_without_a_memory_no_statement_is_handed_to_the_record(runner):
+    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.reports.until_a_turn_completed()
+    await runner.app.until_turn_states(2)
+    await runner.histories.until_written(lambda: bool(runner.histories.turns))
+
+    assert runner.histories.untold() == []
 
 
 UNAVAILABLE = ended(StopOutcome.UNAVAILABLE)
