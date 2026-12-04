@@ -1,7 +1,5 @@
 # Configuration reference
 
-Ruled by the operator.
-
 - CONFIG-1: The runner reads one TOML file named by `PERSONAS_CONFIG`. `src/personas/config.py` owns every field and
   refusal; every value is checked at start, an unknown key is refused, and an error names the field or path,
   never a secret.
