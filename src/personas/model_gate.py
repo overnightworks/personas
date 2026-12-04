@@ -1,5 +1,6 @@
 """The one place the model is reached: it builds each request from the persona and a ``Told`` and runs it on a backend
-of its own, so no other module holds a backend, a ``Turn`` or a ``TurnRequest``."""
+of its own, and renders the tools' ``ToolAnswer``s as the backend's outcomes, so no other module holds a backend, a
+``Turn``, a ``TurnRequest``, a ``HandTool`` or a ``ToolOutcome``."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING
 from agents.agent_file import TurnRequest
 from agents.backend import TurnPerson
 from agents.backend.gateway import GatewayBackend
+from agents.tools import HandTool, ToolOutcome
 from agents.turn import Turn
 from agents.voice.reply import REPLY_RULES
 
@@ -23,13 +25,21 @@ if TYPE_CHECKING:
     from agents.agent_file import AgentDefinition
     from agents.backend import AgentBackend, GroupSource, TurnEvent
     from agents.config import AgentConfig
-    from agents.tools import HandTool, ToolDeclaration
-    from agents.turn import Principal
+    from agents.tools import ToolDeclaration
+    from agents.turn import JsonObject, Principal
 
-    from personas.present import ListedSkill, Told
+    from personas.present import AnswerTool, ListedSkill, Told, ToolAnswer
 
 # The backend a request runs on, which the gate closes when the request ends.
 type BackendFactory = Callable[[Iterable[HandTool]], AbstractAsyncContextManager[AgentBackend]]
+
+
+def _hand_tool(tool: AnswerTool) -> HandTool:
+    async def handler(principal: Principal, arguments: JsonObject) -> ToolOutcome:
+        answer: ToolAnswer = await tool.handler(principal, arguments)
+        return ToolOutcome(answer.content, answer.is_error, answer.image, answer.loads)
+
+    return HandTool(tool.declaration, handler)
 
 
 @dataclass(frozen=True)
@@ -95,13 +105,14 @@ class AgentGate:
 
     @asynccontextmanager
     async def events(
-        self, call: TurnCall, told: Told, tools: Iterable[HandTool], round_bounds: RoundBounds | None = None
+        self, call: TurnCall, told: Told, tools: Iterable[AnswerTool], round_bounds: RoundBounds | None = None
     ) -> AsyncGenerator[AsyncIterator[TurnEvent]]:
         """The events of a request that tells ``told`` to the model and answers its calls with ``tools``, on a backend
         that closes with the block; ``round_bounds`` makes it the round beside a turn."""
         request = self._request_of(call, told, round_bounds)
         person = TurnPerson(call.principal, TURN_ROLE, call.groups)
-        async with self._backends(tools) as backend, aclosing(backend.run(request, person)) as events:
+        hand_tools = [_hand_tool(each) for each in tools]
+        async with self._backends(hand_tools) as backend, aclosing(backend.run(request, person)) as events:
             yield events
 
 

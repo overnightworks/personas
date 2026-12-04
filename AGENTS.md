@@ -15,7 +15,7 @@
 ## Rules
 
 - A decision that needs no process, network or clock goes into `src/personas/decision.py`, `speech.py`, `present.py`, `due.py`, `recall.py` or `entries.py`, imported one way only (`entries` <- `recall` <- `speech` <- `decision` <- `present` <- `due`, the layers contract and the forbidden contract `core-imports-no-adapter` under `[tool.importlinter]` in `pyproject.toml`, both held by quality's `import-contract` rule on `src`; the forbidden contract keeps the six modules above and `mind` free of adapter imports, and quality's `adapter-import` rule applies it to core unit tests and the support modules they import, and its `integration-marker` rule has every other test that reaches an adapter carry the `integration` mark); `loop.py` performs it through the boundaries, and `config.py` alone owns the TOML's fields and refusals. Extend the owner of a question, never a second decider.
-- The model is reached only through `model_gate.py`, which takes messages only as a `present.Told` that `present.told` alone builds.
+- The model is reached only through `model_gate.py`, which takes messages only as a `present.Told` that `present.told` alone builds, and answers its tools' calls only with a `present.ToolAnswer`, which `model_gate` alone renders as a `ToolOutcome`.
 - A secret or token is held in `secret.Secret` and reaches no log line, error message, repr or test literal; tests generate theirs.
 - Every `except asyncio.CancelledError` re-raises (Sonar S7497); decide what follows in a `finally` or outside the handler.
 - Async tests carry `pytestmark = pytest.mark.anyio`.

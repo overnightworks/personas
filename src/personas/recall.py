@@ -148,22 +148,41 @@ def text_refused_text(longest_bytes: int) -> str:
     return f"{TEXT_PARAMETER}: give a string of at most {longest_bytes} bytes"
 
 
-def lookup_result(entries_newest_first: Sequence[ToldEntry], result_bytes: int) -> str:
+@dataclass(frozen=True)
+class LookedUp:
+    """What a lookup shows: its result's ``text`` and the ``entries`` that text holds, newest first."""
+
+    text: str
+    entries: tuple[ToldEntry, ...]
+
+
+def lookup_result(entries_newest_first: Sequence[ToldEntry], result_bytes: int) -> LookedUp:
     """The result of a lookup: its scope, the newest entries that fit ``result_bytes`` and the wire's bound for one
     result, in the history's form, whether more matched, and how many hits are too large to be shown at all."""
     told = [told_entry(each) for each in entries_newest_first]
     alone = _room_for_entries(result_bytes, older_dropped=True, too_large=len(told))
-    shown = [each for each in told if told_bytes(each) + len(_SEPARATOR) <= alone]
+    shown = [
+        (entry, each)
+        for entry, each in zip(entries_newest_first, told, strict=True)
+        if told_bytes(each) + len(_SEPARATOR) <= alone
+    ]
     too_large = len(told) - len(shown)
-    sizes = [told_bytes(each) + len(_SEPARATOR) for each in shown]
+    sizes = [told_bytes(each) + len(_SEPARATOR) for _, each in shown]
     capped = len(told) >= _search_rows(result_bytes)
     if not capped and newest_that_fit(
         sizes, _room_for_entries(result_bytes, older_dropped=False, too_large=too_large)
     ) == len(shown):
-        return _result_json(shown, older_dropped=False, too_large=too_large)
+        return _looked_up(shown, older_dropped=False, too_large=too_large)
     fitting = newest_that_fit(sizes, _room_for_entries(result_bytes, older_dropped=True, too_large=too_large))
     kept = fitting if capped or fitting < len(shown) else len(shown) - 1
-    return _result_json(shown[: max(kept, 0)], older_dropped=True, too_large=too_large)
+    return _looked_up(shown[: max(kept, 0)], older_dropped=True, too_large=too_large)
+
+
+def _looked_up(
+    shown: Sequence[tuple[ToldEntry, dict[str, object]]], *, older_dropped: bool, too_large: int
+) -> LookedUp:
+    text = _result_json([each for _, each in shown], older_dropped=older_dropped, too_large=too_large)
+    return LookedUp(text, tuple(entry for entry, _ in shown))
 
 
 def swept_before(now: datetime, keep_days: float) -> datetime | None:

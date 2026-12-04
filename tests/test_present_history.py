@@ -276,6 +276,6 @@ def test_the_cut_counts_a_skill_by_its_body_and_a_load_by_its_tool_names(kept, s
 def test_a_held_call_is_told_no_skill_and_no_load_that_arrived_beside_a_line():
     arrived = Arrived((a_skill_read(), a_tools_load(), said(1, "one")), older_dropped=False)
 
-    told = json.loads(held_told(arrived))
+    told = json.loads(held_told(arrived).content)
 
     assert [each["entry"] for each in told["arrived"]["entries"]] == ["line"]

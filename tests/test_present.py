@@ -42,6 +42,7 @@ from personas.present import (
     told,
     told_header,
     told_turn,
+    words_over_him,
 )
 from tests.support.history import (
     APP,
@@ -624,7 +625,7 @@ def test_what_arrived_when_the_bound_leaves_only_the_newest_entry_taken_during_t
 
 
 def told_held(arrived: Arrived) -> dict:
-    return json.loads(held_told(arrived))
+    return json.loads(held_told(arrived).content)
 
 
 def test_a_held_call_is_told_it_was_not_sent_and_every_arrived_entry_his_own_act_too():
@@ -645,7 +646,7 @@ def test_a_held_text_whose_arrivals_pass_the_event_bound_tells_the_newest_that_f
     third = MAX_EVENT_BYTES // 3 + 1
     views = tuple(a_view_seen(each, size=third) for each in (1, 2, 3))
 
-    text = held_told(Arrived(views, older_dropped=False))
+    text = held_told(Arrived(views, older_dropped=False)).content
 
     told_text = json.loads(text)
     assert len(text.encode()) <= MAX_EVENT_BYTES
@@ -654,7 +655,7 @@ def test_a_held_text_whose_arrivals_pass_the_event_bound_tells_the_newest_that_f
 
 
 def test_an_arrival_that_alone_passes_the_event_bound_is_left_out_and_older_dropped_is_said():
-    text = held_told(Arrived((a_view_seen(1, size=MAX_EVENT_BYTES),), older_dropped=False))
+    text = held_told(Arrived((a_view_seen(1, size=MAX_EVENT_BYTES),), older_dropped=False)).content
 
     assert json.loads(text) == {"sent": False, "arrived": {"older_dropped": True, "entries": []}}
 
@@ -796,3 +797,23 @@ def test_a_holds_told_holds_what_people_said_over_him_as_parts_with_their_stamps
         (speech, Stamp(anna, (anna, listener), (anna, listener)))
     ]
     assert "wait" in message_texts(held.messages)[-1]
+
+
+def test_what_people_said_over_him_is_answered_as_parts_with_their_stamps():
+    anna, listener = party("anna"), party("listener")
+    speech = PartialSpeech(name="Anna", text="wait", by=anna, audience=(anna, listener), present=(anna, listener))
+
+    answer = words_over_him([speech])
+
+    assert [(each.speech, each.stamp) for each in answer.parts] == [
+        (speech, Stamp(anna, (anna, listener), (anna, listener)))
+    ]
+    assert "wait" in answer.content
+
+
+def test_a_held_answer_holds_the_arrived_lines_it_tells_as_parts():
+    line = said(2, "Spiel den Buben", name="Ada")
+
+    answer = held_told(Arrived((an_act(at=LATER), line), older_dropped=False))
+
+    assert line in answer.parts

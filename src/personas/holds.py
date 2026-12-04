@@ -12,13 +12,13 @@ from agents.backend import TurnStopped
 from agents.floor import HoldEnding
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from agents.member_outcomes import CallFailure
-from agents.tools import HandTool, ToolDeclaration, ToolEffect, ToolOutcome
+from agents.tools import ToolDeclaration, ToolEffect
 
 from personas.decision import AppPlace, call_within_bound, round_seconds
-from personas.entries import HoldStanding, OwnMessage, TurnTold, WentOn, held_part, told_stop, told_words
+from personas.entries import HoldStanding, OwnMessage, TurnTold, WentOn, held_part, told_stop
 from personas.failures import failure_code
 from personas.model_gate import RoundBounds
-from personas.present import told
+from personas.present import AnswerTool, ToolAnswer, told, told_answer, told_refusal, words_over_him
 from personas.reporting import Event, failure_event
 from personas.speech import (
     DropReason,
@@ -203,10 +203,10 @@ def finishes(arguments: JsonObject) -> bool:
     return arguments.get(FINISH_ARGUMENT) is True
 
 
-def finish_refusal(arguments: JsonObject) -> ToolOutcome | None:
+def finish_refusal(arguments: JsonObject) -> ToolAnswer | None:
     """The refusal of a ``finish`` that comes with a line or a style, which has no sentence to finish."""
     if finishes(arguments) and carries_line(arguments):
-        return ToolOutcome(FINISH_ALONE_TEXT, is_error=True)
+        return told_refusal(FINISH_ALONE_TEXT)
     return None
 
 
@@ -220,7 +220,7 @@ def decided_ending(name: str, arguments: JsonObject) -> HoldEnding:
     return HoldEnding.STOPPED if name == STOP_SPEAKING_TOOL else continue_ending(arguments)
 
 
-def decision_ending(name: str, arguments: JsonObject) -> ToolOutcome | HoldEnding:
+def decision_ending(name: str, arguments: JsonObject) -> ToolAnswer | HoldEnding:
     """The refusal of his call, or else how it ends the hold."""
     return finish_refusal(arguments) or decided_ending(name, arguments)
 
@@ -456,7 +456,7 @@ class HoldDeciding:
         round_told = told(admitted.facts.name, self._mind.present, current, voiced.held.deferred, own)
         bounds = RoundBounds(self._agent.hold_model, round_seconds(speaking.seconds_left()), ROUND_CALLS)
         tools = tuple(
-            HandTool(each.declaration, partial(self._answer_round, voiced, hearing, turn_hold, each.declaration.name))
+            AnswerTool(each.declaration, partial(self._answer_round, voiced, hearing, turn_hold, each.declaration.name))
             for each in voiced.held.tools
         )
         answered_instead = False
@@ -477,31 +477,31 @@ class HoldDeciding:
 
     async def _answer_round(
         self, voiced: Voiced, hearing: _Hearing, told: TurnHold, name: str, _principal: Principal, arguments: JsonObject
-    ) -> ToolOutcome:
+    ) -> ToolAnswer:
         """A call of the round: only his two decisions reach the app, for the hold he was told."""
         if name not in (CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL):
-            return ToolOutcome(DECIDING_FIRST_TEXT, is_error=True)
+            return told_refusal(DECIDING_FIRST_TEXT)
         at = self._at(voiced.admitted.place)
         if self._mind.hold_decided_key(at) == told.held.key:
-            return ToolOutcome(DECIDED_TEXT, is_error=True)
+            return told_refusal(DECIDED_TEXT)
         outcome = decision_ending(name, arguments)
-        if isinstance(outcome, ToolOutcome):
+        if isinstance(outcome, ToolAnswer):
             return outcome
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             return await voiced.answering.line_decided(told, arguments)
         if not told.take_decision():
-            return ToolOutcome(DECISIONS_BOUND_TEXT, is_error=True)
+            return told_refusal(DECISIONS_BOUND_TEXT)
         unsaid = self._mind.speech_unsaid(at)
         ended = await self.end_hold(voiced.admitted.place, voiced.record, told.held, outcome, voiced.bound)
         if ended is None:
-            return ToolOutcome(APP_FAILED_TEXT, is_error=True)
+            return told_refusal(APP_FAILED_TEXT)
         if isinstance(ended, NotDecided):
             return await self._not_decided(voiced.admitted.place, voiced.record, told, ended)
         if outcome is HoldEnding.CONTINUED:
-            return ToolOutcome(CONTINUED_TEXT, is_error=False)
+            return told_answer(CONTINUED_TEXT)
         waiting = await self._cut_parked_run(voiced, hearing)
         self._report_told_hold_dropped(voiced)
-        return ToolOutcome(told_stop(unsaid, waiting), is_error=False)
+        return told_answer(told_stop(unsaid, waiting))
 
     async def _cut_parked_run(self, voiced: Voiced, hearing: _Hearing) -> str | None:
         """The app took his stop: the turn releases no sentence from now on and the parked reply is dropped with its
@@ -578,32 +578,32 @@ class HoldDeciding:
         unsaid = tuple(self._mind.speech_unsaid(at))
         return HoldStanding(held.id, held.place, unsaid, tuple(map(held_part, held.speech)), waiting)
 
-    async def retold(self, place: PlaceRef, record: TaskRecord, told: TurnHold) -> ToolOutcome:
+    async def retold(self, place: PlaceRef, record: TaskRecord, told: TurnHold) -> ToolAnswer:
         """The app took no decision of his because people said more over him than he was told: the result tells what
         was said since, in the shape of a call held back, and the hold stands told that. He decides again."""
         window = await self._asked(record, lambda session: session.read_place(place))
         if isinstance(window, CallFailure) or window is None:
-            return ToolOutcome(APP_FAILED_TEXT, is_error=True)
+            return told_refusal(APP_FAILED_TEXT)
         stated = hold_stated(window, told.held)
         if stated is None or stated.key != told.held.key:
             told.outcome = NotDecided.GONE
-            return ToolOutcome(GONE_TEXT, is_error=False)
+            return told_answer(GONE_TEXT)
         said = untold_words(stated.speech, told.held.speech)
         told.held = stated
         self._mind.talk_told(self._at(place), stated.speech)
         if (inbox := self._inbox_at(place)) is not None:
             inbox.told = stated.speech
-        return ToolOutcome(told_words(said), is_error=False)
+        return words_over_him(said)
 
-    async def _not_decided(self, place: PlaceRef, record: TaskRecord, told: TurnHold, why: NotDecided) -> ToolOutcome:
+    async def _not_decided(self, place: PlaceRef, record: TaskRecord, told: TurnHold, why: NotDecided) -> ToolAnswer:
         """The result of a decision the app took none of: what was said since when it was told too few changes, that the
         hold is gone otherwise, which leaves what waited and the parked run as they were."""
         if why is NotDecided.STALE:
             return await self.retold(place, record, told)
         if why is NotDecided.NOT_SERVED:
-            return ToolOutcome(NOT_SERVED_TEXT, is_error=True)
+            return told_refusal(NOT_SERVED_TEXT)
         told.outcome = NotDecided.GONE
-        return ToolOutcome(GONE_TEXT, is_error=False)
+        return told_answer(GONE_TEXT)
 
     async def stop_undecided(self, session: MemberSession, place: PlaceRef, held: Held) -> None:
         """The runner's own stop of a hold whose turn ended without deciding it, in the loop's session: it names no
@@ -624,27 +624,27 @@ class HoldDeciding:
         name: str,
         _principal: Principal,
         arguments: JsonObject,
-    ) -> ToolOutcome:
+    ) -> ToolAnswer:
         """His decision of the hold the turn was told, sent to the app with the standing id; a second one is refused."""
         if not deciding.pending:
-            return ToolOutcome(DECIDED_TEXT, is_error=True)
+            return told_refusal(DECIDED_TEXT)
         outcome = decision_ending(name, arguments)
-        if isinstance(outcome, ToolOutcome):
+        if isinstance(outcome, ToolAnswer):
             return outcome
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             if answering is None:
-                return ToolOutcome(_NO_SPEECH_FOR_LINE_TEXT, is_error=True)
+                return told_refusal(_NO_SPEECH_FOR_LINE_TEXT)
             return await answering.line_decided(deciding, arguments)
         if not deciding.take_decision():
-            return ToolOutcome(DECISIONS_BOUND_TEXT, is_error=True)
+            return told_refusal(DECISIONS_BOUND_TEXT)
         deciding.outcome = outcome
         unsaid = self._mind.speech_unsaid(self._at(place))
         ended = await self.end_hold(place, record, deciding.held, outcome, bound)
         if ended is None:
             deciding.outcome = None
-            return ToolOutcome(APP_FAILED_TEXT, is_error=True)
+            return told_refusal(APP_FAILED_TEXT)
         if isinstance(ended, NotDecided):
             deciding.outcome = None
             return await self._not_decided(place, record, deciding, ended)
         told = CONTINUED_TEXT if outcome is HoldEnding.CONTINUED else told_stop(unsaid, None)
-        return ToolOutcome(told, is_error=False)
+        return told_answer(told)

@@ -4,13 +4,10 @@ news that arrived since the turn's admission."""
 from __future__ import annotations
 
 from contextlib import nullcontext
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
-from agents.tools import ToolOutcome
-
 from personas.decision import call_within_bound, offered_declarations
-from personas.entries import told_went_on
 from personas.holds import DECIDING_FIRST_TEXT, deciding_first
 from personas.present import (
     NO_SUCH_SKILL_TEXT,
@@ -19,7 +16,11 @@ from personas.present import (
     deferred_by_app,
     listed_skill_named,
     listed_skills,
+    loading,
+    told_answer,
+    told_refusal,
     tools_to_load,
+    went_on_told,
 )
 
 if TYPE_CHECKING:
@@ -27,13 +28,13 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
     from agents.member import PartialSpeech
-    from agents.tools import HandTool, ToolDeclaration
+    from agents.tools import ToolDeclaration
     from agents.turn import JsonObject, Principal
 
     from personas.config import AppTarget
     from personas.entries import History
     from personas.holds import HoldInbox, TurnHold
-    from personas.present import Arrived, Deferred, ListedSkill
+    from personas.present import AnswerTool, Arrived, Deferred, ListedSkill, ToolAnswer
     from personas.tool_lists import Listed
 
 LOADS_SPENT_TEXT: Final = "no more tools can be loaded in this turn"
@@ -89,12 +90,12 @@ class HoldBack:
     def said_over_him(self) -> tuple[PartialSpeech, ...]:
         return () if self.inbox is None else self.inbox.untold()
 
-    def telling_went_on(self, outcome: ToolOutcome) -> ToolOutcome:
+    def telling_went_on(self, answer: ToolAnswer) -> ToolAnswer:
         """The result of a call that went out, which says besides that a sound without words held him and he went on,
         when no round or turn has told him."""
         if self.inbox is None or not self.went_on_to_tell():
-            return outcome
-        return replace(outcome, content=f"{outcome.content}\n{told_went_on()}")
+            return answer
+        return went_on_told(answer)
 
 
 @dataclass(frozen=True)
@@ -140,24 +141,24 @@ class ToolLoads:
     hold: HoldBack
     enter: Callable[[str, str, tuple[str, ...]], None]
 
-    async def load(self, _principal: Principal, arguments: JsonObject) -> ToolOutcome:  # NOSONAR(S7503) async handler
+    async def load(self, _principal: Principal, arguments: JsonObject) -> ToolAnswer:  # NOSONAR(S7503) async handler
         """Loads the tools of a skill this turn listed that its app sends deferred and that nothing loaded yet, and
         enters the load into his history. It sends no request and is never held back by what arrived, only by a hold he
         has not decided. A name no line holds and a call past the bound answer an error; a skill with nothing waiting
         answers so, and enters nothing."""
         if self.hold.deciding_first:
-            return ToolOutcome(DECIDING_FIRST_TEXT, is_error=True)
+            return told_refusal(DECIDING_FIRST_TEXT)
         if not self.calls.take():
-            return ToolOutcome(LOADS_SPENT_TEXT, is_error=True)
+            return told_refusal(LOADS_SPENT_TEXT)
         listed = listed_skill_named(self.skills, arguments)
         if listed is None:
-            return ToolOutcome(NO_SUCH_SKILL_TEXT, is_error=True)
+            return told_refusal(NO_SUCH_SKILL_TEXT)
         tools = tools_to_load(listed.skill, self.deferred.get(listed.app, ()), self.loaded)
         if not tools:
-            return ToolOutcome(NOTHING_WAITS_TEXT, is_error=False)
+            return told_answer(NOTHING_WAITS_TEXT)
         self.loaded.update(tools)
         self.enter(listed.app, listed.skill.name, tools)
-        return ToolOutcome("", is_error=False, loads=tools)
+        return loading(tools)
 
 
 @dataclass(frozen=True)
@@ -165,7 +166,7 @@ class HeldTools:
     """What a turn holds: the hand tools of every app that answered, the calls the turn may make in all and the tools
     each app sends deferred."""
 
-    tools: tuple[HandTool, ...]
+    tools: tuple[AnswerTool, ...]
     max_tool_calls: int | None
     deferred: Deferred
     inbox: HoldInbox | None = None

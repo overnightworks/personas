@@ -8,7 +8,7 @@ Within the pure chain it imports ``entries`` and ``decision`` and is imported by
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from itertools import chain
 from typing import TYPE_CHECKING, Final
@@ -37,6 +37,7 @@ from personas.entries import (
     Visit,
     WentOn,
     entry_size,
+    held_part,
     is_told,
     newest_that_fit,
     told_bytes,
@@ -45,15 +46,18 @@ from personas.entries import (
     told_place,
     told_time,
     told_went_on,
+    told_words,
 )
+from personas.recall import lookup_result
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 
-    from agents.member import PlaceRef
-    from agents.turn import JsonObject
+    from agents.member import PartialSpeech, PlaceRef
+    from agents.tools import ToolImage, ToolOutcome
+    from agents.turn import JsonObject, Principal
 
-    from personas.entries import UntoldEntry
+    from personas.entries import ToldEntry, UntoldEntry
 
 
 def _revision_key(view: ViewSeen) -> tuple[str, PlaceRef, int]:
@@ -205,16 +209,21 @@ class WakeReason(StrEnum):
     VIEW = "view"
 
 
-def held_told(arrived: Arrived) -> str:
+def held_told(arrived: Arrived) -> ToolAnswer:
     """The result of a call that was not sent: that it was not, and the entries that arrived. When their text would
     pass ``MAX_EVENT_BYTES`` the oldest are left out, and so is an entry that alone does not fit."""
-    told = [told_entry(entry) for entry in arrived.entries if is_told(entry)]
+    entries = [entry for entry in arrived.entries if is_told(entry)]
+    told = [told_entry(entry) for entry in entries]
     empty = _held_json([], older_dropped=False)
     separator = len(", ")
     sizes = reversed([told_bytes(each) + separator for each in told])
     fitting = newest_that_fit(sizes, MAX_EVENT_BYTES - len(empty.encode()) + separator)
-    kept = told[len(told) - fitting :]
-    return _held_json(kept, older_dropped=arrived.older_dropped or fitting < len(told))
+    older_dropped = arrived.older_dropped or fitting < len(told)
+    return ToolAnswer(
+        _held_json(told[len(told) - fitting :], older_dropped=older_dropped),
+        is_error=False,
+        parts=tuple(entries[len(entries) - fitting :]),
+    )
 
 
 def _held_json(entries: list[dict[str, object]], *, older_dropped: bool) -> str:
@@ -313,6 +322,70 @@ class Told:
     @property
     def own_span_messages(self) -> tuple[TurnMessage | ToolRound, ...]:
         return self.messages[self.own_span.start : self.own_span.stop]
+
+
+type AnswerPart = HeldPart | ToldEntry
+
+
+@dataclass(frozen=True)
+class ToolAnswer:
+    """What a tool answers: the ``content`` the model is shown, whether the call failed, the ``parts`` of people's words
+    the content holds, each with its stamp, the one picture the model reads next to it and the deferred tools it
+    ``loads``. Only the builders of this module construct one; ``model_gate`` renders it as the backend's outcome."""
+
+    content: str
+    is_error: bool
+    parts: tuple[AnswerPart, ...] = ()
+    image: ToolImage | None = None
+    loads: tuple[str, ...] = ()
+
+
+type AnswerHandler = Callable[[Principal, JsonObject], Awaitable[ToolAnswer]]
+
+
+@dataclass(frozen=True)
+class AnswerTool:
+    """A tool the runner serves: its declaration and the handler that answers its calls."""
+
+    declaration: ToolDeclaration
+    handler: AnswerHandler
+
+
+def told_answer(text: str) -> ToolAnswer:
+    """The runner's own text, or a place's, as an answer that succeeded."""
+    return ToolAnswer(text, is_error=False)
+
+
+def told_refusal(text: str) -> ToolAnswer:
+    """The runner's own text as an answer that failed."""
+    return ToolAnswer(text, is_error=True)
+
+
+def loading(tools: tuple[str, ...]) -> ToolAnswer:
+    """The answer that loads the deferred ``tools``: references alone, no text."""
+    return ToolAnswer("", is_error=False, loads=tools)
+
+
+def answer_of(outcome: ToolOutcome) -> ToolAnswer:
+    """What the app answered a call, as it gave it."""
+    return ToolAnswer(outcome.content, outcome.is_error, image=outcome.image, loads=outcome.loads)
+
+
+def words_over_him(words: Iterable[PartialSpeech]) -> ToolAnswer:
+    """The answer of a call that was not sent because people kept talking over him: the words, each with its stamp."""
+    said = tuple(words)
+    return ToolAnswer(told_words(said), is_error=False, parts=tuple(map(held_part, said)))
+
+
+def looked_up(found: Sequence[ToldEntry], result_bytes: int) -> ToolAnswer:
+    """The answer of a lookup: the entries that fit ``result_bytes``, as parts with the stamp they carry."""
+    result = lookup_result(found, result_bytes)
+    return ToolAnswer(result.text, is_error=False, parts=result.entries)
+
+
+def went_on_told(answer: ToolAnswer) -> ToolAnswer:
+    """The answer of a call that went out, which says besides that a sound without words held him and he went on."""
+    return replace(answer, content=f"{answer.content}\n{told_went_on()}")
 
 
 def _own_message(record: OwnMessage, deferred: Deferred) -> TurnMessage | ToolRound:

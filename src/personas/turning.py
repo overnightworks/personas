@@ -11,13 +11,13 @@ from agents.backend import TurnStopped
 from agents.floor import HoldEnding
 from agents.member_outcomes import CallFailure
 from agents.skills import Skill
-from agents.tools import HandTool, ToolDeclaration, ToolOutcome
+from agents.tools import ToolDeclaration, ToolOutcome
 from agents.turn import RejectionCode
 from agents.turn_events import FinalEvent, ToolCallEvent
 from logline import StepTimer
 
 from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, act_outcome, turn_call_bound
-from personas.entries import ActDone, OwnMessage, Room, TurnTold, WentOn, told_words
+from personas.entries import ActDone, OwnMessage, Room, TurnTold, WentOn
 from personas.failures import failure_code, leaves_of, raise_if_cancelled, task_is_being_cancelled
 from personas.held_tools import Calls, HeldTools, HoldBack, ToolLoads, TurnOffer
 from personas.holds import (
@@ -36,19 +36,25 @@ from personas.present import (
     LOAD_TOOLS_DECLARATION,
     NO_SUCH_SKILL_TEXT,
     READ_SKILL_DECLARATION,
+    AnswerTool,
     ListedSkill,
+    ToolAnswer,
+    answer_of,
     held_told,
     listed_skill_named,
     loaded_by,
+    looked_up,
     skill_text,
     told,
+    told_answer,
+    told_refusal,
+    words_over_him,
 )
 from personas.recall import (
     LOOKUPS_SPENT_TEXT,
     RECALL_DECLARATION,
     STORE_DID_NOT_ANSWER_TEXT,
     line_search,
-    lookup_result,
     search_text,
     text_refused_text,
 )
@@ -451,11 +457,13 @@ class Turning:
         """
         deciding = hold.told
         skills, deferred = offered.skills, offered.deferred
-        tools: list[HandTool] = []
+        tools: list[AnswerTool] = []
         bounds: list[int] = []
         lookup = self._remembering.lookup
         if lookup is not None:
-            tools.append(HandTool(RECALL_DECLARATION, partial(self._look, lookup, Calls(lookup.calls), admitted, hold)))
+            tools.append(
+                AnswerTool(RECALL_DECLARATION, partial(self._look, lookup, Calls(lookup.calls), admitted, hold))
+            )
             bounds.append(lookup.calls)
         app_calls = {app.mcp_url: Calls(max_calls) for app, max_calls in self._apps}
         at = self._at(admitted.place)
@@ -463,7 +471,7 @@ class Turning:
         loads = ToolLoads(
             skills, deferred, set(loaded_by(told.messages)), Calls(LOAD_TOOLS_CALLS), hold, self._enter_load
         )
-        tools.extend((HandTool(READ_SKILL_DECLARATION, reading), HandTool(LOAD_TOOLS_DECLARATION, loads.load)))
+        tools.extend((AnswerTool(READ_SKILL_DECLARATION, reading), AnswerTool(LOAD_TOOLS_DECLARATION, loads.load)))
         bounds.extend((READ_SKILL_CALLS, LOAD_TOOLS_CALLS))
         for offer in offered.offers:
             if offer.declarations:
@@ -482,18 +490,18 @@ class Turning:
         bound: TurnBound,
         deciding: TurnHold | None,
         answering: Answering | None,
-    ) -> list[HandTool]:
+    ) -> list[AnswerTool]:
         """The decision tools: decided at the hold when one stands, else answered apart."""
         if deciding is not None:
             return [
-                HandTool(
+                AnswerTool(
                     each,
                     partial(self._holds.decide_told, admitted.place, record, deciding, answering, bound, each.name),
                 )
                 for each in DECISION_DECLARATIONS
             ]
         apart = partial(self._answered_apart, _APART_TEXT if admitted.aloud else _WRITTEN_TURN_TEXT)
-        return [HandTool(each, apart) for each in DECISION_DECLARATIONS]
+        return [AnswerTool(each, apart) for each in DECISION_DECLARATIONS]
 
     def _enter_load(self, app: str, skill: str, tools: tuple[str, ...]) -> None:
         self._mind.tools_loaded(app, skill, tools, self._clock.wall())
@@ -513,12 +521,13 @@ class Turning:
         hold: HoldBack,
         record: TaskRecord,
         at: AppPlace,
-    ) -> list[HandTool]:
+    ) -> list[AnswerTool]:
         """The tools of ``app`` the turn at ``at`` holds; each call is kept with the room of that place."""
         if app.mcp_url == self._app.mcp_url:
-            return [HandTool(each, partial(self._relay, session, each.name, calls, hold, at)) for each in offered]
+            return [AnswerTool(each, partial(self._relay, session, each.name, calls, hold, at)) for each in offered]
         return [
-            HandTool(each, partial(self._relay_elsewhere, app, each.name, calls, hold, record, at)) for each in offered
+            AnswerTool(each, partial(self._relay_elsewhere, app, each.name, calls, hold, record, at))
+            for each in offered
         ]
 
     def _tools_left_out(self, app: AppTarget, count: int) -> None:
@@ -539,16 +548,16 @@ class Turning:
         hold: HoldBack,
         _principal: Principal,
         arguments: JsonObject,
-    ) -> ToolOutcome:
+    ) -> ToolAnswer:
         """Looks up what the agent's own place held before its history: nothing enters the history, and a lookup is
         never held back by what arrived, only by a hold he has not decided."""
         if hold.deciding_first:
-            return ToolOutcome(DECIDING_FIRST_TEXT, is_error=True)
+            return told_refusal(DECIDING_FIRST_TEXT)
         if not calls.take():
-            return ToolOutcome(LOOKUPS_SPENT_TEXT, is_error=True)
+            return told_refusal(LOOKUPS_SPENT_TEXT)
         text = search_text(arguments, lookup.result_bytes)
         if text is None:
-            return ToolOutcome(text_refused_text(lookup.result_bytes), is_error=True)
+            return told_refusal(text_refused_text(lookup.result_bytes))
         search = line_search(
             self._agent.client_id, self._app.mcp_url, admitted.place, admitted.history, text, lookup.result_bytes
         )
@@ -557,8 +566,8 @@ class Turning:
         except Exception as error:
             raise RelayFailed(error) from None
         if found is None:
-            return ToolOutcome(STORE_DID_NOT_ANSWER_TEXT, is_error=True)
-        return ToolOutcome(lookup_result(found, lookup.result_bytes), is_error=False)
+            return told_refusal(STORE_DID_NOT_ANSWER_TEXT)
+        return looked_up(found, lookup.result_bytes)
 
     async def _read_skill(
         self,
@@ -570,25 +579,25 @@ class Turning:
         record: TaskRecord,
         _principal: Principal,
         arguments: JsonObject,
-    ) -> ToolOutcome:
+    ) -> ToolAnswer:
         """Reads a skill this turn listed and enters it into his history, so the next turn tells it as a round. It is
         never held back by what arrived, only by a hold he has not decided; its result tells that he went on as a call's
         does. A skill an app refuses, a name no line holds and a body past a result's bound answer an error and enter
         nothing; a read that fails is a failed call to its app."""
         if hold.deciding_first:
-            return ToolOutcome(DECIDING_FIRST_TEXT, is_error=True)
+            return told_refusal(DECIDING_FIRST_TEXT)
         if not calls.take():
-            return ToolOutcome(_SKILLS_SPENT_TEXT, is_error=True)
+            return told_refusal(_SKILLS_SPENT_TEXT)
         listed = listed_skill_named(skills, arguments)
         if listed is None:
-            return ToolOutcome(NO_SUCH_SKILL_TEXT, is_error=True)
+            return told_refusal(NO_SUCH_SKILL_TEXT)
         app = self._app_at[listed.app]
         read = await self._skill_read(app, listed.skill, app_calls[listed.app], session, hold, record)
-        if isinstance(read, ToolOutcome):
+        if isinstance(read, ToolAnswer):
             return hold.telling_went_on(read)
         if self._skills.entered(app.mcp_url, read) is None:
-            return hold.telling_went_on(ToolOutcome(_SKILL_TOO_LARGE_TEXT, is_error=True))
-        return hold.telling_went_on(ToolOutcome(skill_text(read.body), is_error=False))
+            return hold.telling_went_on(told_refusal(_SKILL_TOO_LARGE_TEXT))
+        return hold.telling_went_on(told_answer(skill_text(read.body)))
 
     async def _skill_read(
         self,
@@ -598,7 +607,7 @@ class Turning:
         session: MemberSession,
         hold: HoldBack,
         record: TaskRecord,
-    ) -> Skill | ToolOutcome:
+    ) -> Skill | ToolAnswer:
         """The skill, read from its app unless it is the app's implicit skill, whose body its listing kept; or the
         result of a read that failed or was refused."""
         if isinstance(skill, Skill):
@@ -612,24 +621,24 @@ class Turning:
                 hold,
                 partial(self._skills.elsewhere, app, skill.uri, record),
             )
-            if isinstance(answer, ToolOutcome):
+            if isinstance(answer, ToolAnswer):
                 return answer
-        return self._skills.skill_of(app, answer) or ToolOutcome(_SKILL_REFUSED_TEXT, is_error=True)
+        return self._skills.skill_of(app, answer) or told_refusal(_SKILL_REFUSED_TEXT)
 
-    async def _answered_apart(  # NOSONAR(S7503) HandToolHandler is async
+    async def _answered_apart(  # NOSONAR(S7503) AnswerHandler is async
         self, text: str, _principal: Principal, _arguments: JsonObject
-    ) -> ToolOutcome:
-        return ToolOutcome(text, is_error=True)
+    ) -> ToolAnswer:
+        return told_refusal(text)
 
-    def _held(self, hold: HoldBack) -> ToolOutcome | None:
+    def _held(self, hold: HoldBack) -> ToolAnswer | None:
         """The result of a call that is not sent, or ``None`` when the call goes on."""
         if hold.deciding_first:
-            return ToolOutcome(DECIDING_FIRST_TEXT, is_error=True)
+            return told_refusal(DECIDING_FIRST_TEXT)
         arrived = hold.holding(self._mind.history)
         if arrived is not None:
-            return ToolOutcome(held_told(arrived), is_error=False)
+            return held_told(arrived)
         if words := hold.said_over_him():
-            return ToolOutcome(told_words(words), is_error=False)
+            return words_over_him(words)
         return None
 
     async def _relay(
@@ -641,15 +650,15 @@ class Turning:
         at: AppPlace,
         _principal: Principal,
         arguments: JsonObject,
-    ) -> ToolOutcome:
+    ) -> ToolAnswer:
         if (held := self._held(hold)) is not None:
             return held
         if not calls.take():
-            return ToolOutcome(_CALL_BOUND_TEXT, is_error=True)
+            return told_refusal(_CALL_BOUND_TEXT)
         sent = await _sent(
             hold, self._recorded_as_act(self._app, at, name, arguments, self._invoke(session, name, arguments))
         )
-        return hold.telling_went_on(sent)
+        return hold.telling_went_on(answer_of(sent))
 
     async def _invoke(self, session: MemberSession, name: str, arguments: JsonObject) -> ToolOutcome:
         await self._renew_token()
@@ -665,11 +674,11 @@ class Turning:
         at: AppPlace,
         _principal: Principal,
         arguments: JsonObject,
-    ) -> ToolOutcome:
+    ) -> ToolAnswer:
         if (held := self._held(hold)) is not None:
             return held
         if not calls.take():
-            return ToolOutcome(_CALL_BOUND_TEXT, is_error=True)
+            return told_refusal(_CALL_BOUND_TEXT)
         answer = await self._asked_elsewhere(
             app,
             calls,
@@ -682,20 +691,20 @@ class Turning:
                 self._sessions.ask_elsewhere(app, lambda session: session.invoke(name, arguments), record),
             ),
         )
-        return hold.telling_went_on(answer)
+        return hold.telling_went_on(answer if isinstance(answer, ToolAnswer) else answer_of(answer))
 
     async def _asked_elsewhere[Answer](
         self, app: AppTarget, calls: Calls, hold: HoldBack, asking: Callable[[], Awaitable[Answer | CallFailure]]
-    ) -> Answer | ToolOutcome:
+    ) -> Answer | ToolAnswer:
         """What a call to another app answers, or the error result of a call it refuses or that failed. An app whose
         calls are closed is sent nothing; a failed call closes them for the rest of the turn."""
         if calls.closed:
-            return ToolOutcome(_CALL_BOUND_TEXT, is_error=True)
+            return told_refusal(_CALL_BOUND_TEXT)
         answer = await _sent(hold, asking())
         if isinstance(answer, CallFailure):
             calls.close()
             self._report(failure_event(app), failure_code(answer), app, answer)
-            return ToolOutcome(APP_FAILED_TEXT, is_error=True)
+            return told_refusal(APP_FAILED_TEXT)
         return answer
 
     async def _recorded_as_act[Answer: ToolOutcome | CallFailure](
