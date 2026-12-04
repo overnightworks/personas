@@ -317,9 +317,8 @@ An entry has its app and the time he took it (`at`), and is one of:
   `not_enabled`) after one, `unavailable` after any failure.
 - TURNS-111: A cancelled turn states again what the last turn end in this seat stated, that his turns answer when none
   did; at a seat he no longer holds nothing is stated, the runner's stop included.
-- TURNS-112: A turn the runner's stop cuts states again what the last turn end in this seat stated, that his turns
-  answer when none did, on a session of its own within the first half of `cancel_margin_seconds`; his last write takes
-  the second half.
+- TURNS-112: A turn the runner's stop cuts restates the last turn end in this seat, that his turns answer when none
+  did, on its own session within the first half of `cancel_margin_seconds`; his last write takes the second half.
 - TURNS-113: A stop statement the app has not answered within the first half of `cancel_margin_seconds` is cut and kept
   as unanswered with the cancelled code, which the last write keeps.
 - TURNS-114: One app's statements go out in order, so a turn's thinking never overtakes the end of the turn before it.
