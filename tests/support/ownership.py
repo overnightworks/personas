@@ -7,9 +7,10 @@ from dataclasses import dataclass, field
 from itertools import takewhile
 from typing import TYPE_CHECKING
 
-from personas.entries import Entry, HistoryDelta, KeptHistory, KeptTurns
+from personas.entries import Entry, HistoryDelta, KeptHistory, KeptTurns, UntoldEntry
 from personas.failures import StaleGenerationError
 from personas.ownership import taken_over
+from tests.support.hopin import LIMIT_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -29,6 +30,14 @@ class KeptHistories:
     generations: dict[str, int] = field(default_factory=dict[str, int])
     written: list[tuple[str, HistoryDelta]] = field(default_factory=list[tuple[str, HistoryDelta]])
     turns: dict[str, KeptTurns] = field(default_factory=dict[str, KeptTurns])
+    _wrote: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
+
+    async def until_written(self, holds: Callable[[], bool]) -> None:
+        """Returns once ``holds`` is true after a write, or at once when it already is."""
+        async with asyncio.timeout(LIMIT_SECONDS):
+            while not holds():
+                self._wrote.clear()
+                await self._wrote.wait()
 
     def entries(self) -> list[Entry]:
         """Every entry written, in order."""
@@ -39,6 +48,16 @@ class KeptHistories:
         return [
             (delta.kept_first + offset, entry) for _, delta in self.written for offset, entry in enumerate(delta.kept)
         ]
+
+    def untold(self) -> list[tuple[int, UntoldEntry]]:
+        """Every decision written for the record, in order, with the position it was handed; one handed again is
+        listed once, as the record keeps it."""
+        positioned = {
+            delta.untold_first + offset: decision
+            for _, delta in self.written
+            for offset, decision in enumerate(delta.untold)
+        }
+        return sorted(positioned.items())
 
     async def take_over(self, client_id: str) -> int:
         self.generations[client_id] = self.generations.get(client_id, 0) + 1
@@ -54,6 +73,7 @@ class KeptHistories:
             self.written.append((client_id, delta))
             self.kept[client_id] = _kept_after(self.kept.get(client_id, NOTHING_KEPT), delta)
         self.turns[client_id] = turns
+        self._wrote.set()
 
 
 def _kept_after(kept: KeptHistory, delta: HistoryDelta) -> KeptHistory:

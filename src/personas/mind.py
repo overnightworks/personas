@@ -77,7 +77,7 @@ if TYPE_CHECKING:
 
     from personas.decision import Checkpoint
     from personas.due import Due
-    from personas.entries import Entry, History, Occasion, TurnTold
+    from personas.entries import Entry, History, Occasion, TurnTold, UntoldEntry
     from personas.present import Present
 
 
@@ -104,6 +104,8 @@ class Mind:
         self._keeping_record = keeping_record
         self._unrecorded_first = present.history.left_out
         self._unrecorded = present.history.entries if keeping_record else ()
+        self._untold_first = 0
+        self._untold: tuple[UntoldEntry, ...] = ()
         self._changed = asyncio.Event()
         self._changes = 0
         self._written_changes = 0
@@ -151,6 +153,23 @@ class Mind:
         if self._keeping_record:
             self._unrecorded = self._unrecorded[through - self._unrecorded_first :]
             self._unrecorded_first = through
+
+    def decided(self, decision: UntoldEntry) -> None:
+        """He made a decision no turn is told: it waits for the record to keep it, and no history ever holds it. Without
+        a record it is dropped."""
+        if self._keeping_record:
+            self._untold = (*self._untold, decision)
+            self._change()
+
+    def untold(self) -> tuple[int, tuple[UntoldEntry, ...]]:
+        """The decisions made and not yet kept in the record, the position of the first of them among all his mind
+        made and the decisions: a position names a decision for as long as his mind lives."""
+        return self._untold_first, self._untold
+
+    def untold_recorded(self, through: int) -> None:
+        """The record keeps every decision before the position ``through`` now."""
+        self._untold = self._untold[through - self._untold_first :]
+        self._untold_first = through
 
     def sentences_released(
         self, at: AppPlace, texts: Iterable[str], bound: float, allowed: float, *, replacing: bool

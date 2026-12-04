@@ -47,6 +47,8 @@ if TYPE_CHECKING:
     from agents.member import PlaceRef
     from agents.turn import JsonObject
 
+    from personas.entries import UntoldEntry
+
 
 def _revision_key(view: ViewSeen) -> tuple[str, PlaceRef, int]:
     return view.app, view.place, view.view.revision
@@ -131,18 +133,26 @@ def answered_into(present: Present, turn: TurnTold) -> Present:
 
 
 def history_delta(
-    written: Present, current: Present, kept_first: int = 0, kept: tuple[Entry, ...] = ()
+    written: Present,
+    current: Present,
+    kept_first: int = 0,
+    kept: tuple[Entry, ...] = (),
+    untold_first: int = 0,
+    untold: tuple[UntoldEntry, ...] = (),
 ) -> HistoryDelta | None:
     """What ``current`` gained and lost since ``written``, an earlier value of the same present that the store holds,
-    and the entries to keep in the record from the ordinal ``kept_first``; ``None`` when nothing. What entered and left
-    again between the two is never written to the history, and is kept."""
+    the entries to keep in the record from the ordinal ``kept_first`` and the decisions to keep beside them from the
+    position ``untold_first``; ``None`` when nothing. What entered and left again between the two is never written to
+    the history, and is kept."""
     first = max(written.history.taken, current.history.left_out)
     first_told = max(written.answered, current.told_left_out)
     entries = current.history.entries[first - current.history.left_out :]
     told = current.told[first_told - current.told_left_out :]
-    if not entries and not told and not kept and current.history.left_out == written.history.left_out:
+    if not (entries or told or kept or untold) and current.history.left_out == written.history.left_out:
         return None
-    return HistoryDelta(first, entries, first_told, told, current.history.left_out, kept_first, kept)
+    return HistoryDelta(
+        first, entries, first_told, told, current.history.left_out, kept_first, kept, untold_first, untold
+    )
 
 
 def present_of(kept: KeptHistory) -> Present:

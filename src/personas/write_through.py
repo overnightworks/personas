@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Final, NoReturn
 
 from personas.decision import backoff_delay
 from personas.due import kept_turns, pause_deadline
@@ -17,11 +17,14 @@ if TYPE_CHECKING:
     from personas.mind import Mind
     from personas.ownership import Owned
 
+STATEMENTS_SHARE_OF_STOP: Final = 0.5
+"""The first half of the stop's margin, in which his statements run; his last write takes the second."""
+
 
 class WriteThrough:
-    """Writes what his present gained and how his turns changed, after each change of his mind, with the entries his
-    mind holds that the record does not keep yet. A write the store could not take is reported once per outage and
-    retried after a backoff, with whatever changed meanwhile; a write the fence refused raises
+    """Writes what his present gained and how his turns changed, after each change of his mind, with the entries and
+    the decisions his mind holds that the record does not keep yet. A write the store could not take is reported once
+    per outage and retried after a backoff, with whatever changed meanwhile; a write the fence refused raises
     ``StaleGenerationError`` and one that reuses an ordinal of the record raises ``OrdinalReusedError``, each of which
     stops him on this pod."""
 
@@ -36,6 +39,7 @@ class WriteThrough:
         self._written_turns: KeptTurns = owned.history.turns
         self._paused = (mind.turn_state().turns.not_before, owned.history.turns.paused_until)
         self._stop_deadline: float | None = None
+        self._statements_deadline: float | None = None
 
     async def run(self) -> NoReturn:
         failures = 0
@@ -65,22 +69,34 @@ class WriteThrough:
             clock = self._boundaries.clock
             paused_until = pause_deadline(state.turns.not_before, clock.now(), clock.wall())
         kept_first, kept = self._mind.unrecorded()
-        delta = history_delta(self._written, present, kept_first, kept)
+        untold_first, untold = self._mind.untold()
+        delta = history_delta(self._written, present, kept_first, kept, untold_first, untold)
         turns = kept_turns(state, paused_until)
         if delta is not None or turns != self._written_turns:
             await self._owned.write(delta, turns)
             self._written, self._written_turns = present, turns
             self._paused = (state.turns.not_before, paused_until)
             self._mind.recorded(kept_first + len(kept))
+            self._mind.untold_recorded(untold_first + len(untold))
         self._mind.written(changes)
 
     def stopping(self, margin_seconds: float) -> None:
-        """His stop begins now; it has ``margin_seconds`` to end."""
-        self._stop_deadline = self._boundaries.clock.now() + margin_seconds
+        """His stop begins now; it has ``margin_seconds`` to end: his statements run in the first half, his last write
+        takes the second."""
+        now = self._boundaries.clock.now()
+        self._stop_deadline = now + margin_seconds
+        self._statements_deadline = now + margin_seconds * STATEMENTS_SHARE_OF_STOP
 
     def seconds_left_to_stop(self) -> float:
         assert self._stop_deadline is not None  # noqa: S101 - a stop begins before the agent's task is cancelled
-        return max(0.0, self._stop_deadline - self._boundaries.clock.now())
+        return self._seconds_until(self._stop_deadline)
+
+    def seconds_left_for_statements(self) -> float:
+        assert self._statements_deadline is not None  # noqa: S101 - a stop begins before the agent's task is cancelled
+        return self._seconds_until(self._statements_deadline)
+
+    def _seconds_until(self, deadline: float) -> float:
+        return max(0.0, deadline - self._boundaries.clock.now())
 
     async def flush_on_stop(self) -> None:
         """Writes what the stop cut off, within what is left of its margin; a write the time or the store did not take

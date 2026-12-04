@@ -56,7 +56,7 @@ from personas.decision import (
 )
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines, view_taken
-from personas.failures import NETWORK_FAILURE_CODE, failure_code, failure_reason, leaves_of, raise_if_cancelled
+from personas.failures import failure_code, failure_reason, leaves_of, raise_if_cancelled
 from personas.remembering import LineStore, Remembering
 from personas.reporting import (
     LOG,
@@ -188,7 +188,7 @@ class AgentLoop:
             self._report_dropped,
             self._remembering,
         )
-        self._turn_states = TurnStates(self._renew_token, self._report, app.call_seconds)
+        self._turn_states = TurnStates(self._renew_token, self._report, app, mind, boundaries.clock)
         self._token = NO_TOKEN
         self._memory = Memory()
         self._failures = 0
@@ -743,11 +743,7 @@ class AgentLoop:
         self._turn_states.restate_at_stop()
         if self._turn_states.nothing_queued():
             return
-        try:
-            async with asyncio.timeout(seconds):
-                await self._state_on_own_session(self._turn_states.state_queued)
-        except TimeoutError:
-            self._report(Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)
+        await self._turn_states.state_within(seconds, self._state_on_own_session(self._turn_states.state_queued))
 
     async def _state_on_own_session(self, state: Callable[[MemberSession], Awaitable[None]]) -> None:
         """States on a session of its own, outside the loop's; a failure to open it is logged as a failed statement."""

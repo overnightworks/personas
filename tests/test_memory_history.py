@@ -28,7 +28,7 @@ from personas.entries import (
     stored_entry,
 )
 from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreDefect
-from personas.memory import PostgresHistoryStore, PostgresMemory
+from personas.memory import PostgresMemory
 from tests.support.history import (
     APP,
     LATER,
@@ -43,8 +43,6 @@ from tests.support.history import (
 from tests.support.postgres import kept_record, run_sql, uncommitted_behind_a_lock, until_a_statement_waits
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-
     from personas.config import DatabaseTarget
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
@@ -52,13 +50,6 @@ pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 AGENT = "agent-mozart"
 OTHER_AGENT = "agent-ada"
 LIMIT_SECONDS = 10
-
-
-@pytest.fixture
-async def histories(database: DatabaseTarget) -> AsyncIterator[PostgresHistoryStore]:
-    store = PostgresHistoryStore(database)
-    yield store
-    await store.close()
 
 
 def a_turn(through: int, minutes: int = 0) -> TurnTold:

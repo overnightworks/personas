@@ -652,14 +652,22 @@ def turn_invalid(place: PlaceRef, standings: tuple[Standing, ...]) -> bool:
     return not any(standing.place == place and standing.state is StandingState.ACTIVE for standing in standings)
 
 
+def unanswered_request(failure: CallFailure | None, *, cut: bool) -> Unanswered:
+    """What a request that ended without an answer leaves in the record: the cancelled code where it was ``cut`` in
+    flight or ended by a cancel with no failure, else the failure's code."""
+    if cut or failure is None:
+        return Unanswered(TURN_CANCELLED_CODE)
+    return Unanswered(failure_code(failure))
+
+
 def _unanswered(ended: BaseException, *, cancelling: bool) -> Unanswered | None:
     """The outcome of a request that ended without an answer. A cancellation can come out of a request as a failure,
     so any ending while cancelling is a request cut in flight. Without a cancel a failure is told by its code, and any
     other error is a defect, which records nothing."""
     if cancelling:
-        return Unanswered(TURN_CANCELLED_CODE)
+        return unanswered_request(None, cut=True)
     if isinstance(ended, CallFailure):
-        return Unanswered(failure_code(ended))
+        return unanswered_request(ended, cut=False)
     return None
 
 

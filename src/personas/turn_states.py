@@ -11,18 +11,26 @@ from agents.member import SetTurnStateArguments
 from agents.member_outcomes import CallFailure
 from agents.turn import StopOutcome
 
-from personas.decision import answers_unknown_tool, sync_seat_ends, turn_end_state
-from personas.failures import failure_reason, within_call_time
+from personas.decision import (
+    answers_unknown_tool,
+    sync_seat_ends,
+    turn_end_state,
+    unanswered_request,
+)
+from personas.entries import TurnStateStated, Unanswered
+from personas.failures import NETWORK_FAILURE_CODE, failure_reason, task_is_being_cancelled, within_call_time
 from personas.reporting import Event
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Coroutine
 
     from agents.mcp_client import MemberSession
-    from agents.member import PlaceRef, Standing
+    from agents.member import PlaceRef, SetTurnStateRefusal, Standing
 
+    from personas.clock import Clock
     from personas.config import AppTarget
     from personas.decision import TurnEnding
+    from personas.mind import Mind
 
 
 @dataclass(frozen=True)
@@ -48,15 +56,21 @@ class TurnStates:
     Once the loop has stopped taking turns in the app, each held seat is stated ``unavailable``. Then, and after a
     session that ended with a statement failed or in flight, the next full pass states each held seat's last turn end
     again; his stop does so only for such a session, and only while ``unavailable`` does not stand.
+
+    Each statement sent is handed to his mind, whatever came of it: the app took it, refused it, or gave no answer.
     """
 
     def __init__(
         self,
         renew_token: Callable[[], Awaitable[None]],
         report: Callable[[Event, str | None, AppTarget | None, CallFailure | None], None],
-        call_seconds: float,
+        app: AppTarget,
+        mind: Mind,
+        clock: Clock,
     ) -> None:
-        self._call_seconds = call_seconds
+        self._app = app
+        self._mind = mind
+        self._clock = clock
         self._renew_token = renew_token
         self._report = report
         self._seat_ends: dict[PlaceRef, StopOutcome | None] = {}
@@ -141,6 +155,22 @@ class TurnStates:
         while not self._queue.empty():
             await self._send(session, self._queue.get_nowait())
 
+    async def state_within(self, seconds: float, stating: Coroutine[object, object, None]) -> None:
+        """Runs ``stating`` for at most ``seconds``; a statement not answered by then is cut and logged once. What
+        ``stating`` raised is raised even when a cancel reaches the wait after it, which the cancel would lose."""
+        stating_task = asyncio.create_task(stating)
+        giving_up = asyncio.create_task(self._clock.sleep(seconds))
+        try:
+            await asyncio.wait({stating_task, giving_up}, return_when=asyncio.FIRST_COMPLETED)
+            if not stating_task.done():
+                self._report(Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE, None, None)
+        finally:
+            stating_task.cancel()
+            giving_up.cancel()
+            await asyncio.gather(stating_task, giving_up, return_exceptions=True)
+            if not stating_task.cancelled() and (error := stating_task.exception()) is not None:
+                raise error
+
     async def state_unavailable(self, session: MemberSession) -> None:
         """Sends what is queued, then ``unavailable`` at each held seat until the app does not answer one, on a session
         the loop opened while it does not take turns in the app."""
@@ -162,17 +192,26 @@ class TurnStates:
         if statement.place in self._unserved:
             return True
         try:
-            async with within_call_time(self._call_seconds):
+            async with within_call_time(self._app.call_seconds):
                 await self._renew_token()
                 refusal = await session.set_turn_state(statement)
+        except asyncio.CancelledError:
+            self._kept(statement, unanswered_request(None, cut=True))
+            raise
         except CallFailure as failure:
-            if session is self._ended_session:
+            lost = session is self._ended_session
+            self._kept(statement, unanswered_request(failure, cut=lost or task_is_being_cancelled()))
+            if lost:
                 self._report(Event.TURN_STATE_LOST, None, None, None)
                 return False
             if answers_unknown_tool(failure):
                 self._unserved.add(statement.place)
             self._report(Event.TURN_STATE_FAILED, failure_reason(failure), None, failure)
             return False
+        self._kept(statement, refusal)
         if refusal is not None:
             self._report(Event.TURN_STATE_FAILED, refusal.value, None, None)
         return True
+
+    def _kept(self, statement: SetTurnStateArguments, outcome: SetTurnStateRefusal | Unanswered | None) -> None:
+        self._mind.decided(TurnStateStated(self._app.mcp_url, statement, outcome, self._clock.wall()))

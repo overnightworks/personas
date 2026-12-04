@@ -81,6 +81,9 @@ KEPT_ENTRIES: Final = Table(
     Column("own", Boolean),
     Column("speaker", Text),
     Column("entry", JSONB),
+    # The owner's generation and the position among the decisions his mind took under it, of a decision no turn is told.
+    Column("owner_generation", BigInteger),
+    Column("untold_seq", BigInteger),
     *_stamp_columns(),
 )
 ANSWERED_TURNS: Final = Table(
