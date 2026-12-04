@@ -518,8 +518,9 @@ async def test_a_keep_the_database_ends_with_a_serialization_failure_leaves_as_a
         "CREATE TRIGGER fail_serialization BEFORE INSERT ON lines FOR EACH ROW EXECUTE FUNCTION fail_serialization()",
     )
     ada, bo = two_people()
+    reading = a_read_in(a_visit(VISIT), a_circle_of(ada, bo))
 
     with pytest.raises(StoreUnavailable) as ended:
-        await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
+        await store.keep(reading)
 
     assert ended.value.code == STORE_CONFLICT_CODE
