@@ -1,8 +1,0 @@
-claim_id = "564c7a82d975467d83f3b0229d24065c"
-agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
-role = "builder"
-base = "bc3dd9b62db8ce2f97ec80930af3b8fd4e8c2963"
-branch = "claude/issue-442-a-place-nobody-uses-any-more-keeps-an-ag"
-scope = ["docs/log.md", "quality/baseline.toml", "src/personas/decision.py", "src/personas/failures.py", "src/personas/holds.py", "src/personas/loop.py", "src/personas/mind.py", "src/personas/reporting.py", "src/personas/skill_reads.py", "src/personas/tool_lists.py", "src/personas/turn_states.py", "src/personas/turning.py", "src/personas/voice.py", "tests/support/history.py", "tests/support/hopin.py", "tests/support/hopin_places.py", "tests/test_decision.py", "tests/test_decision_busy.py", "tests/test_loop.py", "tests/test_loop_acts.py", "tests/test_loop_busy.py", "tests/test_loop_held.py", "tests/test_loop_hold.py", "tests/test_loop_lifecycle.py", "tests/test_loop_memory.py", "tests/test_loop_skill_block.py", "tests/test_loop_turn.py", "tests/test_loop_turn_ended.py", "tests/test_loop_turn_reach.py", "tests/test_loop_turn_state.py", "tests/test_loop_turn_steps.py", "tests/test_loop_turns.py", "tests/test_loop_voice_end.py", "tests/test_mind.py", "tests/test_reporting.py", "tests/test_tokens.py"]
-opened_commit = "21779551ac1b83476066af65ec79fe17550ba357"
-whole_reason = "The busy decision, the mind's cross-app holdings it reads and the loop's report of it name one holding place end to end; a part alone logs nothing."
