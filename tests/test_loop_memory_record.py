@@ -13,7 +13,7 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member_party import PartyKind
 
-from personas.memory import PostgresLineStore
+from personas.memory import PostgresHistoryStore, PostgresLineStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from tests.support.app_driving import settled, shows, waits
@@ -229,3 +229,31 @@ async def test_no_account_reaches_a_log_line_in_a_stamped_run_of_a_turn_and_a_ke
 
     logged = formatted(caplog.get_records("call"))
     assert not any(each in logged for each in people.all())
+
+
+async def test_each_statement_a_turn_stated_is_kept_once_as_a_turn_state_and_listed_by_its_kind(
+    runner, postgres_histories, lines, database
+):
+    """TURNS-109."""
+    runner.histories = postgres_histories
+    runner.remember_in(lines, memory_target())
+    runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(runner)
+
+    await a_turn(runner, 1)
+    await runner.reports.until_a_turn_completed()
+    await postgres_histories.until_written(
+        lambda: len([row for row in kept_record(database, "kind") if row == ("turn_state",)]) >= 2
+    )
+
+    rows = sorted(kept_record(database, "kind, untold_seq, ordinal"))
+    assert [(kind, seq, ordinal) for kind, seq, ordinal in rows if kind == "turn_state"] == [
+        ("turn_state", 0, None),
+        ("turn_state", 1, None),
+    ]
+    store = PostgresHistoryStore(database)
+    try:
+        kept = await store.kept_records(None)
+    finally:
+        await store.close()
+    assert [(each.kind, each.entries) for each in kept if each.kind == "turn_state"] == [("turn_state", 2)]

@@ -230,13 +230,6 @@ async def test_no_line_text_speaker_or_password_reaches_a_log_line_of_a_sweep(ru
 AGENT = "agent-mozart"
 
 
-@pytest.fixture
-async def histories(database: DatabaseTarget) -> AsyncIterator[PostgresHistoryStore]:
-    kept = PostgresHistoryStore(database)
-    yield kept
-    await kept.close()
-
-
 async def recorded_days_ago(histories: PostgresHistoryStore, now, *days_ago: float, left_out: int = 0) -> None:
     """The record takes one sentence per age, each as old as given, while his history drops the first ``left_out``."""
     entries = tuple(a_sentence(text=f"sentence {age}", at=now - timedelta(days=age)) for age in days_ago)

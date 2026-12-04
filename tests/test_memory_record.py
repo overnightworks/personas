@@ -24,6 +24,7 @@ from personas.entries import (
     Room,
     SaidAloud,
     ToldEntry,
+    UntoldEntry,
     ViewSeen,
     Visit,
     stamp_of,
@@ -33,6 +34,7 @@ from personas.failures import STORE_CONFLICT_CODE, StoreDefect, StoreUnavailable
 from personas.memory import LINES_PER_KEEP, PostgresHistoryStore, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
+from tests.support.history import a_statement
 from tests.support.memory_search import (
     AGENT,
     APP,
@@ -69,13 +71,6 @@ pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 @pytest.fixture
 async def store(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
     kept = PostgresLineStore(database)
-    yield kept
-    await kept.close()
-
-
-@pytest.fixture
-async def histories(database: DatabaseTarget) -> AsyncIterator[PostgresHistoryStore]:
-    kept = PostgresHistoryStore(database)
     yield kept
     await kept.close()
 
@@ -119,11 +114,18 @@ def a_line_of(seq: int, text: str, *, hours: float = 1, generation: str = VISIT)
 
 
 async def recorded(
-    histories: PostgresHistoryStore, *entries: ToldEntry, client_id: str = AGENT, first: int = 0
+    histories: PostgresHistoryStore,
+    *entries: ToldEntry,
+    client_id: str = AGENT,
+    first: int = 0,
+    decisions: tuple[UntoldEntry, ...] = (),
 ) -> None:
-    """The record takes these entries at the ordinals from ``first``, as his history took them."""
+    """The record takes these entries at the ordinals from ``first``, as his history took them, and the decisions of
+    his that no turn is told."""
     generation = await histories.take_over(client_id)
-    delta = HistoryDelta(first, tuple(entries), 0, (), 0, kept_first=first, kept=tuple(entries))
+    delta = HistoryDelta(
+        first, tuple(entries), 0, (), 0, kept_first=first, kept=tuple(entries), untold_first=0, untold=decisions
+    )
     await histories.write(client_id, generation, delta, NO_TURNS_KEPT)
 
 
@@ -645,3 +647,14 @@ async def test_a_keep_the_database_ends_with_a_serialization_failure_leaves_as_a
         await store.keep(reading)
 
     assert ended.value.code == STORE_CONFLICT_CODE
+
+
+async def test_a_search_gives_the_entries_of_the_room_without_the_statements_he_made_there_and_raises_nothing(
+    store, histories
+):
+    """TURNS-40, TURNS-88."""
+    sentence = a_sentence_of("Guten Morgen", hours=2)
+    statement = a_statement(app=APP, place=CALL_ROOM, at=hours_in(1))
+    await recorded(histories, sentence, decisions=(statement,))
+
+    assert await store.search(a_search()) == (sentence,)

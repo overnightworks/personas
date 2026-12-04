@@ -72,9 +72,10 @@ flowchart LR
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
 - **Decisions** (`entries` <- `recall` <- `speech` <- `decision` <- `present` <- `due`) are pure: no process, network or
   clock. `config.py` alone owns the TOML's fields and refusals.
-- **The stores** (`memory.py`, its migrations in `src/personas/migrations`, `tables.py` for the schema they read
-  and `people.py` for the one owner of the `people` table) are the history store, always, and the line store
-  with `[memory]`; `sweep.py` removes old lines.
+- **The stores** (`memory.py`, its migrations in `src/personas/migrations`, `tables.py` for the schema they read,
+  `record_search.py` for the record lookup's SQL, `record_words.py` for the words of a row it matches and
+  `people.py` for the one owner of the `people` table) are the history store, always, and the line store with
+  `[memory]`; `sweep.py` removes old lines. Only `locks.py`, for ownership's advisory locks, holds SQL beside them.
 - **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the log, the ready
   marker (`readiness.py`) and the stores, each behind a narrow port so the loop is driven with scripted ones.
 - **Characters** (`src/characters/<name>.md`) are the agents' persona files, shipped in the image. Their
@@ -142,7 +143,7 @@ release path is in [the release runbook](runbooks/release.md).
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
 | `lines`, with `[memory]` | nothing is written or read: its rows were copied into the record, and a release before the fold may still write it during a rollout | a sweep past `keep_days`, or `memory erase`, until a later release drops it |
-| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, and every line no turn was told, each with its app, place and visit, and a line's or view's party records by `people` id; `recall` finds by words in it what his history no longer holds | a sweep past `keep_days` once his history no longer holds it, or `memory erase` |
+| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, and every line no turn was told, each with its app, place and visit, and a line's or view's party records by `people` id, and every `set_turn_state` stated for him with its arguments and the app's refusal or failure code (`turn_state`), which no history holds and no turn is told, with no ordinal, under his generation and its position among those his mind took, so one handed over again is kept once; `recall` finds by words in it what his history no longer holds | a sweep past `keep_days` once his history no longer holds it, or `memory erase` |
 | `people`, with `[memory]` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | `memory erase` |
 | `read_marks`, with `[memory]` | for each place he read, its visit and the highest line seq kept of it | a new visit replaces it; it stays across `memory erase` and the sweep |
 

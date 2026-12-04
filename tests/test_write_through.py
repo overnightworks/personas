@@ -8,7 +8,8 @@ from personas.entries import KeptHistory, KeptLine
 from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailable
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken
-from tests.support.call import PLACE_ID, restarted_in_the_call
+from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.gateway import Gateway, says
 from tests.support.history import REMARK, said
 from tests.support.ownership import KeptHistories
 from tests.support.store import ScriptedStore
@@ -22,10 +23,15 @@ class HistoriesDownOnce(KeptHistories):
     failed = False
 
     async def write(self, client_id, generation, delta, turns) -> None:
-        if not self.failed and delta is not None and delta.entries:
+        if not self.failed and delta is not None and (delta.entries or delta.untold):
             self.failed = True
             raise StoreUnavailable(STORE_UNREACHABLE_CODE)
         await super().write(client_id, generation, delta, turns)
+
+
+def decisions(runner) -> list[int]:
+    """The position of each decision handed to the record, once however often it was handed."""
+    return [position for position, _ in runner.histories.untold()]
 
 
 def texts(recorded) -> list[str]:
@@ -75,3 +81,18 @@ async def test_the_first_write_after_a_load_hands_the_store_every_entry_the_load
 
     assert runner.histories.recorded()[:2] == [(4, held[0]), (5, held[1])]
     assert texts(runner.histories.recorded()) == ["kept before", "also", REMARK]
+
+
+async def test_a_decision_the_store_did_not_take_is_handed_again_with_the_next_write_and_kept_once(runner):
+    """TURNS-109."""
+    runner.histories = HistoriesDownOnce()
+    runner.remember_in(ScriptedStore())
+    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+    await restarted_in_the_call(runner)
+
+    say_in_the_call(runner, ADDRESSED)
+    await runner.reports.until(Event.STORE_RESUMED)
+    await runner.reports.until_a_turn_completed()
+    await runner.histories.until_written(lambda: len(decisions(runner)) >= 2)
+
+    assert decisions(runner) == [0, 1]

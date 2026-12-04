@@ -21,7 +21,7 @@ from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTE
 from tests.support.openers import ClosingHold, opener_whose_close_adds_a_late_answer, opener_whose_request_raises
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
-from tests.support.voice import a_turn_whose_speak_is_in_flight
+from tests.support.voice import a_turn_whose_speak_is_in_flight, gated
 from tests.support.wire import hangs, hangs_once_entered, lost_on_demand
 
 if TYPE_CHECKING:
@@ -133,6 +133,7 @@ async def test_while_a_cancelled_turn_still_unwinds_a_new_addressed_line_starts_
 
 async def test_a_runner_cancelled_during_a_turn_ends_cancelled_and_reports_nothing_for_the_turn(runner):
     await a_turn_in_its_first_round(runner)
+    gated(runner)
 
     runner.task.cancel()
 
