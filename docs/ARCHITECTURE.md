@@ -70,12 +70,15 @@ flowchart LR
 - **The model gate** (`model_gate.py`) is the one place the model is reached: it builds each request from the persona
   and a `Told` and runs it on a backend of its own, for a turn and for the round beside a hold, so no other module holds
   a backend, a `Turn`, a `TurnRequest`, a `HandTool` or a `ToolOutcome`. A `Told` (`present.py`) is what a request
-  tells after the persona: the rendered messages, the parts of people's words they hold, each with its stamp, and where
-  the turn's own span ends. Only `present.told` builds one, from the history, the turn and the runner's own message
+  tells after the persona: the rendered messages, the parts of people's words and views they hold (each entry of the
+  history it tells, and what was said over him), each with its stamp, and where the turn's own span ends. Only `present.told` builds one, from the history, the turn and the runner's own message
   records (`entries.py`: that he went on, the standing of a hold with what was said over him as parts, the skills he
   read and the tools he loaded). A tool answers with a `ToolAnswer` (`present.py`) in the same way: its content, and
   the parts of people's words it holds with their stamps (what was said over him, the entries a held call tells, a
-  lookup's hits); only the builders of `present.py` make one and the gate renders it as the backend's outcome.
+  lookup's hits); only the builders of `present.py` make one and the gate renders it as the backend's outcome. The
+  gate alone says whose words and views a request held (`derived_from`): `present.derived_from` reads the stamp of
+  every part, and the gate keeps the union over the request's `Told` and every answer it has shown, which each handler
+  and each reader of the request's events gets as it was when the model made its call or said its sentence.
 - **A sender** (`voice.py`) is a task of the loop's serving group at each place where a turn spoke, on the loop's
   session: it sends the record's unsent sentences to `speak`, one request at a time, also after the turn, and
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
@@ -153,7 +156,7 @@ release path is in [the release runbook](runbooks/release.md).
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
 | `lines`, with `[memory]` | nothing is written or read: its rows were copied into the record, and a release before the fold may still write it during a rollout | a sweep past `keep_days`, or `memory erase`, until a later release drops it |
-| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, and every line no turn was told, each with its app, place and visit, and a line's or view's party records by `people` id, and every `set_turn_state` stated for him with its arguments and the app's refusal or failure code (`turn_state`), every `continue_speaking` and `stop_speaking` sent for him with its hold, line, style and the app's answer or failure code (`hold_decision`) and every lookup of his with its text and the ids of the rows its result showed, or its refusal (`lookup`), which no history holds and no turn is told, with no ordinal, under his generation and its position among those his mind took, so one handed over again is kept once; `recall` finds by words in it what his history no longer holds | a sweep past `keep_days` once his history no longer holds it, or `memory erase` |
+| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, and every line no turn was told, each with its app, place and visit, and a line's or view's party records by `people` id, and a call's, a sentence's, a lookup's and a hold decision's `derived_from` (a list of `people` ids, or null), and every `set_turn_state` stated for him with its arguments and the app's refusal or failure code (`turn_state`), every `continue_speaking` and `stop_speaking` sent for him with its hold, line, style and the app's answer or failure code (`hold_decision`) and every lookup of his with its text and the ids of the rows its result showed, or its refusal (`lookup`), which no history holds and no turn is told, with no ordinal, under his generation and its position among those his mind took, so one handed over again is kept once; `recall` finds by words in it what his history no longer holds | a sweep past `keep_days` once his history no longer holds it, or `memory erase` |
 | `people`, with `[memory]` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | `memory erase` |
 | `read_marks`, with `[memory]` | for each place he read, its visit and the highest line seq kept of it | a new visit replaces it; it stays across `memory erase` and the sweep |
 
@@ -183,7 +186,18 @@ what was kept before stays until `memory erase`. No picture byte is kept anywher
 A line, and a view revision, is kept with who was there as the app gave it: who spoke, whom it reached, who
 was present and whose relayed call made it, each unknown where the app gave none; a call and a sentence are
 kept without. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
-never the account. A view's present is the window's present united with the view's audience, since one who
+never the account.
+
+Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the
+people whose words or views the request held, as the `people` ids of the accounts the stamps of its parts name
+(`Stamp.principals`), each once. A request holds the entries of the history it tells, what was said over him, and the
+parts of every answer it showed before the call or the sentence was made. A part whose stamp is unknown for its kind (a
+line or a sentence said needs its speaker, audience and present, a view its audience and present, and a call or a
+sentence of his own carries no stamp yet) makes the request's `derived_from` unknown, null, and never a smaller set;
+so does an entry no request yielded (the runner's own stop of a hold, the statements of `set_turn_state`, the skills
+and tools a turn's block reads), whose column is null. A request that held no part of people names nobody, an empty
+list. The history's entry JSON holds the accounts in the field `derived_from` of a call, a sentence, a skill read and a
+tool load, an entry kept before it as unknown; the record's JSON holds none. A view's present is the window's present united with the view's audience, since one who
 left between the two reads still received the view, and is unknown where the window gave none. The keep
 resolves every account of a batch in one call that locks the `people` rows in `(iss, sub)` order, as the erase
 does, so the two cannot deadlock. A line keep also share-locks the agent's owner row first, so an erase of the
@@ -198,7 +212,7 @@ release before the room took has its target app and no place, and a view or a se
 has no visit. The first write after a pod loads him copies every entry his loaded history holds, so what a
 release before it wrote reaches the record; an entry that release cut before a release with the record
 loaded him is not kept. The entry's JSON holds no party, so the record names people only through its party
-columns, and a view's JSON holds none either. An ordinal is kept once and its first row stays; a row with another time or kind at
+columns and `derived_from`, and a view's JSON holds none either. An ordinal is kept once and its first row stays; a row with another time or kind at
 an ordinal a write hands over is a store defect: the write takes nothing and he stops on this pod (LOG-23)
 until `memory erase` removes the leftover. Without `[memory]` the record is neither written, copied into nor
 swept. A release before the record works on the migrated schema and never reads or cuts it.
@@ -221,8 +235,9 @@ app where the agent sits, so what is said in one app can lead to a call in anoth
 result. Postgres holds content verbatim: names, lines, table states, tool arguments and answers, the
 views, calls and results of the record for as long as `keep_days`. It also holds the account ids
 (issuer and subject) of the people at each entry an app serves them for; an app serves them only to an agent
-account, and Postgres holds them once per agent in `people` and, until the cut, in the history's entries. The
-record names them by `people` id only, and they reach no prompt, log line, error or repr. Whoever holds the
+account, and Postgres holds them once per agent in `people` and, until the cut, in the history's entries (a stamp's
+parties and the `derived_from` of what a request yielded). The record names them by `people` id only, in its party
+columns and in `derived_from`, and they reach no prompt, log line, error or repr. Whoever holds the
 database password reads it. The runner sets no TLS mode, so the driver's defaults apply;
 encryption at rest and network access to the database are the platform's and unknown here. The model
 gateway sees the persona and everything a turn is told. The log carries ids, numbers and closed codes, never

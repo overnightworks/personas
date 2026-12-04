@@ -10,28 +10,18 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import STOP_SPEAKING_TOOL
 
-from personas.memory import PostgresLineStore
 from personas.recall import RECALL_TOOL
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.postgres import kept_record, people_by_subject
+from tests.support.standings import Subjects
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, deciding
-from tests.test_loop_memory_record import Subjects
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-
     from personas.config import DatabaseTarget
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
-
-
-@pytest.fixture
-async def lines(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
-    store = PostgresLineStore(database)
-    yield store
-    await store.close()
 
 
 def derived_of(database: DatabaseTarget, kind: str) -> list[object]:
