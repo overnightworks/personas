@@ -1,8 +1,0 @@
-claim_id = "bd9789744d75423d909b540775a6b35c"
-agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
-role = "builder"
-base = "79cc468cee78da7bb8093e90a4fc26bf9a11c30f"
-branch = "claude/issue-511-the-ways-back-finish-and-the-short-line"
-scope = ["docs/ARCHITECTURE.md", "docs/log.md", "docs/turns.md", "src/characters", "src/personas/holds.py", "src/personas/mind.py", "src/personas/reporting.py", "src/personas/speech.py", "src/personas/turning.py", "src/personas/voice.py", "tests"]
-opened_commit = "1faf809552d41befca7eff3a55ce9e3b8a2465cb"
-whole_reason = "One hold's ways back span its declaration, the short line's speak, the told outcome, the decided line and the texts; a part alone leaves a way back he cannot take."
