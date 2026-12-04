@@ -914,6 +914,9 @@ def test_an_accept_shows_neither_its_figure_nor_its_voice_in_its_repr():
         pytest.param(StatusFailure(502), False, Unanswered("http_502"), id="a failure"),
         pytest.param(Unreachable("cut"), False, Unanswered(NETWORK_FAILURE_CODE), id="an unreachable app"),
         pytest.param(asyncio.CancelledError(), True, Unanswered(TURN_CANCELLED_CODE), id="a cancellation"),
+        pytest.param(
+            asyncio.CancelledError(), False, Unanswered(TURN_CANCELLED_CODE), id="a cancellation with no cancel pending"
+        ),
         pytest.param(RuntimeError("defect"), True, Unanswered(TURN_CANCELLED_CODE), id="another error while cancelled"),
         pytest.param(RuntimeError("defect"), False, None, id="another error"),
     ],

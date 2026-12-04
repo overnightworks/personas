@@ -14,7 +14,7 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from agents.member_outcomes import CallFailure
 from agents.tools import ToolDeclaration, ToolEffect
 
-from personas.decision import AppPlace, call_within_bound, hold_answer, round_seconds, unanswered_request
+from personas.decision import AppPlace, call_within_bound, hold_answer, round_seconds, unanswered_by
 from personas.entries import (
     HoldDecisionSent,
     HoldStanding,
@@ -251,11 +251,8 @@ def unanswered_kept(keep: Callable[[Unanswered], None]) -> Generator[None]:
     ``keep`` as unanswered with its code, and ends as it did."""
     try:
         yield
-    except asyncio.CancelledError:
-        keep(unanswered_request(None, cut=True))
-        raise
-    except CallFailure as failure:
-        keep(unanswered_request(failure, cut=task_is_being_cancelled()))
+    except (asyncio.CancelledError, CallFailure) as ended:
+        keep(unanswered_by(ended, cancelling=task_is_being_cancelled()))
         raise
 
 
