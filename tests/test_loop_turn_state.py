@@ -697,7 +697,7 @@ def opener_failing_while(stopping: asyncio.Event, defect: Exception):
 @pytest.mark.parametrize(
     "opener_raising",
     [
-        lambda stopping, defect: opener_failing_while(stopping, defect),
+        opener_failing_while,
         lambda stopping, defect: opener_whose_request_raises("set_turn_state", defect, after=2),
     ],
     ids=["a defect opening the stop's session", "a defect of the stop's statement"],
