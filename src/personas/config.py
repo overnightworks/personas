@@ -208,7 +208,7 @@ def _validators_given_the_fields(core_schema: object) -> Iterator[str]:
         yield from _validators_given_the_fields(value)
 
 
-def _with_refusals(schema: JsonDict, model: type[Entry]) -> None:
+def _with_refusals(schema: JsonDict, model: type[TableModel]) -> None:
     """Writes the sentence of each rule across the entry's fields into its JSON schema, as ``refusals``.
 
     The JSON schema has no word for such a rule and the release notes read the schema alone, so a check across
@@ -216,7 +216,7 @@ def _with_refusals(schema: JsonDict, model: type[Entry]) -> None:
     validator, a ``model_post_init``, an ``__init__`` or a validator that takes the ``ValidationInfo`` holding the
     fields validated before its own.
     """
-    own = Entry.holds_its_refusals.__name__
+    own = TableModel.holds_its_refusals.__name__
     checks = [name for name in model.__pydantic_decorators__.model_validators if name != own]
     checks.extend(
         method.__name__
@@ -229,7 +229,7 @@ def _with_refusals(schema: JsonDict, model: type[Entry]) -> None:
     schema["refusals"] = [refusal.sentence for refusal in model.refusals()]
 
 
-class Entry(BaseModel):
+class TableModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, ignored_types=(_Refusal,), json_schema_extra=_with_refusals)
 
     @classmethod
@@ -244,7 +244,7 @@ class Entry(BaseModel):
         return self
 
 
-class _AppEntry(Entry):
+class _AppEntry(TableModel):
     mcp_url: AnyHttpUrl
     scope: str = Field(min_length=1)
     max_tool_calls: PositiveInt | None = None
@@ -265,11 +265,11 @@ class _AppEntry(Entry):
         return self.listens or self.max_tool_calls is not None
 
 
-class _VoiceEntry(Entry):
+class _VoiceEntry(TableModel):
     names: Voices | None = None
 
 
-class _AgentEntry(Entry):
+class _AgentEntry(TableModel):
     client_id: str = Field(min_length=1)
     secret_file: Path
     persona_file: Path | None = None
@@ -299,7 +299,7 @@ class _AgentEntry(Entry):
         return self.hold_model is None or self.persona_file is not None
 
 
-class _DatabaseEntry(Entry):
+class _DatabaseEntry(TableModel):
     host: str = Field(min_length=1)
     port: int = Field(ge=1, le=65535, strict=True)
     dbname: str = Field(min_length=1)
@@ -308,7 +308,7 @@ class _DatabaseEntry(Entry):
     write_seconds: PositiveFloat = Field(default=DEFAULT_WRITE_SECONDS, strict=True)
 
 
-class _OwnershipEntry(Entry):
+class _OwnershipEntry(TableModel):
     contend_seconds: PositiveFloat = Field(default=DEFAULT_CONTEND_SECONDS, strict=True, allow_inf_nan=False)
     heartbeat_timeout_seconds: PositiveFloat = Field(
         default=DEFAULT_HEARTBEAT_TIMEOUT_SECONDS, strict=True, allow_inf_nan=False
@@ -333,14 +333,14 @@ class _OwnershipEntry(Entry):
         return self.grace_seconds > stopped_by
 
 
-class _MemoryEntry(Entry):
+class _MemoryEntry(TableModel):
     keep_days: PositiveFloat = Field(default=DEFAULT_KEEP_DAYS, strict=True)
     sweep_minutes: PositiveFloat = Field(default=DEFAULT_SWEEP_MINUTES, strict=True)
     lookup_calls: PositiveInt = Field(default=DEFAULT_LOOKUP_CALLS, strict=True)
     lookup_bytes: int = Field(default=DEFAULT_LOOKUP_BYTES, strict=True, ge=SMALLEST_RESULT_BYTES)
 
 
-class _FileModel(Entry):
+class _FileModel(TableModel):
     token_endpoint: AnyHttpUrl
     ready_file: Path
     apps: tuple[_AppEntry, ...] = Field(min_length=1)
