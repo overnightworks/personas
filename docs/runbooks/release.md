@@ -26,13 +26,18 @@ release changes the runner, its characters, their figures and their rooms togeth
    uses the change its prose describes, judged against the previous release's notes.
    The rollout order covers changed names only; the rules above for additions and for removed, renamed or newly
    required arguments stay. A changed name holds when agents' `docs/connector.md`, "Rollout order", at the agents
-   version `pyproject.toml` pins on `main`, has apps take that change first or does not place it, and holds
-   nothing when it has runners take it first. The section places a change only where it names that change (its
+   version `pyproject.toml` pins on `main`, has apps take that change first without a condition on what each
+   app does or does not place it, and holds nothing when it has runners take it first. An entry that has a
+   runner take the change only once every app it serves does something (states a field, sends a value) holds
+   when a kept app's `main` lacks that behaviour, judged there and cited by path and line; an app that holds
+   no window the change touches (never does what the condition governs) meets it, and the agents pin decides
+   nothing for it. The section places a change only where it names that change (its
    tool, record or field) with the side that takes it first; its general sentence that runners take each release
    first places nothing on its own. Agents owns the order: read it there.
    For each name that holds, keep the served apps from the deployment's runner configuration
    (`apps/personas/personas.toml` in platform) that use the changed or removed tool, record or field, or every
-   served app for an added tool, then read each kept app's `main` for its agents pin.
+   served app for an added tool, then read each kept app's `main` for its agents pin, except for a name judged
+   by an app-behaviour condition, which is judged by that behaviour in each kept app's `main`.
 
 ## Fix
 
@@ -62,6 +67,7 @@ chooses which release runs.
 
 A gate refusal is fixed on `main` first and dispatched again. A served app that pins an older agents version
 than a bump that holds a release under Check 2 (a changed name the app uses that the rollout order has apps
-take first or does not place, a removed, renamed or newly required argument, a removed or renamed tool, record
+take first without a behaviour condition or does not place, a changed name whose behaviour condition the
+app's `main` does not meet, a removed, renamed or newly required argument, a removed or renamed tool, record
 or field, or an added tool `docs/calling.md` requires it to serve) needs: the release waits, and the operator
 hears which app holds it.
