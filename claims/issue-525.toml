@@ -1,0 +1,7 @@
+claim_id = "48a2f95818d94516aad3bd63a1b8e5b8"
+agent = "Claude c160dbb3-820a-461c-b404-320c10d8ea9b"
+role = "builder"
+base = "24ad24437283d1978141313c659ba77d2204b022"
+branch = "claude/issue-525-release-check-reads-apps-first-condition"
+scope = ["docs/runbooks/release.md"]
+opened_commit = "e30a138b7a63b5083cafa057d82ca9720203e49b"
