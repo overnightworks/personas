@@ -1,0 +1,8 @@
+claim_id = "325d5f86c500408db289fd581689b23e"
+agent = "Claude c160dbb3-820a-461c-b404-320c10d8ea9b"
+role = "builder"
+base = "24ad24437283d1978141313c659ba77d2204b022"
+branch = "claude/issue-523-the-untold-path-turn-state-statements-jo"
+scope = ["docs", "src/personas/entries.py", "src/personas/loop.py", "src/personas/memory.py", "src/personas/migrations/versions", "src/personas/mind.py", "src/personas/ownership.py", "src/personas/tables.py", "src/personas/turn_states.py", "tests"]
+opened_commit = "6e9cd87f1ed5d1e3c1400ea1e9f05c45dc558c5e"
+whole_reason = "The migration, the untold kinds, the queue, the write path and the one statement kind that uses them are one path; a part alone keeps nothing or keeps rows no reader knows."
