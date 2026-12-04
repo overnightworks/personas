@@ -38,6 +38,7 @@ from personas.present import (
     blocks_due,
     deferred_by_app,
     held_told,
+    looked_up,
     taken_into,
     told,
     told_header,
@@ -817,3 +818,30 @@ def test_a_held_answer_holds_the_arrived_lines_it_tells_as_parts():
     answer = held_told(Arrived((an_act(at=LATER), line), older_dropped=False))
 
     assert line in answer.parts
+
+
+@pytest.mark.parametrize(
+    ("sizes", "told_numbers"),
+    [
+        pytest.param((1, 2, 3), (2, 3), id="drops-the-oldest-that-pass-the-bound"),
+        pytest.param((MAX_EVENT_BYTES,), (), id="leaves-out-an-arrival-too-large-on-its-own"),
+    ],
+)
+def test_a_held_answer_holds_as_parts_exactly_the_arrivals_its_content_tells(sizes, told_numbers):
+    size = MAX_EVENT_BYTES // 3 + 1 if len(sizes) > 1 else MAX_EVENT_BYTES
+    views = tuple(a_view_seen(each, size=size) for each in sizes)
+
+    answer = held_told(Arrived(views, older_dropped=False))
+
+    assert answer.parts == tuple(view for view in views if view.view.revision in told_numbers)
+    assert [each["revision"] for each in json.loads(answer.content)["arrived"]["entries"]] == list(told_numbers)
+
+
+def test_a_lookup_answer_holds_as_parts_the_hits_it_shows_and_not_all_that_were_found():
+    found = [said(seq, "y" * 100) for seq in range(30, 0, -1)]
+
+    answer = looked_up(found, 1000)
+
+    shown = json.loads(answer.content)["entries"]
+    assert 0 < len(shown) < 30
+    assert answer.parts == tuple(found[: len(shown)])

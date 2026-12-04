@@ -229,6 +229,17 @@ def test_a_hit_too_large_for_the_result_is_counted_beside_the_older_hits_that_di
     assert result["older_dropped"]
 
 
+def test_a_result_holds_as_parts_exactly_the_entries_it_shows_and_not_all_that_were_found():
+    huge = ViewSeen(APP, TABLE, PlaceView(revision=3, awaits_you=True, state={"hand": "x" * 5000}), LATER)
+    found = [huge, *_lines_said(30, "y" * 100)]
+
+    result = lookup_result(found, 1000)
+
+    shown = json.loads(result.text)["entries"]
+    assert 0 < len(shown) < 30
+    assert result.entries == tuple(found[1 : 1 + len(shown)])
+
+
 @pytest.mark.parametrize(
     ("arguments", "longest", "text"),
     [
