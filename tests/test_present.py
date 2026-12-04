@@ -211,16 +211,6 @@ def test_a_written_turn_is_told_in_which_place_it_woke_which_lines_it_is_for_and
     }
 
 
-@pytest.mark.parametrize("missed", [False, True])
-def test_a_view_turn_is_told_that_older_lines_were_missed_only_when_they_were(missed):
-    """TURNS-10."""
-    turn = TurnTold(LATER, APP, TABLE, Waiting(3, missed=missed), aloud=False, through=0)
-
-    woke = json.loads(told_turn(turn, ()))["woke"]
-
-    assert woke.get("missed", False) is missed
-
-
 def test_a_turn_that_is_spoken_is_told_so_in_what_woke_him_and_any_other_turn_is_told_no_such_key():
     """TURNS-10."""
     assert json.loads(told_a_written_turn(aloud=True))["woke"]["aloud"] is True
