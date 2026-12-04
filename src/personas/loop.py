@@ -755,6 +755,9 @@ class AgentLoop:
             stating.cancel()
             giving_up.cancel()
             await asyncio.gather(stating, giving_up, return_exceptions=True)
+            # A cancel can reach the wait after the statement raised, which the cancel would lose.
+            if (defect := _defect_of(stating)) is not None:
+                raise defect
 
     async def _state_on_own_session(self, state: Callable[[MemberSession], Awaitable[None]]) -> None:
         """States on a session of its own, outside the loop's; a failure to open it is logged as a failed statement."""
