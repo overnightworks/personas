@@ -215,10 +215,11 @@ release before the room took has its target app and no place, and a view or a se
 has no visit. The first write after a pod loads him copies every entry his loaded history holds, so what a
 release before it wrote reaches the record; an entry that release cut before a release with the record
 loaded him is not kept. The entry's JSON holds no party, so the record names people only through its party
-columns and `derived_from`, and a view's JSON holds none either. An ordinal is kept once and its first row stays; a row with another time or kind at
-an ordinal a write hands over is a store defect: the write takes nothing and he stops on this pod (LOG-23)
-until `memory erase` removes the leftover. Without `[memory]` the record is neither written, copied into nor
-swept. A release before the record works on the migrated schema and never reads or cuts it.
+columns and `derived_from`, and a view's JSON holds none either. An ordinal is kept once and its first row
+stays; a row with another time or kind at an ordinal a write hands over is a store defect: the write takes nothing
+and he stops on this pod (LOG-23) until `memory erase` removes the leftover. Without `[memory]` the record is
+neither written, copied into nor swept. A release before the record works on the migrated schema and never reads or
+cuts it.
 `recall` reads the record in the turn's own app and place, every visit, for the entries below the ordinal his history
 begins at, of every kind, and the lines no turn was told that were first read before his history; a line his history
 holds is told once. It writes nothing and uses no index of its own.

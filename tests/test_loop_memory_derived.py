@@ -64,18 +64,24 @@ def sorted_or_unknown(rows: list[object]) -> list[object]:
     return [None if each is None else sorted(each) for each in rows]
 
 
-async def test_a_call_made_after_a_stamped_line_is_kept_with_the_people_the_line_names(
-    runner, postgres_histories, lines, database
-):
+@pytest.fixture
+def recording_runner(runner, postgres_histories, lines):
+    """The runner with his histories in Postgres, an app that serves parties and the record kept in the database."""
     runner.histories = postgres_histories
     runner.app.serves_parties = True
     runner.remember_in(lines, memory_target())
-    people = Subjects()
-    runner.gateway = Gateway(tool_round(say(secrets.token_hex(4))), completion("done"))
-    await restarted_in_the_call(runner)
+    return runner
 
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
-    await runner.reports.until_a_turn_completed()
+
+async def test_a_call_made_after_a_stamped_line_is_kept_with_the_people_the_line_names(
+    recording_runner, postgres_histories, database
+):
+    people = Subjects()
+    recording_runner.gateway = Gateway(tool_round(say(secrets.token_hex(4))), completion("done"))
+    await restarted_in_the_call(recording_runner)
+
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
+    await recording_runner.reports.until_a_turn_completed()
 
     (derived,) = await kept_rows(postgres_histories, database, "act", 1)
     ids = people_by_subject(database)
@@ -83,82 +89,69 @@ async def test_a_call_made_after_a_stamped_line_is_kept_with_the_people_the_line
 
 
 async def test_a_call_made_after_a_line_that_names_no_party_is_kept_as_unknown_and_never_as_nobody(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
-    runner.histories = postgres_histories
-    runner.remember_in(lines, memory_target())
-    runner.gateway = Gateway(tool_round(say(secrets.token_hex(4))), completion("done"))
-    await restarted_in_the_call(runner)
+    recording_runner.gateway = Gateway(tool_round(say(secrets.token_hex(4))), completion("done"))
+    await restarted_in_the_call(recording_runner)
 
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
-    await runner.reports.until_a_turn_completed()
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
+    await recording_runner.reports.until_a_turn_completed()
 
     assert await kept_rows(postgres_histories, database, "act", 1) == [None]
 
 
 async def test_each_sentence_of_a_spoken_turn_is_kept_with_the_people_its_request_held(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
     people = Subjects()
-    await a_voice_call(runner, completion(TWO_SENTENCES))
+    await a_voice_call(recording_runner, completion(TWO_SENTENCES))
 
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.stamps())
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.stamps())
 
     first, second = await kept_rows(postgres_histories, database, "speech", 2)
     expected = sorted(people_by_subject(database)[each] for each in people.all())
     assert (sorted(first), sorted(second)) == (expected, expected)
 
 
-async def test_a_lookup_is_kept_with_the_people_its_request_held(runner, postgres_histories, lines, database):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
+async def test_a_lookup_is_kept_with_the_people_its_request_held(recording_runner, postgres_histories, database):
     people = Subjects()
-    runner.gateway = Gateway(
+    recording_runner.gateway = Gateway(
         tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": secrets.token_hex(4)})), completion("done")
     )
-    await restarted_in_the_call(runner)
+    await restarted_in_the_call(recording_runner)
 
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
 
     (derived,) = await kept_rows(postgres_histories, database, "lookup", 1)
     assert sorted(derived) == sorted(people_by_subject(database)[each] for each in people.all())
 
 
 async def test_a_hold_decision_of_his_is_kept_as_unknown_when_the_talk_over_it_names_no_party(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
-    runner.histories = postgres_histories
-    runner.remember_in(lines, memory_target())
-    await a_voice_call(runner, deciding(STOP_SPEAKING_TOOL), completion(TWO_SENTENCES))
+    await a_voice_call(recording_runner, deciding(STOP_SPEAKING_TOOL), completion(TWO_SENTENCES))
 
-    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    recording_runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
     assert await kept_rows(postgres_histories, database, "hold_decision", 1) == [None]
 
 
 async def test_a_call_after_a_lookup_showed_a_line_with_no_party_is_unknown_and_the_lookup_before_it_is_not(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
     earlier, now = Subjects(), Subjects()
     word = secrets.token_hex(4)
-    runner.app.speak(PLACE_ID, PERSON, "Ada", f"Before you came {word}", **earlier.stamps())
-    runner.gateway = Gateway(
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", f"Before you came {word}", **earlier.stamps())
+    recording_runner.gateway = Gateway(
         tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word})),
         tool_round(say(secrets.token_hex(4))),
         completion("done"),
     )
-    await restarted_in_the_call(runner)
-    runner.clock.time += ONE_HOUR_SECONDS
+    await restarted_in_the_call(recording_runner)
+    recording_runner.clock.time += ONE_HOUR_SECONDS
 
-    runner.app.speak(PLACE_ID, PERSON, "Bo", ADDRESSED, **now.stamps())
-    await runner.reports.until_a_turn_completed()
+    recording_runner.app.speak(PLACE_ID, PERSON, "Bo", ADDRESSED, **now.stamps())
+    await recording_runner.reports.until_a_turn_completed()
 
     ids = people_by_subject(database)
     (lookup,) = await kept_rows(postgres_histories, database, "lookup", 1)
@@ -168,50 +161,40 @@ async def test_a_call_after_a_lookup_showed_a_line_with_no_party_is_unknown_and_
 
 
 @pytest.mark.parametrize(
-    ("replies", "kind", "rows_after_the_first"),
+    "replies",
     [
         pytest.param(
             [tool_round(say(secrets.token_hex(4))), tool_round(say(secrets.token_hex(4))), completion("done")],
-            "act",
-            2,
             id="a call of the app",
         ),
         pytest.param(
             [tool_round(a_song("model-song")), tool_round(say(secrets.token_hex(4))), completion("done")],
-            "act",
-            2,
             id="a call of another app",
         ),
     ],
 )
 async def test_a_call_made_after_the_answer_of_a_relayed_call_is_unknown_and_the_relayed_call_is_not(
-    runner, songmaker, postgres_histories, lines, database, replies, kind, rows_after_the_first
+    songmaker, recording_runner, postgres_histories, database, replies
 ):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
-    skilled(runner, songmaker)
+    skilled(recording_runner, songmaker)
     people = Subjects()
-    runner.gateway = Gateway(*replies)
-    await restarted_in_the_call(runner)
+    recording_runner.gateway = Gateway(*replies)
+    await restarted_in_the_call(recording_runner)
 
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
-    await runner.reports.until_a_turn_completed()
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
+    await recording_runner.reports.until_a_turn_completed()
 
-    rows = await kept_rows(postgres_histories, database, kind, rows_after_the_first)
+    rows = await kept_rows(postgres_histories, database, "act", 2)
     assert sorted_or_unknown(rows) == [people_of(database, people), None]
 
 
 async def test_a_sentence_spoken_after_the_answer_of_a_relayed_call_is_unknown_and_the_relayed_call_is_not(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
     people = Subjects()
-    await a_voice_call(runner, tool_round(say(secrets.token_hex(4))), completion(TWO_SENTENCES))
+    await a_voice_call(recording_runner, tool_round(say(secrets.token_hex(4))), completion(TWO_SENTENCES))
 
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.stamps())
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.stamps())
 
     assert await kept_rows(postgres_histories, database, "speech", 2) == [None, None]
     assert sorted_or_unknown(derived_of(database, "act")) == [people_of(database, people)]
@@ -225,19 +208,16 @@ async def test_a_sentence_spoken_after_the_answer_of_a_relayed_call_is_unknown_a
     ],
 )
 async def test_a_skill_read_and_a_tool_load_are_kept_with_the_people_their_request_held(
-    runner, songmaker, postgres_histories, lines, database, call, kind
+    songmaker, recording_runner, postgres_histories, database, call, kind
 ):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
-    skilled(runner, songmaker)
+    skilled(recording_runner, songmaker)
     people = Subjects()
-    runner.gateway = Gateway(tool_round(call), completion("done"))
-    await restarted_in_the_call(runner)
+    recording_runner.gateway = Gateway(tool_round(call), completion("done"))
+    await restarted_in_the_call(recording_runner)
 
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
 
-    kept = await history_accounts(postgres_histories, database, kind, songmaker_url(runner))
+    kept = await history_accounts(postgres_histories, database, kind, songmaker_url(recording_runner))
     assert kept == [sorted(people.all())]
 
 
@@ -251,16 +231,13 @@ async def test_a_skill_read_and_a_tool_load_are_kept_with_the_people_their_reque
     ],
 )
 async def test_a_hold_decision_and_the_sentence_of_it_are_kept_with_the_people_who_talked_over_him(
-    runner, postgres_histories, lines, database, reply, decisions, sentences
+    recording_runner, postgres_histories, database, reply, decisions, sentences
 ):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
     people = Subjects()
-    await a_voice_call(runner, reply, completion(TWO_SENTENCES))
-    runner.app.partial_parties = people.said_over()
+    await a_voice_call(recording_runner, reply, completion(TWO_SENTENCES))
+    recording_runner.app.partial_parties = people.said_over()
 
-    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    recording_runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
     sentence_rows = await kept_rows(postgres_histories, database, "speech", sentences)
     decision_rows = await kept_rows(postgres_histories, database, "hold_decision", decisions)
@@ -270,19 +247,16 @@ async def test_a_hold_decision_and_the_sentence_of_it_are_kept_with_the_people_w
 
 
 async def test_a_hold_decision_of_the_round_beside_his_turn_is_kept_with_the_people_of_the_line_and_the_talk_over(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
     people = Subjects()
-    await a_voice_call(runner, deciding(STOP_SPEAKING_TOOL))
-    resumed = runner.gateway.pause_request(1, "Still ", "thinking.")
-    runner.app.partial_parties = people.said_over()
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.stamps())
-    await runner.gateway.until_requested(1)
+    await a_voice_call(recording_runner, deciding(STOP_SPEAKING_TOOL))
+    resumed = recording_runner.gateway.pause_request(1, "Still ", "thinking.")
+    recording_runner.app.partial_parties = people.said_over()
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.stamps())
+    await recording_runner.gateway.until_requested(1)
 
-    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    recording_runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
     (decision,) = await kept_rows(postgres_histories, database, "hold_decision", 1)
     resumed.release()
