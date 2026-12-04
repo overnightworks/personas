@@ -30,7 +30,6 @@ from personas.decision import SUSPENDED_RETRY_SECONDS, TURN_CANCELLED_CODE
 from personas.entries import HistoryDelta, KeptTurns, TurnStateStated, Unanswered
 from personas.failures import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, leaves_of
 from personas.reporting import Event
-from personas.write_through import STATEMENTS_SHARE_OF_STOP
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import FakeClock
 from tests.support.gateway import BUDGET_SPENT, Gateway, says
@@ -41,7 +40,7 @@ from tests.support.ownership import KeptHistories
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
 from tests.support.store import ScriptedStore
-from tests.support.voice import ended_by
+from tests.support.voice import ended_by, gated
 from tests.support.wire import answers_invalid_params, hangs
 
 if TYPE_CHECKING:
@@ -79,18 +78,14 @@ async def a_turn_in_its_first_round(runner, *replies: Reply):
 
 
 class HeldStatement:
-    """The app's next statement, held until ``released`` is set: scripted at construction. It takes
-    ``seconds_taken`` of the runner's fake clock as it starts."""
+    """The app's next statement, held until ``released`` is set: scripted at construction."""
 
-    def __init__(self, runner, seconds_taken: float = 0.0) -> None:
+    def __init__(self, runner) -> None:
         self.entered = asyncio.Event()
         self.released = asyncio.Event()
-        self._clock = runner.clock
-        self._seconds_taken = seconds_taken
         runner.app.script(SET_TURN_STATE_TOOL, self._held)
 
     async def _held(self, reply: AppReply) -> None:
-        self._clock.time += self._seconds_taken
         self.entered.set()
         await self.released.wait()
 
@@ -287,6 +282,7 @@ async def test_a_stop_keeps_the_statement_it_cuts_as_unanswered_and_the_end_it_s
     held = HeldStatement(runner)
     first_round.set()
     await held.until_entered()
+    gated(runner)
 
     await stopped_while_held(runner, held)
 
@@ -305,6 +301,7 @@ async def test_a_stop_keeps_the_unavailable_it_cuts_in_flight_as_unanswered(runn
     fails_the_window_reads(runner)
     runner.app.stand(SUBJECT, active(PLACE_ID))
     await held.until_entered()
+    gated(runner)
 
     await stopped_while_held(runner, held)
 
@@ -502,6 +499,7 @@ async def test_the_runners_stop_that_cuts_a_statement_in_flight_logs_it_as_lost_
     held = HeldStatement(runner)
     first_round.set()
     await held.until_entered()
+    gated(runner)
 
     await stopped_while_held(runner, held)
 
@@ -517,6 +515,7 @@ async def test_the_runners_stop_ends_the_thinking_of_the_turn_it_cuts_with_his_l
     runner.gateway.hold_request(1)
     say_in_the_call(runner, ADDRESSED)
     await runner.gateway.until_requested(1)
+    gated(runner)
 
     runner.task.cancel()
     await ended_by(runner.task)
@@ -553,10 +552,17 @@ async def test_a_stops_statement_cut_by_its_share_of_the_margin_is_kept_as_cance
     runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=0.4))
     await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
-    margin = runner.config.ownership.cancel_margin_seconds
-    held = HeldStatement(runner, seconds_taken=margin * STATEMENTS_SHARE_OF_STOP)
+    sleeps = gated(runner)
+    held = HeldStatement(runner)
 
-    await stopped_while_held(runner, held)
+    runner.task.cancel()
+    try:
+        await held.until_entered()
+        await sleeps.until_began(1)
+        sleeps.let_through()
+        await ended_by(runner.task)
+    finally:
+        held.released.set()
 
     assert stated_for_him(runner) == [(THINKING, None), *[(ended(None), Unanswered(TURN_CANCELLED_CODE))] * 2]
 
@@ -695,6 +701,7 @@ async def test_a_defect_in_a_stops_statement_still_writes_the_turn_the_stop_cut(
     runner.open_session = opener_failing_while(stopping, defect)
     await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
+    gated(runner)
 
     stopping.set()
     runner.task.cancel()

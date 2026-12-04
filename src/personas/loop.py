@@ -743,11 +743,18 @@ class AgentLoop:
         self._turn_states.restate_at_stop()
         if self._turn_states.nothing_queued():
             return
+        stating = asyncio.create_task(self._state_on_own_session(self._turn_states.state_queued))
+        giving_up = asyncio.create_task(self._boundaries.clock.sleep(seconds))
         try:
-            async with asyncio.timeout(seconds):
-                await self._state_on_own_session(self._turn_states.state_queued)
-        except TimeoutError:
-            self._report(Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)
+            await asyncio.wait({stating, giving_up}, return_when=asyncio.FIRST_COMPLETED)
+            if stating.done():
+                stating.result()
+            else:
+                self._report(Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)
+        finally:
+            stating.cancel()
+            giving_up.cancel()
+            await asyncio.gather(stating, giving_up, return_exceptions=True)
 
     async def _state_on_own_session(self, state: Callable[[MemberSession], Awaitable[None]]) -> None:
         """States on a session of its own, outside the loop's; a failure to open it is logged as a failed statement."""
