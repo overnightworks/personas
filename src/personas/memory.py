@@ -26,6 +26,7 @@ from alembic import command
 from alembic.config import Config as AlembicConfig
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from psycopg.errors import DeadlockDetected, SerializationFailure
 from sqlalchemy import (
     URL,
     Numeric,
@@ -66,6 +67,7 @@ from personas.entries import (
     turns_from_stored,
 )
 from personas.failures import (
+    STORE_CONFLICT_CODE,
     STORE_DEFECT_CODE,
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
@@ -209,12 +211,20 @@ def _not_at_head(current: str | None) -> SchemaNotAtHeadError:
     )
 
 
+_LOCK_CONFLICTS: Final = (DeadlockDetected, SerializationFailure)
+
+
 @contextmanager
 def _as_store_failure() -> Generator[None]:
-    """A database error leaves as a code alone: an outage is the store's, any other is a defect."""
+    """A database error leaves as a code alone: a conflict the store ended itself and an outage are the store's, any
+    other is a defect."""
     try:
         yield
-    except OperationalError, InterfaceError:
+    except OperationalError as error:
+        if isinstance(error.orig, _LOCK_CONFLICTS):
+            raise StoreUnavailable(STORE_CONFLICT_CODE) from None
+        raise StoreUnavailable(STORE_UNREACHABLE_CODE) from None
+    except InterfaceError:
         raise StoreUnavailable(STORE_UNREACHABLE_CODE) from None
     except SQLAlchemyError:
         raise StoreDefect(STORE_DEFECT_CODE) from None

@@ -15,6 +15,8 @@ if TYPE_CHECKING:
 NETWORK_FAILURE_CODE: Final = "network"
 STORE_UNREACHABLE_CODE: Final = "store_unreachable"
 """The code of a store that could not be reached or ended the connection."""
+STORE_CONFLICT_CODE: Final = "store_conflict"
+"""The code of a write the store ended itself, as a deadlock or a serialization failure, which a later write may win."""
 STORE_TIMEOUT_CODE: Final = "store_timeout"
 """The code of a write that did not finish within its bound."""
 STORE_DEFECT_CODE: Final = "store_defect"
