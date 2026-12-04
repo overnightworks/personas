@@ -145,8 +145,9 @@ An entry has its app and the time he took it (`at`), and is one of:
   A 401 from the turn's own app, at its tool list or on any call or skill read, a block's included, is the loop's: the
   first renews the token and the line the turn left unanswered is answered after it, and a second on the renewed
   token suspends the loop.
-- TURNS-20: Before the turn's next call goes out, once per turn, anything not his own that arrived since the turn
-  began holds that call: it is not sent, the model is told what arrived, and decides again.
+- TURNS-20: Before the turn's next call goes out, once per turn, a line not his own that arrived since the turn
+  began holds that call: it is not sent, the model is told all that arrived, and decides again.
+- TURNS-108: A view's revision alone holds nothing.
 - TURNS-21: Every relayed call enters his history when the app answers or the relay ends without an answer, with the
   failure's code or `cancelled`; a call past an app's bound was never sent and does not enter. An answered
   `read_skill` enters as a skill entry instead, and a `load_tools` that loaded tools as a load entry; a block enters
