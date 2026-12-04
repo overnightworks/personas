@@ -38,9 +38,7 @@ from personas.speech import (
     speech_dropping,
     speech_dropping_ended,
     speech_ended,
-    speech_line_entered,
     speech_line_said,
-    speech_started,
     speech_stopped,
     speech_unsaid,
     unsent_dropped,
@@ -75,13 +73,13 @@ def test_a_request_is_answered_as_spoken_written_held_refused_or_not_at_all(ende
     ids=["a turn told a hold adds", "a turn told none replaces the rest"],
 )
 def test_the_sentences_a_turn_releases_are_added_to_the_unsent_ones_or_replace_them(replacing, unsent):
-    record = SpeechRecord(in_flight=Request(Sentence("Sent.", 100.0, ALLOWED)), saying="Plays.", unsent=(ONE,))
+    record = SpeechRecord(in_flight=Request(Sentence("Sent.", 100.0, ALLOWED)), unsent=(ONE,))
 
     released, dropped = sentences_released(record, ("Two.", "Three."), 100.0, ALLOWED, replacing=replacing)
 
     assert released.unsent == unsent
     assert dropped == (1 if replacing else 0)
-    assert (released.in_flight, released.saying) == (record.in_flight, record.saying)
+    assert released.in_flight == record.in_flight
 
 
 @pytest.mark.parametrize(
@@ -95,7 +93,6 @@ def test_the_sentences_a_turn_releases_are_added_to_the_unsent_ones_or_replace_t
         pytest.param(
             SpeechRecord(unsent=(ONE,), hold=Held("h", "g", (), True)), 100.0, None, 0, id="a hold keeps them"
         ),
-        pytest.param(SpeechRecord(unsent=(ONE,), saying="Plays."), 0.0, ONE, 0, id="the one that plays does not wait"),
         pytest.param(SpeechRecord(), 0.0, None, 0, id="nothing unsent"),
     ],
 )
@@ -109,22 +106,22 @@ def test_the_next_sentence_goes_out_unless_a_request_is_open_or_a_hold_stands_an
 
 
 @pytest.mark.parametrize(
-    ("answered", "saying", "unsent", "held_unread"),
+    ("answered", "unsent", "held_unread"),
     [
-        pytest.param(Answered.SPOKEN, "One.", (TWO,), False, id="spoken is the one that plays"),
-        pytest.param(Answered.WRITTEN, None, (TWO,), False, id="written plays nothing"),
-        pytest.param(Answered.UNANSWERED, None, (TWO,), False, id="unanswered plays nothing"),
-        pytest.param(Answered.HELD, None, (ONE, TWO), True, id="held goes back first among the unsent"),
-        pytest.param(Answered.REFUSED, None, (), False, id="any other refusal drops the unsent ones"),
-        pytest.param(Answered.STOPPED, None, (), False, id="a stopped he did not cause drops the unsent ones"),
+        pytest.param(Answered.SPOKEN, (TWO,), False, id="spoken leaves the unsent ones"),
+        pytest.param(Answered.WRITTEN, (TWO,), False, id="written leaves the unsent ones"),
+        pytest.param(Answered.UNANSWERED, (TWO,), False, id="unanswered leaves the unsent ones"),
+        pytest.param(Answered.HELD, (ONE, TWO), True, id="held goes back first among the unsent"),
+        pytest.param(Answered.REFUSED, (), False, id="any other refusal drops the unsent ones"),
+        pytest.param(Answered.STOPPED, (), False, id="a stopped he did not cause drops the unsent ones"),
     ],
 )
-def test_the_answer_to_the_open_request_decides_what_plays_and_what_stays_unsent(answered, saying, unsent, held_unread):
+def test_the_answer_to_the_open_request_decides_what_stays_unsent(answered, unsent, held_unread):
     record = SpeechRecord(in_flight=Request(ONE), unsent=(TWO,))
 
     after = speech_answered(record, answered)
 
-    assert (after.in_flight, after.saying, after.unsent, after.held_unread) == (None, saying, unsent, held_unread)
+    assert (after.in_flight, after.unsent, after.held_unread) == (None, unsent, held_unread)
 
 
 def test_a_stopped_the_app_answers_to_a_request_his_own_stop_or_answer_cut_leaves_the_unsent_sentences():
@@ -134,34 +131,13 @@ def test_a_stopped_the_app_answers_to_a_request_his_own_stop_or_answer_cut_leave
     assert (answered.in_flight, answered.unsent) == (None, (TWO,))
 
 
-def test_the_sentence_that_answered_his_hold_is_the_one_that_plays():
-    assert speech_started(SpeechRecord(saying="Old."), "New.").saying == "New."
-
-
-def test_a_sentence_answered_as_spoken_whose_line_entered_already_does_not_play():
-    record = SpeechRecord(in_flight=Request(ONE))
-
-    after = speech_answered(speech_line_entered(record), Answered.SPOKEN)
-
-    assert after.saying is None
-
-
-def test_a_sentence_answered_as_spoken_plays_until_his_own_line_for_it_enters():
-    playing = speech_answered(SpeechRecord(in_flight=Request(ONE)), Answered.SPOKEN)
-
-    assert playing.saying == "One."
-    assert speech_line_entered(playing).saying is None
-    assert speech_line_entered(SpeechRecord()) == SpeechRecord()
-
-
 @pytest.mark.parametrize(
     ("record", "unsaid"),
     [
         (SpeechRecord(), ()),
         (SpeechRecord(in_flight=Request(ONE), unsent=(TWO, THREE)), ("One.", "Two.", "Three.")),
-        (SpeechRecord(saying="Plays.", unsent=(TWO,)), ("Two.",)),
     ],
-    ids=["nothing", "the one in flight and the unsent ones", "the one that plays is said"],
+    ids=["nothing", "the one in flight and the unsent ones"],
 )
 def test_the_sentences_not_said_yet_are_the_one_in_flight_and_the_unsent_ones_in_order(record, unsaid):
     assert speech_unsaid(record) == unsaid
@@ -204,11 +180,11 @@ def test_his_continue_gives_the_unsent_sentences_the_bound_of_the_turn_that_deci
 
 
 def test_unsent_sentences_drop_and_are_counted_whatever_else_the_record_holds():
-    record = SpeechRecord(in_flight=Request(ONE), saying="Plays.", unsent=(TWO, THREE))
+    record = SpeechRecord(in_flight=Request(ONE), unsent=(TWO, THREE))
 
     dropped, count = unsent_dropped(record)
 
-    assert (dropped, count) == (SpeechRecord(in_flight=Request(ONE), saying="Plays."), 2)
+    assert (dropped, count) == (SpeechRecord(in_flight=Request(ONE)), 2)
 
 
 def _window(*, interrupted: str | None, speech: tuple[PartialSpeech, ...] | None) -> PlaceWindow:
@@ -299,7 +275,7 @@ def _held(telling: Telling = Telling.NOT_TOLD) -> Held:
 
 
 def _record_with(held: Held | None, *, decided: HoldKey | None = None) -> SpeechRecord:
-    return SpeechRecord(saying="One.", hold=held, decided=decided)
+    return SpeechRecord(hold=held, decided=decided)
 
 
 def test_the_hold_a_window_states_stands_in_the_record_unless_it_is_the_one_decided_last():
@@ -333,7 +309,7 @@ def test_a_hold_id_decided_in_an_earlier_window_generation_is_a_new_hold():
 def test_a_place_that_left_forgets_the_hold_it_decided():
     decided = _record_with(None, decided=HoldKey("g", "h1"))
 
-    assert hold_forgotten(decided) == SpeechRecord(saying="One.")
+    assert hold_forgotten(decided) == SpeechRecord()
 
 
 def test_a_hold_the_turn_that_was_told_it_did_not_decide_stays_undecided_and_a_decided_one_stands_no_more():
@@ -342,15 +318,13 @@ def test_a_hold_the_turn_that_was_told_it_did_not_decide_stays_undecided_and_a_d
     assert hold_turn_ended(told).hold == _held(Telling.UNDECIDED)
     assert hold_turn_ended(_record_with(_held())).hold == _held()
     assert hold_turn_ended(SpeechRecord()) == SpeechRecord()
-    assert hold_decided(told, HoldKey("g", "h1")) == SpeechRecord(saying="One.", hold=None, decided=HoldKey("g", "h1"))
+    assert hold_decided(told, HoldKey("g", "h1")) == SpeechRecord(hold=None, decided=HoldKey("g", "h1"))
 
 
-def test_the_end_of_the_sender_drops_the_unsent_sentences_and_keeps_the_sentence_that_plays_and_the_hold():
-    ended, dropped = speech_ended(
-        SpeechRecord(in_flight=Request(ONE), unsent=(TWO,), saying="One.", hold=_held(), held_unread=True)
-    )
+def test_the_end_of_the_sender_drops_the_unsent_sentences_and_keeps_the_hold():
+    ended, dropped = speech_ended(SpeechRecord(in_flight=Request(ONE), unsent=(TWO,), hold=_held(), held_unread=True))
 
-    assert (ended, dropped) == (SpeechRecord(saying="One.", hold=_held()), 1)
+    assert (ended, dropped) == (SpeechRecord(hold=_held()), 1)
 
 
 def test_his_short_line_gives_the_unsent_ones_the_deciding_bound_and_the_stopped_request_goes_back_first():

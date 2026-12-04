@@ -286,17 +286,6 @@ async def test_a_sentence_answering_a_hold_is_entered_with_the_visit_of_the_plac
     assert [entry.generation for entry in scenario.entered] == [generation]
 
 
-async def test_the_sentence_last_answered_plays_until_his_line_enters_and_is_reported_by_nothing():
-    """TURNS-25."""
-    scenario = Scenario("One.", line_follows=False)
-
-    sending = await scenario.sending()
-
-    assert scenario.reported == []
-    assert scenario.mind.speech_saying(AT) == "One."
-    await ended(sending)
-
-
 async def test_sentences_the_app_wrote_instead_of_voicing_are_each_sent_and_entered_with_no_wait_between_them():
     scenario = Scenario("One. Two. Three.", answer=Written(written=True), line_follows=False)
 

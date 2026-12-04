@@ -35,7 +35,7 @@ from personas.due import (
     without_due,
     yields_to_spoken,
 )
-from personas.entries import KeptLine, Reading, SkillRead, ToolsLoaded
+from personas.entries import Reading, SkillRead, ToolsLoaded
 from personas.present import EMPTY_PRESENT, answered_into, appended_by, round_call_id, taken_into
 from personas.speech import (
     NO_SPEECH,
@@ -60,9 +60,7 @@ from personas.speech import (
     speech_dropping,
     speech_dropping_ended,
     speech_ended,
-    speech_line_entered,
     speech_line_said,
-    speech_started,
     speech_stopped,
     speech_unsaid,
     talk_told,
@@ -138,10 +136,6 @@ class Mind:
         taken = tuple(entries)
         if not taken:
             return
-        for entry in taken:
-            if isinstance(entry, KeptLine) and entry.own and entry.spoken:
-                at = AppPlace(entry.visit.app, entry.visit.place)
-                self._set_speech(at, speech_line_entered(self._speech.get(at, NO_SPEECH)))
         if self._keeping_record:
             self._unrecorded = (*self._unrecorded, *appended_by(self._present.history.entries, taken))
         self._present = taken_into(self._present, taken, self._history_bytes, self._history_keep_bytes)
@@ -182,10 +176,6 @@ class Mind:
         assert record.in_flight is not None  # noqa: S101 - an answer ends the request that was sent
         self._set_speech(at, speech_answered(record, answered))
         return record.in_flight
-
-    def speech_saying(self, at: AppPlace) -> str | None:
-        """The sentence that plays at the place: the one last answered as spoken, until his own line enters."""
-        return self._speech.get(at, NO_SPEECH).saying
 
     def speech_unsaid(self, at: AppPlace) -> tuple[str, ...]:
         """The sentences not said yet at the place: the one in flight, then the unsent ones."""
@@ -291,10 +281,6 @@ class Mind:
         """His short line before he goes on is on its way at the place: the unsent sentences have the deciding turn's
         ``bound``, and the request in flight, if the app drops it for the line, goes back first among them."""
         self._set_speech(at, speech_line_said(self._speech.get(at, NO_SPEECH), bound))
-
-    def speech_started(self, at: AppPlace, text: str) -> None:
-        """The sentence that answered his hold at the place plays now."""
-        self._set_speech(at, speech_started(self._speech.get(at, NO_SPEECH), text))
 
     def hold_decided_key(self, at: AppPlace) -> HoldKey | None:
         """The key of the hold decided last at the place."""

@@ -16,6 +16,7 @@ from agents.member import (
     StopSpeakingRefusal,
     StopSpeakingRefused,
     VoiceState,
+    hold_place,
 )
 from agents.tools import ToolOutcome
 
@@ -106,6 +107,7 @@ async def test_a_hold_without_words_makes_no_turn_due_until_it_has_words_or_its_
 
 async def test_a_hold_left_standing_when_his_speech_ends_is_decided_by_his_next_turn_who_is_told_the_sentence(runner):
     """TURNS-31, TURNS-53."""
+    runner.app.hold_places[PLACE_ID] = hold_place(FIRST, None)
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(FIRST), deciding(STOP_SPEAKING_TOOL), completion("[silent]"))
     answer = runner.app.hold_next_speak()

@@ -40,6 +40,7 @@ from agents.member import (
     StandingState,
     TalkedOver,
     WentOn,
+    hold_place,
     place_ref_from_view_uri,
     place_ref_from_window_uri,
     place_view_uri,
@@ -431,7 +432,7 @@ class FakeApp(AppVoice):
             if hold_id is None
             else Interrupted(
                 id=hold_id,
-                place=self.hold_places.get(place.id),
+                place=self.hold_places.get(place.id, hold_place(None, None)),
                 wordless=place.id in self.wordless,
                 worded_changes=self.worded.get(place.id),
             ),

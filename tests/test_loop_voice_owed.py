@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, VoiceState
+from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, VoiceState, hold_place
 
 from personas.reporting import Event
 from tests.support.app_driving import settled
@@ -156,6 +156,7 @@ async def test_a_hold_over_his_last_sentence_after_the_turn_ended_is_decided_by_
     """TURNS-30, TURNS-31."""
     await a_last_sentence_that_plays(runner, deciding(tool), completion("[silent]"))
 
+    runner.app.hold_places[PLACE_ID] = hold_place(ANSWER, None)
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
     await runner.reports.until(Event.HOLD_DECIDED)
     await runner.reports.until_a_turn_completed(count=2)
