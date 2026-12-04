@@ -447,12 +447,14 @@ def told_bytes(told: dict[str, object]) -> int:
 @dataclass(frozen=True)
 class InputSizes:
     """The bytes a turn's input is made of: the tool declarations each model request carries, the told message and
-    the tool results relayed back to the model, their pictures counted apart from their text."""
+    the tool results relayed back to the model, their pictures counted apart from their text. ``told_new_bytes`` is
+    what ``told_bytes`` holds of the turn's own span of the history."""
 
     tools_bytes: int
     told_bytes: int
     results_bytes: int
     images_bytes: int
+    told_new_bytes: int
 
 
 def message_bytes(role: str, text: str) -> int:
