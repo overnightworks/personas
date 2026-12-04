@@ -10,12 +10,13 @@ import signal
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import anyio
 import httpx2
 import pytest
 from agents.backend.gateway import GatewayBackend
+from agents.turn import Principal
 from agents.turn_events import FinalEvent
 from logline import current_traceparent, unit_trace
 
@@ -33,7 +34,8 @@ from personas.main import (
     real_boundaries,
 )
 from personas.memory import PostgresLineStore
-from personas.model_gate import ModelGate
+from personas.model_gate import ModelGate, TurnCall
+from personas.present import Told, user_message
 from personas.readiness import FileReadyMarker
 from personas.reporting import Event, log_state_change
 from personas.sweep import Swept
@@ -54,6 +56,7 @@ if TYPE_CHECKING:
 
     from agents.agent_file import TurnRequest
     from agents.backend import TurnEvent, TurnPerson
+    from agents.config import AgentConfig
     from agents.tools import HandTool
 
     from personas.config import AppTarget, Config
@@ -482,20 +485,53 @@ def test_an_addressed_line_gets_one_say_through_the_entry_point_and_nothing_secr
         assert held not in logged
 
 
+class RecordedGatewayBackend(GatewayBackend):
+    """A gateway backend that records what it was built from and runs no request."""
+
+    built: ClassVar[list[tuple[AgentConfig, list[HandTool]]]] = []
+
+    def __init__(self, config: AgentConfig, *, tools: Iterable[HandTool] = ()) -> None:
+        super().__init__(config)
+        self.built.append((config, list(tools)))
+
+    async def run(self, request, person):
+        return
+        yield
+
+
 @pytest.mark.parametrize("binds_tools", [True, False], ids=["tools bound", "lifecycle only"])
 def test_the_real_boundaries_run_turns_through_the_gateway_exactly_when_the_configuration_has_one(
-    files, restored_logging, binds_tools
+    files, restored_logging, monkeypatch, binds_tools
 ):
     files.text = files.valid_text(binds_tools=binds_tools)
     config = load_config(files.write())
+    monkeypatch.setattr(RecordedGatewayBackend, "built", [])
+    monkeypatch.setattr("personas.model_gate.GatewayBackend", RecordedGatewayBackend)
+    given_tools = [object()]
 
-    async def composed_gate() -> object:
+    async def open_a_request() -> bool:
         async with real_boundaries(config, FileReadyMarker(config.ready_file)) as boundaries:
-            return boundaries.gate
+            if boundaries.gate is None:
+                return False
+            call = TurnCall(
+                Principal(iss="https://issuer.test", sub="subject"),
+                lambda: asyncio.sleep(0, frozenset()),
+                {},
+                (),
+                frozenset(),
+                None,
+                False,
+                None,
+            )
+            persona = config.agents[0].persona
+            assert persona is not None
+            told = Told((), (user_message("hello"),), range(1))
+            async with boundaries.gate.of(persona).events(call, told, given_tools):
+                pass
+            return True
 
-    gate = asyncio.run(composed_gate())
-
-    assert isinstance(gate, ModelGate) is binds_tools
+    assert asyncio.run(open_a_request()) is binds_tools
+    assert RecordedGatewayBackend.built == ([(config.gateway, given_tools)] if binds_tools else [])
 
 
 class ReadyTooEarlyError(Exception):
