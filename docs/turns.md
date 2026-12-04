@@ -157,7 +157,7 @@ An entry has its app and the time he took it (`at`), and is one of:
   loads, no app's bound and nothing of the turn's total. A round beside a parked run is bound to nine calls, whatever the
   parked turn's total is: the eight decisions and one call past them, and any call of the round counts, a call that takes no
   decision included, so each such call leaves one less for the decisions and the call past them, and a model that wastes a
-  second one is cut before its eighth decision and the hold ends undecided.
+  second one is cut before its eighth decision and the hold ends `dropped`.
 - TURNS-23: In a call and at a table at once, a turn at either can answer in the call and act at the table, also
   when it is not his move; the table refuses what its rules do not allow.
 
