@@ -1,7 +1,0 @@
-claim_id = "d6a6d6b7073d412f8787de47d87c7bc2"
-agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
-role = "builder"
-base = "bc36a6019769127517b9010e2f28de220d30c771"
-branch = "dependabot/docker/astral-sh/uv-0.13.12"
-scope = ["Dockerfile"]
-opened_commit = "d1bc998491618b1c82d387d466048f93b07b6f19"
