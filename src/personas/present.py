@@ -21,24 +21,30 @@ from personas.decision import LOAD_TOOLS_TOOL, READ_SKILL_TOOL
 from personas.entries import (
     ActDone,
     Entry,
+    HeldPart,
     History,
     HistoryDelta,
+    HoldStanding,
     KeptHistory,
     KeptLine,
     Lines,
+    OwnMessage,
     SaidAloud,
     SkillRead,
     ToolsLoaded,
     TurnTold,
     ViewSeen,
     Visit,
+    WentOn,
     entry_size,
     is_told,
     newest_that_fit,
     told_bytes,
     told_entry,
+    told_hold,
     told_place,
     told_time,
+    told_went_on,
 )
 
 if TYPE_CHECKING:
@@ -294,29 +300,51 @@ def _told_in_turn(turn: TurnTold, entries: Iterable[Entry], deferred: Deferred) 
     return told
 
 
-def turn_messages(
-    you: str, present: Present, current: TurnTold, deferred: Deferred
-) -> tuple[TurnMessage | ToolRound, ...]:
-    """The messages of ``told_in_spans``, the earlier turns' and the turn's own together."""
-    earlier, own = told_in_spans(you, present, current, deferred)
-    return (*earlier, *own)
+@dataclass(frozen=True)
+class Told:
+    """What a request tells the model after the persona: its ``messages`` in request order, the ``parts`` of people's
+    words they hold and ``own_span``, the range of the messages that tell the turn's own span of the history. Only
+    ``told`` builds one."""
+
+    parts: tuple[HeldPart, ...]
+    messages: tuple[TurnMessage | ToolRound, ...]
+    own_span: range
+
+    @property
+    def own_span_messages(self) -> tuple[TurnMessage | ToolRound, ...]:
+        return self.messages[self.own_span.start : self.own_span.stop]
 
 
-def told_in_spans(
-    you: str, present: Present, current: TurnTold, deferred: Deferred
-) -> tuple[tuple[TurnMessage | ToolRound, ...], tuple[TurnMessage | ToolRound, ...]]:
-    """The messages of a turn's request after the persona, as the header with the answered turns' spans, then the turn's
-    own. The present holds each answered turn's span of the history as it stands; the turn's own tells what the history
-    holds from where the last of those ended up to ``current.through``. A span is told split around each skill the
-    agent read in it, which comes as the round of a ``read_skill`` call, and each load of tools, a ``load_tools`` round
-    that names the tools ``deferred`` still holds. A message's ``woke`` names only the lines the history holds."""
+def _own_message(record: OwnMessage, deferred: Deferred) -> TurnMessage | ToolRound:
+    if isinstance(record, SkillRead):
+        return skill_round(record)
+    if isinstance(record, ToolsLoaded):
+        return load_round(record, deferred)
+    if isinstance(record, WentOn):
+        return user_message(told_went_on())
+    return user_message(told_hold(record))
+
+
+def told(you: str, present: Present, current: TurnTold, deferred: Deferred, own: Iterable[OwnMessage] = ()) -> Told:
+    """What a turn's request tells after the persona: the header with the answered turns' spans, then the turn's own
+    span and, after it, what the runner itself adds (``own``), each in its order. The present holds each answered
+    turn's span of the history as it stands; the turn's own tells what the history holds from where the last of those
+    ended up to ``current.through``. A span is told split around each skill the agent read in it, which comes as the
+    round of a ``read_skill`` call, and each load of tools, a ``load_tools`` round that names the tools ``deferred``
+    still holds. A message's ``woke`` names only the lines the history holds."""
     history = present.history
     messages: list[TurnMessage | ToolRound] = [user_message(told_header(you, history))]
     start = history.left_out
     for turn in present.told:
         messages += _told_in_span(turn, start, history, deferred)
         start = max(start, turn.through)
-    return tuple(messages), tuple(_told_in_span(current, start, history, deferred))
+    own_start = len(messages)
+    messages += _told_in_span(current, start, history, deferred)
+    own_end = len(messages)
+    records = tuple(own)
+    messages += (_own_message(record, deferred) for record in records)
+    parts = tuple(part for record in records if isinstance(record, HoldStanding) for part in record.speech)
+    return Told(parts, tuple(messages), range(own_start, own_end))
 
 
 def _told_in_span(turn: TurnTold, start: int, history: History, deferred: Deferred) -> list[TurnMessage | ToolRound]:

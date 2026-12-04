@@ -1,0 +1,120 @@
+"""The one place the model is reached: it builds each request from the persona and a ``Told`` and runs it on a backend
+of its own, so no other module holds a backend, a ``Turn`` or a ``TurnRequest``."""
+
+from __future__ import annotations
+
+from contextlib import aclosing, asynccontextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from agents.agent_file import TurnRequest
+from agents.backend import TurnPerson
+from agents.backend.gateway import GatewayBackend
+from agents.turn import Turn
+from agents.voice.reply import REPLY_RULES
+
+from personas.decision import TURN_ROLE
+from personas.present import skill_lines
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable, Mapping
+    from contextlib import AbstractAsyncContextManager
+
+    from agents.agent_file import AgentDefinition
+    from agents.backend import AgentBackend, GroupSource, TurnEvent
+    from agents.config import AgentConfig
+    from agents.tools import HandTool, ToolDeclaration
+    from agents.turn import Principal
+
+    from personas.present import ListedSkill, Told
+
+# The backend a request runs on, which the gate closes when the request ends.
+type BackendFactory = Callable[[Iterable[HandTool]], AbstractAsyncContextManager[AgentBackend]]
+
+
+@dataclass(frozen=True)
+class TurnCall:
+    """What a request is made of besides what it tells and the tools that answer it: who it is for, the skills listed
+    in the persona's front, the tools it declares and deferred, the calls it may make, and whether a reply holds one
+    call. ``model`` overrides the persona's, when it is set."""
+
+    principal: Principal
+    groups: GroupSource
+    skills: Mapping[str, ListedSkill]
+    declarations: tuple[ToolDeclaration, ...]
+    deferred: frozenset[str]
+    max_tool_calls: int | None
+    one_call_per_reply: bool
+    model: str | None
+
+
+@dataclass(frozen=True)
+class RoundBounds:
+    """How a round beside a turn differs from the turn's own request: the model it names, if it names one, its time and
+    its calls."""
+
+    model: str | None
+    max_duration_seconds: int
+    max_tool_calls: int
+
+
+class AgentGate:
+    """The model as one agent's persona reaches it."""
+
+    def __init__(self, persona: AgentDefinition, backends: BackendFactory) -> None:
+        self._persona = persona
+        self._backends = backends
+
+    @property
+    def model(self) -> str | None:
+        return self._persona.model
+
+    @property
+    def max_duration_seconds(self) -> int:
+        return self._persona.max_duration_seconds
+
+    def _request_of(self, call: TurnCall, told: Told, round_bounds: RoundBounds | None) -> TurnRequest:
+        persona = self._persona
+        front = [persona.prompt, REPLY_RULES, *filter(None, [skill_lines(call.skills.values())])]
+        model = call.model or persona.model
+        max_duration_seconds, max_tool_calls = persona.max_duration_seconds, call.max_tool_calls
+        if round_bounds is not None:
+            model = round_bounds.model or model
+            max_duration_seconds, max_tool_calls = round_bounds.max_duration_seconds, round_bounds.max_tool_calls
+        return TurnRequest(
+            agent=persona.name,
+            turn=Turn(system="\n\n".join(front), messages=list(told.messages)),
+            roles=persona.roles,
+            tools=call.declarations,
+            deferred_tools=call.deferred,
+            model=model,
+            max_duration_seconds=max_duration_seconds,
+            max_tool_calls=max_tool_calls,
+            one_call_per_reply=call.one_call_per_reply,
+        )
+
+    @asynccontextmanager
+    async def events(
+        self, call: TurnCall, told: Told, tools: Iterable[HandTool], round_bounds: RoundBounds | None = None
+    ) -> AsyncGenerator[AsyncIterator[TurnEvent]]:
+        """The events of a request that tells ``told`` to the model and answers its calls with ``tools``, on a backend
+        that closes with the block; ``round_bounds`` makes it the round beside a turn."""
+        request = self._request_of(call, told, round_bounds)
+        person = TurnPerson(call.principal, TURN_ROLE, call.groups)
+        async with self._backends(tools) as backend, aclosing(backend.run(request, person)) as events:
+            yield events
+
+
+class ModelGate:
+    """The model behind its gateway: the backend every agent's requests run on."""
+
+    def __init__(self, backends: BackendFactory) -> None:
+        self._backends = backends
+
+    @classmethod
+    def at(cls, gateway: AgentConfig) -> ModelGate:
+        """The gate to the model gateway ``gateway`` names."""
+        return cls(lambda tools: GatewayBackend(gateway, tools=tools))
+
+    def of(self, persona: AgentDefinition) -> AgentGate:
+        return AgentGate(persona, self._backends)

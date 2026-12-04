@@ -716,18 +716,52 @@ def told_entry(entry: ToldEntry) -> dict[str, object]:
     } | told_line(entry)
 
 
-def told_hold(
-    hold_id: str,
-    speech: Iterable[PartialSpeech],
-    place: HoldPlace,
-    unsaid: Iterable[str],
-    waiting: tuple[str, JsonObject] | None,
-) -> str:
+@dataclass(frozen=True)
+class HeldPart:
+    """What people said over him, one partial speech, with who said it, who received it and who was there, as the
+    app stated them."""
+
+    speech: PartialSpeech = field(repr=False)
+    stamp: Stamp = field(repr=False)
+
+
+def held_part(speech: PartialSpeech) -> HeldPart:
+    """The part a partial speech is, stamped with the parties it states."""
+    return HeldPart(speech, Stamp(speech.by, speech.audience, speech.present))
+
+
+@dataclass(frozen=True)
+class WentOn:
+    """A sound without words held him and he went on by himself."""
+
+
+@dataclass(frozen=True)
+class HoldStanding:
+    """The standing of a hold of his: its id, where it stopped him, the sentences he had not yet said, what people said
+    over him and the call of his that waits, as its tool and arguments."""
+
+    hold_id: str
+    place: HoldPlace
+    unsaid: tuple[str, ...]
+    speech: tuple[HeldPart, ...]
+    waiting: tuple[str, JsonObject] | None
+
+
+type OwnMessage = SkillRead | ToolsLoaded | WentOn | HoldStanding
+"""What the runner itself adds to a request after the history: the skills a turn read and the tools it loaded, that he
+went on, and the standing of his hold."""
+
+
+def told_hold(standing: HoldStanding) -> str:
     """The message that tells him he is held: the hold's id, what people said over him, where it stopped him and the
     sentences he had not yet said as agents tells them, and the call of his that waits, as its tool and arguments."""
-    held: dict[str, object] = {"id": hold_id, **agents_told_hold(place, list(unsaid), list(speech))}
-    if waiting is not None:
-        held["call_waiting"] = {"tool": waiting[0], "arguments": waiting[1]}
+    speech = [part.speech for part in standing.speech]
+    held: dict[str, object] = {
+        "id": standing.hold_id,
+        **agents_told_hold(standing.place, list(standing.unsaid), speech),
+    }
+    if standing.waiting is not None:
+        held["call_waiting"] = {"tool": standing.waiting[0], "arguments": standing.waiting[1]}
     return json.dumps({"held": held}, ensure_ascii=False)
 
 

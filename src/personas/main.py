@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, NoReturn, Protocol
 
 import httpx2
-from agents.backend.gateway import GatewayBackend
 from logline import configure
 
 from personas.app_session import open_app_session
@@ -25,6 +24,7 @@ from personas.failures import SchemaNotAtHeadError, StoreDefect, StoreUnavailabl
 from personas.locks import PostgresAgentLocks
 from personas.loop import Boundaries
 from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory, migrate
+from personas.model_gate import ModelGate
 from personas.ownership import LockedOwnership
 from personas.readiness import FileReadyMarker, ReadinessError, ReadyMarker
 from personas.reporting import (
@@ -42,14 +42,10 @@ from personas.tokens import HttpTokenSource
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Iterable, Sequence
 
-    from agents.config import AgentConfig
-    from agents.tools import HandTool
-
     from personas.config import DatabaseTarget
     from personas.memory import KeptAgentHistory, KeptRecord, KeptVisit
     from personas.ownership import Ownership
     from personas.sweep import SweptStore
-    from personas.turning import BackendFactory
 
 type Compose = Callable[[Config, ReadyMarker], AbstractAsyncContextManager[SweepingBoundaries]]
 
@@ -66,16 +62,6 @@ ERASE_COMMAND: Final = "erase"
 VISIT_COLUMNS: Final = ("agent", "app", "place_kind", "place_id", "generation", "lines", "first_read", "last_read")
 HISTORY_COLUMNS: Final = ("agent", "history_entries", "answered_turns", "first_at", "last_at")
 RECORD_COLUMNS: Final = ("agent", "kind", "kept_entries", "first_at", "last_at")
-
-
-def _gateway_backends(gateway: AgentConfig | None) -> BackendFactory | None:
-    if gateway is None:
-        return None
-
-    def backend(tools: Iterable[HandTool]) -> GatewayBackend:
-        return GatewayBackend(gateway, tools=tools)
-
-    return backend
 
 
 class SchemaChecked(Protocol):
@@ -123,7 +109,7 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
                 clock=clock,
                 report=log_state_change,
                 ready=ready,
-                backend=_gateway_backends(config.gateway),
+                gate=None if config.gateway is None else ModelGate.at(config.gateway),
                 lines=lines,
                 ownership=LockedOwnership(locks, histories, clock, config.ownership, log_state_change),
                 swept=lines,

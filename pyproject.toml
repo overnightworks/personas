@@ -202,3 +202,32 @@ forbidden_modules = [
     "personas.main",
     "uvicorn",
 ]
+
+[[tool.importlinter.contracts]]
+id = "gate-owns-the-gateway-backend"
+name = "only the model gate reaches the gateway backend"
+type = "protected"
+protected_modules = ["agents.backend.gateway"]
+allowed_importers = ["personas.model_gate"]
+
+[[tool.importlinter.contracts]]
+id = "gate-owns-the-request"
+name = "only the model gate and the configuration reach the agent file's request"
+type = "protected"
+protected_modules = ["agents.agent_file"]
+allowed_importers = ["personas.model_gate", "personas.config"]
+
+[[tool.importlinter.contracts]]
+id = "gate-owns-the-gateway-config"
+name = "only the configuration and the model gate reach the agent config"
+type = "protected"
+protected_modules = ["agents.config"]
+allowed_importers = ["personas.config", "personas.model_gate"]
+
+[[tool.importlinter.contracts]]
+id = "gate-owns-the-reply-rules"
+name = "only the model gate and the voice reach the reply module"
+type = "protected"
+protected_modules = ["agents.voice.reply"]
+# The voice reads a reply with ReplyReader; the gate puts REPLY_RULES into the persona's front.
+allowed_importers = ["personas.model_gate", "personas.voice"]

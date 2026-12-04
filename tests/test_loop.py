@@ -28,6 +28,7 @@ from personas.decision import (
 )
 from personas.failures import NETWORK_FAILURE_CODE, TokenStatusFailure, leaves_of
 from personas.loop import AgentLoop, Boundaries
+from personas.model_gate import ModelGate
 from personas.reporting import Event
 from tests.support.fakes import (
     BareSession,
@@ -376,15 +377,13 @@ class ScriptedSessions(BareSession):
     """
 
     def __init__(self, files, backend) -> None:
-        self.config = load_config(files.write())
+        self.config = config = load_config(files.write())
         self.clock = FakeClock()
         self.reports = Reports()
         self._windows = [window_of(line(1, "Mozart?"))]
         tokens = FakeTokens(self.clock, [jwt_grant() for _ in range(5)])
-        boundaries = Boundaries(tokens, self.open, self.clock, self.reports, FakeReadyMarker(), backend=backend)
-        self.loop = AgentLoop(
-            self.config.agents[0], self.config.apps[0], boundaries, unstored_mind(), self.config.apps, None
-        )
+        boundaries = Boundaries(tokens, self.open, self.clock, self.reports, FakeReadyMarker(), gate=ModelGate(backend))
+        self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), config.apps, None)
 
     @asynccontextmanager
     async def listen(self):

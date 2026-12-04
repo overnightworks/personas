@@ -9,11 +9,24 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import PlaceView, SpeakRefusal, Spoken, Written
+from agents.member import PartialSpeech, PlaceView, SpeakRefusal, Spoken, Written, hold_place
 from agents.turn import MAX_EVENT_BYTES
 
 from personas.decision import TURN_CANCELLED_CODE
-from personas.entries import Answered, Entry, History, KeptLine, Lines, TurnTold, Unanswered, ViewSeen, Waiting
+from personas.entries import (
+    Answered,
+    Entry,
+    History,
+    HoldStanding,
+    KeptLine,
+    Lines,
+    Stamp,
+    TurnTold,
+    Unanswered,
+    ViewSeen,
+    Waiting,
+    held_part,
+)
 from personas.present import (
     EMPTY_PRESENT,
     AppOffer,
@@ -26,9 +39,9 @@ from personas.present import (
     deferred_by_app,
     held_told,
     taken_into,
+    told,
     told_header,
     told_turn,
-    turn_messages,
 )
 from tests.support.history import (
     APP,
@@ -52,6 +65,7 @@ from tests.support.history import (
     said,
     told_line_bytes,
 )
+from tests.support.standings import party
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -102,8 +116,8 @@ def test_the_messages_before_the_last_do_not_change_with_the_clock_a_turn_is_com
     present = present_with_a_turn_told(1)
     next_turn = a_lines_turn(1, through=1)
 
-    early = message_texts(turn_messages("Mozart", present, next_turn, {}))
-    late = message_texts(turn_messages("Mozart", present, replace(next_turn, at=LATER + timedelta(hours=3)), {}))
+    early = message_texts(told("Mozart", present, next_turn, {}).messages)
+    late = message_texts(told("Mozart", present, replace(next_turn, at=LATER + timedelta(hours=3)), {}).messages)
 
     assert early[:-1] == late[:-1]
     assert early[-1] != late[-1]
@@ -112,8 +126,8 @@ def test_the_messages_before_the_last_do_not_change_with_the_clock_a_turn_is_com
 def test_a_line_another_places_turn_told_first_is_named_by_the_woke_seqs_of_the_turn_it_is_for():
     present = present_with_a_turn_told(1)
 
-    told = turn_messages("Mozart", present, a_lines_turn(1, through=1), {})
-    *_, own = (json.loads(each) for each in message_texts(told))
+    messages = told("Mozart", present, a_lines_turn(1, through=1), {}).messages
+    *_, own = (json.loads(each) for each in message_texts(messages))
 
     assert (own["entries"], own["woke"]["seqs"]) == ([], [1])
 
@@ -121,8 +135,8 @@ def test_a_line_another_places_turn_told_first_is_named_by_the_woke_seqs_of_the_
 def test_a_turns_woke_seqs_leave_out_a_line_of_its_place_the_history_dropped_though_another_place_holds_its_seq():
     present = taken_into(EMPTY_PRESENT, (said(4, "elsewhere", visit=NOON),), ROOMY_BYTES, ROOMY_BYTES)
 
-    told = turn_messages("Mozart", present, a_lines_turn(4, through=1), {})
-    *_, own = (json.loads(each) for each in message_texts(told))
+    messages = told("Mozart", present, a_lines_turn(4, through=1), {}).messages
+    *_, own = (json.loads(each) for each in message_texts(messages))
 
     assert own["woke"]["seqs"] == []
 
@@ -132,7 +146,7 @@ def test_a_view_another_places_turn_told_first_is_named_by_the_woke_revision_of_
     present = answered_into(taken_into(EMPTY_PRESENT, (view,), ROOMY_BYTES, ROOMY_BYTES), a_lines_turn(through=1))
     for_the_view = TurnTold(LATER, APP, TABLE, Waiting(2), aloud=False, through=1)
 
-    *_, own = (json.loads(each) for each in message_texts(turn_messages("Mozart", present, for_the_view, {})))
+    *_, own = (json.loads(each) for each in message_texts(told("Mozart", present, for_the_view, {}).messages))
 
     assert (own["entries"], own["woke"]["revision"]) == ([], 2)
 
@@ -768,3 +782,17 @@ def test_every_tool_an_app_offers_is_sent_deferred_and_an_app_that_offers_none_h
     offers = (an_offer(APP, (), "say", "play"), an_offer(SECOND, (), "wave"), an_offer("https://none.test/mcp", ()))
 
     assert deferred_by_app(offers) == {APP: SAY_PLAY, SECOND: ("wave",)}
+
+
+def test_a_holds_told_holds_what_people_said_over_him_as_parts_with_their_stamps():
+    anna, listener = party("anna"), party("listener")
+    speech = PartialSpeech(name="Anna", text="wait", by=anna, audience=(anna, listener), present=(anna, listener))
+    standing = HoldStanding("hold-1", hold_place(None, None), (), (held_part(speech),), None)
+    present = present_with_a_turn_told(1)
+
+    held = told("Mozart", present, a_lines_turn(1, through=1), {}, [standing])
+
+    assert [(each.speech, each.stamp) for each in held.parts] == [
+        (speech, Stamp(anna, (anna, listener), (anna, listener)))
+    ]
+    assert "wait" in message_texts(held.messages)[-1]

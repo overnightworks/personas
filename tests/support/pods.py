@@ -23,7 +23,7 @@ from personas.config import CONFIG_ENVIRONMENT_VARIABLE, load_config
 from tests.support.configfiles import GATEWAY_ORIGIN, Files
 from tests.support.gateway import Gateway
 from tests.support.hopin import CALL, FakeApp
-from tests.support.loopback import serving
+from tests.support.loopback import over_http, serving
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
 from tests.support.standings import AGENT_SUBJECT
 
@@ -77,15 +77,6 @@ class LabelledRealm(FakeRealm):
         return response
 
 
-async def _read(receive: Any) -> bytes:
-    body = b""
-    while True:
-        message = await receive()
-        body += message.get("body", b"")
-        if not message.get("more_body"):
-            return body
-
-
 class _Hop(httpx2.AsyncBaseTransport):
     """A transport that hands each request to whatever its target is at that moment."""
 
@@ -94,24 +85,6 @@ class _Hop(httpx2.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         return await self.target.handle_async_request(request)
-
-
-def _over_http(transport: httpx2.AsyncBaseTransport, origin: str) -> Any:
-    """An ASGI app that answers each request through an in-process transport."""
-
-    async def answer(scope: dict[str, Any], receive: Any, send: Any) -> None:
-        request = httpx2.Request(
-            scope["method"],
-            f"{origin}{scope['path']}",
-            headers=[(name.decode(), value.decode()) for name, value in scope["headers"]],
-            content=await _read(receive),
-        )
-        response = await transport.handle_async_request(request)
-        content = await response.aread()
-        await send({"type": "http.response.start", "status": response.status_code, "headers": response.headers.raw})
-        await send({"type": "http.response.body", "body": content})
-
-    return answer
 
 
 @dataclass
@@ -266,8 +239,8 @@ async def serving_pods(files: Files, database: DatabaseTarget, ownership_table: 
     hop = _Hop(gateway)
     async with (
         app.serving() as app_url,
-        serving(_over_http(realm.transport(), "http://realm.test")) as realm_origin,
-        serving(_over_http(hop, "http://gateway.test")) as gateway_origin,
+        serving(over_http(realm.transport(), "http://realm.test")) as realm_origin,
+        serving(over_http(hop, "http://gateway.test")) as gateway_origin,
     ):
         files.text = files.text.replace("https://hopin.test/mcp", app_url)
         pods = Pods(files, database, app, realm, gateway, hop, realm_origin, gateway_origin, ownership_table)

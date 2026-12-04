@@ -6,10 +6,12 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
+import httpx2
 import uvicorn
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+    from typing import Any
 
     from uvicorn._types import ASGI3Application
 
@@ -41,3 +43,30 @@ async def serving(app: ASGI3Application) -> AsyncIterator[str]:
         server.should_exit = True
         await main_loop
         await server.shutdown()
+
+
+async def _read(receive: Any) -> bytes:
+    body = b""
+    while True:
+        message = await receive()
+        body += message.get("body", b"")
+        if not message.get("more_body"):
+            return body
+
+
+def over_http(transport: httpx2.AsyncBaseTransport, origin: str) -> Any:
+    """An ASGI app that answers each request through an in-process transport."""
+
+    async def answer(scope: dict[str, Any], receive: Any, send: Any) -> None:
+        request = httpx2.Request(
+            scope["method"],
+            f"{origin}{scope['path']}",
+            headers=[(name.decode(), value.decode()) for name, value in scope["headers"]],
+            content=await _read(receive),
+        )
+        response = await transport.handle_async_request(request)
+        content = await response.aread()
+        await send({"type": "http.response.start", "status": response.status_code, "headers": response.headers.raw})
+        await send({"type": "http.response.body", "body": content})
+
+    return answer
