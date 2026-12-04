@@ -211,21 +211,14 @@ def _not_at_head(current: str | None) -> SchemaNotAtHeadError:
     )
 
 
-_LOCK_CONFLICTS: Final = (DeadlockDetected, SerializationFailure)
-
-
 @contextmanager
 def _as_store_failure() -> Generator[None]:
-    """A database error leaves as a code alone: a conflict the store ended itself and an outage are the store's, any
-    other is a defect."""
+    """A database error leaves as a code alone: a conflict or an outage is the store's, any other is a defect."""
     try:
         yield
-    except OperationalError as error:
-        if isinstance(error.orig, _LOCK_CONFLICTS):
-            raise StoreUnavailable(STORE_CONFLICT_CODE) from None
-        raise StoreUnavailable(STORE_UNREACHABLE_CODE) from None
-    except InterfaceError:
-        raise StoreUnavailable(STORE_UNREACHABLE_CODE) from None
+    except (OperationalError, InterfaceError) as error:
+        conflict = isinstance(error.orig, (DeadlockDetected, SerializationFailure))
+        raise StoreUnavailable(STORE_CONFLICT_CODE if conflict else STORE_UNREACHABLE_CODE) from None
     except SQLAlchemyError:
         raise StoreDefect(STORE_DEFECT_CODE) from None
 
