@@ -42,16 +42,22 @@ async def kept_rows(histories, database: DatabaseTarget, kind: str, count: int, 
     return derived_of(database, kind, app)
 
 
-async def history_accounts(histories, database: DatabaseTarget, kind: str, app: str) -> list[list[str]]:
-    """The subjects the ``derived_from`` of each entry of ``kind`` of ``app`` in his history names, sorted, once one is
-    there; the history's JSON keeps the accounts themselves."""
+async def history_entries(histories, database: DatabaseTarget, kind: str, app: str) -> list[dict[str, object]]:
+    """The entries of ``kind`` of ``app`` in his history, as it keeps them in JSON, once one is there."""
 
     def entries() -> list[dict[str, object]]:
         kept = [json.loads(str(entry)) for (entry,) in kept_history(database, "entry")]
         return [each for each in kept if each["entry"] == kind and each["app"] == app]
 
     await histories.until_written(lambda: bool(entries()))
-    return [sorted(account["sub"] for account in each["derived_from"]) for each in entries()]
+    return entries()
+
+
+async def history_accounts(histories, database: DatabaseTarget, kind: str, app: str) -> list[list[str]]:
+    """The subjects the ``derived_from`` of each entry of ``kind`` of ``app`` in his history names, sorted; the
+    history's JSON keeps the accounts themselves."""
+    entries = await history_entries(histories, database, kind, app)
+    return [sorted(account["sub"] for account in each["derived_from"]) for each in entries]
 
 
 def people_of(database: DatabaseTarget, people: Subjects) -> list[int]:
@@ -236,13 +242,9 @@ async def test_a_turn_state_statement_and_the_skill_read_of_a_block_are_unknown_
     states = await kept_rows(postgres_histories, database, "turn_state", 2)
     app = url_of(recording_runner, 0)
 
-    def block_entries() -> list[dict[str, object]]:
-        kept = [json.loads(str(entry)) for (entry,) in kept_history(database, "entry")]
-        return [each for each in kept if each["entry"] == "skill" and each["app"] == app]
-
-    await postgres_histories.until_written(lambda: bool(block_entries()))
+    blocks = await history_entries(postgres_histories, database, "skill", app)
     assert (sorted_or_unknown(derived_of(database, "act")), states) == ([people_of(database, people)], [None, None])
-    assert [each["derived_from"] for each in block_entries()] == [None]
+    assert [each["derived_from"] for each in blocks] == [None]
 
 
 @pytest.mark.parametrize(
