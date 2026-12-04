@@ -189,8 +189,7 @@ an ordinal a write hands over is a store defect: the write takes nothing and he 
 until `memory erase` removes the leftover. Without `[memory]` the record is neither written, copied into nor
 swept. A release before the record works on the migrated schema and never reads or cuts it.
 `recall` reads the record in the turn's own app and place, every visit, for the entries below the ordinal his history
-begins at, of every kind, and `lines` for the lines before his history that the record lacks; a line both hold is
-told once, from the record. It writes nothing and uses no index of its own.
+begins at, of every kind, lines no turn was told included. It writes nothing and uses no index of its own.
 `personas memory list` and `personas memory erase` show and erase what an agent keeps; see
 [the runbook](runbooks/erase-memory.md).
 `personas migrate` is the only code that changes the schema, and a release only adds to it while two
