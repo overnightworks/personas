@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final, NamedTuple, cast
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple, cast
 
 from agents.member import (
     ContinueSpeakingRefusal,
@@ -15,11 +15,13 @@ from agents.member import (
     Written,
     has_words,
 )
+from agents.member_outcomes import Delivery
 from agents.member_speaking import words_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from agents.floor import HoldEnding
     from agents.member import PartialSpeech, PlaceEntry, PlaceWindow
 
 
@@ -282,16 +284,6 @@ class Held:
         return HoldKey(self.generation, self.id)
 
 
-class HoldOutcome(StrEnum):
-    """How a hold ended on the runner's side, as the one line per hold id reports it."""
-
-    CONTINUED = "continued"
-    SHORT_LINE = "short_line"
-    STOPPED = "stopped"
-    ANSWERED = "answered"
-    UNDECIDED = "undecided"
-
-
 class NotDecided(StrEnum):
     """Why the app took no decision of his, which leaves the hold undecided and logs nothing."""
 
@@ -299,6 +291,8 @@ class NotDecided(StrEnum):
     """The hold no longer stands there, or his decision was voided: nothing was dropped or decided for its id."""
     STALE = "stale"
     """His decision was told fewer changes of the talk-over than the app counted."""
+    NOT_SERVED = "not_served"
+    """The app's ``continue_speaking`` declares no ``finish``: nothing was sent, and the hold stands."""
 
 
 _NOT_DECIDED: Final = {
@@ -308,14 +302,16 @@ _NOT_DECIDED: Final = {
     ContinueSpeakingRefusal.STALE: NotDecided.STALE,
     StopSpeakingRefusal.STALE: NotDecided.STALE,
     SpeakRefusal.STALE: NotDecided.STALE,
+    Delivery.NOT_SERVED: NotDecided.NOT_SERVED,
 }
 
 
 def hold_ended_as(
-    decided: HoldOutcome, refusal: ContinueSpeakingRefusal | StopSpeakingRefusal | SpeakRefusal | None
-) -> HoldOutcome | NotDecided:
+    decided: HoldEnding,
+    refusal: ContinueSpeakingRefusal | StopSpeakingRefusal | SpeakRefusal | Literal[Delivery.NOT_SERVED] | None,
+) -> HoldEnding | NotDecided:
     """How the hold ended once the app answered the decision: as decided, or not decided when the app refused it because
-    no such hold stood or because it was told too few changes."""
+    no such hold stood or because it was told too few changes, or served no ``finish``."""
     return _NOT_DECIDED.get(refusal, decided) if refusal is not None else decided
 
 

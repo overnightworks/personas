@@ -125,7 +125,7 @@ async def test_the_next_turns_first_sentence_goes_out_while_the_one_before_plays
 async def test_a_later_spoken_turns_first_sentence_drops_the_unsent_rest_and_queues_behind_the_sent_ones(
     runner, reply, later, dropped
 ):
-    """TURNS-25, TURNS-45."""
+    """TURNS-25, TURNS-45, LOG-45."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion("One. Two. Three."), completion(reply))
     say_in_the_call(runner, ADDRESSED, spoken=True)

@@ -82,6 +82,10 @@ class AppVoice(AppPlaces):
     held_speak: asyncio.Event | None = None
     declares_hold_tools: bool = True
     """Whether the app declares ``continue_speaking`` and ``stop_speaking``, as one that can hold the member does."""
+    kept_queues: list[bool] = field(default_factory=list[bool])
+    """Whether each ``speak`` that arrived kept the queue, in the order of ``speaks_naming_holds``."""
+    finished_holds: list[str] = field(default_factory=list[str])
+    """The id of each hold a ``continue_speaking`` with ``finish`` arrived for."""
     holds: dict[str, tuple[str, tuple[PartialSpeech, ...] | None]] = field(
         default_factory=dict[str, tuple[str, tuple[PartialSpeech, ...] | None]]
     )
@@ -212,6 +216,7 @@ class AppVoice(AppPlaces):
         taken = SpeakArguments.model_validate(arguments)
         self.speaks_naming_holds.append((taken.text, taken.interrupted))
         self.speak_styles.append(taken.style)
+        self.kept_queues.append(taken.keeps_queue)
         if (refusal := self._refusal_before_playing(taken)) is not None:
             return ToolOutcome(SpeakRefused(refused=refusal).model_dump_json(), is_error=True)
         self.content.add(taken.text)
@@ -223,7 +228,7 @@ class AppVoice(AppPlaces):
         if taken.interrupted is not None:
             self._ends_hold(taken.place.id, taken.interrupted, keep_record=True)
             if self.playing:
-                self.stop_speaking()
+                self.stop_speaking(keeps_queue=taken.keeps_queue)
         if self.sentence_ends_held and self.playing:
             turn = asyncio.get_running_loop().create_future()
             self.waiting_speaks.append(turn)
@@ -288,6 +293,9 @@ class AppVoice(AppPlaces):
         if self.choices_wait and not await self._plays_once_the_talk_over_ends(taken.place.id):
             return ToolOutcome(not_interrupted.model_dump_json(), is_error=True)
         self._ends_hold(taken.place.id, taken.interrupted, keep_record=True)
+        if taken.finish:
+            self.finished_holds.append(taken.interrupted)
+            self.drop_queue()
         if self.playing:
             self.end_sentence()
         return ToolOutcome(json.dumps({"continued": True}), is_error=False)
@@ -345,11 +353,16 @@ class AppVoice(AppPlaces):
         if self.waiting_speaks:
             self.waiting_speaks.pop(0).set_result(True)
 
-    def stop_speaking(self) -> None:
+    def stop_speaking(self, *, keeps_queue: bool = False) -> None:
         """The member's own ``stop_speaking``: the playing sentence is cut, its own line entering cut, and every
-        ``speak`` waiting for its turn is answered stopped."""
+        ``speak`` waiting for its turn is answered stopped, unless the queue is kept."""
         place_id, author, text = self.playing.pop(0)
         self.speak(place_id, author, ACCEPTED_NAME, text, spoken=True, cut=True)
+        if not keeps_queue:
+            self.drop_queue()
+
+    def drop_queue(self) -> None:
+        """Every ``speak`` waiting for the playing sentence's turn is answered stopped."""
         for waiting in self.waiting_speaks:
             waiting.set_result(False)
         self.waiting_speaks.clear()

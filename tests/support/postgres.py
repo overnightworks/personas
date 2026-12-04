@@ -26,7 +26,7 @@ from personas.secret import Secret
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping
 
-    from sqlalchemy import Engine
+    from sqlalchemy import Connection, Engine
     from sqlalchemy.engine import URL
 
 URL_ENVIRONMENT_VARIABLE = "PERSONAS_TEST_POSTGRES_URL"
@@ -248,18 +248,25 @@ def table_locked(target: DatabaseTarget, table: str) -> Iterator[None]:
 
 
 @contextmanager
-def uncommitted(target: DatabaseTarget, statements: Iterable[str]) -> Iterator[Callable[[], None]]:
-    """Another session has run ``statements`` without committing them; calling what this yields commits them, and
-    leaving rolls back what was not committed."""
+def uncommitted_session(target: DatabaseTarget, statements: Iterable[str]) -> Iterator[Connection]:
+    """Another session has run ``statements`` without committing them; leaving rolls back what was not committed."""
     engine = create_engine(server_url().set(database=target.dbname))
     with engine.connect() as connection:
         for statement in statements:
             connection.execute(text(statement))
         try:
-            yield connection.commit
+            yield connection
         finally:
             connection.rollback()
     engine.dispose()
+
+
+@contextmanager
+def uncommitted(target: DatabaseTarget, statements: Iterable[str]) -> Iterator[Callable[[], None]]:
+    """Another session has run ``statements`` without committing them; calling what this yields commits them, and
+    leaving rolls back what was not committed."""
+    with uncommitted_session(target, statements) as connection:
+        yield connection.commit
 
 
 @contextmanager

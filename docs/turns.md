@@ -68,11 +68,12 @@ none an instruction:
 4. The block the runner appends when one is due (TURNS-18): its rounds, after the turn's own message and before what
    the turn is told of a hold.
 
-- TURNS-10: A turn's message holds when it was admitted (`at`, UTC to the whole second), what woke him (`woke`), and
-  every entry he took since the message before it or since the round before it (`entries`), each told once, in the
-  order he took them. A message before a round holds `entries` alone.
-  `woke` names its app and place and either `lines`, with the `seqs` of the lines the turn is for, whether
-  older lines were `missed` and whether his answer is heard aloud, or `view`, with the `revision` it is for.
+- TURNS-10: A message holds its admission (`at`, UTC to the whole second), what woke him (`woke`) and entries he took
+  since the message or round before (`entries`), each told once, in order taken. A message before a round has `entries`
+  alone.
+- TURNS-49: `woke` names its app and place. A line wake adds the `seqs` of the lines it is for, `missed` when older
+  lines were missed, and whether his answer is heard aloud.
+- TURNS-50: A view wake adds the `revision` it is for, and `missed` only when lines were missed.
 
 An entry has its app and the time he took it (`at`), and is one of:
 
@@ -150,14 +151,17 @@ An entry has its app and the time he took it (`at`), and is one of:
   failure's code or `cancelled`; a call past an app's bound was never sent and does not enter. An answered
   `read_skill` enters as a skill entry instead, and a `load_tools` that loaded tools as a load entry; a block enters
   as the same entries, written by the runner as it appends them, never as a call entry.
-- TURNS-22: A call past an app's bound is answered with an error and the model may go on. The turn's total is the sum
-  of the apps' bounds plus one for the held call and one for the speaking tools, which count eight in a turn told a hold, plus `lookup_calls` with `[memory]`
-  the two reads `read_skill` takes and the two loads `load_tools` takes, so a model that keeps calling past a bound can spend it and end
-  the turn without its `say`. A block's reads and loads are the runner's: they take none of the two reads or two
-  loads, no app's bound and nothing of the turn's total. A round beside a parked run is bound to nine calls, whatever the
-  parked turn's total is: the eight decisions and one call past them, and any call of the round counts, a call that takes no
-  decision included, so each such call leaves one less for the decisions and the call past them, and a model that wastes a
-  second one is cut before its eighth decision and the hold ends undecided.
+- TURNS-22: A call past an app's bound is answered with an error and the model may go on.
+- TURNS-80: The turn's total is the sum of the apps' bounds plus one for the held call and one for the speaking tools,
+  which count eight in a turn told a hold.
+- TURNS-81: `lookup_calls` with `[memory]`, the two reads `read_skill` takes and the two loads `load_tools` takes join the
+  turn's total, so a model that keeps calling past a bound can spend it and end the turn without its `say`.
+- TURNS-82: A block's reads and loads are the runner's: they take none of the two reads or two loads, no app's bound and
+  nothing of the turn's total.
+- TURNS-83: A round beside a parked run is bound to nine calls, whatever the parked turn's total is: the eight decisions
+  and one call past them.
+- TURNS-84: Any call of the round counts, a call that takes no decision included, so a round of nine calls without a
+  decision ends the hold `dropped`.
 - TURNS-23: In a call and at a table at once, a turn at either can answer in the call and act at the table, also
   when it is not his move; the table refuses what its rules do not allow.
 
@@ -203,51 +207,39 @@ An entry has its app and the time he took it (`at`), and is one of:
   by itself, or else the next round or turn, once per window generation and hold id, tells that a sound without
   words held him and he went on (`{"went_on": true}`, a line after the call's or skill's own result in the first
   case); the runner never sends that id.
-- TURNS-31: He calls `continue_speaking(id)` to go on or `stop_speaking(id)` to drop the rest: no unsent sentence is
-  spoken and a waiting call is never sent. His unsaid sentences include an ended turn's still waiting at the
-  place. A turn told a hold sends no other call until he decided: after a stop its sentences play at once,
-  after a continue they follow the rest. A round or turn that ends without a decision stops him, and what
-  waited is dropped unsaid. Each id of a window generation is logged once as `hold.decided`, with its
-  `hold_id`; a decision the app took none of is logged as none. A call made while a hold stands at the place where the turn speaks waits for his decision; a
-  call already sent runs to its answer. A call waits so for a wordless hold too, and so does a sentence the app
-  refused as held; both go once the hold no longer stands, whether he decided it or the app ended it by itself.
-  When the turn's deadline passes first, the turn ends `limit_exceeded`, its waiting call is never sent and the
-  turn's sentences not yet sent drop, as for any turn that fails; nothing in the runner ends a wordless hold, which
-  lasts as long as someone speaks.
-  When the app states how many changes of words the talk-over made (`worded_changes`), his `continue_speaking`,
-  `stop_speaking` and the `speak` naming the hold carry the count of the window he was told (`told_changes`), and the
-  app refuses a decision told fewer as `stale`. That is no decision: nothing is logged, nothing that waited is dropped, and
-  the result of his call tells what was said since, as for a call held back (`sent` false, `talked_over`), so
-  that he decides again. One hold takes eight decisions of his in a round or a turn; the round or turn that ends
-  without the hold decided stops him, which names no count and so is never refused as `stale`. The eight bound the
-  model requests a talk-over that keeps changing may cost, beside the turn's deadline. His stop drops what waited
-  only once the app took it, and the place's sender sends nothing while the stop is on its way; a decision the app
-  refused as `not_interrupted`, because the hold no longer stands, drops and decides nothing for that id, and he
-  is told it is gone: a new id gets its round as the first. A line of a person that repeats the words he was told of
-  them wakes no turn.
-  Text in a reply while the hold he was told is undecided, in the round beside his parked run or in a turn told
-  the hold, answers it instead of either call: what he had not said is dropped, logged as `speech.dropped`
-  `replaced`, the parked run is cut with its waiting call unsent, and a decision call of the same reply is
-  answered that the hold is decided. The first sentence goes to `speak` naming the hold, in a session of its
-  own, and counts in the turn's tally; the rest of the reply joins the record once the app took it, and
-  his place's sender sends it plain, also after the turn. A first sentence the app refused or never answered
-  sends no further one and is logged; what he had not said drops only once the app took the first sentence, and the
-  hold is stopped with its id and ends `undecided`, unless the app refused it as `not_interrupted`, which
-  decides nothing for that id. A new hold during his answer starts no
-  round and stands for his next turn; words said over him after it start no second decision. Text in a
-  round after his decision says nothing.
-- TURNS-46: `continue_speaking(id, line, style)` says one short line and then goes on: the line goes to `speak` naming the hold, in
-  a session of its own, with the optional `style` (how it sounds, such as `louder and angrier`) passed on unchanged, and counts in the turn's tally; the sentence he was held in is cut and not said again, and his
-  unsent sentences follow plain, without the style, with the deciding turn's bound, the one the app dropped for the line first. The hold
-  ends `short_line` once the app took the line. The parked run is not cut: its waiting call goes on once the hold no
-  longer stands; a turn told the hold sends its sentences after the line. A line or style the app refused (`style_unavailable` for a style
-  the voice does not take) or never answered
-  sends no further sentence and is logged; the hold is stopped with its id and ends `undecided`, unless refused as
-  `not_interrupted`, which decides nothing for that id, and a line refused as `stale` is no decision: his call is told what
-  was said since, as for `continue_speaking`. A `line` or `style` that is no non-empty string decides nothing, and so does a `style` without a `line` and a
-  line in a turn that does not speak. In a turn told the hold no sentence of that turn is playing when the line
-  is said, so none is cut. After the line a new hold is a new hold, as after a continue: it starts one more round
-  in the same turn.
+- TURNS-31: He calls `continue_speaking(id)` to go on or `stop_speaking(id)` to drop the rest: no unsent sentence is spoken and a waiting call is never sent. His unsaid sentences include an ended turn's still waiting at the place.
+- TURNS-85: `continue_speaking(id, finish)` plays only the rest of the sentence he was held in and drops what he had not said, as a stop does once the app took it; the hold is logged `finished`.
+- TURNS-86: An app whose `continue_speaking` declares no `finish` is sent nothing. That is no decision: his call is told the app does not serve it, he decides again, and nothing is logged.
+- TURNS-51: A `finish` with a `line` or a `style` decides nothing.
+- TURNS-52: A turn told a hold sends no other call until he decided: after a stop its sentences play at once, after a continue they follow the rest.
+- TURNS-53: A round or turn that ends without a decision stops him and drops what waited unsaid. Each hold id of a window generation is logged once as `hold.decided`; a decision the app took none of is logged as none.
+- TURNS-54: A call made while a hold stands at the place where the turn speaks waits for his decision; a call already sent runs to its answer.
+- TURNS-55: A call waits so for a wordless hold too, and so does a sentence the app refused as held; both go once the hold no longer stands, whether he decided it or the app ended it by itself.
+- TURNS-56: When the turn's deadline passes first, the turn ends `limit_exceeded`, its waiting call is never sent and its unsent sentences drop, as for any failed turn; the runner ends no wordless hold, which lasts as long as someone speaks.
+- TURNS-57: When the app states how many changes of words the talk-over made (`worded_changes`), his `continue_speaking`, `stop_speaking` and the `speak` naming the hold carry the count he was told (`told_changes`); the app refuses a decision told fewer as `stale`.
+- TURNS-58: A `stale` decision is no decision: nothing is logged, nothing that waited is dropped, and his call's result tells what was said since, as for a call held back (`sent` false, `talked_over`), so that he decides again.
+- TURNS-59: One hold takes eight decisions of his in a round or a turn; the round or turn that ends without the hold decided stops him, which names no count and so is never refused as `stale`.
+- TURNS-60: The eight bound the model requests a talk-over that keeps changing may cost, beside the turn's deadline.
+- TURNS-61: His stop drops what waited only once the app took it, and the place's sender sends nothing while the stop is on its way.
+- TURNS-62: A decision the app refused as `not_interrupted`, because the hold no longer stands, drops and decides nothing for that id; he is told it is gone, and a new id gets its round as the first.
+- TURNS-63: A line of a person that repeats the words he was told of them wakes no turn.
+- TURNS-64: Text in a reply while the hold he was told is undecided, in a round beside his parked run or a turn told the hold, answers it instead of either call; what he had not said drops, logged `speech.dropped` `replaced`.
+- TURNS-65: The parked run is cut with its waiting call unsent, and a decision call of the same reply is answered that the hold is decided.
+- TURNS-66: The first sentence of such a reply goes to `speak` naming the hold, in a session of its own, and counts in the turn's tally.
+- TURNS-67: Once the app took the first sentence, the rest of the reply joins the record, which his place's sender sends plain, also after the turn.
+- TURNS-68: A first sentence the app refused or never answered sends no further one and is logged; the hold is stopped with its id and ends `dropped`, unless refused as `not_interrupted`, which decides nothing for that id.
+- TURNS-69: What he had not said drops only once the app took the first sentence.
+- TURNS-70: A new hold during his answer starts no round and stands for his next turn; words said over him after it start no second decision. Text in a round after his decision says nothing.
+- TURNS-46: `continue_speaking(id, line, style)` says one short line and then goes on: the line goes to `speak` naming the hold with `keeps_queue`, in a session of its own, with the optional `style` unchanged, and counts in the turn's tally.
+- TURNS-71: The sentence he was held in is cut and not said again; his unsent sentences follow plain, without the style, with the deciding turn's bound. The hold ends `said_then_continued` once the app took the line.
+- TURNS-72: An app whose `speak` declares no `keeps_queue` drops its queued sentences for the line, and the one it dropped first is sent again before the unsent ones.
+- TURNS-73: The parked run is not cut: its waiting call goes on once the hold no longer stands; a turn told the hold sends its sentences after the line.
+- TURNS-74: A line or style the app refused (`style_unavailable` for a style the voice does not take) or never answered sends no further sentence and is logged.
+- TURNS-75: After such a refusal the hold is stopped with its id and ends `dropped`, unless refused as `not_interrupted`, which decides nothing for that id.
+- TURNS-76: A line refused as `stale` is no decision: his call is told what was said since, as for `continue_speaking`.
+- TURNS-77: A `line` or `style` that is no non-empty string decides nothing, and so does a `style` without a `line` and a line in a turn that does not speak.
+- TURNS-78: In a turn told the hold no sentence of that turn is playing when the line is said, so none is cut.
+- TURNS-79: After the line a new hold is a new hold, as after a continue: it starts one more round in the same turn.
 - TURNS-47: Every further hold in one spoken turn, after a go on or a short line, is
   decided as the first: a decision does what it did for the first, and no decision drops what waited and he says
   nothing. A further hold that is wordless is no hold to decide: it starts no round, and what waited plays at its

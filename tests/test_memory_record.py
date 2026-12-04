@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.member import PlaceEntry, PlaceRef, PlaceView, Spoken
 from agents.member_party import PartyKind
+from sqlalchemy import text
 
 from personas.entries import (
     NO_TURNS_KEPT,
@@ -28,7 +29,7 @@ from personas.entries import (
     stamp_of,
     view_taken,
 )
-from personas.failures import StoreDefect
+from personas.failures import STORE_CONFLICT_CODE, StoreDefect, StoreUnavailable
 from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
@@ -51,6 +52,7 @@ from tests.support.postgres import (
     run_sql,
     uncommitted,
     uncommitted_behind_a_lock,
+    uncommitted_session,
     until_a_statement_waits,
 )
 from tests.support.standings import line, party
@@ -532,3 +534,40 @@ async def test_two_stores_keeping_one_place_at_once_over_rounds_abort_no_keep(da
         await second.close()
 
     assert failures == []
+
+
+async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(store, database):
+    """LOG-20."""
+    ada, bo = two_people()
+    run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608 - test-chosen values
+    renewal = f"UPDATE agent_owner SET generation = generation + 1 WHERE client_id = '{AGENT}'"  # noqa: S608 - test-chosen values
+    with uncommitted_session(database, ["LOCK TABLE lines IN ACCESS EXCLUSIVE MODE"]) as holder:
+        keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
+        await until_a_statement_waits(database)
+        # The renewal waits for the keep's share lock on the owner row while the keep waits for the lines table.
+        renewing = asyncio.create_task(asyncio.to_thread(holder.execute, text(renewal)))
+        with pytest.raises(StoreUnavailable) as ended:
+            await keeping
+        await renewing
+
+    assert ended.value.code == STORE_CONFLICT_CODE
+
+
+async def test_a_keep_the_database_ends_with_a_serialization_failure_leaves_as_a_store_conflict(store, database):
+    """LOG-20."""
+    run_sql(
+        database,
+        """CREATE FUNCTION fail_serialization() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN RAISE EXCEPTION 'serialization' USING ERRCODE = '40001'; END $$""",
+    )
+    run_sql(
+        database,
+        "CREATE TRIGGER fail_serialization BEFORE INSERT ON lines FOR EACH ROW EXECUTE FUNCTION fail_serialization()",
+    )
+    ada, bo = two_people()
+    reading = a_read_in(a_visit(VISIT), a_circle_of(ada, bo))
+
+    with pytest.raises(StoreUnavailable) as ended:
+        await store.keep(reading)
+
+    assert ended.value.code == STORE_CONFLICT_CODE

@@ -224,11 +224,13 @@ class Lines:
 
 @dataclass(frozen=True)
 class Waiting:
-    """Why a view turn runs: the place's view waits for the agent at this revision, which the history holds.
-    ``traceparent`` is the trace the view moved to it in, which the turn continues; none opens a trace of its own."""
+    """Why a view turn runs: the place's view waits for the agent at this revision, which the history holds, and
+    whether lines older than the ones he read were dropped since his last turn there. ``traceparent`` is the trace the
+    view moved to it in, which the turn continues; none opens a trace of its own."""
 
     revision: int
     traceparent: str | None = None
+    missed: bool = False
 
 
 type Occasion = Lines | Waiting

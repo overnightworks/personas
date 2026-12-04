@@ -221,7 +221,7 @@ async def test_a_turn_at_a_view_with_a_memory_is_handed_the_lookup_first_declare
 async def test_a_turns_call_total_is_his_apps_bounds_plus_his_lookups_and_the_one_a_held_call_counts(
     runner, lists_tools
 ):
-    """TURNS-22, CONFIG-36."""
+    """TURNS-80, TURNS-81, CONFIG-36."""
     if not lists_tools:
         # The loop's session lists the tools first, to check the answer of the turn's thinking.
         runner.app.script(LIST_TOOLS, lists_nothing, lists_nothing)

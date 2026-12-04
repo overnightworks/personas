@@ -20,6 +20,7 @@ from tests.support.fakes import CANCELLED_TURN, SweepClock
 from tests.support.gateway import BUDGET_SPENT, Gateway, says
 from tests.support.history import OTHER_TABLE, TABLE, after_start, entry, history_of, view_entry, woke_at_table
 from tests.support.hopin import CALL, LIST_TOOLS, READ, SAY_TOOL, a_traceparent, trace_id_of
+from tests.support.hopin_places import WINDOW_LINES
 from tests.support.logs import lines_of, written_by_the_runner
 from tests.support.realm import AGENT_NAME
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG
@@ -611,3 +612,46 @@ async def test_the_lines_a_view_place_held_before_a_restart_are_never_taken_and_
     assert [each["text"] for each in opening.room["history"]["entries"] if each["entry"] == "line"] == [
         "after the restart"
     ]
+
+
+async def a_window_dropped_lines_past_his_position(runner):
+    runner.app.stand(SUBJECT, at_table())
+    runner.app.show_view(TABLE.id, 1, a_state(), awaits_you=False)
+    runner.start()
+    await runner.app.until_window_read(TABLE.id, kind=TABLE.kind)
+    held_read = runner.app.hold_next_window_read()
+    runner.app.speak(TABLE.id, PERSON, "Ada", "Chatter before the burst")
+    await runner.app.until_window_read_held()
+    for number in range(WINDOW_LINES + 1):
+        runner.app.speak(TABLE.id, PERSON, "Ada", f"Chatter {number}")
+    held_read.set()
+    await settled(runner.app)
+
+
+async def test_a_view_turn_after_the_window_dropped_lines_past_his_position_is_told_they_were_missed_once(runner):
+    """TURNS-4 and TURNS-50."""
+    await a_window_dropped_lines_past_his_position(runner)
+    waits(runner, 2)
+    await runner.gateway.until_turns(1)
+    waits(runner, 3)
+    await runner.gateway.until_turns(2)
+
+    app_url = runner.config.apps[0].mcp_url
+    first, second = (opening.room["woke"] for opening in runner.gateway.openings())
+    assert first == woke_at_table(app_url, 2, missed=True)
+    assert second == woke_at_table(app_url, 3)
+
+
+async def test_a_view_turn_at_a_place_he_left_and_came_back_to_is_not_told_lines_were_missed_before_he_left(runner):
+    """TURNS-4."""
+    await a_window_dropped_lines_past_his_position(runner)
+    standing_reads = runner.app.reads[STANDING_URI]
+    runner.app.stand(SUBJECT)
+    await runner.app.until_standing_read(standing_reads + 1)
+    runner.app.stand(SUBJECT, at_table())
+    await settled(runner.app)
+    waits(runner, 2)
+    await runner.gateway.until_turns(1)
+
+    (opening,) = runner.gateway.openings()
+    assert opening.room["woke"] == woke_at_table(runner.config.apps[0].mcp_url, 2)
