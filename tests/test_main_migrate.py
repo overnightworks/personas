@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 import personas
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE
-from personas.entries import KeptLine, Visit, entry_from_stored
+from personas.entries import KeptLine, Visit, entry_from_stored, stored_entry
 from personas.failures import STORE_UNREACHABLE_CODE
 from personas.main import (
     CONFIGURATION_ERROR_EXIT_CODE,
@@ -196,6 +196,24 @@ def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_recor
         for seq, speaker, text, own, spoken, cut, act, _ in LINES_THE_RECORD_LACKS
     ]
     assert len(legacy_lines(target, "seq")) == len(LINES_THE_RECORD_LACKS) + 1
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize("microsecond", [0, 500000], ids=["whole second", "fraction"])
+def test_a_copied_line_holds_its_first_read_as_the_record_writes_a_time(
+    files, unmigrated_database, monkeypatch, restored_logging, microsecond
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0007")
+    first_read_at = LINES_FIRST_READ_AT.replace(microsecond=microsecond)
+    a_line_of_the_lines_table(target, first_read_at=first_read_at)
+
+    migrate(files, monkeypatch)
+
+    [(stored,)] = kept_record(target, "entry")
+    written = stored_entry(KeptLine(VISIT, 1, first_read_at, "Ada", "message", "text", False, False, False, False))
+    assert stored["first_read_at"] == written["first_read_at"]
 
 
 @pytest.mark.postgres

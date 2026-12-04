@@ -21,7 +21,8 @@ _COPY_LINES_THE_RECORD_LACKS = sa.text(
                 'place', jsonb_build_object('kind', l.place_kind, 'id', l.place_id),
                 'generation', l.generation),
             'seq', l.seq,
-            'first_read_at', to_char(l.first_read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            'first_read_at', to_char(t.utc, 'YYYY-MM-DD"T"HH24:MI:SS')
+                || CASE WHEN t.utc = date_trunc('second', t.utc) THEN '' ELSE to_char(t.utc, '.US') END || 'Z',
             'name', l.speaker,
             'kind', l.kind,
             'text', l.text,
@@ -32,6 +33,7 @@ _COPY_LINES_THE_RECORD_LACKS = sa.text(
             'stamp', jsonb_build_object('speaker', NULL, 'audience', NULL, 'present', NULL, 'origin', NULL)),
         l.speaker_id, l.audience, l.present, l.origin
     FROM lines AS l
+    CROSS JOIN LATERAL (SELECT l.first_read_at AT TIME ZONE 'UTC' AS utc) AS t
     WHERE NOT EXISTS (
         SELECT 1 FROM kept_entries AS k
         WHERE k.client_id = l.client_id
@@ -48,6 +50,7 @@ _COPY_LINES_THE_RECORD_LACKS = sa.text(
 def upgrade() -> None:
     # Data only, and only adds: a release before this one keeps writing, sweeping and erasing ``lines``, which keeps
     # every row, and skips the copies, whose ordinal is null, in its recall. Dropping the table is a later migration.
-    # A copy has the JSON of a line the record takes, with its stamp columns copied as they are and the time of its
-    # first read as its time; a row the record holds as a told line is not copied again.
+    # A copy has the JSON of a line the record takes, its first read written as the record writes a time (no fraction
+    # for a whole second), with its stamp columns copied as they are and that time as its time; a row the record
+    # holds as a told line is not copied again.
     op.execute(_COPY_LINES_THE_RECORD_LACKS)
