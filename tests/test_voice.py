@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import anyio
 import pytest
@@ -17,10 +18,13 @@ from personas.entries import KeptLine, Reading, SaidAloud, Unanswered, Visit
 from personas.holds import HoldInbox, TurnHold
 from personas.mind import Mind
 from personas.reporting import Event, start_turn_tally
-from personas.speech import DropReason, Held, HoldOutcome
+from personas.speech import DropReason, Held
 from personas.turn_bound import TurnBound
 from personas.voice import Answering, Sender, Speaking, Voicing
 from tests.support.fakes import FakeClock
+
+if TYPE_CHECKING:
+    from agents.floor import HoldEnding
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -129,7 +133,7 @@ class Scenario:
             self.his_spoken_line_enters()
         return self.answer
 
-    async def answered_instead(self) -> HoldOutcome:
+    async def answered_instead(self) -> HoldEnding:
         """His reply answers a hold instead; the sentence goes to the app at once, as the answer of the hold."""
         voicing = Voicing(
             _Sessions(self),
@@ -170,7 +174,7 @@ class _Sessions:
     async def ask_elsewhere(self, _app, ask, _record):
         return await ask(self)
 
-    async def speak(self, place, text, _style, *, interrupted, told_changes):
+    async def speak(self, place, text, _style, *, interrupted, keeps_queue, told_changes):
         return await self._scenario.speak(place, text)
 
 

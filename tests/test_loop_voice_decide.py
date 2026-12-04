@@ -167,13 +167,13 @@ async def test_a_turn_that_ends_without_a_decision_drops_what_waited_and_the_nex
     await a_voice_call(runner, reply)
 
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     arrivals = runner.gateway.arrivals
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
     await window_read_after(runner, 2)
 
     assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID)]
-    assert runner.reports.codes_of(Event.HOLD_DECIDED) == ["undecided"]
+    assert runner.reports.codes_of(Event.HOLD_DECIDED) == ["dropped"]
     assert sentences_spoken(runner) == []
     assert runner.gateway.arrivals == arrivals
 
@@ -189,7 +189,7 @@ async def test_a_turn_told_a_hold_that_ends_undecided_drops_the_rest_of_an_ended
     answer.set()
     await runner.reports.until_a_turn_completed()
     runner.app.end_record(PLACE_ID)
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
 
     await runner.reports.until(Event.SPEECH_DROPPED)
     await window_read_after(runner)
@@ -204,7 +204,7 @@ async def test_a_turn_told_a_hold_that_ends_undecided_drops_the_rest_of_an_ended
     ("reply", "outcome"),
     [
         pytest.param(deciding(STOP_SPEAKING_TOOL, "hold-2"), "stopped", id="stopped"),
-        pytest.param(completion("[silent]"), "undecided", id="undecided"),
+        pytest.param(completion("[silent]"), "dropped", id="dropped"),
     ],
 )
 async def test_a_round_for_a_newer_hold_that_stops_him_or_ends_undecided_logs_the_older_hold_the_turn_was_told(
@@ -218,7 +218,7 @@ async def test_a_round_for_a_newer_hold_that_stops_him_or_ends_undecided_logs_th
     await runner.gateway.until_requested(1)
     runner.app.hold(PLACE_ID, "hold-2", ("Bob", "no, stop"))
 
-    assert await decided(runner, 2) == [outcome, "undecided"]
+    assert await decided(runner, 2) == [outcome, "dropped"]
     assert sentences_spoken(runner) == []
 
 
@@ -248,7 +248,7 @@ async def test_a_stop_the_app_refuses_because_no_such_hold_stands_decides_nothin
     assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
     runner.app.hold(PLACE_ID, SECOND_HOLD, SAID)
 
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     assert (STOP_SPEAKING_TOOL, SECOND_HOLD) in runner.app.hold_calls
 
 
@@ -307,7 +307,7 @@ async def test_a_stop_whose_call_failed_is_sent_again_by_a_later_read_and_decide
     runner.sleeps.let_through()
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID)]
 
 
@@ -315,12 +315,12 @@ async def test_a_hold_id_that_comes_again_in_a_new_window_generation_is_a_new_ho
     """TURNS-31, LOG-17."""
     await a_voice_call(runner, completion("[silent]"), completion("[silent]"))
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
 
     runner.app.join(PLACE_ID)
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
-    assert await decided(runner, 2) == ["undecided", "undecided"]
+    assert await decided(runner, 2) == ["dropped", "dropped"]
     assert [each.hold_id for each in runner.reports.changes_of(Event.HOLD_DECIDED)] == [HOLD_ID, HOLD_ID]
     assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID), (STOP_SPEAKING_TOOL, HOLD_ID)]
 

@@ -108,7 +108,7 @@ async def test_a_first_answer_sentence_refused_as_stale_ends_the_hold_undecided_
         runner,
         lambda: answered_in_the_round(runner, completion(ANSWER)),
         SpeakRefusal.STALE,
-        "undecided",
+        "dropped",
         [(STOP_SPEAKING_TOOL, HOLD_ID)],
         unsent=ANSWER_REST,
     )
@@ -155,7 +155,7 @@ async def test_a_new_hold_during_his_answer_starts_no_round_and_is_told_to_his_n
     assert runner.gateway.arrivals == 1
     answering.set()
 
-    assert await decided(runner, 2) == ["answered", "undecided"]
+    assert await decided(runner, 2) == ["answered", "dropped"]
 
     assert runner.gateway.hold_told(2)["id"] == "hold-2"
 
@@ -185,7 +185,7 @@ async def test_a_turn_told_a_hold_whose_first_answer_sentence_failed_without_an_
 
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     await runner.reports.until_a_turn_completed()
     assert runner.reports.codes_of(Event.HELD_APP_FAILED) != []
     assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID)]
@@ -241,7 +241,7 @@ async def test_the_first_answer_sentence_enters_the_history_and_is_the_sentence_
     await settled(runner.app)
     answering.set()
 
-    assert await decided(runner, 2) == ["answered", "undecided"]
+    assert await decided(runner, 2) == ["answered", "dropped"]
     await runner.reports.until_a_turn_completed(count=2)
 
     told = runner.gateway.hold_told(2)

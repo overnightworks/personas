@@ -167,7 +167,7 @@ async def test_a_round_that_makes_no_decision_stops_him_with_the_id_and_says_not
     """TURNS-31."""
     await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), reply)
 
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     await runner.reports.until_a_turn_completed()
 
     assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID)]
@@ -339,7 +339,7 @@ async def test_a_call_made_while_a_hold_stands_is_never_sent_after_a_round_that_
     """TURNS-31."""
     await calling_while_held(runner, completion("[silent]"))
 
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     await runner.reports.until_a_turn_ended()
 
     assert runner.reports.turn_endings == [COMPLETED_TURN]

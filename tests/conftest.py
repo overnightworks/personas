@@ -312,12 +312,22 @@ def announces_tools() -> bool:
 
 
 @pytest.fixture
+def undeclared_arguments() -> frozenset[str]:
+    """The arguments no tool of the runner's app declares, as an app that predates them; a test parametrizes it."""
+    return frozenset()
+
+
+@pytest.fixture
 async def runner(
-    caplog: pytest.LogCaptureFixture, restored_logging: None, files: Files, announces_tools: bool
+    caplog: pytest.LogCaptureFixture,
+    restored_logging: None,
+    files: Files,
+    announces_tools: bool,
+    undeclared_arguments: frozenset[str],
 ) -> AsyncIterator[Harness]:
     """The runner's world; at its end no log line holds a secret, a token or the content of a tool."""
     configure_logging_into(caplog)
-    app = FakeApp(announces_tools=announces_tools)
+    app = FakeApp(announces_tools=announces_tools, undeclared_arguments=undeclared_arguments)
     async with app.serving() as app_url:
         harness = Harness(files, app, app_url)
         yield harness

@@ -191,7 +191,7 @@ async def test_decisions_told_too_few_changes_past_the_bound_end_the_hold_undeci
     runner.app.words_before_decision.extend(more_from_ada(*[f"wait {each}" for each in range(DECISION_CALLS)]))
     await held_and_decided_by(runner, beside_parked_run, *deciding_times(tool, DECISION_CALLS + 1, line))
 
-    assert await decided(runner) == ["undecided"]
+    assert await decided(runner) == ["dropped"]
     await runner.reports.until_a_turn_ended()
 
     assert len(runner.app.hold_told) == DECISION_CALLS + 1

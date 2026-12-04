@@ -189,8 +189,8 @@ SECOND_HOLD_DECISIONS = pytest.mark.parametrize(
     [
         (deciding(CONTINUE_SPEAKING_TOOL, SECOND_HOLD), "continued"),
         (deciding(STOP_SPEAKING_TOOL, SECOND_HOLD), "stopped"),
-        (completion("[silent]"), "undecided"),
-        (continuing({"line": SECOND_LINE}, SECOND_HOLD), "short_line"),
+        (completion("[silent]"), "dropped"),
+        (continuing({"line": SECOND_LINE}, SECOND_HOLD), "said_then_continued"),
         (completion(SECOND_ANSWER), "answered"),
     ],
     ids=["go on", "stop", "no decision", "short line", "answer instead"],
@@ -202,10 +202,10 @@ def heard_after_the_second_hold(outcome: str, spoken: list[str], rest: list[str]
     follow it, the rest of the turn unless he stops or answers instead."""
     follows = {
         "continued": rest,
-        "short_line": [SECOND_LINE, *rest],
+        "said_then_continued": [SECOND_LINE, *rest],
         "answered": [SECOND_ANSWER],
         "stopped": [],
-        "undecided": [],
+        "dropped": [],
     }
     return [*spoken, *follows[outcome]]
 
@@ -222,7 +222,7 @@ def refusing(refusal: SpeakRefusal) -> ToolOutcome:
 REFUSALS = pytest.mark.parametrize(
     ("refusal", "outcome", "stops"),
     [
-        pytest.param(SpeakRefusal.TOO_LONG, "undecided", [(STOP_SPEAKING_TOOL, HOLD_ID)], id="refused"),
+        pytest.param(SpeakRefusal.TOO_LONG, "dropped", [(STOP_SPEAKING_TOOL, HOLD_ID)], id="refused"),
     ],
 )
 
