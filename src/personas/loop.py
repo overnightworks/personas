@@ -644,12 +644,7 @@ class AgentLoop:
         cancelled = task.cancelled()
         error = None if cancelled else task.exception()
         tally = turn.tally
-        ending = turn_ending(
-            cancelled=cancelled,
-            error=error,
-            stop_code=tally.stop_code,
-            answered=tally.answered,
-        )
+        ending = turn_ending(cancelled=cancelled, error=error, stop_code=tally.stop_code, answered=tally.answered)
         if error is None and not cancelled:
             self._renewed_after_401 = False
         self._turn_renewal_pending = error is not None and renews_after(
