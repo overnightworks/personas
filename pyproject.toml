@@ -189,6 +189,7 @@ source_modules = [
     "personas.due",
     "personas.recall",
     "personas.entries",
+    "personas.stored",
     "personas.mind",
 ]
 forbidden_modules = [
