@@ -1,5 +1,5 @@
-"""The record's own key for who a request's words came from: the people ids of the accounts whose words or views the
-request that yielded an entry held."""
+"""A column that says whose words or views the request that yielded an entry held: a list of people ids, null where
+they are unknown."""
 
 import sqlalchemy as sa
 from alembic import op

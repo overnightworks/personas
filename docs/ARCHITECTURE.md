@@ -69,16 +69,18 @@ flowchart LR
   session of its own, and puts the rest into the record.
 - **The model gate** (`model_gate.py`) is the one place the model is reached: it builds each request from the persona
   and a `Told` and runs it on a backend of its own, for a turn and for the round beside a hold, so no other module holds
-  a backend, a `Turn`, a `TurnRequest`, a `HandTool` or a `ToolOutcome`. A `Told` (`present.py`) is what a request
-  tells after the persona: the rendered messages, the parts of people's words and views they hold (each entry of the
-  history it tells, and what was said over him), each with its stamp, and where the turn's own span ends. Only `present.told` builds one, from the history, the turn and the runner's own message
-  records (`entries.py`: that he went on, the standing of a hold with what was said over him as parts, the skills he
-  read and the tools he loaded). A tool answers with a `ToolAnswer` (`present.py`) in the same way: its content, and
-  the parts of people's words it holds with their stamps (what was said over him, the entries a held call tells, a
-  lookup's hits); only the builders of `present.py` make one and the gate renders it as the backend's outcome. The
-  gate alone says whose words and views a request held (`derived_from`): `present.derived_from` reads the stamp of
-  every part, and the gate keeps the union over the request's `Told` and every answer it has shown, which each handler
-  and each reader of the request's events gets as it was when the model made its call or said its sentence.
+  a backend, a `Turn`, a `TurnRequest`, a `HandTool` or a `ToolOutcome`. A `Told` (`present.py`) is what a request tells
+  after the persona: the rendered messages, the parts of people's words and views they hold (each entry of the history
+  it tells, what was said over him, and the standing of a hold that holds sentences or a call of his), each with its
+  stamp, and where the turn's own span ends. Only `present.told` builds one, from the history, the turn and the runner's
+  own message records (`entries.py`: that he went on, the standing of a hold with what was said over him as parts, the
+  skills he read and the tools he loaded). A tool answers with a `ToolAnswer` (`present.py`) in the same way: its
+  content, and the parts of people's words it holds with their stamps (what was said over him, the entries a held call
+  tells, a lookup's hits, and the act that recorded a relayed call, whose answer an app gives); only the builders of
+  `present.py` make one and the gate renders it as the backend's outcome. The gate alone says whose words and views a
+  request held (`derived_from`): `present.derived_from` reads the stamp of every part, and the gate keeps the union over
+  the request's `Told` and every answer it has shown, which each handler and each reader of the request's events gets as
+  it was when the model made its call or said its sentence.
 - **A sender** (`voice.py`) is a task of the loop's serving group at each place where a turn spoke, on the loop's
   session: it sends the record's unsent sentences to `speak`, one request at a time, also after the turn, and
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
@@ -188,20 +190,21 @@ was present and whose relayed call made it, each unknown where the app gave none
 kept without. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
 never the account.
 
-Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the
-people whose words or views the request held, as the `people` ids of the accounts the stamps of its parts name
+Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the people
+whose words or views the request held, as the `people` ids of the accounts the stamps of its parts name
 (`Stamp.principals`), each once. A request holds the entries of the history it tells, what was said over him, and the
 parts of every answer it showed before the call or the sentence was made. A part whose stamp is unknown for its kind (a
 line or a sentence said needs its speaker, audience and present, a view its audience and present, and a call or a
-sentence of his own carries no stamp yet) makes the request's `derived_from` unknown, null, and never a smaller set;
-so does an entry no request yielded (the runner's own stop of a hold, the statements of `set_turn_state`, the skills
-and tools a turn's block reads), whose column is null. A request that held no part of people names nobody, an empty
-list. The history's entry JSON holds the accounts in the field `derived_from` of a call, a sentence, a skill read and a
-tool load, an entry kept before it as unknown; the record's JSON holds none. A view's present is the window's present united with the view's audience, since one who
-left between the two reads still received the view, and is unknown where the window gave none. The keep
-resolves every account of a batch in one call that locks the `people` rows in `(iss, sub)` order, as the erase
-does, so the two cannot deadlock. A line keep also share-locks the agent's owner row first, so an erase of the
-agent waits for every keep in flight and deletes the `people` rows each added.
+sentence of his own, the sentences a hold left unsaid and the call of his that waits carry no stamp yet) makes the
+request's `derived_from` unknown, null, and never a smaller set; so does an entry no request yielded (the runner's own
+stop of a hold, the statements of `set_turn_state`, the skills and tools a turn's block reads), whose column is null. A
+request that held no part of people names nobody, an empty list. The history's entry JSON holds the accounts in the
+field `derived_from` of a call, a sentence, a skill read and a tool load, an entry kept before it as unknown; the
+record's JSON holds none. A view's present is the window's present united with the view's audience, since one who left
+between the two reads still received the view, and is unknown where the window gave none. The keep resolves every
+account of a batch in one call that locks the `people` rows in `(iss, sub)` order, as the erase does, so the two cannot
+deadlock. A line keep also share-locks the agent's owner row first, so an erase of the agent waits for every keep in
+flight and deletes the `people` rows each added.
 
 The record is written in the same transaction as his history, under his generation, and the cut never drops
 a row of it: every entry his history takes is kept with the next write, even one that entered and left

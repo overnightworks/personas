@@ -370,8 +370,9 @@ class Speaking:
         self._reader = ReplyReader()
         self.was_cut = False
 
-    def hear(self, event: TurnEvent, derived_from: DerivedFrom) -> tuple[str, ...]:
-        """Releases the sentences the event completed, and counts a round that opened with the silent marker. The
+    def hear(self, event: TurnEvent, derived_from: Callable[[], DerivedFrom]) -> tuple[str, ...]:
+        """Releases the sentences the event completed, with whose words and views the request held until now (asked
+        only for sentences it releases), and counts a round that opened with the silent marker. The
         sentences that answer instead the hold the turn was told, while he has not decided it, are returned, not
         released; once that answer failed the rest of the reply is dropped."""
         reading = self._reader.read(event)
@@ -390,7 +391,7 @@ class Speaking:
             reading.sentences,
             self._bound.ends_at(),
             self._bound.allowed,
-            derived_from,
+            derived_from(),
             replacing=self._replacing,
         )
         self._replacing = False

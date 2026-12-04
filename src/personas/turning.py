@@ -406,7 +406,7 @@ class Turning:
         held = voiced.held
         final = None
         async for event in run.events:
-            if answer := speaking.hear(event, run.derived_from):
+            if answer := speaking.hear(event, lambda: run.derived_from):
                 await voiced.answering.instead_told(answer, run.derived_from)
             if isinstance(event, ToolCallEvent):
                 tally.tool_call_count += 1

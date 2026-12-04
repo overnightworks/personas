@@ -188,8 +188,8 @@ async def _undecided(_hold):
 
 
 def hear_whole(speaking: Speaking, text: str) -> None:
-    speaking.hear(AssistantTextEvent(text=text), None)
-    speaking.hear(FinalEvent(text=text), None)
+    speaking.hear(AssistantTextEvent(text=text), lambda: None)
+    speaking.hear(FinalEvent(text=text), lambda: None)
 
 
 async def ended(sending: asyncio.Task[None]) -> None:

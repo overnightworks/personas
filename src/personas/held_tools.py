@@ -141,9 +141,9 @@ class ToolLoads:
     hold: HoldBack
     enter: Callable[[str, str, tuple[str, ...], DerivedFrom], None]
 
-    async def load(
+    async def load(  # NOSONAR(S7503) async handler
         self, _principal: Principal, arguments: JsonObject, derived_from: DerivedFrom
-    ) -> ToolAnswer:  # NOSONAR(S7503) async handler
+    ) -> ToolAnswer:
         """Loads the tools of a skill this turn listed that its app sends deferred and that nothing loaded yet, and
         enters the load into his history. It sends no request and is never held back by what arrived, only by a hold he
         has not decided. A name no line holds and a call past the bound answer an error; a skill with nothing waiting
