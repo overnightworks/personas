@@ -683,7 +683,7 @@ class Turning:
             hold,
             self._recorded_as_act(self._app, at, name, arguments, derived_from, self._invoke(session, name, arguments)),
         )
-        return hold.telling_went_on(answer_of(sent, acts))
+        return hold.telling_went_on(answer_of(sent, tuple(acts)))
 
     async def _invoke(self, session: MemberSession, name: str, arguments: JsonObject) -> ToolOutcome:
         await self._renew_token()
@@ -728,7 +728,7 @@ class Turning:
             derived_from,
             self._sessions.ask_elsewhere(app, lambda session: session.invoke(name, arguments), record),
         )
-        return answer if isinstance(answer, CallFailure) else answer_of(answer, acts)
+        return answer if isinstance(answer, CallFailure) else answer_of(answer, tuple(acts))
 
     async def _asked_elsewhere[Answer](
         self, app: AppTarget, calls: Calls, hold: HoldBack, asking: Callable[[], Awaitable[Answer | CallFailure]]
@@ -752,9 +752,10 @@ class Turning:
         arguments: JsonObject,
         derived_from: DerivedFrom,
         request: Awaitable[Answer],
-    ) -> tuple[Answer, tuple[ActDone, ...]]:
+    ) -> tuple[Answer, list[ActDone]]:
         """Awaits the request of a relayed call and records it as an act of the agent however it ends, made in the room
-        of the turn's place ``at``; with the answer, the act it recorded, which the answer shows the model.
+        of the turn's place ``at``; with the answer, the list that holds the act it recorded once the call ended, which
+        the answer shows the model.
 
         Whether the turn is being cancelled is asked once the request and every scope inside it have exited.
         """
@@ -764,6 +765,7 @@ class Turning:
         try:
             answer = await request
             ended = answer
+            return answer, recorded
         except Exception as error:
             ended = error
             raise
@@ -785,7 +787,6 @@ class Turning:
                     # The cancellation reaches the turn at its next suspension, which can come after the model's next
                     # request went out; the answer of the call does not go back to the model.
                     raise_if_cancelled()
-        return answer, tuple(recorded)
 
 
 async def _sent[Answer](hold: HoldBack, sending: Awaitable[Answer]) -> Answer:
