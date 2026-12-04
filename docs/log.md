@@ -6,6 +6,8 @@ events and their fields. A test cites each rule by its ID at the start of its do
 
 ## Shape
 
+Ruled by the operator.
+
 - LOG-1: Every line is one JSON object through [logline](https://github.com/overnightworks/logline), with
   `service` `personas`. `LOG_LEVEL` sets the level (default `info`) on every command, `SERVICE_VERSION` the `version`.
   alembic, which checks the memory's schema at the start, writes only its warnings and errors. The MCP SDK's client
@@ -29,6 +31,8 @@ events and their fields. A test cites each rule by its ID at the start of its do
   `personas migrate` prints nothing on success and exits 0, which is its result.
 
 ## Events
+
+Decided by the head.
 
 | ID | Event | Written when | Fields beyond the ids |
 |---|---|---|---|
@@ -95,6 +99,8 @@ events and their fields. A test cites each rule by its ID at the start of its do
   - `turn.fell_due`; written when: a pass made a place due that was not due; fields beyond the ids: `occasion` (`line`, `view` or `hold`), `spoken` (whether its turn would be spoken), `read_ms`
 
 ## `turn.ended`
+
+Decided by the head.
 
 - LOG-28: `duration_ms` from the turn's start to its last model round's end (its sentences' sending is no part of
   it), and an `outcome`: `ok` for an answer, `refused` by the gateway,

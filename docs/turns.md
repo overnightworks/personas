@@ -7,6 +7,8 @@ prose without an ID is context.
 
 ## Joining and reading
 
+Ruled by the operator.
+
 - TURNS-1: An agent accepts an invitation to a call only while it holds no active place other than that call, of any kind and
   in any of its apps, and one call at a time, also when two apps invite it in the same instant: a place counts as held
   from the moment its accept is decided, until the accept is refused or fails, and a parked app's places count as
@@ -51,6 +53,8 @@ seat, its lease or its client.
   pause, and two agents in one call can keep each other talking.
 
 ## What a turn is told
+
+Ruled by the operator.
 
 Every turn, written, aloud or at a view, is sent the same front: the persona followed by the reply rules in
 the system text, then one line for each skill of the apps the turn lists, and the runner's own tools,
@@ -105,6 +109,8 @@ An entry has its app and the time he took it (`at`), and is one of:
   up (see Recall).
 
 ## Tools and calls
+
+Ruled by the operator.
 
 - TURNS-18: A turn holds every tool its own app listed after its last tools notice on the loop's open stream, or at the
   turn's start when that stream carries no notice, the tools of every other app where he holds an active place, and
@@ -168,6 +174,8 @@ An entry has its app and the time he took it (`at`), and is one of:
 
 ## Spoken turns
 
+Ruled by the operator.
+
 - TURNS-24: In an app that declares `speak`, an agent with a `[agents.voice]` table speaks at its call places; the turn
   is told `"aloud": true`. Where the place's last window states his voice unavailable (`voice_state`) the
   turn is written instead.
@@ -192,6 +200,8 @@ An entry has its app and the time he took it (`at`), and is one of:
   behind them. A silent or written turn keeps them.
 
 ## Holds
+
+Ruled by the operator.
 
 - TURNS-29: While he speaks the app may hold him when a person's voice over him lasts longer than about 0.4 s, the
   app's trigger.
@@ -261,11 +271,15 @@ An entry has its app and the time he took it (`at`), and is one of:
 
 ## Pictures
 
+Decided by the head.
+
 - TURNS-33: A tool result may carry one `image/jpeg` block: the model sees it in each later round of that turn, and the
   history tells the call with `"image": true`. Another media type, a second picture or data that is no JPEG
   is an unusable answer; audio and resource blocks are ignored.
 
 ## Places with a view
+
+Decided by the head.
 
 - TURNS-34: A place whose standing has `serves_view` is read through its view (newest state: `revision`, whether it
   waits for him, the app's `state`) and its window (lines). After every standing read he reads the views of
@@ -275,6 +289,8 @@ An entry has its app and the time he took it (`at`), and is one of:
 - TURNS-36: An app that lists no window beside a view, or answers its read as unknown, costs no turn and no failure.
 
 ## Pauses and retries
+
+Decided by the head.
 
 - TURNS-37: A turn that ends without an answer (the gateway refuses or fails it, a limit is exceeded) pauses all his
   turns: 1 second, doubling with each such turn in a row, up to `budget_pause_cap_seconds` for a spent
@@ -305,11 +321,15 @@ An entry has its app and the time he took it (`at`), and is one of:
 
 ## Grants
 
+Ruled by the operator.
+
 - TURNS-42: Which apps an agent reaches is the realm's group membership. When the realm or an app refuses him, that loop
   is suspended and resumes when the refusal ends, without a restart; a tools-only app that refuses him is
   left out of his turns and asked again every 30 seconds.
 
 ## Turn state
+
+Decided by the head.
 
 - TURNS-43: Through the app's `set_turn_state` a turn states at its place that it is thinking before its first round,
   and once it ends what its end calls for.

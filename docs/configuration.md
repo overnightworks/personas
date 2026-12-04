@@ -1,5 +1,7 @@
 # Configuration reference
 
+Ruled by the operator.
+
 - CONFIG-1: The runner reads one TOML file named by `PERSONAS_CONFIG`. `src/personas/config.py` owns every field and
   refusal; every value is checked at start, an unknown key is refused, and an error names the field or path,
   never a secret.
@@ -9,6 +11,8 @@ cites each rule by its ID at the start of its docstring, such as `CONFIG-1`. Eve
 ID and every table row is a rule; prose without an ID is context.
 
 ## Top level
+
+Decided by the head.
 
 | ID | Name | Type | Default | Meaning |
 |---|---|---|---|---|
@@ -22,6 +26,8 @@ At the default history, a skat game (40 to 50 states of about 1.5 KB) fills it a
 
 ## `[[apps]]`
 
+Decided by the head.
+
 | ID | Name | Type | Default | Meaning |
 |---|---|---|---|---|
 | CONFIG-7 | `mcp_url` | URL, once per file | required | the app's MCP endpoint, an http or https URL whose host holds a letter or a digit; it names the app in the history and the lines |
@@ -34,6 +40,8 @@ At the default history, a skat game (40 to 50 states of about 1.5 KB) fills it a
   come and go last. An app with `max_tool_calls` requires `[gateway]` and a `persona_file` for every agent.
 
 ## `[[agents]]`
+
+Ruled by the operator.
 
 | ID | Name | Type | Default | Meaning |
 |---|---|---|---|---|
@@ -58,6 +66,8 @@ At the default history, a skat game (40 to 50 states of about 1.5 KB) fills it a
 
 ## `[database]`, required
 
+Ruled by the operator.
+
 | ID | Name | Type | Default | Meaning |
 |---|---|---|---|---|
 | CONFIG-22 | `host`, `dbname`, `user`<br>`port` | strings<br>integer, 1 to 65535 | required | the Postgres every pod shares |
@@ -69,6 +79,8 @@ At the default history, a skat game (40 to 50 states of about 1.5 KB) fills it a
   a dark database hold that loop until the deadline and cancel the running turn, with no `store.failed`.
 
 ## `[ownership]`
+
+Decided by the head.
 
 | ID | Name | Default | Meaning |
 |---|---|---|---|
@@ -103,6 +115,8 @@ Persistence.
 | CONFIG-37 | `lookup_bytes` | integer, at least an empty result's size | 8192 | the bytes of one result and the longest `text` a lookup takes |
 
 ## Connection budget
+
+Decided by the head.
 
 - CONFIG-38: A pod holds 1 lock connection, the history store's pool of 5 with an overflow of 10, and as many again for
   the line store with `[memory]`: 31 with a memory, 16 without. A rolling update with two replicas and a surge
