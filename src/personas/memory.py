@@ -67,6 +67,7 @@ from personas.entries import (
     turn_from_stored,
     turns_from_stored,
     untold_line_rows,
+    untold_lines,
 )
 from personas.failures import (
     STORE_CONFLICT_CODE,
@@ -418,14 +419,14 @@ def _marked(place: dict[str, str], generation: str, seq: int) -> Insert:
 
 
 async def _held_line_seqs(
-    connection: AsyncConnection, place: dict[str, str], generation: str, batch: tuple[PlaceEntry, ...]
+    connection: AsyncConnection, place: dict[str, str], generation: str, lines: tuple[PlaceEntry, ...]
 ) -> frozenset[int]:
-    """The seqs of the batch's lines (ascending) that the record holds a line row of, told or not."""
+    """The seqs of the lines (ascending) that the record holds a line row of, told or not."""
     held = select(_line_seq(KEPT_ENTRIES)).where(
         *(KEPT_ENTRIES.c[name] == value for name, value in place.items()),
         KEPT_ENTRIES.c.generation == generation,
         KEPT_ENTRIES.c.kind == LINE_KIND,
-        _line_seq(KEPT_ENTRIES).between(Decimal(batch[0].seq), Decimal(batch[-1].seq)),
+        _line_seq(KEPT_ENTRIES).between(Decimal(lines[0].seq), Decimal(lines[-1].seq)),
     )
     return frozenset(int(seq) for seq in (await connection.execute(held)).scalars())
 
@@ -464,16 +465,18 @@ class PostgresLineStore(_PostgresStore):
             past = lines_past(window, mark)
             if not past:
                 return False
-            batch = past[:LINES_PER_KEEP]
-            held = await _held_line_seqs(connection, place, window.generation, batch)
+            held = await _held_line_seqs(connection, place, window.generation, past)
+            pending = untold_lines(read, past, held)
+            batch = pending[:LINES_PER_KEEP]
             rows = untold_line_rows(read, window.generation, batch, held)
             ids = await people_ids(connection, read.client_id, (row.stamp for row in rows))
             for rows_of_statement in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
                 await connection.execute(
                     insert(KEPT_ENTRIES).values([_record_values(read.client_id, row, ids) for row in rows_of_statement])
                 )
-            await connection.execute(_marked(place, window.generation, batch[-1].seq))
-            return len(batch) < len(past)
+            more = len(batch) < len(pending)
+            await connection.execute(_marked(place, window.generation, (batch if more else past)[-1].seq))
+            return more
 
     async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
         """The entries of the agent's place that hold every word of the text, newest first, at most the rows asked

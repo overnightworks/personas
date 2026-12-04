@@ -333,35 +333,29 @@ def test_the_record_keeps_what_a_turn_is_told_and_every_row_has_the_ordinal_its_
 
 
 @pytest.mark.parametrize(
-    ("mark", "taken", "held", "untold"),
+    ("taken", "held", "untold"),
     [
-        (None, [], [], [1, 2, 3]),
-        (None, [1, 2, 3], [], []),
-        (None, [2], [], [1, 3]),
-        (None, [], [2], [1, 3]),
-        (None, [1], [3], [2]),
-        (ReadMark("morning", 2), [], [], [3]),
-        (ReadMark("morning", 3), [], [], []),
-        (ReadMark("another visit", 2), [], [], [1, 2, 3]),
+        ([], [], [1, 2, 3]),
+        ([1, 2, 3], [], []),
+        ([2], [], [1, 3]),
+        ([], [2], [1, 3]),
+        ([1], [3], [2]),
     ],
     ids=[
-        "a read that took nothing, as after a pause or a restart: every line past the mark",
+        "a read that took nothing, as after a pause or a restart: every kept line",
         "a read that took every line: none",
         "a read that took some: the others",
-        "no mark: the lines the record holds already are left out",
-        "no mark: those the read took and those the record holds are both left out",
-        "the lines above the mark of the same visit",
-        "nothing at the mark",
-        "another visit: the whole window",
+        "the lines the record holds are left out",
+        "those the read took and those the record holds are both left out",
     ],
 )
-def test_the_untold_rows_of_a_read_are_the_lines_past_its_mark_that_the_read_did_not_take_and_a_markless_place_not_held(
-    mark, taken, held, untold
+def test_the_untold_rows_of_kept_lines_are_those_the_read_did_not_take_and_the_record_does_not_hold(
+    taken, held, untold
 ):
     window = window_of(line(1, "a"), line(2, "b"), line(3, "c"), generation="morning")
     read = WindowRead("agent", APP, MORNING.place, window, LATER, frozenset(taken))
 
-    rows = untold_line_rows(read, window.generation, lines_past(window, mark), frozenset(held))
+    rows = untold_line_rows(read, window.generation, window.entries, frozenset(held))
 
     assert [(row.ordinal, row.entry["seq"]) for row in rows] == [(None, seq) for seq in untold]
 

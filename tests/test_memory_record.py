@@ -409,6 +409,20 @@ async def test_a_keep_that_fails_after_its_first_batch_keeps_that_batch_and_the_
     assert kept_marks(database, "generation, seq") == [(VISIT, LINES_PER_KEEP + 5)]
 
 
+async def test_concurrent_keeps_of_different_visits_of_one_place_over_several_batches_each_end_with_their_whole_window(
+    store, database
+):
+    window = tuple(line(seq, f"line {seq}") for seq in range(1, LINES_PER_KEEP + 6))
+    visits = [f"visit {number}" for number in range(6)]
+
+    async with asyncio.timeout(20):
+        await asyncio.gather(*(store.keep(a_read_in(a_visit(visit), *window)) for visit in visits))
+
+    assert Counter(generation for generation, _ in kept_lines(database, "generation, seq")) == {
+        visit: len(window) for visit in visits
+    }
+
+
 async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_and_no_row_holds_an_account(
     store, database
 ):

@@ -440,6 +440,12 @@ def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
     return tuple(_record_row(ordinal, entry) for ordinal, entry in enumerate(entries, start=first) if is_told(entry))
 
 
+def untold_lines(read: WindowRead, kept: Iterable[PlaceEntry], held_seqs: frozenset[int]) -> tuple[PlaceEntry, ...]:
+    """The lines ``kept`` that the read did not take into his history and whose seqs the record does not hold."""
+    already = read.taken | held_seqs
+    return tuple(line for line in kept if line.seq not in already)
+
+
 def untold_line_rows(
     read: WindowRead, generation: str, kept: Iterable[PlaceEntry], held_seqs: frozenset[int]
 ) -> tuple[RecordRow, ...]:
@@ -448,10 +454,10 @@ def untold_line_rows(
     place was paused or before a restart is one. The lines are those kept, less the seqs of the visit's lines the
     record already holds, told or copied from the lines table, which a place read before the marks existed or a
     retried keep would otherwise keep twice."""
-    already = read.taken | held_seqs
     visit = Visit(read.app, read.place, generation)
-    untold = (line for line in kept if line.seq not in already)
-    return tuple(_record_row(None, line) for line in taken_lines(visit, untold, read.read_at))
+    return tuple(
+        _record_row(None, line) for line in taken_lines(visit, untold_lines(read, kept, held_seqs), read.read_at)
+    )
 
 
 def told_time(at: datetime) -> str:
