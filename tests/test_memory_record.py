@@ -13,7 +13,9 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.member import PlaceRef, PlaceView, Spoken
 from agents.member_party import PartyKind
+from psycopg.errors import DeadlockDetected, SerializationFailure
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from personas.entries import (
     NO_TURNS_KEPT,
@@ -30,7 +32,7 @@ from personas.entries import (
     view_taken,
 )
 from personas.failures import STORE_CONFLICT_CODE, StoreDefect, StoreUnavailable
-from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory
+from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory, _as_store_failure
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.memory_search import (
@@ -501,5 +503,15 @@ async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(sto
         with pytest.raises(StoreUnavailable) as ended:
             await keeping
         await renewing
+
+    assert ended.value.code == STORE_CONFLICT_CODE
+
+
+@pytest.mark.parametrize(
+    "conflict", [DeadlockDetected, SerializationFailure], ids=["deadlock", "serialization failure"]
+)
+def test_a_conflict_the_store_ended_leaves_as_a_store_conflict(conflict):
+    with pytest.raises(StoreUnavailable) as ended, _as_store_failure():
+        raise OperationalError("statement", {}, conflict())
 
     assert ended.value.code == STORE_CONFLICT_CODE
