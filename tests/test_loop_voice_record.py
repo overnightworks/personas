@@ -43,16 +43,11 @@ STYLE = "louder and angrier"
 BOB_SAYS = ("Bob", "no, wait")
 
 
-def sent_for_him(runner) -> list[HoldDecisionSent]:
-    return [each for _, each in runner.histories.untold() if isinstance(each, HoldDecisionSent)]
-
-
 async def kept(runner, count: int) -> list[tuple[str, HoldEnding, str | None, str | None, int | None, object]]:
     """The decisions handed to the record once ``count`` were: each hold, ending, line, style, told changes, outcome."""
-    await runner.histories.until_written(lambda: len(sent_for_him(runner)) >= count)
     return [
         (each.hold_id, each.ending, each.line, each.style, each.told_changes, each.outcome)
-        for each in sent_for_him(runner)
+        for each in await runner.histories.until_untold(HoldDecisionSent, count)
     ]
 
 
@@ -85,7 +80,7 @@ async def test_each_decision_of_his_is_handed_to_the_record_with_its_hold_line_a
     await decided(runner)
 
     assert await kept(runner, 1) == [(HOLD_ID, tool_ending, line, style, None, HoldAnswer.DECIDED)]
-    (sent,) = sent_for_him(runner)
+    (sent,) = runner.histories.untold_of(HoldDecisionSent)
     assert (sent.app, sent.place) == (url_of(runner, 0), CALL_PLACE)
 
 

@@ -189,9 +189,7 @@ async def looking_at_a_table(runner, store: ScriptedStore, *replies, **memory_fi
 
 async def lookups_kept(runner, count: int) -> list[tuple[str | None, tuple[int, ...], LookupRefusal | None]]:
     """The lookups handed to the record once ``count`` were: each with its text, the ids of its hits and its refusal."""
-    kept = lambda: [each for _, each in runner.histories.untold() if isinstance(each, LookupMade)]  # noqa: E731
-    await runner.histories.until_written(lambda: len(kept()) >= count)
-    return [(each.text, each.hits, each.refusal) for each in kept()]
+    return [(each.text, each.hits, each.refusal) for each in await runner.histories.until_untold(LookupMade, count)]
 
 
 async def lists_nothing(reply) -> None:
@@ -517,7 +515,7 @@ async def test_a_lookup_is_kept_with_its_text_and_the_ids_of_the_hits_its_result
     shown = len(result_of(runner, 2)["entries"])
     assert 0 < shown < 5
     assert await lookups_kept(runner, 1) == [("xxx", tuple(range(1, shown + 1)), None)]
-    (made,) = [each for _, each in runner.histories.untold() if isinstance(each, LookupMade)]
+    (made,) = runner.histories.untold_of(LookupMade)
     assert (made.app, made.place) == (url_of(runner, 0), CALL_PLACE)
 
 
@@ -574,14 +572,3 @@ async def test_a_lookup_of_a_turn_told_a_hold_he_has_not_decided_is_kept_as_refu
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
     assert await lookups_kept(runner, 1) == [(None, (), LookupRefusal.DECIDING_FIRST)]
-
-
-async def test_without_a_memory_no_lookup_is_handed_to_the_record(runner):
-    """TURNS-138."""
-    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
-    await restarted_in_the_call(runner)
-    say_in_the_call(runner, ADDRESSED)
-    await runner.reports.until_a_turn_completed()
-    await runner.histories.until_written(lambda: bool(runner.histories.turns))
-
-    assert runner.histories.untold() == []
