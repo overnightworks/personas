@@ -1,8 +1,0 @@
-claim_id = "6ed247c050e7466d922c658a2cc184aa"
-agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
-role = "builder"
-base = "38ca7e7bc1d48f38827ea90c3a7de62b2c5865b7"
-branch = "claude/issue-514-a-store-lock-conflict-is-logged-apart"
-scope = ["docs/log.md", "src/personas/failures.py", "src/personas/memory.py", "tests/test_memory_record.py"]
-opened_commit = "2353f2e52aa0e07db02a6d015a602040d8d39d0e"
-whole_reason = "The code, the mapping that chooses it and the doc that names it change together."
