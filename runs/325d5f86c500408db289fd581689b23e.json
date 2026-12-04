@@ -370,6 +370,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "d6d81c51ab124abaad56390d6964c7f4-5",
+      "start_tip": "20d7bf24e026d02e5d66c976e29d2682f3d95ed9",
+      "follows": true
     }
   ]
 }
