@@ -98,7 +98,7 @@ async def test_at_its_going_on_the_result_of_his_waiting_call_tells_he_went_on_a
 
 
 async def test_at_its_going_on_a_sentence_past_its_bound_that_waited_plays(runner):
-    """TURNS-28, TURNS-103."""
+    """TURNS-28, TURNS-107, TURNS-103."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(THREE_SENTENCES), completion())
     say_in_the_call(runner, ADDRESSED, spoken=True)
@@ -114,7 +114,7 @@ async def test_at_its_going_on_a_sentence_past_its_bound_that_waited_plays(runne
 
 
 async def test_at_its_going_on_a_speak_the_app_holds_past_its_bound_is_not_given_up_and_plays(runner):
-    """TURNS-28, TURNS-103."""
+    """TURNS-28, TURNS-107, TURNS-103."""
     sleeps = holding_sentence_ends(runner)
     await a_voice_call(runner, completion(THREE_SENTENCES), completion())
     say_in_the_call(runner, ADDRESSED, spoken=True)

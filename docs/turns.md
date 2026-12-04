@@ -182,9 +182,10 @@ An entry has its app and the time he took it (`at`), and is one of:
   nothing. A sentence the app wrote instead is entered as written. A `speak` that fails as a call ends the
   loop's session, and a turn running on it, into the loop's reaction.
 - TURNS-28: The persona's `maxDurationSeconds` bounds the turn and each sentence it released: a turn past it ends
-  `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands, and a
-  continue gives it the deciding turn's bound. A hold going on by itself (TURNS-103) gives the unsent sentences, and
-  the request the app holds in its queue, the bound they were given for, from that moment.
+  `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands.
+- TURNS-106: A continue gives a sentence that waited at a hold the deciding turn's bound.
+- TURNS-107: A hold going on by itself (TURNS-103) gives the unsent sentences, and the request the app holds in its
+  queue, the bound they were given for, from that moment.
 - TURNS-45: A later spoken turn's first sentence at the place drops the earlier turn's unsent sentences, which is
   logged as `speech.dropped`; the sentence that plays and the one already sent stay, and the new one queues
   behind them. A silent or written turn keeps them.

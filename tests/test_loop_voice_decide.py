@@ -438,7 +438,7 @@ async def test_a_sentence_answered_as_held_stays_first_among_the_unsent_unlogged
 
 
 async def test_sentences_past_their_bound_wait_at_a_hold_and_a_continue_gives_them_the_deciding_turns_bound(runner):
-    """TURNS-28, TURNS-31."""
+    """TURNS-28, TURNS-106, TURNS-31."""
     holding_sentence_ends(runner)
     third = "Third sentence."
     await a_voice_call(
