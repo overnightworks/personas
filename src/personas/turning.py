@@ -683,7 +683,7 @@ class Turning:
             hold,
             self._recorded_as_act(self._app, at, name, arguments, derived_from, self._invoke(session, name, arguments)),
         )
-        return hold.telling_went_on(answer_of(sent, tuple(acts)))
+        return hold.telling_went_on(answer_of(sent, acts))
 
     async def _invoke(self, session: MemberSession, name: str, arguments: JsonObject) -> ToolOutcome:
         await self._renew_token()
@@ -728,7 +728,7 @@ class Turning:
             derived_from,
             self._sessions.ask_elsewhere(app, lambda session: session.invoke(name, arguments), record),
         )
-        return answer if isinstance(answer, CallFailure) else answer_of(answer, tuple(acts))
+        return answer if isinstance(answer, CallFailure) else answer_of(answer, acts)
 
     async def _asked_elsewhere[Answer](
         self, app: AppTarget, calls: Calls, hold: HoldBack, asking: Callable[[], Awaitable[Answer | CallFailure]]
@@ -752,33 +752,37 @@ class Turning:
         arguments: JsonObject,
         derived_from: DerivedFrom,
         request: Awaitable[Answer],
-    ) -> tuple[Answer, list[ActDone]]:
+    ) -> tuple[Answer, tuple[ActDone, ...]]:
         """Awaits the request of a relayed call and records it as an act of the agent however it ends, made in the room
-        of the turn's place ``at``; with the answer, the list that holds the act it recorded once the call ended, which
-        the answer shows the model.
-
-        Whether the turn is being cancelled is asked once the request and every scope inside it have exited.
-        """
-        ended: ToolOutcome | BaseException | None = None
-        recorded: list[ActDone] = []
+        of the turn's place ``at``; with the answer, the act it recorded, which the answer shows the model."""
         self._calls_in_flight += 1
         try:
             answer = await request
-            ended = answer
-            return answer, recorded
-        except Exception as error:
-            ended = error
+        except BaseException as error:
+            self._call_ended(app, at, name, arguments, derived_from, error)
             raise
-        except asyncio.CancelledError as cancelled:
-            ended = cancelled
-            raise
-        finally:
-            outcome = None if ended is None else act_outcome(ended, cancelling=task_is_being_cancelled())
+        return answer, self._call_ended(app, at, name, arguments, derived_from, answer)
+
+    def _call_ended(
+        self,
+        app: AppTarget,
+        at: AppPlace,
+        name: str,
+        arguments: JsonObject,
+        derived_from: DerivedFrom,
+        ended: ToolOutcome | BaseException,
+    ) -> tuple[ActDone, ...]:
+        """Records the act a call made however its request ended, and asks whether the turn is being cancelled once the
+        request and every scope inside it have exited."""
+        acts: tuple[ActDone, ...] = ()
+        try:
+            outcome = act_outcome(ended, cancelling=task_is_being_cancelled())
             if outcome is not None:
                 room = Room(at.app, at.place, self._mind.generation_at(at))
                 done = ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from)
-                recorded.append(done)
                 self._mind.take((done,))
+                acts = (done,)
+        finally:
             self._calls_in_flight -= 1
             if not self._calls_in_flight and (act := self._at_safe_point) is not None:
                 self._at_safe_point = None
@@ -787,6 +791,7 @@ class Turning:
                     # The cancellation reaches the turn at its next suspension, which can come after the model's next
                     # request went out; the answer of the call does not go back to the model.
                     raise_if_cancelled()
+        return acts
 
 
 async def _sent[Answer](hold: HoldBack, sending: Awaitable[Answer]) -> Answer:

@@ -197,7 +197,7 @@ parts of every answer it showed before the call or the sentence was made. A part
 line or a sentence said needs its speaker, audience and present, a view its audience and present, and a call or a
 sentence of his own, the sentences a hold left unsaid and the call of his that waits carry no stamp yet) makes the
 request's `derived_from` unknown, null, and never a smaller set. A request that held no part of people names nobody, an
-empty list. A row the runner makes without a model request is no request's yield and keeps `derived_from` unknown, null:
+empty list. An entry the runner makes without a model request is no request's yield and keeps `derived_from` unknown, null:
 the `turn_state` rows (the statements of `set_turn_state`, thinking before the first round and stopped after the turn),
 the runner's own stop of a hold, and the skill reads and tool loads of a turn's block, even when the call rows of the
 same turn name people. The history's entry JSON holds the accounts in the field `derived_from` of a call, a sentence, a

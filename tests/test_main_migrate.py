@@ -46,9 +46,21 @@ from tests.support.postgres import (
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
+    from personas.config import DatabaseTarget
     from tests.support.configfiles import Files
 
 CLOSED_PORT = 1
+
+
+def legacy_rows(target: DatabaseTarget, kind: str, ordinals: tuple[int | None, ...], *, own: bool) -> None:
+    """Rows of ``kind`` with an empty entry in a database at a revision older than the current one, one per ordinal."""
+    for ordinal in ordinals:
+        run_sql(
+            target,
+            "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
+            " VALUES ('a', :ordinal, now(), :kind, 'b', :own, '{}')",
+            {"ordinal": ordinal, "kind": kind, "own": own},
+        )
 
 
 def migrate(files: Files, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -225,13 +237,7 @@ def test_migrating_a_database_at_the_eighth_revision_keeps_its_rows_with_no_key_
     target = unmigrated_database
     files.use_database(target)
     migrated_to(target, "0008")
-    for ordinal in (1, None, None):
-        run_sql(
-            target,
-            "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
-            " VALUES ('a', :ordinal, now(), 'line', 'b', false, '{}')",
-            {"ordinal": ordinal},
-        )
+    legacy_rows(target, "line", (1, None, None), own=False)
 
     migrate(files, monkeypatch)
 
@@ -253,13 +259,7 @@ def test_migrating_a_database_at_the_ninth_revision_keeps_its_rows_with_the_peop
     target = unmigrated_database
     files.use_database(target)
     migrated_to(target, "0009")
-    for ordinal in (1, None):
-        run_sql(
-            target,
-            "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
-            " VALUES ('a', :ordinal, now(), 'call', 'b', true, '{}')",
-            {"ordinal": ordinal},
-        )
+    legacy_rows(target, "call", (1, None), own=True)
 
     migrate(files, monkeypatch)
 
