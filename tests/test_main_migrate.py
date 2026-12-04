@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -175,7 +176,8 @@ def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_recor
     run_sql(
         target,
         "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, place_kind, place_id, generation, own, entry)"
-        f" VALUES ('agent', 3, now(), 'line', 'app', 'call', 'room', 'visit', false, '{{\"seq\": {HELD_SEQ}}}')",
+        " VALUES ('agent', 3, now(), 'line', 'app', 'call', 'room', 'visit', false, CAST(:entry AS jsonb))",
+        {"entry": json.dumps({"seq": HELD_SEQ})},
     )
 
     migrate(files, monkeypatch)

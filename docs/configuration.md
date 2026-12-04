@@ -97,7 +97,7 @@ Persistence.
 
 | ID | Name | Type | Default | Meaning |
 |---|---|---|---|---|
-| CONFIG-34 | `keep_days` | number above 0, or `inf` | 30 | how long an entry of the record, a line no turn was told included, stays after its time once his history no longer holds it, and a row of the lines table after its first read; `inf` keeps every entry |
+| CONFIG-34 | `keep_days` | number above 0, or `inf` | 30 | how long an entry of the record, a told line or not, stays after its time once his history no longer holds it, and a row of the lines table after its first read; `inf` keeps every entry |
 | CONFIG-35 | `sweep_minutes` | number above 0, or `inf` | 60 | how often the sweep runs after its first at start; `inf` sweeps once |
 | CONFIG-36 | `lookup_calls` | integer above 0 | 2 | lookups one turn may make; they join the turn's call total |
 | CONFIG-37 | `lookup_bytes` | integer, at least an empty result's size | 8192 | the bytes of one result and the longest `text` a lookup takes |
