@@ -221,6 +221,11 @@ def decided_ending(name: str, arguments: JsonObject) -> HoldEnding:
     return HoldEnding.STOPPED if name == STOP_SPEAKING_TOOL else continue_ending(arguments)
 
 
+def decision_ending(name: str, arguments: JsonObject) -> ToolOutcome | HoldEnding:
+    """The refusal of his call, or else how it ends the hold."""
+    return finish_refusal(arguments) or decided_ending(name, arguments)
+
+
 def deciding_first(told: TurnHold | None) -> bool:
     """Whether the turn was told a hold that he has not decided."""
     return told is not None and told.pending
@@ -486,12 +491,12 @@ class HoldDeciding:
         """A call of the round: only his two decisions reach the app, for the hold he was told."""
         if name not in (CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL):
             return ToolOutcome(DECIDING_FIRST_TEXT, is_error=True)
-        outcome = decided_ending(name, arguments)
         at = self._at(voiced.admitted.place)
         if self._mind.hold_decided_key(at) == told.held.key:
             return ToolOutcome(DECIDED_TEXT, is_error=True)
-        if refused := finish_refusal(arguments):
-            return refused
+        outcome = decision_ending(name, arguments)
+        if isinstance(outcome, ToolOutcome):
+            return outcome
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             return await voiced.answering.line_decided(told, arguments)
         if not told.take_decision():
@@ -631,11 +636,11 @@ class HoldDeciding:
         arguments: JsonObject,
     ) -> ToolOutcome:
         """His decision of the hold the turn was told, sent to the app with the standing id; a second one is refused."""
-        outcome = decided_ending(name, arguments)
         if not deciding.pending:
             return ToolOutcome(DECIDED_TEXT, is_error=True)
-        if refused := finish_refusal(arguments):
-            return refused
+        outcome = decision_ending(name, arguments)
+        if isinstance(outcome, ToolOutcome):
+            return outcome
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             if answering is None:
                 return ToolOutcome(_NO_SPEECH_FOR_LINE_TEXT, is_error=True)
