@@ -38,16 +38,14 @@ class Sentence:
 
 @dataclass(frozen=True)
 class Request:
-    """The request to ``speak`` that is open for a sentence, whether his own stop reached it, whether his own line
-    for it entered before its answer did and, once a short line of his cut the hold, the bound the sentence keeps if the
-    app drops it."""
+    """The request to ``speak`` that is open for a sentence, whether his own stop reached it and, once a short line of
+    his cut the hold, the bound the sentence keeps if the app drops it."""
 
     sentence: Sentence
     cut: bool = False
     cut_before_dropping: bool = False
     """Whether a stop of his had cut the request before the decision now on its way marked it, which stays if the app
     takes none."""
-    line_entered: bool = False
     line_bound: float | None = None
 
     def cut_by_stop(self, refusal: SpeakRefusal) -> bool:
@@ -81,15 +79,14 @@ class DropReason(StrEnum):
 @dataclass(frozen=True)
 class SpeechRecord:
     """What he holds of his speech at one place: the request in flight, the sentences released and not yet sent, the
-    sentence that plays, the hold that stands there and the key of the last hold decided there. All of it outlives the
-    turn that released the sentences. ``held_unread`` says the app answered a sentence as held and no read of the window
+    hold that stands there and the key of the last hold decided there. All of it outlives the turn that released the
+    sentences. ``held_unread`` says the app answered a sentence as held and no read of the window
     has stated the hold since. ``went_on`` is the hold the window states as gone on by itself and ``went_on_told`` the
     one a round was told of. ``dropping`` says his decision to drop what waited is on its way to the app, and
     ``told_talk`` the partials of people a decision was told, which a line of theirs may repeat."""
 
     in_flight: Request | None = None
     unsent: tuple[Sentence, ...] = ()
-    saying: str | None = None
     hold: Held | None = None
     decided: HoldKey | None = None
     held_unread: bool = False
@@ -130,7 +127,7 @@ def sentences_released(
     record: SpeechRecord, texts: Iterable[str], bound: float, allowed: float, *, replacing: bool
 ) -> tuple[SpeechRecord, int]:
     """The record once a turn released sentences with its bound, and how many unsent ones it dropped: the first
-    sentence of a spoken turn replaces the rest of the turns before it, the sentence in flight and the one that plays
+    sentence of a spoken turn replaces the rest of the turns before it, the sentence in flight
     staying."""
     kept = () if replacing else record.unsent
     released = tuple(Sentence(text, bound, allowed) for text in texts)
@@ -152,14 +149,12 @@ def sentence_taken(record: SpeechRecord, now: float) -> tuple[SpeechRecord, Sent
 
 
 def speech_answered(record: SpeechRecord, answered: Answered) -> SpeechRecord:
-    """The open request ended. A sentence answered as spoken is the one that plays, unless his own line for it entered
-    already; one answered as held goes back first among the unsent; any other refusal drops the unsent ones."""
+    """The open request ended. One answered as held goes back first among the unsent; any other refusal drops the
+    unsent ones."""
     request = record.in_flight
     assert request is not None  # noqa: S101 - an answer ends the request that was sent
     ended = _revised(record, in_flight=None)
     match answered:
-        case Answered.SPOKEN:
-            return ended if request.line_entered else _revised(ended, saying=request.sentence.text)
         case Answered.HELD:
             return _revised(ended, unsent=(request.sentence, *record.unsent), held_unread=True)
         case Answered.STOPPED if request.cut:
@@ -170,16 +165,6 @@ def speech_answered(record: SpeechRecord, answered: Answered) -> SpeechRecord:
             return _revised(ended, unsent=())
         case _:
             return ended
-
-
-def speech_line_entered(record: SpeechRecord) -> SpeechRecord:
-    """His own spoken line entered at the place: the sentence that played has ended, or, when none plays, the request
-    open for a sentence has already played to its end."""
-    if record.saying is not None:
-        return _revised(record, saying=None)
-    if record.in_flight is not None:
-        return _revised(record, in_flight=replace(record.in_flight, line_entered=True))
-    return record
 
 
 def speech_unsaid(record: SpeechRecord) -> tuple[str, ...]:
@@ -224,19 +209,14 @@ def speech_line_said(record: SpeechRecord, bound: float) -> SpeechRecord:
     return _revised(continued, in_flight=replace(continued.in_flight, line_bound=bound))
 
 
-def speech_started(record: SpeechRecord, text: str) -> SpeechRecord:
-    """The sentence that answered his hold plays now."""
-    return _revised(record, saying=text)
-
-
 def speech_continued(record: SpeechRecord, bound: float) -> SpeechRecord:
     """His continue: the unsent sentences have the deciding turn's bound."""
     return _revised(record, unsent=tuple(replace(each, bound=bound) for each in record.unsent))
 
 
 def speech_ended(record: SpeechRecord) -> tuple[SpeechRecord, int]:
-    """The sender ended: its request in flight is gone and the unsent sentences drop, which is how many; the sentence
-    that plays and the hold stay."""
+    """The sender ended: its request in flight is gone and the unsent sentences drop, which is how many; the hold
+    stays."""
     return replace(record, in_flight=None, unsent=(), held_unread=False), len(record.unsent)
 
 
@@ -263,16 +243,16 @@ class HoldKey(NamedTuple):
 
 @dataclass(frozen=True)
 class Held:
-    """A hold as the window states it: its id and window generation, the place the app says it stopped him at, if it
-    does, and what people said over him, which stays what the last read that had a record said once the record is
-    gone, and whether a turn was told it."""
+    """A hold as the window states it: its id and window generation, the place the app says it stopped him at, and
+    what people said over him, which stays what the last read that had a record said once the record is gone, and
+    whether a turn was told it."""
 
     id: str
     generation: str
     speech: tuple[PartialSpeech, ...]
     record_gone: bool
+    place: HoldPlace
     telling: Telling = Telling.NOT_TOLD
-    place: HoldPlace | None = None
     wordless: bool = False
     """The app states that no word of the talk-over was heard: it ends the hold by itself."""
     worded_changes: int | None = None

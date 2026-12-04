@@ -16,6 +16,7 @@ from agents.member import (
     StopSpeakingRefusal,
     StopSpeakingRefused,
     VoiceState,
+    hold_place,
 )
 from agents.tools import ToolOutcome
 
@@ -106,6 +107,7 @@ async def test_a_hold_without_words_makes_no_turn_due_until_it_has_words_or_its_
 
 async def test_a_hold_left_standing_when_his_speech_ends_is_decided_by_his_next_turn_who_is_told_the_sentence(runner):
     """TURNS-31, TURNS-53."""
+    runner.app.hold_places[PLACE_ID] = hold_place(FIRST, None)
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(FIRST), deciding(STOP_SPEAKING_TOOL), completion("[silent]"))
     answer = runner.app.hold_next_speak()
@@ -387,7 +389,7 @@ async def test_a_hold_the_turn_was_told_starts_no_round_beside_it_when_more_is_s
 async def test_the_turn_that_decides_runs_on_the_hold_model_when_one_is_set_and_on_his_own_model_otherwise(
     runner, hold_model
 ):
-    """TURNS-30, CONFIG-17."""
+    """TURNS-96, CONFIG-17."""
     runner.config = replace(
         runner.config, agents=tuple(replace(each, hold_model=hold_model) for each in runner.config.agents)
     )
@@ -436,7 +438,7 @@ async def test_a_sentence_answered_as_held_stays_first_among_the_unsent_unlogged
 
 
 async def test_sentences_past_their_bound_wait_at_a_hold_and_a_continue_gives_them_the_deciding_turns_bound(runner):
-    """TURNS-28, TURNS-31."""
+    """TURNS-28, TURNS-106, TURNS-31."""
     holding_sentence_ends(runner)
     third = "Third sentence."
     await a_voice_call(

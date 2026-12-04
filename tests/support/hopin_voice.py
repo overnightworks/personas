@@ -95,7 +95,8 @@ class AppVoice(AppPlaces):
     went_on: dict[str, str] = field(default_factory=dict[str, str])
     """Each place whose latest hold went on by itself: that hold's id."""
     hold_places: dict[str, HoldPlace] = field(default_factory=dict[str, HoldPlace])
-    """Each place whose app states, with every hold, where it stopped the member; the others state none."""
+    """Each place whose app states, with every hold, where it stopped the member; the others state the member
+    between sentences."""
     talked_over: dict[str, tuple[PartialSpeech, ...]] = field(default_factory=dict[str, tuple[PartialSpeech, ...]])
     """Each place where people still talk over a member whose hold a continue ended: what each has said so far."""
     hold_calls: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])

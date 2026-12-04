@@ -182,31 +182,39 @@ An entry has its app and the time he took it (`at`), and is one of:
   nothing. A sentence the app wrote instead is entered as written. A `speak` that fails as a call ends the
   loop's session, and a turn running on it, into the loop's reaction.
 - TURNS-28: The persona's `maxDurationSeconds` bounds the turn and each sentence it released: a turn past it ends
-  `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands, and a
-  continue gives it the deciding turn's bound. A hold going on by itself (TURNS-29) gives the unsent sentences, and
-  the request the app holds in its queue, the bound they were given for, from that moment.
+  `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands.
+- TURNS-106: A continue gives a sentence that waited at a hold the deciding turn's bound.
+- TURNS-107: A hold going on by itself (TURNS-103) gives the unsent sentences, and the request the app holds in its
+  queue, the bound they were given for, from that moment.
 - TURNS-45: A later spoken turn's first sentence at the place drops the earlier turn's unsent sentences, which is
   logged as `speech.dropped`; the sentence that plays and the one already sent stay, and the new one queues
   behind them. A silent or written turn keeps them.
 
 ## Holds
 
-- TURNS-29: While he speaks the app may hold him: a person's voice over him lasts longer than about 0.4 s (the app's
-  trigger) and the window states the hold (`interrupted`, with an `id` and, when the app can tell, the `place` it
-  stopped him at) and what each person said (`talked_over`). He is decided on `interrupted` alone, unless the app
-  states it `wordless`: no word (a letter or a digit) of the talk-over was heard, and the app ends such a hold by
-  itself once no one speaks (`went_on`), at the place where it stopped him, so that what waited plays. A hold is
-  decided as any hold from the change in which a word is heard. A sound without words is no word: a partial of
-  only `…` counts as none.
+- TURNS-29: While he speaks the app may hold him when a person's voice over him lasts longer than about 0.4 s, the
+  app's trigger.
+- TURNS-101: The window states the hold (`interrupted`, with an `id` and the `place` it stopped him at) and what each
+  person said (`talked_over`).
+- TURNS-102: He is decided on `interrupted` alone, unless the app states it `wordless`: no word (a letter or a digit) of
+  the talk-over was heard.
+- TURNS-103: The app ends a wordless hold by itself (`went_on`) once no one speaks, at the place where it stopped him, so
+  that what waited plays.
+- TURNS-104: A hold is decided as any hold from the change in which a word is heard.
+- TURNS-105: A sound without words is no word: a partial of only `…` counts as none.
 - TURNS-30: While a spoken turn of his runs at the place, a round beside his parked run is told his history and, once per
-  hold id, what was said over him, where every listener heard his sentence to (the part heard and the rest, or the
-  whole sentence when the app states no place), his unsaid sentences and his waiting call.
-  Otherwise, once words were said over him or their record is gone, the hold makes the place due for its lines,
-  and that turn is told the hold first. A round or turn told a hold runs on `hold_model` when set. A wordless hold
-  is told to no round and makes no place due. The result of a call or skill read that goes out after a hold went on
-  by itself, or else the next round or turn, once per window generation and hold id, tells that a sound without
-  words held him and he went on (`{"went_on": true}`, a line after the call's or skill's own result in the first
-  case); the runner never sends that id.
+  hold id, what was said over him.
+- TURNS-94: That round is told where every listener heard his sentence to: the part heard and the rest, or the whole
+  sentence as unknown when the app cannot tell how far it was heard.
+- TURNS-95: That round is told his unsaid sentences and his waiting call.
+- TURNS-92: Once words were said over him or their record is gone, the hold makes the place due for its lines, and that
+  turn is told the hold first.
+- TURNS-96: A round or turn told a hold runs on `hold_model` when set.
+- TURNS-97: A wordless hold is told to no round and makes no place due.
+- TURNS-93: After a hold went on by itself, the result of a call or skill read that goes out then, or else the next round
+  or turn, tells that a sound without words held him and he went on.
+- TURNS-98: That telling happens once per window generation and hold id, and the runner never sends that id.
+- TURNS-99: It reads `{"went_on": true}`, a line after the call's or skill's own result in the first case.
 - TURNS-31: He calls `continue_speaking(id)` to go on or `stop_speaking(id)` to drop the rest: no unsent sentence is spoken and a waiting call is never sent. His unsaid sentences include an ended turn's still waiting at the place.
 - TURNS-85: `continue_speaking(id, finish)` plays only the rest of the sentence he was held in and drops what he had not said, as a stop does once the app took it; the hold is logged `finished`.
 - TURNS-86: An app whose `continue_speaking` declares no `finish` is sent nothing. That is no decision: his call is told the app does not serve it, he decides again, and nothing is logged.
@@ -246,8 +254,9 @@ An entry has its app and the time he took it (`at`), and is one of:
   going on. The rule covers a hold decided by a round beside the running turn and, in a turn told the first hold, a
   second hold decided by a round beside that turn.
 - TURNS-32: After he went on, a call of his is not sent while people said words no round told him; its result says
-  so (`sent` false, `talked_over`). A call or skill read that waited through a wordless hold
-  goes out at its going on and its result tells he went on (TURNS-30); no later round or turn tells it again.
+  so (`sent` false, `talked_over`).
+- TURNS-100: A call or skill read that waited through a wordless hold goes out at its going on and its result tells he
+  went on (TURNS-93); no later round or turn tells it again.
 
 ## Pictures
 
