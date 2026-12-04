@@ -74,7 +74,7 @@ from personas.reporting import (
 from personas.task_record import TaskRecord
 from personas.tokens import facts_of
 from personas.turn_states import TurnStates
-from personas.turning import Turning, TurnSetup
+from personas.turning import Turning
 from personas.voice import Sender
 
 if TYPE_CHECKING:
@@ -90,12 +90,12 @@ if TYPE_CHECKING:
     from personas.config import AgentCredentials, AppTarget
     from personas.due import Due
     from personas.mind import Mind
+    from personas.model_gate import AgentGate, ModelGate
     from personas.readiness import ReadyMarker
     from personas.recall import LookupBounds
     from personas.secret import Secret
     from personas.speech import DropReason
     from personas.tokens import TokenSource
-    from personas.turning import BackendFactory
 
 _STREAM_ENDED: Final = object()
 
@@ -109,7 +109,7 @@ class Boundaries:
     clock: Clock
     report: Reporter
     ready: ReadyMarker
-    backend: BackendFactory | None = None
+    gate: ModelGate | None = None
     lines: LineStore | None = None
 
 
@@ -203,13 +203,11 @@ class AgentLoop:
         self._senders: dict[PlaceRef, asyncio.Task[None]] = {}
         self._pause_wake: asyncio.Task[None] | None = None
         self._turn_ended = mind.wake_event()
-        persona, backend = agent.persona, boundaries.backend
-        self._turn_setup = (
-            None if persona is None or app.max_tool_calls is None or backend is None else TurnSetup(persona, backend)
-        )
+        persona, gate = agent.persona, boundaries.gate
+        self._turn_setup = None if persona is None or app.max_tool_calls is None or gate is None else gate.of(persona)
 
     async def run(self) -> NoReturn:
-        self._report(Event.STARTED, model=None if self._turn_setup is None else self._turn_setup.persona.model)
+        self._report(Event.STARTED, model=None if self._turn_setup is None else self._turn_setup.model)
         while True:
             raise_if_cancelled()
             try:
@@ -560,7 +558,7 @@ class AgentLoop:
         self,
         turns: asyncio.TaskGroup,
         session: MemberSession,
-        setup: TurnSetup,
+        setup: AgentGate,
         place: PlaceRef,
         admitted: Admitted,
         due: Due,
@@ -598,7 +596,7 @@ class AgentLoop:
         self,
         claimed: int,
         session: MemberSession,
-        setup: TurnSetup,
+        setup: AgentGate,
         admitted: Admitted,
         record: TaskRecord,
         tally: TurnTally,

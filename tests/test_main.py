@@ -33,6 +33,7 @@ from personas.main import (
     real_boundaries,
 )
 from personas.memory import PostgresLineStore
+from personas.model_gate import ModelGate
 from personas.readiness import FileReadyMarker
 from personas.reporting import Event, log_state_change
 from personas.sweep import Swept
@@ -225,7 +226,7 @@ class World:
                 clock=FakeClock(),
                 report=self._report,
                 ready=ready,
-                backend=gateway_backend,
+                gate=ModelGate(gateway_backend),
                 lines=self.lines,
                 schema=self.schema,
                 ownership=NotingTheMarker(self.ownership, self.files.ready_path, self.marker_when_ownership_started),
@@ -488,13 +489,13 @@ def test_the_real_boundaries_run_turns_through_the_gateway_exactly_when_the_conf
     files.text = files.valid_text(binds_tools=binds_tools)
     config = load_config(files.write())
 
-    async def composed_backend() -> object:
+    async def composed_gate() -> object:
         async with real_boundaries(config, FileReadyMarker(config.ready_file)) as boundaries:
-            return None if boundaries.backend is None else boundaries.backend(())
+            return boundaries.gate
 
-    backend = asyncio.run(composed_backend())
+    gate = asyncio.run(composed_gate())
 
-    assert isinstance(backend, GatewayBackend) is binds_tools
+    assert isinstance(gate, ModelGate) is binds_tools
 
 
 class ReadyTooEarlyError(Exception):

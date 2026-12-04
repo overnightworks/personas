@@ -3,23 +3,20 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import aclosing, asynccontextmanager
-from dataclasses import dataclass
+from contextlib import asynccontextmanager
 from functools import partial
 from typing import TYPE_CHECKING, Final
 
-from agents.agent_file import TurnRequest
-from agents.backend import TurnPerson, TurnStopped
+from agents.backend import TurnStopped
 from agents.member_outcomes import CallFailure
 from agents.skills import Skill
 from agents.tools import HandTool, ToolDeclaration, ToolOutcome
-from agents.turn import RejectionCode, ToolRound, Turn, TurnMessage
+from agents.turn import RejectionCode
 from agents.turn_events import FinalEvent, ToolCallEvent
-from agents.voice.reply import REPLY_RULES
 from logline import StepTimer
 
-from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, TURN_ROLE, AppPlace, act_outcome, turn_call_bound
-from personas.entries import ActDone, Room, TurnTold, told_went_on, told_words
+from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, act_outcome, turn_call_bound
+from personas.entries import ActDone, OwnMessage, Room, TurnTold, WentOn, told_words
 from personas.failures import failure_code, leaves_of, raise_if_cancelled, task_is_being_cancelled
 from personas.held_tools import Calls, HeldTools, HoldBack, ToolLoads, TurnOffer
 from personas.holds import (
@@ -33,6 +30,7 @@ from personas.holds import (
     close_when_over,
     decision_calls,
 )
+from personas.model_gate import TurnCall
 from personas.present import (
     LOAD_TOOLS_DECLARATION,
     NO_SUCH_SKILL_TEXT,
@@ -41,10 +39,8 @@ from personas.present import (
     held_told,
     listed_skill_named,
     loaded_by,
-    skill_lines,
     skill_text,
-    told_in_spans,
-    user_message,
+    told,
 )
 from personas.recall import (
     LOOKUPS_SPENT_TEXT,
@@ -72,11 +68,9 @@ from personas.turn_sessions import TurnSessions
 from personas.voice import DropReporter, Voicing
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable, Mapping
-    from contextlib import AbstractAsyncContextManager
+    from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 
-    from agents.agent_file import AgentDefinition
-    from agents.backend import AgentBackend, TurnEvent
+    from agents.backend import TurnEvent
     from agents.mcp_client import MemberSession
     from agents.member import PlaceRef, PlaceWindow
     from agents.turn import FailureCode, JsonObject, Principal
@@ -86,15 +80,13 @@ if TYPE_CHECKING:
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
     from personas.mind import Mind
-    from personas.present import AppSkill
+    from personas.model_gate import AgentGate
+    from personas.present import AppSkill, Told
     from personas.recall import LookupBounds
     from personas.remembering import Remembering
     from personas.task_record import TaskRecord
     from personas.tokens import TokenSource
     from personas.voice import Answering
-
-# The backend a turn runs on, which it closes when the turn ends.
-type BackendFactory = Callable[[Iterable[HandTool]], AbstractAsyncContextManager[AgentBackend]]
 
 _CALL_BOUND_TEXT: Final = "this app takes no more calls in this turn"
 _APART_TEXT: Final = (
@@ -115,14 +107,6 @@ async def _final_event_of(events: AsyncIterator[TurnEvent], tally: TurnTally) ->
         elif isinstance(event, FinalEvent):
             final = event
     return final
-
-
-@dataclass(frozen=True)
-class TurnSetup:
-    """What an agent's turn in an app is made of: the persona and the backend that runs it."""
-
-    persona: AgentDefinition
-    backend: BackendFactory
 
 
 class Turning:
@@ -189,7 +173,7 @@ class Turning:
     async def take(
         self,
         session: MemberSession,
-        setup: TurnSetup,
+        setup: AgentGate,
         admitted: Admitted,
         record: TaskRecord,
         tally: TurnTally,
@@ -239,7 +223,7 @@ class Turning:
     async def _judge_turn(
         self,
         session: MemberSession,
-        setup: TurnSetup,
+        setup: AgentGate,
         admitted: Admitted,
         record: TaskRecord,
         tally: TurnTally,
@@ -287,7 +271,7 @@ class Turning:
     async def _run_turn(
         self,
         session: MemberSession,
-        setup: TurnSetup,
+        setup: AgentGate,
         admitted: Admitted,
         record: TaskRecord,
         sizing: Sizing,
@@ -309,18 +293,17 @@ class Turning:
                     through=admitted.history.taken,
                 )
                 offered = TurnOffer.of((app for app, _ in self._apps), lists, self._tools_left_out)
-                earlier, own = told_in_spans(admitted.facts.name, admitted.present, turn, offered.deferred)
-                sizing.own_span_told(own)
-                told = (*earlier, *own)
-                told = (*told, *await self._skills.block(session, admitted, offered, record))
+                own: list[OwnMessage] = [*await self._skills.block(session, admitted, offered, record)]
                 if admitted.went_on:
-                    told = (*told, user_message(told_went_on()))
+                    own.append(WentOn())
                 if admitted.held is not None:
-                    told = (*told, user_message(self._holds.told_standing(admitted.place, admitted.held)))
-                bound = TurnBound(self._clock, setup.persona.max_duration_seconds)
+                    own.append(self._holds.standing_of(admitted.place, admitted.held))
+                request_told = told(admitted.facts.name, admitted.present, turn, offered.deferred, own)
+                sizing.own_span_told(request_told)
+                bound = TurnBound(self._clock, setup.max_duration_seconds)
                 try:
                     await self._run_session_body(
-                        setup, admitted, turn, told, session, record, sizing, tally, hand_off, bound, offered
+                        setup, admitted, turn, request_told, session, record, sizing, tally, hand_off, bound, offered
                     )
                 except Exception as error:
                     record.note(error)
@@ -330,10 +313,10 @@ class Turning:
 
     async def _run_session_body(
         self,
-        setup: TurnSetup,
+        setup: AgentGate,
         admitted: Admitted,
         turn: TurnTold,
-        told: tuple[TurnMessage | ToolRound, ...],
+        told: Told,
         session: MemberSession,
         record: TaskRecord,
         sizing: Sizing,
@@ -366,17 +349,13 @@ class Turning:
             went_on_to_tell=partial(self._mind.went_on_to_tell, self._at(admitted.place)),
         )
         held = self._hold_tools(session, record, admitted, bound, offered, told, hold, answering)
-        request = self._request_of(setup, admitted, told, held, offered.skills)
+        call = self._call_of(admitted, held, offered.skills)
         sizing.request_built(held.declarations, held.deferred_names, told)
-        person = TurnPerson(admitted.facts.principal, TURN_ROLE, admitted.groups)
-        async with (
-            setup.backend(tuple(sizing.measuring(each) for each in held.tools)) as backend,
-            aclosing(backend.run(request, person)) as events,
-        ):
+        async with setup.events(call, told, tuple(sizing.measuring(each) for each in held.tools)) as events:
             hand_off.end()
             cut = False
             if inbox is not None and speaking is not None and answering is not None:
-                voiced = Voiced(setup, admitted, turn, request, held, speaking, answering, record, inbox, bound)
+                voiced = Voiced(setup, admitted, turn, call, held, speaking, answering, record, inbox, bound)
                 final = await self._speak_along(voiced, events, tally)
                 cut = speaking.was_cut
             else:
@@ -386,25 +365,16 @@ class Turning:
             tally.usage = None if final is None else final.usage
             self._mind.answered(turn)
 
-    def _request_of(
-        self,
-        setup: TurnSetup,
-        admitted: Admitted,
-        told: tuple[TurnMessage | ToolRound, ...],
-        held: HeldTools,
-        skills: Mapping[str, ListedSkill],
-    ) -> TurnRequest:
-        front = [setup.persona.prompt, REPLY_RULES, *filter(None, [skill_lines(skills.values())])]
-        return TurnRequest(
-            agent=setup.persona.name,
-            turn=Turn(system="\n\n".join(front), messages=list(told)),
-            roles=setup.persona.roles,
-            tools=held.declarations,
-            deferred_tools=held.deferred_names,
-            model=(self._agent.hold_model if admitted.held else None) or setup.persona.model,
-            max_duration_seconds=setup.persona.max_duration_seconds,
+    def _call_of(self, admitted: Admitted, held: HeldTools, skills: Mapping[str, ListedSkill]) -> TurnCall:
+        return TurnCall(
+            principal=admitted.facts.principal,
+            groups=admitted.groups,
+            skills=skills,
+            declarations=held.declarations,
+            deferred=held.deferred_names,
             max_tool_calls=held.max_tool_calls,
             one_call_per_reply=admitted.aloud,
+            model=self._agent.hold_model if admitted.held else None,
         )
 
     async def _speak_along(
@@ -467,7 +437,7 @@ class Turning:
         admitted: Admitted,
         bound: TurnBound,
         offered: TurnOffer,
-        told: tuple[TurnMessage | ToolRound, ...],
+        told: Told,
         hold: HoldBack,
         answering: Answering | None,
     ) -> HeldTools:
@@ -489,7 +459,9 @@ class Turning:
         app_calls = {app.mcp_url: Calls(max_calls) for app, max_calls in self._apps}
         at = self._at(admitted.place)
         reading = partial(self._read_skill, skills, app_calls, session, Calls(READ_SKILL_CALLS), hold, record)
-        loads = ToolLoads(skills, deferred, set(loaded_by(told)), Calls(LOAD_TOOLS_CALLS), hold, self._enter_load)
+        loads = ToolLoads(
+            skills, deferred, set(loaded_by(told.messages)), Calls(LOAD_TOOLS_CALLS), hold, self._enter_load
+        )
         tools.extend((HandTool(READ_SKILL_DECLARATION, reading), HandTool(LOAD_TOOLS_DECLARATION, loads.load)))
         bounds.extend((READ_SKILL_CALLS, LOAD_TOOLS_CALLS))
         for offer in offered.offers:

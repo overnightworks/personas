@@ -11,10 +11,12 @@ from personas.entries import InputSizes, message_bytes, picture_bytes, told_byte
 from personas.present import loaded_by
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Sequence
+    from collections.abc import Collection, Iterable
 
     from agents.tools import ToolDeclaration
     from agents.turn import JsonObject, Principal
+
+    from personas.present import Told
 
 _MODEL_FACING: Final = {"name", "description", "parameters"}
 _RESULT_ROLE: Final = "tool"
@@ -46,18 +48,18 @@ class Sizing:
         self,
         declarations: Iterable[ToolDeclaration],
         deferred: Collection[str],
-        told: Sequence[TurnMessage | ToolRound],
+        told: Told,
     ) -> None:
         """The tools the model is shown: those not ``deferred`` and each one a round in ``told`` loaded."""
         self._declared = {
             each.name: told_bytes(each.model_dump(mode="json", include=_MODEL_FACING)) for each in declarations
         }
-        shown = loaded_by(told).union(self._declared.keys() - set(deferred))
-        self._request = (sum(self._declared[name] for name in shown), sum(map(_message_bytes, told)))
+        shown = loaded_by(told.messages).union(self._declared.keys() - set(deferred))
+        self._request = (sum(self._declared[name] for name in shown), sum(map(_message_bytes, told.messages)))
 
-    def own_span_told(self, told: Sequence[TurnMessage | ToolRound]) -> None:
-        """The bytes of the turn's own span, counted before the block and the texts are appended."""
-        self._own_span = sum(map(_message_bytes, told))
+    def own_span_told(self, told: Told) -> None:
+        """The bytes of the turn's own span of the history, which the messages the runner adds after it do not weigh."""
+        self._own_span = sum(map(_message_bytes, told.own_span_messages))
 
     def measuring(self, tool: HandTool) -> HandTool:
         """The tool with a handler that counts the result it returns."""

@@ -22,6 +22,7 @@ from personas.app_session import open_app_session
 from personas.config import MemoryTarget, Voice, load_config
 from personas.loop import AgentLoop, Boundaries
 from personas.main import ALEMBIC_LOGGER, SweepingBoundaries, run_with_sweep
+from personas.model_gate import ModelGate
 from personas.readiness import FileReadyMarker
 from personas.reporting import MCP_CLIENT_LOGGER, log_state_change
 from personas.secret import Secret
@@ -249,7 +250,7 @@ class Harness:
             clock=self.clock,
             report=self._report,
             ready=FileReadyMarker(self.ready_file),
-            backend=self._backend,
+            gate=ModelGate(self._backend),
             lines=self.lines,
             ownership=AllAgentsOwned(self.histories),
             swept=self.swept,

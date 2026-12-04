@@ -39,7 +39,7 @@ from personas.entries import (
     entry_size,
 )
 from personas.mind import Mind
-from personas.present import present_of, round_call_id, turn_messages
+from personas.present import present_of, round_call_id, told
 from personas.speech import Answered, HoldKey
 from tests.support.history import message_texts
 
@@ -413,7 +413,7 @@ def answer_turn_for(mind: Mind, first_seq: int) -> list[str]:
     """Takes one line, has the turn for it answered and returns the messages that turn was sent."""
     mind.take((said(CALL, first_seq, "x"),))
     turn = a_lines_turn(mind, first_seq)
-    sent = message_texts(turn_messages("Mozart", mind.present, turn, {}))
+    sent = message_texts(told("Mozart", mind.present, turn, {}).messages)
     mind.answered(turn)
     return list(sent)
 
@@ -447,10 +447,10 @@ def test_a_turn_in_flight_whose_message_left_in_a_step_is_not_told_and_every_ent
     mind.answered(in_flight)
     mind.take((said(CALL, 9, "x"),))
 
-    sent = message_texts(turn_messages("Mozart", mind.present, a_lines_turn(mind, 9), {}))
+    sent = message_texts(told("Mozart", mind.present, a_lines_turn(mind, 9), {}).messages)
 
-    told = [seq for each in sent[1:] for seq in seqs_told(each)]
-    assert told == [entry.seq for entry in mind.history.entries]
+    told_seqs = [seq for each in sent[1:] for seq in seqs_told(each)]
+    assert told_seqs == [entry.seq for entry in mind.history.entries]
 
 
 def test_a_turn_whose_message_a_step_cut_names_only_the_lines_it_still_tells():
@@ -460,7 +460,7 @@ def test_a_turn_whose_message_a_step_cut_names_only_the_lines_it_still_tells():
     mind.take(tuple(said(CALL, seq, "x") for seq in range(7, 10)))
     mind.answered(in_flight)
 
-    sent = message_texts(turn_messages("Mozart", mind.present, a_lines_turn(mind, 9), {}))
+    sent = message_texts(told("Mozart", mind.present, a_lines_turn(mind, 9), {}).messages)
 
     message = sent[1]
     assert (json.loads(message)["woke"]["seqs"], seqs_told(message)) == ([6], [6])
@@ -472,7 +472,7 @@ def test_a_newest_message_past_the_kept_bytes_loses_its_oldest_entries_and_keeps
     answer_turn_for(mind, 1)
     mind.take(tuple(said(CALL, seq, "x") for seq in range(2, 7)))
 
-    sent = message_texts(turn_messages("Mozart", mind.present, a_lines_turn(mind, 6), {}))
+    sent = message_texts(told("Mozart", mind.present, a_lines_turn(mind, 6), {}).messages)
 
     assert [seqs_told(each) for each in sent[1:]] == [[5, 6]]
     assert json.loads(sent[0])["older_dropped"] is True
@@ -483,7 +483,7 @@ def test_the_newest_entry_stays_when_it_alone_is_past_the_kept_bytes():
     mind = Mind(4 * LINE_BYTES, 1, BUDGET_PAUSE_CAP_SECONDS)
     mind.take(tuple(said(CALL, seq, "x") for seq in range(1, 6)))
 
-    sent = message_texts(turn_messages("Mozart", mind.present, a_lines_turn(mind, 5), {}))
+    sent = message_texts(told("Mozart", mind.present, a_lines_turn(mind, 5), {}).messages)
 
     assert [seqs_told(each) for each in sent[1:]] == [[5]]
 

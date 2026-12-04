@@ -14,19 +14,18 @@ from logline import StepTimer
 
 from personas.decision import is_not_granted
 from personas.failures import failure_code, within_call_time
-from personas.present import blocks_due, load_round, skill_round, skill_text
+from personas.present import blocks_due, skill_text
 from personas.reporting import LOG, Event, agent_app_fields, failure_event, stepping
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
     from agents.mcp_client import MemberSession
-    from agents.turn import ToolRound
 
     from personas.admission import Admitted
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
-    from personas.entries import SkillRead
+    from personas.entries import SkillRead, ToolsLoaded
     from personas.held_tools import TurnOffer
     from personas.mind import Mind
     from personas.present import AppSkill, BlockDue
@@ -102,9 +101,9 @@ class SkillReads:
 
     async def block(
         self, session: MemberSession, admitted: Admitted, offered: TurnOffer, record: TaskRecord
-    ) -> tuple[ToolRound, ...]:
-        """The rounds that end a turn's request: for each skill of the apps he holds a place at that is due
-        (``blocks_due``), its read when its app answered it, then its load. Every read is fetched before the first
+    ) -> tuple[SkillRead | ToolsLoaded, ...]:
+        """The entries that end a turn's request, told as rounds: for each skill of the apps he holds a place at that is
+        due (``blocks_due``), its read when its app answered it, then its load. Every read is fetched before the first
         entry joins his history, so no line the loop takes meanwhile comes between the block's rounds. A read that
         fails, is refused or is too large is left out, and its load enters all the same; the own app's refusal of the
         agent is raised."""
@@ -113,14 +112,13 @@ class SkillReads:
             (due, await self._read(session, due, record) if due.read else None)
             for due in blocks_due(offered.offers, present, offered.deferred, admitted.history)
         ]
-        rounds: list[ToolRound] = []
+        entries: list[SkillRead | ToolsLoaded] = []
         for due, skill in reads:
             if skill is not None:
-                rounds.append(skill_round(self._enter(due.app, skill)))
+                entries.append(self._enter(due.app, skill))
             if due.tools:
-                load = self._mind.tools_loaded(due.app, due.skill.name, due.tools, self._clock.wall())
-                rounds.append(load_round(load, offered.deferred))
-        return tuple(rounds)
+                entries.append(self._mind.tools_loaded(due.app, due.skill.name, due.tools, self._clock.wall()))
+        return tuple(entries)
 
     async def _read(self, session: MemberSession, due: BlockDue, record: TaskRecord) -> Skill | None:
         """The skill of a block's read, or ``None`` when it is left out. A read sent on the loop's session is a step

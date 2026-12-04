@@ -3,21 +3,21 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import aclosing, contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Final
 
-from agents.backend import TurnPerson, TurnStopped
+from agents.backend import TurnStopped
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, hold_place
 from agents.member_outcomes import CallFailure, Delivery
 from agents.tools import HandTool, ToolDeclaration, ToolEffect, ToolOutcome
-from agents.turn import Turn
 
-from personas.decision import TURN_ROLE, AppPlace, call_within_bound, round_seconds
-from personas.entries import TurnTold, told_hold, told_stop, told_went_on, told_words
+from personas.decision import AppPlace, call_within_bound, round_seconds
+from personas.entries import HoldStanding, OwnMessage, TurnTold, WentOn, held_part, told_stop, told_words
 from personas.failures import failure_code
-from personas.present import turn_messages, user_message
+from personas.model_gate import RoundBounds
+from personas.present import told
 from personas.reporting import Event, failure_event
 from personas.speech import (
     DropReason,
@@ -35,7 +35,6 @@ from personas.task_record import RelayFailed
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Generator
 
-    from agents.agent_file import TurnRequest
     from agents.mcp_client import MemberSession
     from agents.member import PartialSpeech, PlaceRef, PlaceWindow
     from agents.turn import JsonObject, Principal
@@ -45,11 +44,11 @@ if TYPE_CHECKING:
     from personas.config import AgentCredentials, AppTarget
     from personas.held_tools import HeldTools
     from personas.mind import Mind
+    from personas.model_gate import AgentGate, TurnCall
     from personas.reporting import LoopReport
     from personas.task_record import TaskRecord
     from personas.turn_bound import TurnBound
     from personas.turn_sessions import TurnSessions
-    from personas.turning import TurnSetup
     from personas.voice import Answering, DropReporter, Speaking
 
 DECISION_CALLS: Final = 8
@@ -313,10 +312,10 @@ type _Hearing = asyncio.Task[FinalEvent | None]
 class Voiced:
     """One spoken turn's speech, with what a round at a hold of his starts from."""
 
-    setup: TurnSetup
+    setup: AgentGate
     admitted: Admitted
     turn: TurnTold
-    request: TurnRequest
+    call: TurnCall
     held: HeldTools
     speaking: Speaking
     answering: Answering
@@ -387,45 +386,38 @@ class HoldDeciding:
         nothing."""
         admitted, speaking, inbox = voiced.admitted, voiced.speaking, voiced.inbox
         inbox.told = hold.speech
-        told = TurnHold(hold)
+        turn_hold = TurnHold(hold)
         turn = voiced.turn
         current = TurnTold(
             turn.at, turn.app, turn.place, turn.occasion, aloud=turn.aloud, through=self._mind.history.taken
         )
-        standing = self.told_standing(
-            admitted.place, hold, None if inbox.waiting is None else (inbox.waiting.name, inbox.waiting.input)
-        )
-        messages = [*turn_messages(admitted.facts.name, self._mind.present, current, voiced.held.deferred)]
+        own: list[OwnMessage] = []
         if self._mind.went_on_to_tell(self._at(admitted.place)):
-            messages.append(user_message(told_went_on()))
-        messages.append(user_message(standing))
-        request = voiced.request.model_copy(
-            update={
-                "turn": Turn(
-                    system=voiced.request.turn.system,
-                    messages=messages,
-                ),
-                "model": self._agent.hold_model or voiced.request.model,
-                "max_duration_seconds": round_seconds(speaking.seconds_left()),
-                "max_tool_calls": ROUND_CALLS,
-            }
+            own.append(WentOn())
+        own.append(
+            self.standing_of(
+                admitted.place, hold, None if inbox.waiting is None else (inbox.waiting.name, inbox.waiting.input)
+            )
         )
+        round_told = told(admitted.facts.name, self._mind.present, current, voiced.held.deferred, own)
+        bounds = RoundBounds(self._agent.hold_model, round_seconds(speaking.seconds_left()), ROUND_CALLS)
         tools = tuple(
-            HandTool(each.declaration, partial(self._answer_round, voiced, hearing, told, each.declaration.name))
+            HandTool(each.declaration, partial(self._answer_round, voiced, hearing, turn_hold, each.declaration.name))
             for each in voiced.held.tools
         )
-        person = TurnPerson(admitted.facts.principal, TURN_ROLE, admitted.groups)
         answered_instead = False
         try:
-            async with voiced.setup.backend(tools) as backend, aclosing(backend.run(request, person)) as events:
+            async with voiced.setup.events(voiced.call, round_told, tools, bounds) as events:
                 cut_parked_run = partial(self._cut_parked_run, voiced, hearing)
-                answered_instead = await voiced.answering.hear_round(events, told, cut_parked_run)
+                answered_instead = await voiced.answering.hear_round(events, turn_hold, cut_parked_run)
         except RelayFailed:
             raise
         except TurnStopped:
             pass
         if not answered_instead and self._mind.hold_decided_key(self._at(admitted.place)) != hold.key:
-            ended = await self.end_hold(admitted.place, voiced.record, told.held, HoldOutcome.UNDECIDED, voiced.bound)
+            ended = await self.end_hold(
+                admitted.place, voiced.record, turn_hold.held, HoldOutcome.UNDECIDED, voiced.bound
+            )
             if not isinstance(ended, NotDecided):
                 await self._cut_parked_run(voiced, hearing)
             if isinstance(ended, HoldOutcome):
@@ -529,14 +521,15 @@ class HoldDeciding:
                 self.hold_decided(place, hold, ended)
             return ended
 
-    def told_standing(self, place: PlaceRef, held: Held, waiting: tuple[str, JsonObject] | None = None) -> str:
+    def standing_of(self, place: PlaceRef, held: Held, waiting: tuple[str, JsonObject] | None = None) -> HoldStanding:
         """The telling of the hold: what was said over him, the place the app states for it or, when it states none, his
         playing sentence as unknown, his unsaid sentences and the call of his that waits. The words told are noted, so
         that a line of theirs that repeats them says nothing new."""
         at = self._at(place)
         self._mind.talk_told(at, held.speech)
         stopped_at = held.place or hold_place(self._mind.speech_saying(at), None)
-        return told_hold(held.id, held.speech, stopped_at, self._mind.speech_unsaid(at), waiting)
+        unsaid = tuple(self._mind.speech_unsaid(at))
+        return HoldStanding(held.id, stopped_at, unsaid, tuple(map(held_part, held.speech)), waiting)
 
     async def retold(self, place: PlaceRef, record: TaskRecord, told: TurnHold) -> ToolOutcome:
         """The app took no decision of his because people said more over him than he was told: the result tells what

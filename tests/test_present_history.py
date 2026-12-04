@@ -24,7 +24,7 @@ from personas.present import (
     history_delta,
     present_of,
     taken_into,
-    turn_messages,
+    told,
 )
 from tests.support.history import (
     APP,
@@ -136,7 +136,7 @@ def test_a_present_resumed_from_its_kept_history_tells_the_next_turn_the_same_me
 
     resumed = present_of(kept)
 
-    assert turn_messages("Mozart", resumed, next_turn, {}) == turn_messages("Mozart", current, next_turn, {})
+    assert told("Mozart", resumed, next_turn, {}).messages == told("Mozart", current, next_turn, {}).messages
 
 
 def test_a_present_resumed_from_a_kept_block_tells_its_rounds_byte_for_byte_and_finds_none_due():
@@ -148,8 +148,8 @@ def test_a_present_resumed_from_a_kept_block_tells_its_rounds_byte_for_byte_and_
 
     resumed = present_of(kept)
 
-    assert turn_messages("Mozart", resumed, next_turn, deferred) == turn_messages(
-        "Mozart", current, next_turn, deferred
+    assert (
+        told("Mozart", resumed, next_turn, deferred).messages == told("Mozart", current, next_turn, deferred).messages
     )
     offers = (AppOffer(APP, (), (a_skill_of("greeting", "say", "play"),)),)
     assert blocks_due(offers, (APP,), deferred, resumed.history) == ()
@@ -223,7 +223,7 @@ def test_a_turn_message_splits_around_each_skill_and_load_entrys_round(entries, 
         LATER, APP, MORNING.place, Lines(MORNING.generation, frozenset({1, 2}), missed=False), False, len(entries)
     )
 
-    messages = turn_messages("Mozart", held, turn, {APP: ("say", "play")})
+    messages = told("Mozart", held, turn, {APP: ("say", "play")}).messages
 
     assert seen_in(messages) == expected
     assert "woke" in json.loads(messages[-1].text)
@@ -243,7 +243,7 @@ def test_a_loads_round_references_only_the_tools_its_app_still_sends_deferred(de
     held = took(EMPTY_PRESENT, a_tools_load(tools=("say", "play")), said(1, "one"))
     turn = TurnTold(LATER, APP, MORNING.place, Lines(MORNING.generation, frozenset({1}), missed=False), False, 2)
 
-    (round_,) = (each for each in turn_messages("Mozart", held, turn, deferred) if isinstance(each, ToolRound))
+    (round_,) = (each for each in told("Mozart", held, turn, deferred).messages if isinstance(each, ToolRound))
 
     (call,) = round_.calls
     assert (call.loads, call.result, call.is_error) == (loads, result, False)
