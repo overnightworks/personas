@@ -120,20 +120,20 @@ Ruled by the operator.
   deferred: the model is shown it once a load in his history or in the turn names it, and a call to it is served as
   before; every other is shown. An app without the skills extension has one implicit skill naming all its tools. At the
   end of each turn's request the runner appends a block for each app where he holds an active place, in the
-  configuration's order, from that app's own listing: for each of its skills, in the listing's order, a `read_skill` round with the
-  skill's text when his history holds no read of that skill of that app, then a `load_tools` round naming the skill's
-  tools that the app sends deferred and that no load of that app in his history names yet. A skill whose tools are
-  loaded already, or that names none, gets its read round alone, and a skill whose read his history holds gets its load
-  round alone, so a tool a notice added loads at his next turn. So his first turn after a join appends that app's block
-  once, and a second place or a second join at an app whose block his history holds appends none. A name two apps offer
-  goes to the first; `accept_invitation`, `speak`, `recall`, `read_skill`, `load_tools`, `continue_speaking`,
-  `stop_speaking` and `set_turn_state` are the runner's own and never taken from an app. `read_skill(skill)` is held in
-  every turn and answers the text of a skill whose line the turn holds; it loads nothing. `load_tools(skill)` is held in
-  every turn and loads the tools of a skill whose line the turn holds that its app sends deferred and no round has
-  loaded yet, answering references to them for the next round; it sends no request and is never held back.
-  `continue_speaking` and `stop_speaking` are held in every turn, written or aloud, so a switch between them leaves the
-  front as it was; called in a turn that is not aloud they do nothing, and the model is told they act only in a spoken
-  turn. No request asks the gateway for `parallel_tool_calls`.
+  configuration's order, from that app's own listing: for each of its skills, in the listing's order, a `read_skill`
+  round with the skill's text when his history holds no read of that skill of that app, then a `load_tools` round
+  naming the skill's tools that the app sends deferred and that no load of that app in his history names yet. A skill
+  whose tools are loaded already, or that names none, gets its read round alone, and a skill whose read his history
+  holds gets its load round alone, so a tool a notice added loads at his next turn. So his first turn after a join
+  appends that app's block once, and a second place or a second join at an app whose block his history holds appends
+  none. A name two apps offer goes to the first; `accept_invitation`, `speak`, `recall`, `read_skill`, `load_tools`,
+  `continue_speaking`, `stop_speaking` and `set_turn_state` are the runner's own and never taken from an app.
+  `read_skill(skill)` is held in every turn and answers the text of a skill whose line the turn holds; it loads
+  nothing. `load_tools(skill)` is held in every turn and loads the tools of a skill whose line the turn holds that its
+  app sends deferred and no round has loaded yet, answering references to them for the next round; it sends no request
+  and is never held back. `continue_speaking` and `stop_speaking` are held in every turn, written or aloud, so a
+  switch between them leaves the front as it was; called in a turn that is not aloud they do nothing, and the model is
+  told they act only in a spoken turn. No request asks the gateway for `parallel_tool_calls`.
 - TURNS-19: The turn's own app's list is kept on the loop's session for the stream and listed again after a tools notice, a
   new stream or a stream's end. The turn's relayed calls and `speak` go on the loop's session of that app, under the
   token the loop holds; a hold's decision and every call to another app go in a session of their own under a
