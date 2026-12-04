@@ -363,7 +363,8 @@ KIND_OF_ENTRY: Final = {of_kind: kind for kind, of_kind in _ENTRY_KINDS}
 """The stored kind of each type of entry."""
 _ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
 _ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
-_UNTOLD_KINDS: Final = ((TurnStateStated, "turn_state"),)
+_UNTOLD_KINDS: Final = (("turn_state", TurnStateStated),)
+KIND_OF_UNTOLD: Final = {of_kind: kind for kind, of_kind in _UNTOLD_KINDS}
 _STORED_TURN: Final = TypeAdapter(TurnTold)
 _STORED_TURNS: Final = TypeAdapter(KeptTurns)
 
@@ -377,7 +378,7 @@ def stored_entry(entry: Entry) -> JsonObject:
 def stored_untold(entry: UntoldEntry) -> JsonObject:
     """The decision as a JSON object, its kind under ``STORED_KIND_KEY``. No kind of it is one of ``entry_from_stored``,
     so a history never holds one."""
-    return {STORED_KIND_KEY: dict(_UNTOLD_KINDS)[type(entry)]} | _ANY_UNTOLD.dump_python(entry, mode="json")
+    return {STORED_KIND_KEY: KIND_OF_UNTOLD[type(entry)]} | _ANY_UNTOLD.dump_python(entry, mode="json")
 
 
 def entry_from_stored(stored: object) -> Entry:
