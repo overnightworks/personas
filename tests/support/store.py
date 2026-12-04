@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from personas.recall import Hit
 from tests.support.hopin import LIMIT_SECONDS
 
 if TYPE_CHECKING:
@@ -19,7 +20,8 @@ if TYPE_CHECKING:
 
 class ScriptedStore:
     """Keeps what it is handed, or fails with the failure it is told to, or waits for a release first; it answers a
-    search with the lines it is told to give, or fails with the failure it is told to."""
+    search with the lines it is told to give, the row id of each its position from one, or fails with the failure it is
+    told to."""
 
     def __init__(self) -> None:
         self.kept: list[WindowRead] = []
@@ -52,12 +54,12 @@ class ScriptedStore:
             raise self.failure
         self.kept.append(read)
 
-    async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
+    async def search(self, search: EntrySearch) -> tuple[Hit, ...]:
         self.searches.append(search)
         if self.search_failure is not None:
             self.on_search_failure()
             raise self.search_failure
-        return self.found
+        return tuple(Hit(row, entry) for row, entry in enumerate(self.found, start=1))
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
         raise AssertionError("a test about the loop swept")

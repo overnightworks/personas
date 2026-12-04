@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Final
 from sqlalchemy import Text, case, func, literal, literal_column
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 
-from personas.entries import KIND_OF_ENTRY, ActDone, KeptLine, SaidAloud, ViewSeen
+from personas.entries import ActDone, KeptLine, SaidAloud, ViewSeen
+from personas.stored import KIND_OF_ENTRY
 
 if TYPE_CHECKING:
     from sqlalchemy import ColumnElement

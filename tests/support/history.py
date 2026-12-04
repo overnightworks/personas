@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
+from agents.floor import HoldEnding
 from agents.member import PlaceRef, PlaceView, SetTurnStateArguments, Spoken
 from agents.skills import Skill, SkillIdentity
 from agents.tools import ToolDeclaration
@@ -16,7 +17,10 @@ from personas.entries import (
     ActDone,
     Answered,
     History,
+    HoldAnswer,
+    HoldDecisionSent,
     KeptLine,
+    LookupMade,
     SaidAloud,
     SkillRead,
     ToolsLoaded,
@@ -243,6 +247,18 @@ def an_act(*, arguments=None, outcome=None, tool="say", app=APP, room=None, at=L
 def a_statement(*, thinking=True, outcome=None, app=APP, place=TABLE, at=LATER - timedelta(seconds=9)):
     """A ``set_turn_state`` stated for him, by default one that says a turn is running and that the app took."""
     return TurnStateStated(app, SetTurnStateArguments(place=place, thinking=thinking), outcome, at)
+
+
+def a_hold_decision(
+    *, ending=HoldEnding.CONTINUED, outcome=HoldAnswer.DECIDED, line=None, style=None, place=TABLE, app=APP
+) -> HoldDecisionSent:
+    """A decision of a hold sent for him, by default a continue that the app took, with no line and no told changes."""
+    return HoldDecisionSent(app, place, "hold-1", ending, None, outcome, LATER - timedelta(seconds=9), line, style)
+
+
+def a_lookup(*, text="red fox", hits=(3, 5), refusal=None, place=TABLE, app=APP) -> LookupMade:
+    """A lookup of his, by default one for words whose result showed two hits."""
+    return LookupMade(app, place, LATER - timedelta(seconds=9), text, hits, refusal)
 
 
 def a_sentence(*, text="Guten Tag.", outcome=None, generation=None, at=LATER - timedelta(seconds=9)) -> SaidAloud:

@@ -4,12 +4,15 @@ their owner's generation and position, listed by kind and found by no recall."""
 from __future__ import annotations
 
 import pytest
+from agents.floor import HoldEnding
 from agents.member import SetTurnStateRefusal
 
-from personas.entries import NO_TURNS_KEPT, HistoryDelta, Unanswered, entry_from_stored
+from personas.entries import NO_TURNS_KEPT, HistoryDelta, HoldAnswer, Unanswered
 from personas.failures import StaleGenerationError
-from tests.support.history import TABLE, a_statement, said
-from tests.support.postgres import kept_record
+from personas.memory import PostgresMemory
+from personas.stored import entry_from_stored
+from tests.support.history import TABLE, a_hold_decision, a_lookup, a_statement, said
+from tests.support.postgres import STAMP_COLUMNS, kept_record
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
@@ -110,3 +113,47 @@ async def test_a_decision_is_listed_by_its_kind_beside_the_told_entries_and_is_n
     [(untold,)] = [(entry,) for kind, entry in kept_record(database, "kind, entry") if kind == "turn_state"]
     with pytest.raises(ValueError, match="names no kind"):
         entry_from_stored(untold)
+
+
+async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_no_stamp_and_their_own_kind(
+    histories, database
+):
+    """TURNS-133, TURNS-136, TURNS-138."""
+    mine = await histories.take_over(AGENT)
+    said_line = a_hold_decision(ending=HoldEnding.SAID_THEN_CONTINUED, line="One moment.", style="calm")
+    unanswered = a_hold_decision(ending=HoldEnding.DROPPED, outcome=Unanswered("network_failure"))
+
+    await histories.write(AGENT, mine, stated(0, said_line, unanswered, a_lookup(hits=(3, 5))), NO_TURNS_KEPT)
+
+    rows = sorted(kept_record(database, f"untold_seq, kind, ordinal, own, {STAMP_COLUMNS}, entry"))
+    assert [row[1:8] for row in rows] == [
+        ("hold_decision", None, True, None, None, None, None),
+        ("hold_decision", None, True, None, None, None, None),
+        ("lookup", None, True, None, None, None, None),
+    ]
+    first, second, lookup = (row[8] for row in rows)
+    assert (first["line"], first["style"], first["outcome"]) == ("One moment.", "calm", HoldAnswer.DECIDED.value)
+    assert second["outcome"] == {"code": "network_failure"}
+    assert (lookup["text"], lookup["hits"], lookup["refusal"]) == ("red fox", [3, 5], None)
+    assert [kept.kind for kept in await histories.kept_records(AGENT)] == ["hold_decision", "lookup"]
+
+
+@pytest.mark.parametrize(
+    ("erase", "left"),
+    [
+        (lambda memory: memory.erase_agent(AGENT), [(OTHER_AGENT,)]),
+        (lambda memory: memory.erase_all(), []),
+    ],
+    ids=["one agent", "every agent"],
+)
+async def test_an_erase_removes_the_hold_decisions_and_lookups_with_every_other_row_of_the_agent(
+    histories, database, erase, left
+):
+    """TURNS-138."""
+    for client_id in (AGENT, OTHER_AGENT):
+        owner = await histories.take_over(client_id)
+        await histories.write(client_id, owner, stated(0, a_hold_decision(), a_lookup()), NO_TURNS_KEPT)
+
+    await erase(PostgresMemory(database))
+
+    assert sorted(set(kept_record(database, "client_id"))) == left

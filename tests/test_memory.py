@@ -49,6 +49,7 @@ from tests.support.memory_search import (
     a_read_in,
     a_search,
     a_visit,
+    entries_found,
     texts_found,
 )
 from tests.support.postgres import (
@@ -497,7 +498,7 @@ async def test_a_search_gives_the_lines_of_this_agents_room_across_its_visits_an
     await store.keep(a_read_in(a_visit("morning"), line(1, "From the morning"), hours_after_start=1))
     await store.keep(a_read_in(a_visit("noon"), line(1, "From the noon"), hours_after_start=2))
 
-    found = await store.search(a_search())
+    found = await entries_found(store, a_search())
 
     assert found == (
         KeptLine(
@@ -535,9 +536,9 @@ async def test_a_search_gives_no_line_of_another_place_kind_app_or_agent_whateve
     await store.keep(a_read_in(Visit("https://other.test/mcp", room, "g"), line(1, "Said in another app")))
     await store.keep(a_read_in(a_visit("g"), line(1, "Said to another agent"), client_id=SECOND_AGENT))
 
-    everything = await store.search(a_search())
-    by_their_words = await store.search(a_search("Said"))
-    other_agent = await store.search(a_search(client_id=SECOND_AGENT))
+    everything = await entries_found(store, a_search())
+    by_their_words = await entries_found(store, a_search("Said"))
+    other_agent = await entries_found(store, a_search(client_id=SECOND_AGENT))
 
     assert texts_found(everything) == texts_found(by_their_words) == ["Said here"]
     assert texts_found(other_agent) == ["Said to another agent"]
@@ -563,7 +564,7 @@ async def test_a_line_is_found_when_it_holds_every_word_and_a_text_without_a_wor
     await store.keep(a_read_in(a_visit("v"), line(2, "the Fox is red"), hours_after_start=2))
     await store.keep(a_read_in(a_visit("v"), line(3, "a red dog"), hours_after_start=3))
 
-    assert texts_found(await store.search(a_search(words))) == found
+    assert texts_found(await entries_found(store, a_search(words))) == found
 
 
 async def test_a_line_first_read_at_or_after_the_time_is_not_found_and_the_newest_rows_come_first_up_to_the_bound(
@@ -575,8 +576,8 @@ async def test_a_line_first_read_at_or_after_the_time_is_not_found_and_the_newes
     await store.keep(a_read_in(a_visit("v"), line(4, "four"), hours_after_start=3))
     two_hours = WALL_START + timedelta(hours=2)
 
-    before_two_hours = await store.search(a_search(first_read_before=two_hours))
-    newest_two = await store.search(a_search(rows=2))
+    before_two_hours = await entries_found(store, a_search(first_read_before=two_hours))
+    newest_two = await entries_found(store, a_search(rows=2))
 
     assert texts_found(before_two_hours) == ["two", "one"]
     assert texts_found(newest_two) == ["four", "three"]
@@ -589,8 +590,8 @@ async def test_a_u0000_in_the_text_or_in_the_places_key_is_replaced_as_a_write_r
     window = PlaceWindow(generation="visit", starts_at=1, entries=(line(1, "before\x00after"),))
     await store.keep(WindowRead(AGENT, APP, place, window, WALL_START))
 
-    by_the_words = await store.search(a_search("before\x00after", place=place))
-    by_nothing_but_the_character = await store.search(a_search("\x00", place=place))
+    by_the_words = await entries_found(store, a_search("before\x00after", place=place))
+    by_nothing_but_the_character = await entries_found(store, a_search("\x00", place=place))
 
     assert texts_found(by_the_words) == texts_found(by_nothing_but_the_character) == ["before�after"]
 
@@ -601,7 +602,7 @@ async def test_a_search_on_a_schema_behind_its_head_raises_what_a_write_raises(u
 
     try:
         with pytest.raises(SchemaNotAtHeadError) as behind:
-            await store.search(search)
+            await entries_found(store, search)
     finally:
         await store.close()
 
@@ -617,7 +618,7 @@ async def test_a_search_met_by_a_database_error_that_is_no_outage_raises_a_defec
     search = a_search(secret_words)
 
     with pytest.raises(StoreDefect) as defect:
-        await store.search(search)
+        await entries_found(store, search)
 
     shown = "".join(traceback.format_exception(defect.value))
     for held in (secret_words, database.password.reveal()):
@@ -672,7 +673,7 @@ async def test_a_search_waiting_on_a_lock_ends_within_the_write_bound_as_a_timeo
             elapsed = time.monotonic() - started
             still_waiting = waiting_statements(database)
 
-        after_the_lock = await store.search(a_search())
+        after_the_lock = await entries_found(store, a_search())
     finally:
         await bounded.close()
 

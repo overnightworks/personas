@@ -19,9 +19,10 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 from personas.config import DatabaseTarget
-from personas.entries import NO_TURNS_KEPT, KeptTurns, turns_from_stored
+from personas.entries import NO_TURNS_KEPT, KeptTurns
 from personas.memory import MIGRATIONS_DIRECTORY, migrate
 from personas.secret import Secret
+from personas.stored import turns_from_stored
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping

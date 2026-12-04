@@ -34,7 +34,7 @@ from personas.failures import STORE_CONFLICT_CODE, StoreDefect, StoreUnavailable
 from personas.memory import LINES_PER_KEEP, PostgresHistoryStore, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
-from tests.support.history import a_statement
+from tests.support.history import a_hold_decision, a_lookup, a_statement
 from tests.support.memory_search import (
     AGENT,
     APP,
@@ -42,6 +42,7 @@ from tests.support.memory_search import (
     a_read_in,
     a_search,
     a_visit,
+    entries_found,
     texts_found,
 )
 from tests.support.postgres import (
@@ -157,7 +158,7 @@ async def test_an_entry_that_left_his_history_is_found_by_a_word_of_its_own_kind
         a_line_of(1, "something else"),
     )
 
-    assert await store.search(a_search(words)) == (found,)
+    assert await entries_found(store, a_search(words)) == (found,)
 
 
 @pytest.mark.parametrize(
@@ -177,7 +178,7 @@ async def test_a_key_a_kind_an_app_or_a_place_name_matches_nothing(store, histor
         a_line_of(1, "something else"),
     )
 
-    assert await store.search(a_search(name)) == ()
+    assert await entries_found(store, a_search(name)) == ()
 
 
 async def test_every_word_must_match_in_one_entry_and_no_word_gives_every_entry_of_every_kind_newest_first(
@@ -189,9 +190,9 @@ async def test_every_word_must_match_in_one_entry_and_no_word_gives_every_entry_
     sentence = a_sentence_of("a red dog", hours=3)
     await recorded(histories, view, call, sentence)
 
-    assert await store.search(a_search("red fox")) == (call, view)
-    assert await store.search(a_search("")) == (sentence, call, view)
-    assert await store.search(a_search("red dog fox")) == ()
+    assert await entries_found(store, a_search("red fox")) == (call, view)
+    assert await entries_found(store, a_search("")) == (sentence, call, view)
+    assert await entries_found(store, a_search("red dog fox")) == ()
 
 
 async def test_a_search_gives_only_the_entries_below_the_ordinal_his_history_begins_at_whatever_their_time(
@@ -201,8 +202,8 @@ async def test_a_search_gives_only_the_entries_below_the_ordinal_his_history_beg
     first, second, third = a_sentence_of("one", hours=5), a_sentence_of("two", hours=4), a_sentence_of("three", hours=1)
     await recorded(histories, first, second, third)
 
-    below_two = await store.search(a_search(first_ordinal=2, first_read_before=hours_in(0)))
-    newest_one = await store.search(a_search(rows=1))
+    below_two = await entries_found(store, a_search(first_ordinal=2, first_read_before=hours_in(0)))
+    newest_one = await entries_found(store, a_search(rows=1))
 
     assert below_two == (first, second)
     assert newest_one == (first,)
@@ -218,7 +219,7 @@ async def test_a_search_gives_no_entry_of_another_agent_app_place_or_kind_of_pla
     await recorded(histories, a_sentence_of("Said here"), *elsewhere)
     await recorded(histories, a_sentence_of("Said to another agent"), client_id=SECOND_AGENT)
 
-    assert await store.search(a_search("Said")) == (a_sentence_of("Said here"),)
+    assert await entries_found(store, a_search("Said")) == (a_sentence_of("Said here"),)
 
 
 async def test_a_call_without_a_room_is_given_to_no_search_and_a_view_and_a_sentence_without_a_visit_are_found(
@@ -230,8 +231,8 @@ async def test_a_call_without_a_room_is_given_to_no_search_and_a_view_and_a_sent
     unvisited_sentence = a_sentence_of("Guten Morgen", generation=None)
     await recorded(histories, from_before_the_room, unvisited_view, unvisited_sentence)
 
-    assert await store.search(a_search("")) == (unvisited_sentence, unvisited_view)
-    assert await store.search(a_search("auction")) == ()
+    assert await entries_found(store, a_search("")) == (unvisited_sentence, unvisited_view)
+    assert await entries_found(store, a_search("auction")) == ()
 
 
 async def test_a_line_both_his_history_and_a_read_kept_is_given_once_matched_by_its_visit_and_seq_not_by_time(
@@ -243,10 +244,10 @@ async def test_a_line_both_his_history_and_a_read_kept_is_given_once_matched_by_
     await store.keep(a_read_in(a_visit("another"), line(1, "In both tables"), hours_after_start=2))
     await recorded(histories, in_both)
 
-    found = await store.search(a_search("both"))
+    found = await entries_found(store, a_search("both"))
 
     assert found == (in_both, replace(in_both, visit=a_visit("another"), first_read_at=hours_in(2)))
-    assert texts_found(await store.search(a_search("Only"))) == ["Only a line"]
+    assert texts_found(await entries_found(store, a_search("Only"))) == ["Only a line"]
 
 
 async def test_an_untold_line_is_found_only_before_the_time_his_history_begins(store, histories):
@@ -255,7 +256,7 @@ async def test_an_untold_line_is_found_only_before_the_time_his_history_begins(s
     await store.keep(a_read_in(a_visit(VISIT), line(2, "After"), hours_after_start=3))
     await recorded(histories, a_sentence_of("Recorded", hours=4))
 
-    found = await store.search(a_search(first_read_before=hours_in(2)))
+    found = await entries_found(store, a_search(first_read_before=hours_in(2)))
 
     assert [getattr(each, "text", None) for each in found] == ["Recorded", "Before"]
 
@@ -281,7 +282,7 @@ async def test_an_untold_line_is_found_with_the_marks_the_window_gave_it(store):
     ]
     await store.keep(a_read_in(a_visit(VISIT), *marks))
 
-    found = await store.search(a_search())
+    found = await entries_found(store, a_search())
 
     assert [(each.seq, each.own, each.spoken, each.cut, each.act) for each in found if isinstance(each, KeptLine)] == [
         (3, False, False, False, True),
@@ -304,7 +305,7 @@ async def test_an_untold_line_and_a_told_one_are_given_newest_first_in_one_searc
     await store.keep(a_read_in(a_visit(VISIT), line(1, "First, untold"), hours_after_start=1))
     await recorded(histories, a_line_of(2, "Second, told", hours=2), a_sentence_of("Third, said", hours=3))
 
-    found = await store.search(a_search(first_read_before=hours_in(4)))
+    found = await entries_found(store, a_search(first_read_before=hours_in(4)))
 
     assert [getattr(each, "text", None) for each in found] == ["Third, said", "Second, told", "First, untold"]
 
@@ -314,7 +315,7 @@ async def test_a_record_row_that_is_no_entry_is_a_store_defect_that_holds_none_o
     run_sql(database, """UPDATE kept_entries SET entry = '{"entry": "speech", "text": "Guten Morgen", "app": 1}'""")
 
     with pytest.raises(StoreDefect) as defect:
-        await store.search(a_search("Morgen"))
+        await entries_found(store, a_search("Morgen"))
 
     assert "Morgen" not in str(defect.value)
     assert defect.value.__cause__ is None
@@ -649,12 +650,27 @@ async def test_a_keep_the_database_ends_with_a_serialization_failure_leaves_as_a
     assert ended.value.code == STORE_CONFLICT_CODE
 
 
-async def test_a_search_gives_the_entries_of_the_room_without_the_statements_he_made_there_and_raises_nothing(
-    store, histories
+@pytest.mark.parametrize(
+    "decision",
+    [a_statement, a_hold_decision, a_lookup],
+    ids=["a statement", "a decision of a hold", "a lookup"],
+)
+async def test_a_search_gives_the_entries_of_the_room_without_the_decisions_he_made_there_and_raises_nothing(
+    store, histories, decision
 ):
-    """TURNS-40, TURNS-88."""
+    """TURNS-40, TURNS-88, TURNS-138."""
     sentence = a_sentence_of("Guten Morgen", hours=2)
-    statement = a_statement(app=APP, place=CALL_ROOM, at=hours_in(1))
-    await recorded(histories, sentence, decisions=(statement,))
+    await recorded(histories, sentence, decisions=(decision(app=APP, place=CALL_ROOM),))
 
-    assert await store.search(a_search()) == (sentence,)
+    assert await entries_found(store, a_search()) == (sentence,)
+
+
+async def test_a_hit_is_given_with_the_id_of_the_row_that_holds_it(store, histories, database):
+    """TURNS-136."""
+    await recorded(histories, a_sentence_of("Guten Morgen"), a_sentence_of("Guten Abend", hours=1))
+
+    hits = await store.search(a_search("Morgen"))
+
+    assert [hit.id for hit in hits] == [
+        row_id for (row_id, text) in kept_record(database, "id, entry->>'text'") if text == "Guten Morgen"
+    ]

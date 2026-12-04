@@ -372,3 +372,21 @@ Decided by the head.
   stops at the first seat whose statement the app does not answer.
 - TURNS-109: With `[memory]` each statement sent is kept as a `turn_state` with its arguments and the app's refusal or
   failure code, once across write retries; without `[memory]` nothing is kept.
+
+## Decisions and lookups kept
+
+Decided by the head.
+
+- TURNS-133: With `[memory]` each `continue_speaking` and `stop_speaking` sent for him is kept once as a `hold_decision`
+  with the hold's id, how it was to end, the `line` and `style` of a short line and the changes he was told.
+- TURNS-134: A `hold_decision` keeps the app's answer: `decided`, `stale`, `gone`, `not_served`, `refused` for a short
+  line the app refused for another reason, or the code of the failure that left it unanswered, `cancelled` where his
+  stop cut the request.
+- TURNS-135: The runner's own stop of a hold his turn left undecided is kept as a `hold_decision` that ends `dropped`
+  and names no changes.
+- TURNS-136: With `[memory]` each lookup of his is kept as a `lookup`, once across write retries, with its `text` where
+  the lookup took it and the ids of the record's rows its result showed, newest first.
+- TURNS-137: A lookup that gave no result is kept with why: `deciding_first`, `spent`, `text` for a text that was no
+  string or too long, or `store_unavailable`.
+- TURNS-138: A `hold_decision` and a `lookup` carry no stamp and are found by no lookup; `memory list` shows their
+  kinds, and `memory erase` and the sweep past `keep_days` remove them. Without `[memory]` nothing is kept.

@@ -48,7 +48,6 @@ from personas.entries import (
     told_went_on,
     told_words,
 )
-from personas.recall import lookup_result
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
@@ -58,6 +57,7 @@ if TYPE_CHECKING:
     from agents.turn import JsonObject, Principal
 
     from personas.entries import ToldEntry, UntoldEntry
+    from personas.recall import LookedUp
 
 
 def _revision_key(view: ViewSeen) -> tuple[str, PlaceRef, int]:
@@ -377,10 +377,9 @@ def words_over_him(words: Iterable[PartialSpeech]) -> ToolAnswer:
     return ToolAnswer(told_words(said), is_error=False, parts=tuple(map(held_part, said)))
 
 
-def looked_up(found: Sequence[ToldEntry], result_bytes: int) -> ToolAnswer:
-    """The answer of a lookup: the entries that fit ``result_bytes``, as parts with the stamp they carry."""
-    result = lookup_result(found, result_bytes)
-    return ToolAnswer(result.text, is_error=False, parts=result.entries)
+def looked_up(result: LookedUp) -> ToolAnswer:
+    """The answer of a lookup: the entries its result shows, as parts with the stamp they carry."""
+    return ToolAnswer(result.text, is_error=False, parts=tuple(each.entry for each in result.hits))
 
 
 def went_on_told(answer: ToolAnswer) -> ToolAnswer:

@@ -17,8 +17,6 @@ from agents.member import (
 from agents.member_party import PartyKind
 
 from personas.entries import (
-    KIND_OF_ENTRY,
-    KIND_OF_UNTOLD,
     UNSTAMPED,
     Answered,
     KeptLine,
@@ -31,22 +29,26 @@ from personas.entries import (
     ViewSeen,
     Waiting,
     WindowRead,
-    entry_from_stored,
     entry_room,
     entry_size,
     is_told,
     lines_past,
-    record_rows,
-    stored_entry,
-    stored_turn,
     taken_lines,
     told_entry,
     told_line,
     told_outcome,
+    view_taken,
+)
+from personas.stored import (
+    KIND_OF_ENTRY,
+    KIND_OF_UNTOLD,
+    entry_from_stored,
+    record_rows,
+    stored_entry,
+    stored_turn,
     turn_from_stored,
     untold_line_rows,
     untold_lines,
-    view_taken,
 )
 from tests.support.history import (
     APP,
