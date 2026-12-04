@@ -498,9 +498,9 @@ class PostgresLineStore(_PostgresStore):
         )
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
-        """Deletes, in one transaction, every row of the lines table first read before the time, which no release
-        writes any more, and every entry of the record that entered before it and whose client and ordinal his history
-        holds no entry for, and returns how many of each."""
+        """Deletes, in one transaction, every row of the lines table first read before the time, which only a release
+        before the fold still writes, and every entry of the record that entered before it and whose client and
+        ordinal his history holds no entry for, and returns how many of each."""
         held_by_history = exists().where(
             HISTORY_ENTRIES.c.client_id == KEPT_ENTRIES.c.client_id,
             HISTORY_ENTRIES.c.ordinal == KEPT_ENTRIES.c.ordinal,

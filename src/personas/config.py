@@ -29,11 +29,12 @@ its hold is given to stop its loops and ``grace_seconds`` how long a pod that to
 starts; the grace is above the first three together, so that the pod that lost the agent has stopped by then.
 ``stop_seconds`` is how long after a SIGTERM the runner may take to stop before it ends at once; it is above the
 cancel margin, so that it never cuts the write a stopping agent's margin allows.
-The optional ``[memory]`` table keeps every line the agents read in that database: how long a line is
-kept (``keep_days``) and how often older ones are swept (``sweep_minutes``); ``inf`` keeps every line or sweeps
-once, at the start. A turn may look up what was said in its place before its history (``lookup_calls``, the lookups one
-turn makes, and ``lookup_bytes``, the bytes of one result and the longest text a lookup accepts); both are integers,
-the calls above 0 and the bytes at least what a result without a line takes, and neither turns the lookup off.
+The optional ``[memory]`` table keeps every entry of the record in that database: how long an entry stays once his
+history no longer holds it (``keep_days``) and how often older ones are swept (``sweep_minutes``); ``inf`` keeps every
+entry or sweeps once, at the start. A turn may look up what was said in its place before its history
+(``lookup_calls``, the lookups one turn makes, and ``lookup_bytes``, the bytes of one result and the longest text a
+lookup accepts); both are integers, the calls above 0 and the bytes at least what a result without a line takes, and
+neither turns the lookup off.
 Every value is validated at start and an error names the field or path, never a secret.
 """
 
@@ -146,7 +147,7 @@ class OwnershipTimings:
 
 @dataclass(frozen=True)
 class MemoryTarget:
-    """How long a line is kept, how often older ones are swept, and what a turn's lookups may take."""
+    """How long an entry of the record is kept, how often older ones are swept, and what a turn's lookups may take."""
 
     keep_days: float = DEFAULT_KEEP_DAYS
     sweep_minutes: float = DEFAULT_SWEEP_MINUTES
