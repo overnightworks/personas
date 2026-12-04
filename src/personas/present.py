@@ -285,19 +285,31 @@ def _told_in_turn(turn: TurnTold, entries: Iterable[Entry], deferred: Deferred) 
 def turn_messages(
     you: str, present: Present, current: TurnTold, deferred: Deferred
 ) -> tuple[TurnMessage | ToolRound, ...]:
-    """The messages of a turn's request after the persona: the header, then for each answered turn the present holds
-    its span of the history as it stands, and the turn's own, which tells what the history holds from where the last of
-    those ended up to ``current.through``. A span is told split around each skill the agent read in it, which
-    comes as the round of a ``read_skill`` call, and each load of tools, a ``load_tools`` round that names the tools
-    ``deferred`` still holds. A message's ``woke`` names only the lines the history holds."""
+    """The messages of ``told_in_spans``, the earlier turns' and the turn's own together."""
+    earlier, own = told_in_spans(you, present, current, deferred)
+    return (*earlier, *own)
+
+
+def told_in_spans(
+    you: str, present: Present, current: TurnTold, deferred: Deferred
+) -> tuple[tuple[TurnMessage | ToolRound, ...], tuple[TurnMessage | ToolRound, ...]]:
+    """The messages of a turn's request after the persona, as the header with the answered turns' spans, then the turn's
+    own. The present holds each answered turn's span of the history as it stands; the turn's own tells what the history
+    holds from where the last of those ended up to ``current.through``. A span is told split around each skill the
+    agent read in it, which comes as the round of a ``read_skill`` call, and each load of tools, a ``load_tools`` round
+    that names the tools ``deferred`` still holds. A message's ``woke`` names only the lines the history holds."""
     history = present.history
     messages: list[TurnMessage | ToolRound] = [user_message(told_header(you, history))]
     start = history.left_out
-    for turn in (*present.told, current):
-        entries = history.entries[start - history.left_out : turn.through - history.left_out]
-        messages += _told_in_turn(_naming_told_lines(turn, history), entries, deferred)
+    for turn in present.told:
+        messages += _told_in_span(turn, start, history, deferred)
         start = max(start, turn.through)
-    return tuple(messages)
+    return tuple(messages), tuple(_told_in_span(current, start, history, deferred))
+
+
+def _told_in_span(turn: TurnTold, start: int, history: History, deferred: Deferred) -> list[TurnMessage | ToolRound]:
+    entries = history.entries[start - history.left_out : turn.through - history.left_out]
+    return _told_in_turn(_naming_told_lines(turn, history), entries, deferred)
 
 
 type AppSkill = Skill | SkillEntry
