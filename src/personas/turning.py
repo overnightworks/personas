@@ -706,10 +706,7 @@ class Turning:
         if not calls.take():
             return told_refusal(_CALL_BOUND_TEXT)
         answer = await self._asked_elsewhere(
-            app,
-            calls,
-            hold,
-            lambda: self._relayed_elsewhere(app, at, name, arguments, derived_from, record),
+            app, calls, hold, partial(self._relayed_elsewhere, app, at, name, arguments, derived_from, record)
         )
         return hold.telling_went_on(answer)
 
