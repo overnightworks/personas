@@ -16,7 +16,7 @@ import json
 import math
 import re
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from decimal import Decimal
 from itertools import batched
 from pathlib import Path
@@ -100,7 +100,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Mapping
     from datetime import datetime
 
-    from agents.member import PlaceEntry
+    from agents.member import PlaceEntry, PlaceWindow
     from agents.turn import Principal
     from pydantic import JsonValue
     from sqlalchemy import Cast, ColumnElement, Delete, FromClause, Insert, Select, Update
@@ -448,10 +448,11 @@ class PostgresLineStore(_PostgresStore):
             "place_id": without_nul(read.place.id),
         }
         window = read.window.model_copy(update={"generation": without_nul(read.window.generation)})
-        while await self._keep_batch(place, replace(read, window=window)):
-            pass
+        more = True
+        while more:
+            more = await self._keep_batch(place, read, window)
 
-    async def _keep_batch(self, place: dict[str, str], read: WindowRead) -> bool:
+    async def _keep_batch(self, place: dict[str, str], read: WindowRead, window: PlaceWindow) -> bool:
         """Keeps the next batch of lines past the mark and answers whether lines remain.
 
         The locks come in one order: the agent's owner row first, so an erase waits for this keep and would otherwise
@@ -462,18 +463,26 @@ class PostgresLineStore(_PostgresStore):
             await _owner_held(connection, read.client_id)
             await _place_held(connection, place)
             mark = await _read_mark(connection, place)
-            past = lines_past(read.window, mark)
+            past = lines_past(window, mark)
             if not past:
                 return False
             batch = past[:LINES_PER_KEEP]
-            held = await _held_line_seqs(connection, place, read.window.generation, batch)
-            rows = untold_line_rows(replace(read, window=read.window.model_copy(update={"entries": batch})), mark, held)
+            held = await _held_line_seqs(connection, place, window.generation, batch)
+            read_of_batch = WindowRead(
+                read.client_id,
+                read.app,
+                read.place,
+                window.model_copy(update={"entries": batch}),
+                read.read_at,
+                read.taken,
+            )
+            rows = untold_line_rows(read_of_batch, mark, held)
             ids = await people_ids(connection, read.client_id, (row.stamp for row in rows))
             for rows_of_statement in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
                 await connection.execute(
                     insert(KEPT_ENTRIES).values([_record_values(read.client_id, row, ids) for row in rows_of_statement])
                 )
-            await connection.execute(_marked(place, read.window.generation, batch[-1].seq))
+            await connection.execute(_marked(place, window.generation, batch[-1].seq))
             return len(batch) < len(past)
 
     async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
