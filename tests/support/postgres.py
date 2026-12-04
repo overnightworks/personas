@@ -9,6 +9,7 @@ import secrets
 import string
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -23,7 +24,7 @@ from personas.memory import MIGRATIONS_DIRECTORY, migrate
 from personas.secret import Secret
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Iterable, Iterator
+    from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping
 
     from sqlalchemy import Connection, Engine
     from sqlalchemy.engine import URL
@@ -35,6 +36,7 @@ LOOPBACK = "127.0.0.1"
 FORWARD_CHUNK_BYTES = 65536
 STAMP_COLUMNS = "speaker_id, audience, present, origin"
 """The four columns of a kept row that name its parties."""
+LINES_FIRST_READ_AT = datetime(2026, 11, 2, 10, 0, 0, 500000, tzinfo=UTC)
 
 
 def server_url() -> URL:
@@ -104,9 +106,68 @@ def _rows_of(target: DatabaseTarget, query: str) -> list[tuple[object, ...]]:
         engine.dispose()
 
 
+_RECORDED_LINES = (
+    "SELECT client_id, app, place_kind, place_id, generation, (entry->>'seq')::numeric AS seq, at AS first_read_at,"
+    " entry->>'name' AS speaker, entry->>'kind' AS kind, entry->>'text' AS text, own, (entry->>'spoken')::boolean AS"
+    " spoken, (entry->>'cut')::boolean AS cut, (entry->>'act')::boolean AS act, speaker_id, audience, present, origin,"
+    " ordinal FROM kept_entries WHERE kind = 'line'"
+)
+
+
 def kept_lines(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
-    """The rows of the lines table, read with plain SQL in the order of agent and ``seq``."""
+    """The lines of the record, told or not, under the names of a line's own fields and ``ordinal``, read with plain
+    SQL in the order of agent and ``seq``."""
+    return _rows_of(target, f"SELECT {columns} FROM ({_RECORDED_LINES}) AS lines ORDER BY client_id, seq")  # noqa: S608 - test-chosen column names
+
+
+def legacy_lines(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+    """The rows of the lines table, which only an erase and the sweep still touch, in the order of agent and ``seq``."""
     return _rows_of(target, f"SELECT {columns} FROM lines ORDER BY client_id, seq")  # noqa: S608 - test-chosen column names
+
+
+def a_line_of_the_lines_table(
+    target: DatabaseTarget,
+    *,
+    client_id: str = "agent",
+    seq: int = 1,
+    first_read_at: datetime = LINES_FIRST_READ_AT,
+    speaker: str = "Ada",
+    text: str = "text",
+    own: bool = False,
+    spoken: bool = False,
+    cut: bool = False,
+    act: bool = False,
+    speaker_id: object = None,
+    audience: object = None,
+    present: object = None,
+    origin: object = None,
+) -> None:
+    """Writes a row of the lines table as a release before the fold did, in the place ``app``, ``call``, ``room``
+    and the visit ``visit``; each stamp is its JSON value, or none."""
+    stamps = {
+        name: None if value is None else json.dumps(value)
+        for name, value in zip(
+            ("speaker_id", "audience", "present", "origin"), (speaker_id, audience, present, origin), strict=True
+        )
+    }
+    run_sql(
+        target,
+        "INSERT INTO lines VALUES (:client_id, 'app', 'call', 'room', 'visit', :seq, :first_read_at, :speaker,"
+        " 'message', :text, :own, :spoken, :cut, :act, CAST(:speaker_id AS jsonb), CAST(:audience AS jsonb),"
+        " CAST(:present AS jsonb), CAST(:origin AS jsonb))",
+        {
+            "client_id": client_id,
+            "seq": seq,
+            "first_read_at": first_read_at,
+            "speaker": speaker,
+            "text": text,
+            "own": own,
+            "spoken": spoken,
+            "cut": cut,
+            "act": act,
+        }
+        | stamps,
+    )
 
 
 def kept_record(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
@@ -140,11 +201,11 @@ def revision_of(target: DatabaseTarget) -> str | None:
         engine.dispose()
 
 
-def run_sql(target: DatabaseTarget, statement: str) -> None:
+def run_sql(target: DatabaseTarget, statement: str, parameters: Mapping[str, object] | None = None) -> None:
     engine = engine_of(target.dbname)
     try:
         with engine.connect() as connection:
-            connection.execute(text(statement))
+            connection.execute(text(statement), parameters)
     finally:
         engine.dispose()
 
@@ -174,11 +235,11 @@ def _waiting_statements_through(engine: Engine, database: str) -> int:
 
 
 @contextmanager
-def lines_table_locked(target: DatabaseTarget) -> Iterator[None]:
-    """Another session holds the lines table, so that a write to it waits."""
+def table_locked(target: DatabaseTarget, table: str) -> Iterator[None]:
+    """Another session holds the table, so that a write to it waits."""
     engine = create_engine(server_url().set(database=target.dbname))
     with engine.connect() as connection:
-        connection.execute(text("LOCK TABLE lines IN ACCESS EXCLUSIVE MODE"))
+        connection.execute(text(f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))  # noqa: S608 - a test-chosen table
         try:
             yield
         finally:

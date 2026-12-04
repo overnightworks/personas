@@ -17,7 +17,7 @@ from personas.memory import PostgresLineStore
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.hopin import LIMIT_SECONDS
-from tests.support.postgres import Forwarder, lines_table_locked, waiting_statements
+from tests.support.postgres import Forwarder, table_locked, waiting_statements
 from tests.support.standings import line, window_of
 
 if TYPE_CHECKING:
@@ -54,7 +54,7 @@ async def test_a_store_holds_at_most_a_pool_of_five_with_an_overflow_of_ten_conn
     await store.keep(a_read(1))
     writes: set[asyncio.Task[None]] = set()
     try:
-        with lines_table_locked(database):
+        with table_locked(database, "kept_entries"):
             writes = {
                 asyncio.create_task(store.keep(a_read(seq)))
                 for seq in range(2, 2 + POOL_WITH_OVERFLOW + WRITES_BEYOND_THE_POOL)

@@ -15,10 +15,11 @@ from personas.failures import STORE_TIMEOUT_CODE
 from personas.memory import PostgresLineStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
+from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway
 from tests.support.hopin import LIMIT_SECONDS, SAY_TOOL
-from tests.support.postgres import kept_lines, lines_table_locked
+from tests.support.postgres import kept_lines, table_locked
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 
@@ -52,7 +53,10 @@ class WatchedStore(PostgresLineStore):
                 await self._kept_more.wait()
 
 
-async def test_a_line_heard_in_a_voice_place_is_kept_once_with_the_sentence_he_spoke_in_answer(runner, database):
+async def test_a_line_heard_in_a_voice_place_is_kept_once_with_the_sentence_he_spoke_in_answer(
+    runner, postgres_histories, database
+):
+    runner.histories = postgres_histories
     store = WatchedStore(database)
     runner.remember_in(store)
     runner.give_voice()
@@ -62,6 +66,7 @@ async def test_a_line_heard_in_a_voice_place_is_kept_once_with_the_sentence_he_s
     await runner.app.spoken_count(1)
     say_in_the_call(runner, "Nothing for him in this one.")
     await store.until_kept(3)
+    await settled(runner.app)
     await store.close()
 
     assert kept_lines(database, "seq, text, own, spoken") == [
@@ -79,7 +84,7 @@ async def test_a_write_cut_as_a_timeout_lets_the_turn_speak_and_is_logged_once(r
     runner.gateway = Gateway(completion(ANSWER))
     runner.app.stand(SUBJECT, active(PLACE_ID))
     try:
-        with lines_table_locked(database):
+        with table_locked(database, "kept_entries"):
             runner.start()
             await runner.app.until_window_read(PLACE_ID)
             say_in_the_call(runner, ADDRESSED, spoken=True)

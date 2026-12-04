@@ -444,11 +444,13 @@ class AgentLoop:
                 continue
             present[place] = window.present
             read_at = self._boundaries.clock.wall()
-            self._take_lines(place, window, read_at, began, serves_view=place in serving_view)
+            taken = self._take_lines(place, window, read_at, began, serves_view=place in serving_view)
             if await self._turning.hold(session, place, window):
                 at = AppPlace(self._app.mcp_url, place)
                 self._report_fell_due(at, lines_of_a_hold(window.generation), DueOccasion.HOLD, began)
-            await self._remembering.keep(WindowRead(self._agent.client_id, self._app.mcp_url, place, window, read_at))
+            await self._remembering.keep(
+                WindowRead(self._agent.client_id, self._app.mcp_url, place, window, read_at, taken)
+            )
         return lost, present
 
     async def _read_views(
@@ -530,9 +532,9 @@ class AgentLoop:
 
     def _take_lines(
         self, place: PlaceRef, window: PlaceWindow, read_at: datetime, began: float, *, serves_view: bool
-    ) -> None:
-        """Moves the place's checkpoint and takes the new lines into the agent's history; ``waking_line`` decides
-        whether they make a turn due, and in whose trace. No await stands in it."""
+    ) -> frozenset[int]:
+        """Moves the place's checkpoint and takes the new lines into the agent's history, and returns their seqs;
+        ``waking_line`` decides whether they make a turn due, and in whose trace. No await stands in it."""
         at = AppPlace(self._app.mcp_url, place)
         checkpoint = self._mind.checkpoint(at)
         assert checkpoint is not None  # noqa: S101 - the standing read before gave every active window place one
@@ -548,6 +550,7 @@ class AgentLoop:
             lines = Lines(window.generation, seqs, perception.missed, waking.traceparent)
             if self._mind.due(at, lines, self._boundaries.clock.now()):
                 self._report_fell_due(at, lines, DueOccasion.LINE, began)
+        return frozenset(line.seq for line in perception.new)
 
     def _report_fell_due(self, at: AppPlace, occasion: Occasion, kind: DueOccasion, began: float) -> None:
         """Writes that the pass made ``at`` due, in the occasion's trace when it carries one; a hold has none."""
