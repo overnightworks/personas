@@ -34,7 +34,7 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 
 async def test_a_finish_plays_the_rest_of_the_held_sentence_and_drops_what_he_had_not_said(runner):
-    """TURNS-31, TURNS-49, LOG-17."""
+    """TURNS-31, TURNS-85, LOG-17."""
     await held_in_the_first_sentence(
         runner, completion(THREE_SENTENCES), continuing({"finish": True}), completion("[silent]")
     )
@@ -51,7 +51,7 @@ async def test_a_finish_plays_the_rest_of_the_held_sentence_and_drops_what_he_ha
 
 @pytest.mark.parametrize("undeclared_arguments", [frozenset({"finish"})])
 async def test_a_finish_the_app_does_not_serve_is_told_to_him_and_the_hold_stays_his_to_decide(runner):
-    """TURNS-31, TURNS-50, LOG-17."""
+    """TURNS-31, TURNS-86, LOG-17."""
     await a_voice_call(
         runner, continuing({"finish": True}), deciding(CONTINUE_SPEAKING_TOOL, time=2), completion("[silent]")
     )
@@ -66,7 +66,7 @@ async def test_a_finish_the_app_does_not_serve_is_told_to_him_and_the_hold_stays
 
 
 async def test_a_finish_beside_a_parked_run_cuts_it_and_tells_him_what_was_dropped(runner):
-    """TURNS-31, TURNS-49, TURNS-54."""
+    """TURNS-31, TURNS-85, TURNS-54."""
     await calling_while_held(runner, continuing({"finish": True}), completion())
 
     await decided(runner)
@@ -80,7 +80,7 @@ async def test_a_finish_beside_a_parked_run_cuts_it_and_tells_him_what_was_dropp
 
 
 async def test_a_finish_in_the_told_turn_tells_him_what_was_dropped(runner):
-    """TURNS-31, TURNS-49."""
+    """TURNS-31, TURNS-85."""
     await held_in_the_first_sentence(
         runner, completion(THREE_SENTENCES), continuing({"finish": True}), completion("[silent]")
     )

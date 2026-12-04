@@ -208,8 +208,8 @@ An entry has its app and the time he took it (`at`), and is one of:
   words held him and he went on (`{"went_on": true}`, a line after the call's or skill's own result in the first
   case); the runner never sends that id.
 - TURNS-31: He calls `continue_speaking(id)` to go on or `stop_speaking(id)` to drop the rest: no unsent sentence is spoken and a waiting call is never sent. His unsaid sentences include an ended turn's still waiting at the place.
-- TURNS-49: `continue_speaking(id, finish)` plays only the rest of the sentence he was held in and drops what he had not said, as a stop does once the app took it; the hold is logged `finished`.
-- TURNS-50: An app whose `continue_speaking` declares no `finish` is sent nothing. That is no decision: his call is told the app does not serve it, he decides again, and nothing is logged.
+- TURNS-85: `continue_speaking(id, finish)` plays only the rest of the sentence he was held in and drops what he had not said, as a stop does once the app took it; the hold is logged `finished`.
+- TURNS-86: An app whose `continue_speaking` declares no `finish` is sent nothing. That is no decision: his call is told the app does not serve it, he decides again, and nothing is logged.
 - TURNS-51: A `finish` with a `line` or a `style` decides nothing.
 - TURNS-52: A turn told a hold sends no other call until he decided: after a stop its sentences play at once, after a continue they follow the rest.
 - TURNS-53: A round or turn that ends without a decision stops him and drops what waited unsaid. Each hold id of a window generation is logged once as `hold.decided`; a decision the app took none of is logged as none.
