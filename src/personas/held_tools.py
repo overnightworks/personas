@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from agents.turn import JsonObject, Principal
 
     from personas.config import AppTarget
-    from personas.entries import History
+    from personas.entries import DerivedFrom, History
     from personas.holds import HoldInbox, TurnHold
     from personas.present import AnswerTool, Arrived, Deferred, ListedSkill, ToolAnswer
     from personas.tool_lists import Listed
@@ -139,9 +139,11 @@ class ToolLoads:
     loaded: set[str]
     calls: Calls
     hold: HoldBack
-    enter: Callable[[str, str, tuple[str, ...]], None]
+    enter: Callable[[str, str, tuple[str, ...], DerivedFrom], None]
 
-    async def load(self, _principal: Principal, arguments: JsonObject) -> ToolAnswer:  # NOSONAR(S7503) async handler
+    async def load(
+        self, _principal: Principal, arguments: JsonObject, derived_from: DerivedFrom
+    ) -> ToolAnswer:  # NOSONAR(S7503) async handler
         """Loads the tools of a skill this turn listed that its app sends deferred and that nothing loaded yet, and
         enters the load into his history. It sends no request and is never held back by what arrived, only by a hold he
         has not decided. A name no line holds and a call past the bound answer an error; a skill with nothing waiting
@@ -157,7 +159,7 @@ class ToolLoads:
         if not tools:
             return told_answer(NOTHING_WAITS_TEXT)
         self.loaded.update(tools)
-        self.enter(listed.app, listed.skill.name, tools)
+        self.enter(listed.app, listed.skill.name, tools, derived_from)
         return loading(tools)
 
 

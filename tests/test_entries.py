@@ -49,6 +49,7 @@ from personas.stored import (
     turn_from_stored,
     untold_line_rows,
     untold_lines,
+    untold_rows,
 )
 from tests.support.history import (
     APP,
@@ -56,8 +57,11 @@ from tests.support.history import (
     MORNING,
     NOON,
     TABLE,
+    a_hold_decision,
+    a_lookup,
     a_sentence,
     a_skill_read,
+    a_statement,
     a_tools_load,
     an_act,
     history_holding,
@@ -454,6 +458,48 @@ def test_a_record_row_carries_the_stamp_of_its_entry_and_its_entry_names_no_acco
 
     assert [row.stamp for row in rows] == [stamped.stamp, seen.stamp]
     assert all(secret not in json.dumps(row.entry) for row in rows)
+
+
+@pytest.mark.parametrize(
+    "row_of",
+    [
+        lambda derived: record_rows(0, (replace(an_act(), derived_from=derived),))[0],
+        lambda derived: record_rows(0, (replace(a_sentence(), derived_from=derived),))[0],
+        lambda derived: untold_rows(0, (replace(a_lookup(), derived_from=derived),))[0],
+        lambda derived: untold_rows(0, (replace(a_hold_decision(), derived_from=derived),))[0],
+    ],
+    ids=["a call", "a sentence", "a lookup", "a hold decision"],
+)
+@pytest.mark.parametrize(
+    "derived",
+    [None, (), (party("derived-ada").principal, party("derived-bo").principal)],
+    ids=["unknown", "nobody", "two"],
+)
+def test_a_record_row_carries_the_people_its_request_held_and_its_entry_names_none(row_of, derived):
+    row = row_of(derived)
+
+    assert row.derived_from == derived
+    assert row.principals() == (derived or ())
+    assert not any(key in json.dumps(row.entry) for key in ("derived-ada", "derived-bo"))
+
+
+def test_an_entry_a_request_yielded_is_kept_in_the_history_with_its_people_and_comes_back_equal():
+    derived = (party("ada").principal, party("bo").principal)
+    yielded = [replace(each, derived_from=derived) for each in (an_act(), a_sentence(), a_skill_read(), a_tools_load())]
+
+    assert [entry_from_stored(stored_entry(each)) for each in yielded] == yielded
+
+
+def test_an_entry_kept_before_requests_named_their_people_is_loaded_as_derived_from_unknown():
+    stored = {key: value for key, value in stored_entry(an_act()).items() if key != "derived_from"}
+
+    assert entry_from_stored(stored) == an_act()
+
+
+def test_a_statement_the_runner_made_is_recorded_with_no_people_since_no_request_yielded_it():
+    (row,) = untold_rows(0, (a_statement(),))
+
+    assert row.derived_from is None
 
 
 def test_a_stamped_entry_is_kept_in_the_history_as_it_is_and_comes_back_equal():

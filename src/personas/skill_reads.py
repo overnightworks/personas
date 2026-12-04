@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from personas.admission import Admitted
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
-    from personas.entries import SkillRead, ToolsLoaded
+    from personas.entries import DerivedFrom, SkillRead, ToolsLoaded
     from personas.held_tools import TurnOffer
     from personas.mind import Mind
     from personas.present import AppSkill, BlockDue
@@ -90,14 +90,14 @@ class SkillReads:
             return None
         return answer
 
-    def entered(self, app: str, skill: Skill) -> SkillRead | None:
+    def entered(self, app: str, skill: Skill, derived_from: DerivedFrom) -> SkillRead | None:
         """The entry a skill read joins his history as, or ``None`` when its text is past one result's bound."""
         if not fits_one_result(skill):
             return None
-        return self._enter(app, skill)
+        return self._enter(app, skill, derived_from)
 
-    def _enter(self, app: str, skill: Skill) -> SkillRead:
-        return self._mind.skill_read(app, skill.name, skill.identity.uri, skill.body, self._clock.wall())
+    def _enter(self, app: str, skill: Skill, derived_from: DerivedFrom) -> SkillRead:
+        return self._mind.skill_read(app, skill.name, skill.identity.uri, skill.body, self._clock.wall(), derived_from)
 
     async def block(
         self, session: MemberSession, admitted: Admitted, offered: TurnOffer, record: TaskRecord
@@ -115,9 +115,9 @@ class SkillReads:
         entries: list[SkillRead | ToolsLoaded] = []
         for due, skill in reads:
             if skill is not None:
-                entries.append(self._enter(due.app, skill))
+                entries.append(self._enter(due.app, skill, None))
             if due.tools:
-                entries.append(self._mind.tools_loaded(due.app, due.skill.name, due.tools, self._clock.wall()))
+                entries.append(self._mind.tools_loaded(due.app, due.skill.name, due.tools, self._clock.wall(), None))
         return tuple(entries)
 
     async def _read(self, session: MemberSession, due: BlockDue, record: TaskRecord) -> Skill | None:

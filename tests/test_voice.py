@@ -156,7 +156,7 @@ class Scenario:
             _undecided,
             _retold,
         )
-        return await answering.instead(TurnHold(Held("hold-1", "g1", (), False, NO_PLACE)), ("One.",))
+        return await answering.instead(TurnHold(Held("hold-1", "g1", (), False, NO_PLACE)), ("One.",), None)
 
     async def sending(self) -> asyncio.Task[None]:
         """Starts the sender and returns once it has nothing left to do but wait."""
@@ -188,8 +188,8 @@ async def _undecided(_hold):
 
 
 def hear_whole(speaking: Speaking, text: str) -> None:
-    speaking.hear(AssistantTextEvent(text=text))
-    speaking.hear(FinalEvent(text=text))
+    speaking.hear(AssistantTextEvent(text=text), None)
+    speaking.hear(FinalEvent(text=text), None)
 
 
 async def ended(sending: asyncio.Task[None]) -> None:

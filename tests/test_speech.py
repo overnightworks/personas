@@ -76,7 +76,7 @@ def test_a_request_is_answered_as_spoken_written_held_refused_or_not_at_all(ende
 def test_the_sentences_a_turn_releases_are_added_to_the_unsent_ones_or_replace_them(replacing, unsent):
     record = SpeechRecord(in_flight=Request(Sentence("Sent.", 100.0, ALLOWED)), unsent=(ONE,))
 
-    released, dropped = sentences_released(record, ("Two.", "Three."), 100.0, ALLOWED, replacing=replacing)
+    released, dropped = sentences_released(record, ("Two.", "Three."), 100.0, ALLOWED, None, replacing=replacing)
 
     assert released.unsent == unsent
     assert dropped == (1 if replacing else 0)

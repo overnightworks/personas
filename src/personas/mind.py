@@ -77,7 +77,7 @@ if TYPE_CHECKING:
 
     from personas.decision import Checkpoint
     from personas.due import Due
-    from personas.entries import Entry, History, Occasion, TurnTold, UntoldEntry
+    from personas.entries import DerivedFrom, Entry, History, Occasion, TurnTold, UntoldEntry
     from personas.present import Present
 
 
@@ -172,12 +172,19 @@ class Mind:
         self._untold_first = through
 
     def sentences_released(
-        self, at: AppPlace, texts: Iterable[str], bound: float, allowed: float, *, replacing: bool
+        self,
+        at: AppPlace,
+        texts: Iterable[str],
+        bound: float,
+        allowed: float,
+        derived_from: DerivedFrom,
+        *,
+        replacing: bool,
     ) -> int:
-        """A spoken turn released sentences with its bound, which it gave for ``allowed`` seconds; how many unsent ones
-        of the turns before it dropped."""
+        """A spoken turn released sentences with its bound, which it gave for ``allowed`` seconds, and whose words and
+        views its request held (``derived_from``); how many unsent ones of the turns before it dropped."""
         record, dropped = sentences_released(
-            self._speech.get(at, NO_SPEECH), texts, bound, allowed, replacing=replacing
+            self._speech.get(at, NO_SPEECH), texts, bound, allowed, derived_from, replacing=replacing
         )
         self._set_speech(at, record)
         return dropped
@@ -309,17 +316,21 @@ class Mind:
         """The hold that stands at the place."""
         return self._speech.get(at, NO_SPEECH).hold
 
-    def skill_read(self, app: str, name: str, uri: str, body: str, at: datetime) -> SkillRead:
+    def skill_read(
+        self, app: str, name: str, uri: str, body: str, at: datetime, derived_from: DerivedFrom
+    ) -> SkillRead:
         """Appends the entry of a skill the agent read, under the call id minted from its ordinal: the count of entries
         ever appended, which no cut or resume lowers while an entry is kept, so no kept entry holds the id. It returns
         the entry."""
-        entry = SkillRead(app, name, uri, body, at, round_call_id(self.history.taken))
+        entry = SkillRead(app, name, uri, body, at, round_call_id(self.history.taken), derived_from)
         self.take((entry,))
         return entry
 
-    def tools_loaded(self, app: str, skill: str, tools: tuple[str, ...], at: datetime) -> ToolsLoaded:
+    def tools_loaded(
+        self, app: str, skill: str, tools: tuple[str, ...], at: datetime, derived_from: DerivedFrom
+    ) -> ToolsLoaded:
         """Appends the entry of tools the agent loaded, under a call id minted as a read's is, and returns it."""
-        entry = ToolsLoaded(app, skill, tools, at, round_call_id(self.history.taken))
+        entry = ToolsLoaded(app, skill, tools, at, round_call_id(self.history.taken), derived_from)
         self.take((entry,))
         return entry
 

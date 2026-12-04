@@ -16,6 +16,7 @@ from personas.decision import TURN_CANCELLED_CODE
 from personas.entries import (
     Answered,
     Entry,
+    HeldPart,
     History,
     HoldStanding,
     KeptLine,
@@ -654,6 +655,15 @@ def test_the_repr_of_an_arrival_shows_no_entry():
     assert marker not in repr(arrived)
 
 
+def test_a_request_holds_as_parts_each_entry_of_the_history_it_tells_and_not_one_it_leaves_for_a_later_turn():
+    told_line, later_line = said(1, "one"), said(2, "two")
+    present = taken_into(EMPTY_PRESENT, (told_line, later_line), ROOMY_BYTES, ROOMY_BYTES)
+
+    request = told("Mozart", present, a_lines_turn(1, through=1), {})
+
+    assert request.parts == (told_line,)
+
+
 def test_a_holds_told_holds_what_people_said_over_him_as_parts_with_their_stamps():
     anna, listener = party("anna"), party("listener")
     speech = PartialSpeech(name="Anna", text="wait", by=anna, audience=(anna, listener), present=(anna, listener))
@@ -662,7 +672,7 @@ def test_a_holds_told_holds_what_people_said_over_him_as_parts_with_their_stamps
 
     held = told("Mozart", present, a_lines_turn(1, through=1), {}, [standing])
 
-    assert [(each.speech, each.stamp) for each in held.parts] == [
+    assert [(each.speech, each.stamp) for each in held.parts if isinstance(each, HeldPart)] == [
         (speech, Stamp(anna, (anna, listener), (anna, listener)))
     ]
     assert "wait" in message_texts(held.messages)[-1]

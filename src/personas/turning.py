@@ -87,8 +87,9 @@ if TYPE_CHECKING:
     from personas.app_session import SessionOpener
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
+    from personas.entries import DerivedFrom
     from personas.mind import Mind
-    from personas.model_gate import AgentGate
+    from personas.model_gate import AgentGate, ModelRun
     from personas.present import AppSkill, Told
     from personas.recall import LookupBounds
     from personas.remembering import Remembering
@@ -359,15 +360,15 @@ class Turning:
         held = self._hold_tools(session, record, admitted, bound, offered, told, hold, answering)
         call = self._call_of(admitted, held, offered.skills)
         sizing.request_built(held.declarations, held.deferred_names, told)
-        async with setup.events(call, told, tuple(sizing.measuring(each) for each in held.tools)) as events:
+        async with setup.events(call, told, tuple(sizing.measuring(each) for each in held.tools)) as run:
             hand_off.end()
             cut = False
             if inbox is not None and speaking is not None and answering is not None:
                 voiced = Voiced(setup, admitted, turn, call, held, speaking, answering, record, inbox, bound)
-                final = await self._speak_along(voiced, events, tally)
+                final = await self._speak_along(voiced, run, tally)
                 cut = speaking.was_cut
             else:
-                final = await _final_event_of(events, tally)
+                final = await _final_event_of(run.events, tally)
         if final is not None or cut:
             tally.answered = True
             tally.usage = None if final is None else final.usage
@@ -385,9 +386,7 @@ class Turning:
             model=self._agent.hold_model if admitted.held else None,
         )
 
-    async def _speak_along(
-        self, voiced: Voiced, events: AsyncIterator[TurnEvent], tally: TurnTally
-    ) -> FinalEvent | None:
+    async def _speak_along(self, voiced: Voiced, run: ModelRun, tally: TurnTally) -> FinalEvent | None:
         """Reads the turn's events while each hold of his is decided beside them; the sentences they release go to the
         mind's record, whose place's sender sends them after the turn too.
 
@@ -397,20 +396,18 @@ class Turning:
         """
         with self._holds.listening(voiced.admitted.place, voiced.inbox):
             async with asyncio.TaskGroup() as group:
-                hearing = group.create_task(self._hear_events(events, voiced, tally))
+                hearing = group.create_task(self._hear_events(run, voiced, tally))
                 group.create_task(self._holds.decide_holds(voiced, hearing))
                 group.create_task(close_when_over(voiced.inbox, hearing))
         return None if hearing.cancelled() else hearing.result()
 
-    async def _hear_events(
-        self, events: AsyncIterator[TurnEvent], voiced: Voiced, tally: TurnTally
-    ) -> FinalEvent | None:
+    async def _hear_events(self, run: ModelRun, voiced: Voiced, tally: TurnTally) -> FinalEvent | None:
         speaking = voiced.speaking
         held = voiced.held
         final = None
-        async for event in events:
-            if answer := speaking.hear(event):
-                await voiced.answering.instead_told(answer)
+        async for event in run.events:
+            if answer := speaking.hear(event, run.derived_from):
+                await voiced.answering.instead_told(answer, run.derived_from)
             if isinstance(event, ToolCallEvent):
                 tally.tool_call_count += 1
                 voiced.inbox.waiting = event
@@ -504,8 +501,8 @@ class Turning:
         apart = partial(self._answered_apart, _APART_TEXT if admitted.aloud else _WRITTEN_TURN_TEXT)
         return [AnswerTool(each, apart) for each in DECISION_DECLARATIONS]
 
-    def _enter_load(self, app: str, skill: str, tools: tuple[str, ...]) -> None:
-        self._mind.tools_loaded(app, skill, tools, self._clock.wall())
+    def _enter_load(self, app: str, skill: str, tools: tuple[str, ...], derived_from: DerivedFrom) -> None:
+        self._mind.tools_loaded(app, skill, tools, self._clock.wall(), derived_from)
 
     def _inbox_of(self, admitted: Admitted) -> HoldInbox:
         """What the spoken turn hears of a hold: the one that stands in the record, told at the turn's start or not."""
@@ -549,18 +546,19 @@ class Turning:
         hold: HoldBack,
         _principal: Principal,
         arguments: JsonObject,
+        derived_from: DerivedFrom,
     ) -> ToolAnswer:
         """Looks up what the agent's own place held before its history: nothing enters the history, and a lookup is
         never held back by what arrived, only by a hold he has not decided. Each lookup is kept with its text, the ids
         of the hits its result shows or why it gave none."""
         place = admitted.place
         if hold.deciding_first:
-            return self._lookup_refused(place, LookupRefusal.DECIDING_FIRST, DECIDING_FIRST_TEXT)
+            return self._lookup_refused(place, LookupRefusal.DECIDING_FIRST, DECIDING_FIRST_TEXT, derived_from)
         if not calls.take():
-            return self._lookup_refused(place, LookupRefusal.SPENT, LOOKUPS_SPENT_TEXT)
+            return self._lookup_refused(place, LookupRefusal.SPENT, LOOKUPS_SPENT_TEXT, derived_from)
         text = search_text(arguments, lookup.result_bytes)
         if text is None:
-            return self._lookup_refused(place, LookupRefusal.TEXT, text_refused_text(lookup.result_bytes))
+            return self._lookup_refused(place, LookupRefusal.TEXT, text_refused_text(lookup.result_bytes), derived_from)
         search = line_search(
             self._agent.client_id, self._app.mcp_url, place, admitted.history, text, lookup.result_bytes
         )
@@ -569,23 +567,28 @@ class Turning:
         except Exception as error:
             raise RelayFailed(error) from None
         if found is None:
-            return self._lookup_refused(place, LookupRefusal.STORE_UNAVAILABLE, STORE_DID_NOT_ANSWER_TEXT, text)
+            return self._lookup_refused(
+                place, LookupRefusal.STORE_UNAVAILABLE, STORE_DID_NOT_ANSWER_TEXT, derived_from, text
+            )
         result = lookup_result(found, lookup.result_bytes)
-        self._lookup_kept(place, text, hits=tuple(hit.id for hit in result.hits))
+        self._lookup_kept(place, derived_from, text, hits=tuple(hit.id for hit in result.hits))
         return looked_up(result)
 
     def _lookup_kept(
         self,
         place: PlaceRef,
+        derived_from: DerivedFrom,
         text: str | None,
         *,
         hits: tuple[int, ...] = (),
         refusal: LookupRefusal | None = None,
     ) -> None:
-        self._mind.decided(LookupMade(self._app.mcp_url, place, self._clock.wall(), text, hits, refusal))
+        self._mind.decided(LookupMade(self._app.mcp_url, place, self._clock.wall(), text, hits, refusal, derived_from))
 
-    def _lookup_refused(self, place: PlaceRef, refusal: LookupRefusal, why: str, text: str | None = None) -> ToolAnswer:
-        self._lookup_kept(place, text, refusal=refusal)
+    def _lookup_refused(
+        self, place: PlaceRef, refusal: LookupRefusal, why: str, derived_from: DerivedFrom, text: str | None = None
+    ) -> ToolAnswer:
+        self._lookup_kept(place, derived_from, text, refusal=refusal)
         return told_refusal(why)
 
     async def _read_skill(
@@ -598,6 +601,7 @@ class Turning:
         record: TaskRecord,
         _principal: Principal,
         arguments: JsonObject,
+        derived_from: DerivedFrom,
     ) -> ToolAnswer:
         """Reads a skill this turn listed and enters it into his history, so the next turn tells it as a round. It is
         never held back by what arrived, only by a hold he has not decided; its result tells that he went on as a call's
@@ -614,7 +618,7 @@ class Turning:
         read = await self._skill_read(app, listed.skill, app_calls[listed.app], session, hold, record)
         if isinstance(read, ToolAnswer):
             return hold.telling_went_on(read)
-        if self._skills.entered(app.mcp_url, read) is None:
+        if self._skills.entered(app.mcp_url, read, derived_from) is None:
             return hold.telling_went_on(told_refusal(_SKILL_TOO_LARGE_TEXT))
         return hold.telling_went_on(told_answer(skill_text(read.body)))
 
@@ -645,7 +649,7 @@ class Turning:
         return self._skills.skill_of(app, answer) or told_refusal(_SKILL_REFUSED_TEXT)
 
     async def _answered_apart(  # NOSONAR(S7503) AnswerHandler is async
-        self, text: str, _principal: Principal, _arguments: JsonObject
+        self, text: str, _principal: Principal, _arguments: JsonObject, _derived_from: DerivedFrom
     ) -> ToolAnswer:
         return told_refusal(text)
 
@@ -669,13 +673,15 @@ class Turning:
         at: AppPlace,
         _principal: Principal,
         arguments: JsonObject,
+        derived_from: DerivedFrom,
     ) -> ToolAnswer:
         if (held := self._held(hold)) is not None:
             return held
         if not calls.take():
             return told_refusal(_CALL_BOUND_TEXT)
         sent = await _sent(
-            hold, self._recorded_as_act(self._app, at, name, arguments, self._invoke(session, name, arguments))
+            hold,
+            self._recorded_as_act(self._app, at, name, arguments, derived_from, self._invoke(session, name, arguments)),
         )
         return hold.telling_went_on(answer_of(sent))
 
@@ -693,6 +699,7 @@ class Turning:
         at: AppPlace,
         _principal: Principal,
         arguments: JsonObject,
+        derived_from: DerivedFrom,
     ) -> ToolAnswer:
         if (held := self._held(hold)) is not None:
             return held
@@ -707,6 +714,7 @@ class Turning:
                 at,
                 name,
                 arguments,
+                derived_from,
                 self._sessions.ask_elsewhere(app, lambda session: session.invoke(name, arguments), record),
             ),
         )
@@ -727,7 +735,13 @@ class Turning:
         return answer
 
     async def _recorded_as_act[Answer: ToolOutcome | CallFailure](
-        self, app: AppTarget, at: AppPlace, name: str, arguments: JsonObject, request: Awaitable[Answer]
+        self,
+        app: AppTarget,
+        at: AppPlace,
+        name: str,
+        arguments: JsonObject,
+        derived_from: DerivedFrom,
+        request: Awaitable[Answer],
     ) -> Answer:
         """Awaits the request of a relayed call and records it as an act of the agent however it ends, made in the room
         of the turn's place ``at``.
@@ -750,7 +764,9 @@ class Turning:
             outcome = None if ended is None else act_outcome(ended, cancelling=task_is_being_cancelled())
             if outcome is not None:
                 room = Room(at.app, at.place, self._mind.generation_at(at))
-                self._mind.take((ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room),))
+                self._mind.take(
+                    (ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from),)
+                )
             self._calls_in_flight -= 1
             if not self._calls_in_flight and (act := self._at_safe_point) is not None:
                 self._at_safe_point = None

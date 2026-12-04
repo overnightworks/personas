@@ -1,6 +1,7 @@
 """The one place the model is reached: it builds each request from the persona and a ``Told`` and runs it on a backend
 of its own, and renders the tools' ``ToolAnswer``s as the backend's outcomes, so no other module holds a backend, a
-``Turn``, a ``TurnRequest``, a ``HandTool`` or a ``ToolOutcome``."""
+``Turn``, a ``TurnRequest``, a ``HandTool`` or a ``ToolOutcome``. It is also the one place that says whose words and
+views a request held until now, over its ``Told`` and every answer it showed (``derived_from``)."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from agents.turn import Turn
 from agents.voice.reply import REPLY_RULES
 
 from personas.decision import TURN_ROLE
-from personas.present import skill_lines
+from personas.present import derived_from, skill_lines
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable, Mapping
@@ -28,18 +29,33 @@ if TYPE_CHECKING:
     from agents.tools import ToolDeclaration
     from agents.turn import JsonObject, Principal
 
-    from personas.present import AnswerTool, ListedSkill, Told, ToolAnswer
+    from personas.entries import DerivedFrom
+    from personas.present import AnswerPart, AnswerTool, ListedSkill, Told, ToolAnswer
 
 # The backend a request runs on, which the gate closes when the request ends.
 type BackendFactory = Callable[[Iterable[HandTool]], AbstractAsyncContextManager[AgentBackend]]
 
 
-def _hand_tool(tool: AnswerTool) -> HandTool:
+def _hand_tool(tool: AnswerTool, shown: list[AnswerPart]) -> HandTool:
     async def handler(principal: Principal, arguments: JsonObject) -> ToolOutcome:
-        answer: ToolAnswer = await tool.handler(principal, arguments)
+        answer: ToolAnswer = await tool.handler(principal, arguments, derived_from(shown))
+        shown.extend(answer.parts)
         return ToolOutcome(answer.content, answer.is_error, answer.image, answer.loads)
 
     return HandTool(tool.declaration, handler)
+
+
+@dataclass(frozen=True)
+class ModelRun:
+    """A request while it runs: the ``events`` the model gives and, at any point of them, whose words and views it held
+    until then, which the entries its events yield keep."""
+
+    events: AsyncIterator[TurnEvent]
+    shown: list[AnswerPart]
+
+    @property
+    def derived_from(self) -> DerivedFrom:
+        return derived_from(self.shown)
 
 
 @dataclass(frozen=True)
@@ -106,14 +122,15 @@ class AgentGate:
     @asynccontextmanager
     async def events(
         self, call: TurnCall, told: Told, tools: Iterable[AnswerTool], round_bounds: RoundBounds | None = None
-    ) -> AsyncGenerator[AsyncIterator[TurnEvent]]:
-        """The events of a request that tells ``told`` to the model and answers its calls with ``tools``, on a backend
-        that closes with the block; ``round_bounds`` makes it the round beside a turn."""
+    ) -> AsyncGenerator[ModelRun]:
+        """A request that tells ``told`` to the model and answers its calls with ``tools``, on a backend that closes
+        with the block; ``round_bounds`` makes it the round beside a turn."""
         request = self._request_of(call, told, round_bounds)
         person = TurnPerson(call.principal, TURN_ROLE, call.groups)
-        hand_tools = [_hand_tool(each) for each in tools]
+        shown = list(told.parts)
+        hand_tools = [_hand_tool(each, shown) for each in tools]
         async with self._backends(hand_tools) as backend, aclosing(backend.run(request, person)) as events:
-            yield events
+            yield ModelRun(events, shown)
 
 
 class ModelGate:

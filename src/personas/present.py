@@ -20,6 +20,7 @@ from agents.turn import MAX_EVENT_BYTES, RoundCall, ToolRound, TurnMessage, Turn
 from personas.decision import LOAD_TOOLS_TOOL, READ_SKILL_TOOL
 from personas.entries import (
     ActDone,
+    DerivedFrom,
     Entry,
     HeldPart,
     History,
@@ -56,7 +57,7 @@ if TYPE_CHECKING:
     from agents.tools import ToolImage, ToolOutcome
     from agents.turn import JsonObject, Principal
 
-    from personas.entries import ToldEntry, UntoldEntry
+    from personas.entries import Stamp, ToldEntry, UntoldEntry
     from personas.recall import LookedUp
 
 
@@ -312,10 +313,10 @@ def _told_in_turn(turn: TurnTold, entries: Iterable[Entry], deferred: Deferred) 
 @dataclass(frozen=True)
 class Told:
     """What a request tells the model after the persona: its ``messages`` in request order, the ``parts`` of people's
-    words they hold and ``own_span``, the range of the messages that tell the turn's own span of the history. Only
-    ``told`` builds one."""
+    words and views they hold, from the history and from what people said over him, and ``own_span``, the range of the
+    messages that tell the turn's own span of the history. Only ``told`` builds one."""
 
-    parts: tuple[HeldPart, ...]
+    parts: tuple[AnswerPart, ...]
     messages: tuple[TurnMessage | ToolRound, ...]
     own_span: range
 
@@ -325,6 +326,28 @@ class Told:
 
 
 type AnswerPart = HeldPart | ToldEntry
+
+
+def _stamp_it_must_name(part: AnswerPart) -> Stamp | None:
+    """The stamp of a part, or none where it does not name what its kind must: a line or a sentence somebody said
+    needs its speaker, audience and present; a view needs its audience and present; a call and a sentence of his own
+    carry no stamp yet."""
+    if isinstance(part, HeldPart | KeptLine):
+        stamp, needed = part.stamp, (part.stamp.speaker, part.stamp.audience, part.stamp.present)
+    elif isinstance(part, ViewSeen):
+        stamp, needed = part.stamp, (part.stamp.audience, part.stamp.present)
+    else:
+        return None
+    return None if None in needed else stamp
+
+
+def derived_from(parts: Iterable[AnswerPart]) -> DerivedFrom:
+    """The accounts the ``parts`` name, each once, or ``None`` where any part's stamp is unknown for its kind: a request
+    that held what it cannot attribute is attributed to nobody smaller than everybody."""
+    stamps = [_stamp_it_must_name(part) for part in parts]
+    if any(stamp is None for stamp in stamps):
+        return None
+    return tuple(dict.fromkeys(principal for stamp in stamps if stamp for principal in stamp.principals()))
 
 
 @dataclass(frozen=True)
@@ -340,7 +363,8 @@ class ToolAnswer:
     loads: tuple[str, ...] = ()
 
 
-type AnswerHandler = Callable[[Principal, JsonObject], Awaitable[ToolAnswer]]
+type AnswerHandler = Callable[[Principal, JsonObject, DerivedFrom], Awaitable[ToolAnswer]]
+"""Answers the call of ``arguments`` for the principal, given what the request held until it was made."""
 
 
 @dataclass(frozen=True)
@@ -407,21 +431,26 @@ def told(you: str, present: Present, current: TurnTold, deferred: Deferred, own:
     still holds. A message's ``woke`` names only the lines the history holds."""
     history = present.history
     messages: list[TurnMessage | ToolRound] = [user_message(told_header(you, history))]
+    parts: list[AnswerPart] = []
     start = history.left_out
     for turn in present.told:
-        messages += _told_in_span(turn, start, history, deferred)
+        messages += _told_in_span(turn, start, history, deferred, parts)
         start = max(start, turn.through)
     own_start = len(messages)
-    messages += _told_in_span(current, start, history, deferred)
+    messages += _told_in_span(current, start, history, deferred, parts)
     own_end = len(messages)
     records = tuple(own)
     messages += (_own_message(record, deferred) for record in records)
-    parts = tuple(part for record in records if isinstance(record, HoldStanding) for part in record.speech)
-    return Told(parts, tuple(messages), range(own_start, own_end))
+    parts += (part for record in records if isinstance(record, HoldStanding) for part in record.speech)
+    return Told(tuple(parts), tuple(messages), range(own_start, own_end))
 
 
-def _told_in_span(turn: TurnTold, start: int, history: History, deferred: Deferred) -> list[TurnMessage | ToolRound]:
+def _told_in_span(
+    turn: TurnTold, start: int, history: History, deferred: Deferred, parts: list[AnswerPart]
+) -> list[TurnMessage | ToolRound]:
+    """What the turn tells of its span of the history; the entries it tells join ``parts``."""
     entries = history.entries[start - history.left_out : turn.through - history.left_out]
+    parts += filter(is_told, entries)
     return _told_in_turn(_naming_told_lines(turn, history), entries, deferred)
 
 

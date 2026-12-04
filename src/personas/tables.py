@@ -84,6 +84,9 @@ KEPT_ENTRIES: Final = Table(
     # The owner's generation and the position among the decisions his mind took under it, of a decision no turn is told.
     Column("owner_generation", BigInteger),
     Column("untold_seq", BigInteger),
+    # The people ids of the accounts whose words or views the request that yielded the entry held, null where that is
+    # unknown, which an entry no request yielded also is.
+    Column("derived_from", JSONB(none_as_null=True)),
     *_stamp_columns(),
 )
 ANSWERED_TURNS: Final = Table(
