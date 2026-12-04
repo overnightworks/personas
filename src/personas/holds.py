@@ -74,7 +74,6 @@ NOT_SERVED_TEXT: Final = (
 )
 _NO_SPEECH_FOR_LINE_TEXT: Final = "this turn does not speak: continue_speaking without a line"
 APP_FAILED_TEXT: Final = "the app did not answer"
-_NO_HOLD_PLACE_MESSAGE: Final = "the app states a hold without the place it stopped him at"
 CONTINUED_TEXT: Final = '{"continued": true}'
 GONE_TEXT: Final = '{"gone": true}'
 DECIDING_FIRST_TEXT: Final = "a hold is decided first: call continue_speaking or stop_speaking"
@@ -583,9 +582,7 @@ class HoldDeciding:
     def told_standing(self, place: PlaceRef, held: Held, waiting: tuple[str, JsonObject] | None = None) -> str:
         """The telling of the hold: what was said over him, the place the app states for it, his unsaid sentences and
         the call of his that waits. The words told are noted, so that a line of theirs that repeats them says nothing
-        new. A hold the app states no place for is no hold he can be told, and fails the turn that would tell it."""
-        if held.place is None:
-            raise ValueError(_NO_HOLD_PLACE_MESSAGE)
+        new."""
         at = self._at(place)
         self._mind.talk_told(at, held.speech)
         return told_hold(held.id, held.speech, held.place, self._mind.speech_unsaid(at), waiting)

@@ -15,14 +15,13 @@ from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 from anyio import BrokenResourceError
 
-from personas.decision import DEFECT_REASON
 from personas.failures import leaves_of
 from personas.holds import ROUND_CALLS
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
 from tests.support.configfiles import PERSONA_MAX_DURATION_SECONDS
-from tests.support.fakes import COMPLETED_TURN, TurnEnded, failed_turn
+from tests.support.fakes import COMPLETED_TURN, failed_turn
 from tests.support.gateway import BUDGET_SPENT, say, speaks_and_says
 from tests.support.hopin import CALL, LIMIT_SECONDS, SAY_TOOL
 from tests.support.openers import opener_whose_close_adds_a_defect, opener_whose_requests_raise_together
@@ -75,17 +74,6 @@ async def test_a_hold_is_told_once_with_what_was_said_over_him_and_what_he_had_n
         "talked_over": [{"name": SAID[0], "text": SAID[1]}],
         "unsaid": [SECOND],
     }
-
-
-async def test_a_hold_the_app_states_no_place_for_is_told_to_no_round_and_fails_the_turn(runner):
-    """TURNS-91."""
-    runner.app.hold_places[PLACE_ID] = None
-    await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion())
-
-    await runner.reports.until_a_turn_ended(count=2)
-
-    assert runner.gateway.rounds() == []
-    assert runner.reports.turn_endings[-1] == TurnEnded("failed", DEFECT_REASON)
 
 
 HEARD_PLACES = pytest.mark.parametrize(

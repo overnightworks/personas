@@ -203,7 +203,6 @@ An entry has its app and the time he took it (`at`), and is one of:
 - TURNS-94: That round is told where every listener heard his sentence to: the part heard and the rest, or the whole
   sentence as unknown when the app cannot tell how far it was heard.
 - TURNS-95: That round is told his unsaid sentences and his waiting call.
-- TURNS-91: A hold the app states no place for is told to no turn: the turn that would tell it fails.
 - TURNS-92: Once words were said over him or their record is gone, the hold makes the place due for its lines, and that
   turn is told the hold first.
 - TURNS-96: A round or turn told a hold runs on `hold_model` when set.

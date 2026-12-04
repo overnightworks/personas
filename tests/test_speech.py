@@ -12,6 +12,7 @@ from agents.member import (
     TalkedOver,
     WentOn,
     Written,
+    hold_place,
 )
 
 from personas.speech import (
@@ -47,6 +48,7 @@ from personas.speech import (
     went_on_untold,
 )
 
+NO_PLACE = hold_place(None, None)
 ALLOWED, NOW = 30.0, 1000.0
 ONE, TWO, THREE = Sentence("One.", 100.0, ALLOWED), Sentence("Two.", 100.0, ALLOWED), Sentence("Three.", 100.0, ALLOWED)
 
@@ -89,9 +91,15 @@ def test_the_sentences_a_turn_releases_are_added_to_the_unsent_ones_or_replace_t
         pytest.param(SpeechRecord(unsent=(ONE, TWO)), 100.0, None, 2, id="at its bound a sentence is dropped"),
         pytest.param(SpeechRecord(unsent=(ONE,), in_flight=Request(TWO)), 0.0, None, 0, id="one request is open"),
         pytest.param(SpeechRecord(unsent=(ONE,), held_unread=True), 0.0, None, 0, id="a held answer waits for a read"),
-        pytest.param(SpeechRecord(unsent=(ONE,), hold=Held("h", "g", (), True)), 0.0, None, 0, id="a hold stands"),
         pytest.param(
-            SpeechRecord(unsent=(ONE,), hold=Held("h", "g", (), True)), 100.0, None, 0, id="a hold keeps them"
+            SpeechRecord(unsent=(ONE,), hold=Held("h", "g", (), True, place=NO_PLACE)), 0.0, None, 0, id="a hold stands"
+        ),
+        pytest.param(
+            SpeechRecord(unsent=(ONE,), hold=Held("h", "g", (), True, place=NO_PLACE)),
+            100.0,
+            None,
+            0,
+            id="a hold keeps them",
         ),
         pytest.param(SpeechRecord(), 0.0, None, 0, id="nothing unsent"),
     ],
@@ -194,7 +202,7 @@ def _window(*, interrupted: str | None, speech: tuple[PartialSpeech, ...] | None
         starts_at=1,
         entries=(),
         talked_over=talked_over,
-        interrupted=None if interrupted is None else Interrupted(id=interrupted),
+        interrupted=None if interrupted is None else Interrupted(id=interrupted, place=NO_PLACE),
     )
 
 
@@ -206,16 +214,20 @@ ADA_STARTED = (PartialSpeech(name="Ada", text=""),)
     ("window", "seen", "stated"),
     [
         (_window(interrupted=None, speech=ADA_SAYS), None, None),
-        (_window(interrupted="h1", speech=ADA_SAYS), None, Held("h1", "g", ADA_SAYS, record_gone=False)),
+        (
+            _window(interrupted="h1", speech=ADA_SAYS),
+            None,
+            Held("h1", "g", ADA_SAYS, record_gone=False, place=NO_PLACE),
+        ),
         (
             _window(interrupted="h1", speech=None),
-            Held("h1", "g", ADA_SAYS, record_gone=False),
-            Held("h1", "g", ADA_SAYS, True),
+            Held("h1", "g", ADA_SAYS, record_gone=False, place=NO_PLACE),
+            Held("h1", "g", ADA_SAYS, True, place=NO_PLACE),
         ),
         (
             _window(interrupted="h2", speech=None),
-            Held("h1", "g", ADA_SAYS, record_gone=False),
-            Held("h2", "g", (), True),
+            Held("h1", "g", ADA_SAYS, record_gone=False, place=NO_PLACE),
+            Held("h2", "g", (), True, place=NO_PLACE),
         ),
     ],
     ids=["not held", "held", "record gone keeps the words of the same hold", "record gone of a new hold has none"],
@@ -227,13 +239,13 @@ def test_a_window_states_the_hold_with_what_was_said_over_him(window, seen, stat
 @pytest.mark.parametrize(
     ("held", "tellable"),
     [
-        (Held("h", "g", ADA_STARTED, record_gone=False), False),
-        (Held("h", "g", ADA_SAYS, record_gone=False), True),
-        (Held("h", "g", ADA_STARTED, record_gone=True), True),
-        (Held("h", "g", (), record_gone=True), True),
-        (Held("h", "g", (PartialSpeech(name="Ada", text="…"),), record_gone=False), False),
-        (Held("h", "g", ADA_SAYS, record_gone=False, wordless=True), False),
-        (Held("h", "g", (), record_gone=True, wordless=True), False),
+        (Held("h", "g", ADA_STARTED, record_gone=False, place=NO_PLACE), False),
+        (Held("h", "g", ADA_SAYS, record_gone=False, place=NO_PLACE), True),
+        (Held("h", "g", ADA_STARTED, record_gone=True, place=NO_PLACE), True),
+        (Held("h", "g", (), record_gone=True, place=NO_PLACE), True),
+        (Held("h", "g", (PartialSpeech(name="Ada", text="…"),), record_gone=False, place=NO_PLACE), False),
+        (Held("h", "g", ADA_SAYS, record_gone=False, wordless=True, place=NO_PLACE), False),
+        (Held("h", "g", (), record_gone=True, wordless=True, place=NO_PLACE), False),
     ],
     ids=[
         "a person started and said no words",
@@ -271,7 +283,7 @@ def test_the_words_said_over_him_that_were_not_told_are_each_partial_with_words_
 
 
 def _held(telling: Telling = Telling.NOT_TOLD) -> Held:
-    return Held("h1", "g", ADA_SAYS, record_gone=False, telling=telling)
+    return Held("h1", "g", ADA_SAYS, record_gone=False, telling=telling, place=NO_PLACE)
 
 
 def _record_with(held: Held | None, *, decided: HoldKey | None = None) -> SpeechRecord:
@@ -295,15 +307,15 @@ def test_a_read_of_the_same_hold_keeps_what_a_turn_was_told_of_it():
 def test_only_a_hold_that_may_be_told_and_that_no_turn_was_told_is_to_be_told():
     assert hold_untold(_record_with(_held())) == _held()
     assert hold_untold(_record_with(_held(Telling.TELLING))) is None
-    assert hold_untold(_record_with(Held("h1", "g", ADA_STARTED, record_gone=False))) is None
+    assert hold_untold(_record_with(Held("h1", "g", ADA_STARTED, record_gone=False, place=NO_PLACE))) is None
     assert hold_untold(SpeechRecord()) is None
 
 
 def test_a_hold_id_decided_in_an_earlier_window_generation_is_a_new_hold():
     decided = _record_with(None, decided=HoldKey("g", "h1"))
-    later = PlaceWindow(generation="g2", starts_at=1, entries=(), interrupted=Interrupted(id="h1"))
+    later = PlaceWindow(generation="g2", starts_at=1, entries=(), interrupted=Interrupted(id="h1", place=NO_PLACE))
 
-    assert hold_read(decided, later, NOW).hold == Held("h1", "g2", (), record_gone=True)
+    assert hold_read(decided, later, NOW).hold == Held("h1", "g2", (), record_gone=True, place=NO_PLACE)
 
 
 def test_a_place_that_left_forgets_the_hold_it_decided():

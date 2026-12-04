@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import anyio
 import pytest
-from agents.member import Interrupted, PlaceWindow
+from agents.member import Interrupted, PlaceWindow, hold_place
 
 from personas.holds import HoldInbox
 from personas.speech import Held, HoldKey, Telling
@@ -14,11 +14,16 @@ HOLD_ID = "hold-1"
 
 
 def _window_stating(hold_id: str, generation: str = GENERATION) -> PlaceWindow:
-    return PlaceWindow(generation=generation, starts_at=1, entries=(), interrupted=Interrupted(id=hold_id))
+    return PlaceWindow(
+        generation=generation,
+        starts_at=1,
+        entries=(),
+        interrupted=Interrupted(id=hold_id, place=hold_place(None, None)),
+    )
 
 
 def _standing(hold_id: str) -> Held:
-    return Held(hold_id, GENERATION, (), record_gone=False, telling=Telling.NOT_TOLD)
+    return Held(hold_id, GENERATION, (), record_gone=False, place=hold_place(None, None), telling=Telling.NOT_TOLD)
 
 
 def test_a_window_read_before_the_decision_that_states_the_hold_does_not_bring_it_back():
