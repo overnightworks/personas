@@ -1,8 +1,0 @@
-claim_id = "9a6052fd1a694dfa96bf385a1225223d"
-agent = "Claude c160dbb3-820a-461c-b404-320c10d8ea9b"
-role = "builder"
-base = "11d828bdfd5ac3bbefc8f176179c1a9c04288a4e"
-branch = "claude/issue-513-a-first-keep-of-a-large-window-can-excee"
-scope = ["src/personas/memory.py", "src/personas/people.py", "tests/test_memory.py", "tests/test_memory_record.py"]
-opened_commit = "8d85702a85d32d1869b5e501dc0e6b1e3d5dcaca"
-whole_reason = "The keep's batching, its people resolution and their tests change together."
