@@ -33,6 +33,8 @@ WRAPPER = "scripts/test_postgres.sh"
 DATABASE_NAME_BYTES = 8
 LOOPBACK = "127.0.0.1"
 FORWARD_CHUNK_BYTES = 65536
+STAMP_COLUMNS = "speaker_id, audience, present, origin"
+"""The four columns of a kept row that name its parties."""
 
 
 def server_url() -> URL:
@@ -112,6 +114,22 @@ def kept_record(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]
     return _rows_of(target, f"SELECT {columns} FROM kept_entries ORDER BY client_id, ordinal")  # noqa: S608 - test-chosen column names
 
 
+def kept_people(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+    """The rows of the people table, read with plain SQL in the order of agent and id."""
+    return _rows_of(target, f"SELECT {columns} FROM people ORDER BY client_id, id")  # noqa: S608 - test-chosen column names
+
+
+def people_by_subject(target: DatabaseTarget, client_id: str | None = None) -> dict[str, int]:
+    """The id of each account's people row, by its subject, of one agent or of all of them."""
+    rows = kept_people(target, "client_id, sub, id")
+    return {str(sub): int(str(person)) for owner, sub, person in rows if client_id in (None, owner)}
+
+
+def kept_marks(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+    """The rows of the read-through marks, read with plain SQL in the order of agent and place."""
+    return _rows_of(target, f"SELECT {columns} FROM read_marks ORDER BY client_id, place_id")  # noqa: S608 - test-chosen column names
+
+
 def revision_of(target: DatabaseTarget) -> str | None:
     """The migration revision the database holds."""
     engine = engine_of(target.dbname)
@@ -169,14 +187,11 @@ def lines_table_locked(target: DatabaseTarget) -> Iterator[None]:
 
 
 @contextmanager
-def uncommitted_behind_a_lock(
-    target: DatabaseTarget, table: str, statements: Iterable[str]
-) -> Iterator[Callable[[], None]]:
-    """Another session holds ``table`` and has run ``statements`` without committing them; calling what this yields
-    commits them and lets go of the table, and leaving rolls back what was not committed."""
+def uncommitted(target: DatabaseTarget, statements: Iterable[str]) -> Iterator[Callable[[], None]]:
+    """Another session has run ``statements`` without committing them; calling what this yields commits them, and
+    leaving rolls back what was not committed."""
     engine = create_engine(server_url().set(database=target.dbname))
     with engine.connect() as connection:
-        connection.execute(text(f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
         for statement in statements:
             connection.execute(text(statement))
         try:
@@ -186,11 +201,21 @@ def uncommitted_behind_a_lock(
     engine.dispose()
 
 
-async def until_a_statement_waits(target: DatabaseTarget) -> None:
-    """Returns once a statement of this database waits for a lock; one engine asks on every pass."""
+@contextmanager
+def uncommitted_behind_a_lock(
+    target: DatabaseTarget, table: str, statements: Iterable[str]
+) -> Iterator[Callable[[], None]]:
+    """Another session holds ``table`` and has run ``statements`` without committing them; calling what this yields
+    commits them and lets go of the table, and leaving rolls back what was not committed."""
+    with uncommitted(target, [f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE", *statements]) as commit:
+        yield commit
+
+
+async def until_a_statement_waits(target: DatabaseTarget, count: int = 1) -> None:
+    """Returns once ``count`` statements of this database wait for a lock; one engine asks on every pass."""
     engine = engine_of(target.dbname)
     try:
-        while not await asyncio.to_thread(_waiting_statements_through, engine, target.dbname):
+        while await asyncio.to_thread(_waiting_statements_through, engine, target.dbname) < count:
             continue
     finally:
         engine.dispose()

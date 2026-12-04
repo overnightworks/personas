@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from agents.mcp_server import McpPersonFront, PersonRequest, PersonTool
+from agents.mcp_server import Caller, McpPersonFront, PersonRequest, PersonTool
 from agents.mcp_wire import MCP_ENDPOINT_PATH, PROTOCOL_VERSION
 from agents.member import (
     ACCEPT_INVITATION_TOOL,
@@ -244,12 +244,18 @@ class FakeApp(AppVoice):
     of each entry of ``looks``."""
     shelf: Shelf | None = None
     """The skills the app serves, when it says anything of them; a request a script answers is the script's."""
+    serves_parties: bool = False
+    """Whether the app takes its callers for agent accounts, and so serves the parties of its records."""
+    serves_unsound_parties: bool = False
+    """Whether the app serves its lines' parties as scripted even where they break the record rules."""
 
     def __post_init__(self) -> None:
         super().__post_init__()
         self._front = McpPersonFront(
             self._tools(),
-            resolve_person=lambda scope: Principal(iss=ISSUER, sub=scope[_SUBJECT_KEY]),
+            resolve_person=lambda scope: Caller(
+                Principal(iss=ISSUER, sub=scope[_SUBJECT_KEY]), agent_account=self.serves_parties
+            ),
             resources=self,
             changes=self.changes,
             offered_tools=self._offer if self.announces_tools else None,
@@ -394,8 +400,9 @@ class FakeApp(AppVoice):
             each.place == place for each in self.standings.get(principal.sub, [])
         ):
             return None
+        build = PlaceEntry.model_construct if self.serves_unsound_parties else PlaceEntry
         entries = tuple(
-            PlaceEntry(
+            build(
                 seq=line.seq,
                 kind="message",
                 name=line.name,
@@ -406,6 +413,10 @@ class FakeApp(AppVoice):
                 act=line.act,
                 continues=line.continues,
                 traceparent=line.traceparent,
+                by=line.by,
+                audience=line.audience,
+                present=line.present,
+                origin=line.origin,
             )
             for line in self.lines.get(place.id, [])
         )
@@ -414,6 +425,7 @@ class FakeApp(AppVoice):
             generation=self.generations.get(place.id, GENERATION),
             starts_at=entries[0].seq if entries else 1,
             entries=entries,
+            present=self.present.get(place.id),
             talked_over=None if not said else TalkedOver(id=f"talk-{hold_id}", playing=True, speech=said),
             interrupted=None
             if hold_id is None

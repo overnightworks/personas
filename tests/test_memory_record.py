@@ -1,14 +1,18 @@
 """The memory's search against a real Postgres: what of the record it finds by their words, in which room, and what it
-leaves to the lines table."""
+leaves to the lines table; and whom the rows it keeps name and how far each place's reading has been kept."""
 
 from __future__ import annotations
 
+import asyncio
+import secrets
+from collections import Counter
 from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef, PlaceView, Spoken
+from agents.member_party import PartyKind
 
 from personas.entries import (
     NO_TURNS_KEPT,
@@ -21,9 +25,11 @@ from personas.entries import (
     ToldEntry,
     ViewSeen,
     Visit,
+    stamp_of,
+    view_taken,
 )
 from personas.failures import StoreDefect
-from personas.memory import PostgresHistoryStore, PostgresLineStore
+from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.memory_search import (
@@ -35,12 +41,25 @@ from tests.support.memory_search import (
     a_visit,
     texts_found,
 )
-from tests.support.postgres import run_sql
-from tests.support.standings import line
+from tests.support.postgres import (
+    STAMP_COLUMNS,
+    kept_lines,
+    kept_marks,
+    kept_people,
+    kept_record,
+    people_by_subject,
+    run_sql,
+    uncommitted,
+    uncommitted_behind_a_lock,
+    until_a_statement_waits,
+)
+from tests.support.standings import line, party
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
     from datetime import datetime
+
+    from agents.member import PlaceEntry
 
     from personas.config import DatabaseTarget
 
@@ -248,3 +267,221 @@ async def test_a_record_row_that_is_no_entry_is_a_store_defect_that_holds_none_o
 
     assert "Morgen" not in str(defect.value)
     assert defect.value.__cause__ is None
+
+
+def two_people() -> tuple[str, str]:
+    """The subjects of two accounts, generated for one test."""
+    return secrets.token_hex(8), secrets.token_hex(8)
+
+
+def a_circle_of(ada: str, bo: str) -> PlaceEntry:
+    """A line of a place Ada said to Bo, with Cy there too, on a relayed call of Bo's agent."""
+    cy = secrets.token_hex(8)
+    return line(
+        1,
+        "stamped",
+        by=party(ada),
+        audience=(party(ada), party(bo)),
+        present=(party(ada), party(bo), party(cy)),
+        origin=party(bo, PartyKind.AGENT),
+    )
+
+
+async def test_a_stamped_window_names_each_person_once_per_agent_and_two_agents_meeting_her_hold_two_rows(
+    store, database
+):
+    ada, bo = two_people()
+    window = (a_circle_of(ada, bo),)
+
+    await store.keep(a_read_in(a_visit(VISIT), *window))
+    await store.keep(a_read_in(a_visit("another"), *window))
+    await store.keep(a_read_in(a_visit(VISIT), *window, client_id=SECOND_AGENT))
+
+    assert Counter(owner for owner, *_ in kept_people(database, "client_id")) == {AGENT: 3, SECOND_AGENT: 3}
+    assert people_by_subject(database, AGENT)[ada] != people_by_subject(database, SECOND_AGENT)[ada]
+
+
+async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_and_no_row_holds_an_account(
+    store, database
+):
+    ada, bo = two_people()
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
+
+    ids = people_by_subject(database, AGENT)
+    ((speaker, audience, present, origin),) = kept_lines(database, STAMP_COLUMNS)
+
+    assert speaker == {"people_id": ids[ada], "kind": "person"}
+    assert audience == [{"people_id": ids[ada], "kind": "person"}, {"people_id": ids[bo], "kind": "person"}]
+    assert [each["people_id"] for each in present][:2] == [ids[ada], ids[bo]]
+    assert origin == {"people_id": ids[bo], "kind": "agent"}
+    assert ada not in str(kept_lines(database, "lines::text")) + str(kept_lines(database, "text"))
+
+
+async def test_a_line_the_app_stamped_nothing_on_is_kept_with_no_stamp_and_names_no_person(store, database):
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "plain")))
+
+    assert kept_lines(database, STAMP_COLUMNS) == [(None, None, None, None)]
+    assert kept_people(database, "id") == []
+
+
+async def test_an_entry_the_record_takes_names_its_people_by_id_and_holds_no_account_in_its_json(histories, database):
+    ada, bo = two_people()
+    stamped = replace(a_line_of(1, "stamped"), stamp=stamp_of(a_circle_of(ada, bo)))
+    view = ViewSeen(
+        APP, CALL_ROOM, PlaceView(revision=2, awaits_you=True, state={}, audience=(party(ada),)), hours_in(1), VISIT
+    )
+    seen = view_taken(view, VISIT, (party(bo),))
+
+    await recorded(histories, stamped, seen, A_CALL, a_sentence_of("Said"))
+
+    ids = people_by_subject(database, AGENT)
+    rows = kept_record(database, "kind, speaker_id, audience, present, origin")
+    by_kind = {kind: (speaker, audience, present, origin) for kind, speaker, audience, present, origin in rows}
+    assert by_kind["line"][0] == {"people_id": ids[ada], "kind": "person"}
+    assert by_kind["view"][1:3] == (
+        [{"people_id": ids[ada], "kind": "person"}],
+        [{"people_id": ids[bo], "kind": "person"}, {"people_id": ids[ada], "kind": "person"}],
+    )
+    assert by_kind["act"] == by_kind["speech"] == (None, None, None, None)
+    assert ada not in str(kept_record(database, "entry::text"))
+
+
+async def test_erasing_one_agent_deletes_his_people_and_leaves_another_agents_and_every_mark(store, database):
+    ada, bo = two_people()
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo), client_id=SECOND_AGENT))
+
+    await PostgresMemory(database).erase_agent(AGENT)
+
+    assert {owner for (owner,) in kept_people(database, "client_id")} == {SECOND_AGENT}
+    assert len(kept_marks(database, "client_id")) == 2
+
+
+async def test_erasing_every_agent_deletes_every_people_row_and_keeps_every_mark(store, database):
+    ada, bo = two_people()
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
+    await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo), client_id=SECOND_AGENT))
+
+    await PostgresMemory(database).erase_all()
+
+    assert kept_people(database, "id") == []
+    assert len(kept_marks(database, "client_id")) == 2
+
+
+@pytest.mark.parametrize(
+    "erase", [lambda memory: memory.erase_agent(AGENT), lambda memory: memory.erase_all()], ids=["agent", "all"]
+)
+async def test_an_erase_waits_for_a_keep_in_flight_and_deletes_the_person_it_added(store, database, erase):
+    ada, bo = two_people()
+    run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608 - test-chosen values
+    with uncommitted_behind_a_lock(database, "lines", []) as commit:
+        keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
+        await until_a_statement_waits(database)
+        erasing = asyncio.create_task(erase(PostgresMemory(database)))
+        await until_a_statement_waits(database, count=2)
+        commit()
+    await asyncio.gather(keeping, erasing)
+
+    assert kept_people(database, "id") == []
+    assert kept_lines(database, "seq") == []
+
+
+@pytest.mark.parametrize(
+    "erase", [lambda memory: memory.erase_agent(AGENT), lambda memory: memory.erase_all()], ids=["agent", "all"]
+)
+@pytest.mark.parametrize("visit", [VISIT, "visit\x00one"], ids=["plain generation", "generation with a NUL"])
+async def test_a_window_still_open_after_an_erase_keeps_only_the_lines_said_after_it(store, database, erase, visit):
+    await store.keep(a_read_in(a_visit(visit), line(1, "before"), line(2, "before too")))
+    await erase(PostgresMemory(database))
+
+    await store.keep(a_read_in(a_visit(visit), line(1, "before"), line(2, "before too"), line(3, "after")))
+
+    assert kept_lines(database, "text") == [("after",)]
+
+
+async def test_a_new_visit_keeps_its_whole_window_and_the_mark_moves_to_it(store, database):
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "one"), line(2, "two")))
+
+    await store.keep(a_read_in(a_visit("another"), line(1, "one"), line(2, "two")))
+
+    assert len(kept_lines(database, "text")) == 4
+    assert kept_marks(database, "generation, seq") == [("another", 2)]
+
+
+async def test_a_window_read_again_at_or_below_its_mark_keeps_nothing_and_leaves_the_mark(store, database):
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "one"), line(2, "two"), line(3, "three")))
+
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "one"), line(2, "two")))
+
+    assert kept_marks(database, "generation, seq") == [(VISIT, 3)]
+    assert len(kept_lines(database, "text")) == 3
+
+
+async def test_a_keep_that_meets_a_mark_another_pod_moved_further_in_its_visit_leaves_the_mark_where_it_is(
+    store, database
+):
+    marked_at_five = (
+        "INSERT INTO read_marks (client_id, app, place_kind, place_id, generation, seq)"  # noqa: S608 - test-chosen values
+        f" VALUES ('{AGENT}', '{APP}', 'call', '{PLACE_ID}', '{VISIT}', 5)"
+    )
+    with uncommitted(database, [marked_at_five]) as commit:
+        keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), *(line(seq, "x") for seq in range(1, 5)))))
+        await until_a_statement_waits(database)
+        commit()
+    await keeping
+
+    assert kept_marks(database, "generation, seq") == [(VISIT, 5)]
+
+
+async def test_a_keep_adds_the_people_of_its_window_in_account_order_whatever_order_the_app_names_them(store, database):
+    late, early = "zz" + secrets.token_hex(8), "aa" + secrets.token_hex(8)
+    stamped = line(1, "stamped", by=party(late), audience=(party(late), party(early)))
+
+    await store.keep(a_read_in(a_visit(VISIT), stamped))
+
+    ids = people_by_subject(database, AGENT)
+    assert ids[early] < ids[late]
+
+
+async def test_two_stores_keeping_the_same_window_at_once_keep_each_line_once(database):
+    first, second = PostgresLineStore(database), PostgresLineStore(database)
+    read = a_read_in(a_visit(VISIT), *(line(seq, f"line {seq}") for seq in range(1, 6)))
+
+    try:
+        await asyncio.gather(first.keep(read), second.keep(read))
+    finally:
+        await first.close()
+        await second.close()
+
+    assert kept_lines(database, "seq") == [(seq,) for seq in range(1, 6)]
+    assert kept_marks(database, "seq") == [(5,)]
+
+
+async def test_two_stores_keeping_one_place_at_once_over_rounds_abort_no_keep(database):
+    patient = replace(database, write_seconds=120.0)
+    first, second = PostgresLineStore(patient), PostgresLineStore(patient)
+    failures: list[BaseException] = []
+
+    async def keep_rounds(store: PostgresLineStore, agent: str, people: tuple, tag: str) -> None:
+        for round_ in range(6):
+            lines = [
+                line(1 + round_ * 2 + each, f"{tag}{round_}{each}", by=people[0], audience=people, present=people)
+                for each in range(2)
+            ]
+            try:
+                await store.keep(a_read_in(a_visit(VISIT), *lines, client_id=agent))
+            except Exception as error:
+                failures.append(error)
+
+    try:
+        for attempt in range(6):
+            people = tuple(party(secrets.token_hex(4)) for _ in range(300))
+            await asyncio.gather(
+                keep_rounds(first, f"agent-{attempt}", people, "a"),
+                keep_rounds(second, f"agent-{attempt}", people, "b"),
+            )
+    finally:
+        await first.close()
+        await second.close()
+
+    assert failures == []

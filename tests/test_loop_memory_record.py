@@ -4,21 +4,28 @@ record."""
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
+from agents.member_party import PartyKind
 
 from personas.memory import PostgresHistoryStore, PostgresLineStore
 from personas.recall import RECALL_TOOL
-from tests.support.app_driving import shows, waits
+from personas.reporting import Event
+from tests.support.app_driving import settled, shows, waits
+from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, at_table, bounded_history, url_of
+from tests.support.logs import formatted
 from tests.support.ownership import KeptHistories
+from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_record, people_by_subject
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
+from tests.support.standings import party
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -91,3 +98,130 @@ async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dr
         {"hand": view_word},
     )
     assert (call["tool"], call["arguments"]["text"]) == ("say", call_word)
+
+
+@dataclass(frozen=True)
+class Subjects:
+    """The accounts of one scenario, generated for it: Ada speaks to Bo, Cy is also there, Bo's agent relays it."""
+
+    ada: str = field(default_factory=lambda: secrets.token_hex(8))
+    bo: str = field(default_factory=lambda: secrets.token_hex(8))
+    cy: str = field(default_factory=lambda: secrets.token_hex(8))
+
+    def stamps(self) -> dict[str, object]:
+        ada, bo, cy = party(self.ada), party(self.bo), party(self.cy)
+        return {"by": ada, "audience": (ada, bo), "present": (ada, bo, cy), "origin": party(self.bo, PartyKind.AGENT)}
+
+    def all(self) -> tuple[str, str, str]:
+        return self.ada, self.bo, self.cy
+
+
+async def said_in_the_call_and_taken(app, **stamps) -> None:
+    """A stamped line said in the call, read by the loop and kept."""
+    reads = app.window_reads(PLACE_ID)
+    app.speak(PLACE_ID, PERSON, "Ada", "Hello", **stamps)
+    await app.until_window_read(PLACE_ID, reads + 1)
+    await settled(app)
+
+
+async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_was_present_by_people_id(
+    runner, lines, database
+):
+    runner.app.serves_parties = True
+    runner.remember_in(lines, memory_target())
+    people = Subjects()
+    await restarted_in_the_call(runner)
+
+    await said_in_the_call_and_taken(runner.app, **people.stamps())
+
+    ids = people_by_subject(database)
+    ada, bo, cy = (ids[each] for each in people.all())
+    person, agent = (lambda who: {"people_id": who, "kind": "person"}), {"people_id": bo, "kind": "agent"}
+    assert kept_lines(database, STAMP_COLUMNS) == [
+        (person(ada), [person(ada), person(bo)], [person(ada), person(bo), person(cy)], agent)
+    ]
+
+
+async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_person_is_kept(runner, lines, database):
+    runner.remember_in(lines, memory_target())
+    await restarted_in_the_call(runner)
+
+    await said_in_the_call_and_taken(runner.app, **Subjects().stamps())
+
+    assert kept_lines(database, STAMP_COLUMNS) == [(None, None, None, None)]
+    assert kept_people(database, "id") == []
+
+
+async def test_a_view_row_is_present_where_the_window_was_united_with_those_the_view_reached(
+    runner, histories, lines, database
+):
+    runner.histories = histories
+    runner.app.serves_parties = True
+    runner.remember_in(lines, memory_target())
+    people = Subjects()
+    runner.app.stand(SUBJECT, at_table())
+    runner.app.present[TABLE.id] = (party(people.ada), party(people.cy))
+    runner.gateway = Gateway(completion("done"))
+    runner.start()
+    runner.app.show_view(TABLE.id, 1, waits(runner.app, 1), audience=(party(people.ada), party(people.bo)))
+    await runner.gateway.until_turns(1, why="view")
+    await runner.reports.until_a_turn_completed()
+
+    ids = people_by_subject(database)
+    ((audience, present),) = [
+        (each[1], each[2]) for each in kept_record(database, "kind, audience, present") if each[0] == "view"
+    ]
+    assert [each["people_id"] for each in audience] == [ids[people.ada], ids[people.bo]]
+    assert [each["people_id"] for each in present] == [ids[people.ada], ids[people.cy], ids[people.bo]]
+
+
+@pytest.mark.parametrize("serves_parties", [False, True], ids=["no party served", "parties served"])
+async def test_the_model_is_told_the_line_as_it_is_told_without_any_party_and_no_account(runner, lines, serves_parties):
+    runner.app.serves_parties = serves_parties
+    runner.remember_in(lines, memory_target())
+    runner.gateway = Gateway(completion("done"))
+    people = Subjects()
+    await restarted_in_the_call(runner)
+
+    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
+    await runner.gateway.until_requested(1)
+
+    (opening,) = runner.gateway.turns()
+    (told,) = opening.told_own("line")
+    assert {key: told[key] for key in ("name", "kind", "text", "own", "spoken", "seq")} == {
+        "name": "Ada",
+        "kind": "message",
+        "text": ADDRESSED,
+        "own": False,
+        "spoken": False,
+        "seq": 1,
+    }
+    assert set(told) == {"entry", "app", "place", "at", "name", "kind", "text", "own", "spoken", "seq"}
+    assert not any(each in repr(opening.messages) for each in people.all())
+
+
+@pytest.mark.parametrize(
+    ("unsound", "ended"),
+    [
+        (False, lambda reports: reports.until_a_turn_completed()),
+        (True, lambda reports: reports.until(Event.SUSPENDED)),
+    ],
+    ids=["sound parties: the turn completes", "parties that break the rules: the client refuses with a code"],
+)
+async def test_no_account_reaches_a_log_line_in_a_stamped_run_of_a_turn_and_a_keep(
+    runner, caplog, lines, unsound, ended
+):
+    caplog.set_level(logging.DEBUG)
+    runner.app.serves_parties = True
+    runner.app.serves_unsound_parties = unsound
+    runner.remember_in(lines, memory_target())
+    people = Subjects()
+    stamps = people.stamps() | ({"audience": (party(people.bo),)} if unsound else {})
+    runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(runner)
+
+    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **stamps)
+    await ended(runner.reports)
+
+    logged = formatted(caplog.get_records("call"))
+    assert not any(each in logged for each in people.all())
