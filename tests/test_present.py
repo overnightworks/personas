@@ -552,7 +552,7 @@ def test_the_entries_taken_since_the_admission_arrived_in_the_order_taken_his_ow
     assert arrived == Arrived((act, own, theirs, view), older_dropped=False)
 
 
-def test_a_revision_that_left_by_the_bound_and_is_read_again_arrives(told_one_bytes):
+def test_a_revision_that_left_by_the_bound_and_is_read_again_arrives_with_the_line_that_pushed_it_out(told_one_bytes):
     revision = a_view_seen(3)
     admitted = taking(EMPTY_HISTORY, revision)
     pushed_out = taking(admitted, said(1, "x" * 50), size_bytes=told_one_bytes)

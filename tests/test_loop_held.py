@@ -534,8 +534,7 @@ async def test_a_table_turn_of_a_speaking_agent_is_not_spoken_and_writes_in_his_
     assert "speak" not in runner.gateway.offered_tools()
 
 
-async def test_a_call_after_his_own_act_whose_only_arrival_is_the_views_new_revision_goes_out_unheld(runner, other):
-    """TURNS-20."""
+async def a_call_held_after_his_own_act_with_the_view_moved(runner, other, *, also_taken: bool):
     other.says_move_the_view = True
     card, written = words(2)
     await seated_in_the_call(
@@ -547,9 +546,17 @@ async def test_a_call_after_his_own_act_whose_only_arrival_is_the_views_new_revi
     await other.said_count(1)
     await other.until_view_read(TABLE, 3)
     await settled(other)
+    if also_taken:
+        await said_and_taken(runner.app, PLACE_ID, REMARK)
     running.set()
-    await runner.app.said_count(2)
+    await runner.app.said_count(1 if also_taken else 2)
     await runner.gateway.until_requested(4)
+    return written
+
+
+async def test_a_call_after_his_own_act_whose_only_arrival_is_the_views_new_revision_goes_out_unheld(runner, other):
+    """TURNS-20."""
+    written = await a_call_held_after_his_own_act_with_the_view_moved(runner, other, also_taken=False)
 
     assert runner.gateway.held_results(3) == []
     assert [text for _, _, text in runner.app.said] == [written, written]
@@ -557,21 +564,7 @@ async def test_a_call_after_his_own_act_whose_only_arrival_is_the_views_new_revi
 
 async def test_a_call_after_a_line_not_his_own_is_held_once_and_told_the_view_too(runner, other):
     """TURNS-20."""
-    other.says_move_the_view = True
-    card, written = words(2)
-    await seated_in_the_call(
-        runner, other, tool_round(play(card)), tool_round(say(written)), tool_round(say(written)), completion("done")
-    )
-    await shows(other, 1)
-    running = runner.gateway.hold_request(2)
-    say_in_the_call(runner, ADDRESSED)
-    await other.said_count(1)
-    await other.until_view_read(TABLE, 3)
-    await settled(other)
-    await said_and_taken(runner.app, PLACE_ID, REMARK)
-    running.set()
-    await runner.app.said_count(1)
-    await runner.gateway.until_requested(4)
+    written = await a_call_held_after_his_own_act_with_the_view_moved(runner, other, also_taken=True)
 
     (held,) = runner.gateway.held_results(3)
     assert {each["entry"] for each in held["arrived"]["entries"]} >= {"view", "line"}
