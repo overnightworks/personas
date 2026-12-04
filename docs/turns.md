@@ -183,7 +183,7 @@ An entry has its app and the time he took it (`at`), and is one of:
   loop's session, and a turn running on it, into the loop's reaction.
 - TURNS-28: The persona's `maxDurationSeconds` bounds the turn and each sentence it released: a turn past it ends
   `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands, and a
-  continue gives it the deciding turn's bound. A hold going on by itself (TURNS-29) gives the unsent sentences, and
+  continue gives it the deciding turn's bound. A hold going on by itself (TURNS-103) gives the unsent sentences, and
   the request the app holds in its queue, the bound they were given for, from that moment.
 - TURNS-45: A later spoken turn's first sentence at the place drops the earlier turn's unsent sentences, which is
   logged as `speech.dropped`; the sentence that plays and the one already sent stay, and the new one queues
@@ -191,13 +191,16 @@ An entry has its app and the time he took it (`at`), and is one of:
 
 ## Holds
 
-- TURNS-29: While he speaks the app may hold him: a person's voice over him lasts longer than about 0.4 s (the app's
-  trigger) and the window states the hold (`interrupted`, with an `id` and the `place` it
-  stopped him at) and what each person said (`talked_over`). He is decided on `interrupted` alone, unless the app
-  states it `wordless`: no word (a letter or a digit) of the talk-over was heard, and the app ends such a hold by
-  itself once no one speaks (`went_on`), at the place where it stopped him, so that what waited plays. A hold is
-  decided as any hold from the change in which a word is heard. A sound without words is no word: a partial of
-  only `…` counts as none.
+- TURNS-29: While he speaks the app may hold him when a person's voice over him lasts longer than about 0.4 s, the
+  app's trigger.
+- TURNS-101: The window states the hold (`interrupted`, with an `id` and the `place` it stopped him at) and what each
+  person said (`talked_over`).
+- TURNS-102: He is decided on `interrupted` alone, unless the app states it `wordless`: no word (a letter or a digit) of
+  the talk-over was heard.
+- TURNS-103: The app ends a wordless hold by itself (`went_on`) once no one speaks, at the place where it stopped him, so
+  that what waited plays.
+- TURNS-104: A hold is decided as any hold from the change in which a word is heard.
+- TURNS-105: A sound without words is no word: a partial of only `…` counts as none.
 - TURNS-30: While a spoken turn of his runs at the place, a round beside his parked run is told his history and, once per
   hold id, what was said over him.
 - TURNS-94: That round is told where every listener heard his sentence to: the part heard and the rest, or the whole

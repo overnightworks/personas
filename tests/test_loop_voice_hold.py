@@ -63,7 +63,7 @@ async def window_read_after_the_hold(runner, reads: int = 1) -> None:
 
 
 async def test_a_hold_is_told_once_with_what_was_said_over_him_and_what_he_had_not_said(runner):
-    """TURNS-29, TURNS-30, TURNS-95."""
+    """TURNS-29, TURNS-101, TURNS-30, TURNS-95."""
     await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion())
 
     await decided(runner)
@@ -91,7 +91,7 @@ HEARD_PLACES = pytest.mark.parametrize(
 
 @HEARD_PLACES
 async def test_a_hold_with_a_place_tells_where_every_listener_heard_his_sentence_to(runner, place, told):
-    """TURNS-29, TURNS-94."""
+    """TURNS-29, TURNS-101, TURNS-94."""
     runner.app.hold_places[PLACE_ID] = place
     await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion())
 
