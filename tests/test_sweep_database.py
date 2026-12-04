@@ -23,7 +23,14 @@ from tests.support.gateway import Gateway, says
 from tests.support.history import a_sentence
 from tests.support.hopin import LIMIT_SECONDS
 from tests.support.logs import formatted, lines_of
-from tests.support.postgres import kept_lines, kept_record, legacy_lines, run_sql, table_locked
+from tests.support.postgres import (
+    a_line_of_the_lines_table,
+    kept_lines,
+    kept_record,
+    legacy_lines,
+    run_sql,
+    table_locked,
+)
 from tests.support.standings import line, window_of
 
 if TYPE_CHECKING:
@@ -67,13 +74,7 @@ def read_of(text: str, *, days_ago: float, now, client_id: str = "agent-mozart",
 
 
 def an_older_release_kept(database: DatabaseTarget, text: str, *, days_ago: float, now) -> None:
-    """A row of the lines table, which only a release before the fold writes."""
-    first_read_at = (now - timedelta(days=days_ago)).isoformat()
-    run_sql(
-        database,
-        f"INSERT INTO lines VALUES ('agent-mozart', 'app', 'call', 'room', 'visit', 1, '{first_read_at}', 'Ada',"  # noqa: S608 - test-chosen values
-        f" 'message', '{text}', false, false, false, false, NULL, NULL, NULL, NULL)",
-    )
+    a_line_of_the_lines_table(database, client_id=AGENT, text=text, first_read_at=now - timedelta(days=days_ago))
 
 
 def sweeping(runner, store: PostgresLineStore, **memory) -> SweepClock:

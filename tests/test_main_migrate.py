@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -29,7 +28,9 @@ from personas.main import (
 from tests.support.pods import ENTRY_POINT_CALL
 from tests.support.postgres import (
     STAMP_COLUMNS,
+    a_line_of_the_lines_table,
     at_an_unknown_revision,
+    kept_lines,
     kept_marks,
     kept_people,
     kept_record,
@@ -133,62 +134,60 @@ def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp
     assert (kept_people(target, "id"), kept_marks(target, "client_id")) == ([], [])
 
 
-A_STAMP: Final = '{"people_id": 7, "kind": "person"}'
 FIRST_READ_AT: Final = datetime(2026, 11, 2, 10, 0, 0, 500000, tzinfo=UTC)
 VISIT: Final = Visit("app", PlaceRef(kind="call", id="room"), "visit")
+A_STAMP: Final = {
+    "speaker_id": {"people_id": 7, "kind": "person"},
+    "audience": [{"people_id": 8, "kind": "person"}],
+    "present": [{"people_id": 9, "kind": "person"}, {"people_id": 7, "kind": "person"}],
+    "origin": {"people_id": 10, "kind": "agent"},
+}
 LINES_THE_RECORD_LACKS: Final = [
     # seq, speaker, text, own, spoken, cut, act, stamp
-    (1, "Ada", "hello", False, True, False, False, None),
-    (2, "Mozart", "my own", True, True, False, False, None),
-    (3, "Ada", "cut off", False, True, True, False, None),
-    (4, "Ada", "took a card", False, False, False, True, None),
+    (1, "Ada", "hello", False, True, False, False, {}),
+    (2, "Mozart", "my own", True, True, False, False, {}),
+    (3, "Ada", "cut off", False, True, True, False, {}),
+    (4, "Ada", "took a card", False, False, False, True, {}),
     (5, "Ada", "stamped", False, False, False, False, A_STAMP),
-    (6, "Ada", "with a replacement \ufffd", False, False, False, False, None),
+    (6, "Ada", "with a replacement \ufffd", False, False, False, False, {}),
 ]
-
-
-def a_line_of_the_table(seq: int, speaker: str, text: str, *marks: bool, stamp: str | None) -> str:
-    own, spoken, cut, act = (str(each).lower() for each in marks)
-    return (
-        f"INSERT INTO lines VALUES ('agent','app','call','room','visit',{seq},"  # noqa: S608 - test-chosen values
-        f"'2026-11-02 10:00:00.5+00','{speaker}',"
-        f"'message','{text}',{own},{spoken},{cut},{act},{'NULL' if stamp is None else repr(stamp)},NULL,NULL,NULL)"
-    )
+HELD_SEQ: Final = 7
+LINE_COLUMNS: Final = (
+    "client_id, app, place_kind, place_id, generation, seq, first_read_at, speaker, kind, text, own, spoken, cut, act,"
+    f" {STAMP_COLUMNS}"
+)
 
 
 @pytest.mark.postgres
 def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_record_lacks_and_none_it_holds(
     files, unmigrated_database, monkeypatch, restored_logging
 ):
-    """A line said in a pause or past a restart stays findable: each copy is the line the table held."""
+    """A line said in a pause or past a restart stays findable: each copy is the line the table held, in its place
+    and with its four stamps."""
     target = unmigrated_database
     files.use_database(target)
     migrated_to(target, "0007")
-    for seq, speaker, text, *marks, stamp in LINES_THE_RECORD_LACKS:
-        run_sql(target, a_line_of_the_table(seq, speaker, text, *marks, stamp=stamp))
-    run_sql(target, a_line_of_the_table(7, "Ada", "held", False, False, False, False, stamp=None))
+    for seq, speaker, text, own, spoken, cut, act, stamp in LINES_THE_RECORD_LACKS:
+        a_line_of_the_lines_table(
+            target, seq=seq, speaker=speaker, text=text, own=own, spoken=spoken, cut=cut, act=act, **stamp
+        )
+    a_line_of_the_lines_table(target, seq=HELD_SEQ, text="held")
     run_sql(
         target,
         "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, place_kind, place_id, generation, own, entry)"
-        " VALUES ('agent', 3, now(), 'line', 'app', 'call', 'room', 'visit', false, '{\"seq\": 7}')",
+        f" VALUES ('agent', 3, now(), 'line', 'app', 'call', 'room', 'visit', false, '{{\"seq\": {HELD_SEQ}}}')",
     )
 
     migrate(files, monkeypatch)
 
-    copies = [row for row in kept_record(target, "ordinal, entry, own, speaker, at, speaker_id") if row[0] is None]
-    expected = [
-        (
-            KeptLine(VISIT, seq, FIRST_READ_AT, speaker, "message", text, own, spoken, cut, act),
-            own,
-            speaker,
-            FIRST_READ_AT,
-            stamp,
-        )
-        for seq, speaker, text, own, spoken, cut, act, stamp in LINES_THE_RECORD_LACKS
-    ]
-    assert [(entry_from_stored(entry), own, speaker, at, stamp) for _, entry, own, speaker, at, stamp in copies] == [
-        (line, own, None if own else speaker, at, None if stamp is None else json.loads(stamp))
-        for line, own, speaker, at, stamp in expected
+    copies = [row[:-1] for row in kept_lines(target, f"{LINE_COLUMNS}, ordinal") if row[-1] is None]
+    assert copies == [row for row in legacy_lines(target, LINE_COLUMNS) if row[5] != HELD_SEQ]
+    stored = sorted(
+        (entry for ordinal, entry in kept_record(target, "ordinal, entry") if ordinal is None), key=lambda e: e["seq"]
+    )
+    assert [entry_from_stored(entry) for entry in stored] == [
+        KeptLine(VISIT, seq, FIRST_READ_AT, speaker, "message", text, own, spoken, cut, act)
+        for seq, speaker, text, own, spoken, cut, act, _ in LINES_THE_RECORD_LACKS
     ]
     assert len(legacy_lines(target, "seq")) == len(LINES_THE_RECORD_LACKS) + 1
 

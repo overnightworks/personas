@@ -29,7 +29,7 @@ from personas.main import CONFIGURATION_ERROR_EXIT_CODE, STORE_ERROR_EXIT_CODE, 
 from personas.memory import PostgresHistoryStore, PostgresLineStore
 from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_sentence, an_act
-from tests.support.postgres import kept_lines, legacy_lines, run_sql
+from tests.support.postgres import a_line_of_the_lines_table, kept_lines, legacy_lines, run_sql
 from tests.support.standings import window_of
 
 if TYPE_CHECKING:
@@ -102,15 +102,6 @@ def kept_by_the_store(target: DatabaseTarget, *reads: WindowRead) -> None:
             await store.close()
 
     asyncio.run(keep_each())
-
-
-def a_line_an_older_release_kept(target: DatabaseTarget, client_id: str) -> None:
-    """A row of the lines table, which only a release before the fold writes."""
-    run_sql(
-        target,
-        f"INSERT INTO lines VALUES ('{client_id}', 'app', 'call', 'room', 'visit', 1, now(), 'Ada', 'message', 'text',"  # noqa: S608 - test-chosen values
-        " false, false, false, false, NULL, NULL, NULL, NULL)",
-    )
 
 
 def three_visits_of_two_agents(target: DatabaseTarget, spoken: Spoken) -> None:
@@ -329,8 +320,8 @@ def test_erasing_one_agent_removes_its_lines_keeps_the_others_and_prints_the_num
     """LOG-5."""
     spoken = Spoken()
     three_visits_of_two_agents(database, spoken)
-    a_line_an_older_release_kept(database, AGENT)
-    a_line_an_older_release_kept(database, OTHER_AGENT)
+    a_line_of_the_lines_table(database, client_id=AGENT)
+    a_line_of_the_lines_table(database, client_id=OTHER_AGENT)
     configured_for(files, database, monkeypatch)
 
     main(arguments=["memory", "erase", "--agent", AGENT])
@@ -376,7 +367,7 @@ def test_erasing_one_line_one_history_entry_and_one_answered_turn_prints_each_co
     files, database, monkeypatch, capsys
 ):
     spoken = Spoken()
-    a_line_an_older_release_kept(database, AGENT)
+    a_line_of_the_lines_table(database, client_id=AGENT)
     one_turn = (a_turn_through(1, 0.5),)
     histories_kept(database, (AGENT, a_history_delta(spoken.history(1, 0), one_turn)))
     configured_for(files, database, monkeypatch)
