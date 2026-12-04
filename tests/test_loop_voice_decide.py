@@ -389,7 +389,7 @@ async def test_a_hold_the_turn_was_told_starts_no_round_beside_it_when_more_is_s
 async def test_the_turn_that_decides_runs_on_the_hold_model_when_one_is_set_and_on_his_own_model_otherwise(
     runner, hold_model
 ):
-    """TURNS-92, CONFIG-17."""
+    """TURNS-96, CONFIG-17."""
     runner.config = replace(
         runner.config, agents=tuple(replace(each, hold_model=hold_model) for each in runner.config.agents)
     )
