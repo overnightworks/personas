@@ -440,15 +440,17 @@ def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
     return tuple(_record_row(ordinal, entry) for ordinal, entry in enumerate(entries, start=first) if is_told(entry))
 
 
-def untold_line_rows(read: WindowRead, mark: ReadMark | None, held_seqs: frozenset[int]) -> tuple[RecordRow, ...]:
-    """The rows the record takes of the lines a read keeps that it did not take into his history: each as a told line
-    would be, with no ordinal, since no turn is told it. A line said while his place was paused or before a restart is
-    one. The lines kept are those past the mark, less the seqs of the visit's lines the record already holds, told
-    or copied from the lines table, which a place read before the marks existed or a retried keep would otherwise keep
-    twice."""
+def untold_line_rows(
+    read: WindowRead, generation: str, kept: Iterable[PlaceEntry], held_seqs: frozenset[int]
+) -> tuple[RecordRow, ...]:
+    """The rows the record takes of the lines ``kept`` of a read, of the visit of ``generation``, that it did not take
+    into his history: each as a told line would be, with no ordinal, since no turn is told it. A line said while his
+    place was paused or before a restart is one. The lines are those kept, less the seqs of the visit's lines the
+    record already holds, told or copied from the lines table, which a place read before the marks existed or a
+    retried keep would otherwise keep twice."""
     already = read.taken | held_seqs
-    visit = Visit(read.app, read.place, read.window.generation)
-    untold = (line for line in lines_past(read.window, mark) if line.seq not in already)
+    visit = Visit(read.app, read.place, generation)
+    untold = (line for line in kept if line.seq not in already)
     return tuple(_record_row(None, line) for line in taken_lines(visit, untold, read.read_at))
 
 

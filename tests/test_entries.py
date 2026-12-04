@@ -361,7 +361,7 @@ def test_the_untold_rows_of_a_read_are_the_lines_past_its_mark_that_the_read_did
     window = window_of(line(1, "a"), line(2, "b"), line(3, "c"), generation="morning")
     read = WindowRead("agent", APP, MORNING.place, window, LATER, frozenset(taken))
 
-    rows = untold_line_rows(read, mark, frozenset(held))
+    rows = untold_line_rows(read, window.generation, lines_past(window, mark), frozenset(held))
 
     assert [(row.ordinal, row.entry["seq"]) for row in rows] == [(None, seq) for seq in untold]
 
@@ -371,7 +371,7 @@ def test_an_untold_row_is_the_row_a_told_line_of_the_same_read_would_be_with_no_
     said_by_ada = line(4, "hello", by=party("ada"))
     read = WindowRead("agent", APP, MORNING.place, window_of(said_by_ada, generation="morning"), LATER)
 
-    (untold,) = untold_line_rows(read, None, frozenset())
+    (untold,) = untold_line_rows(read, MORNING.generation, read.window.entries, frozenset())
     (told,) = record_rows(0, taken_lines(MORNING, (said_by_ada,), LATER))
 
     assert untold == replace(told, ordinal=None)
