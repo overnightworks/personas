@@ -228,7 +228,9 @@ def test_a_missing_or_malformed_database_field_stops_the_start_and_names_it(
 @pytest.mark.parametrize(
     "field", ["host", "port", "dbname", "user", "password_file", "write_seconds", "lines_keep_days"]
 )
-def test_a_connection_field_or_the_retired_keep_field_in_the_memory_table_stops_the_start_and_names_it(files, monkeypatch, capsys, field):
+def test_a_connection_field_or_the_retired_keep_field_in_the_memory_table_stops_the_start_and_names_it(
+    files, monkeypatch, capsys, field
+):
     files.text += f"[memory]\n{field} = 1\n"
 
     assert f"memory.{field}" in fails_at_start(files.write(), monkeypatch, capsys)

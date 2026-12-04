@@ -104,8 +104,22 @@ def _rows_of(target: DatabaseTarget, query: str) -> list[tuple[object, ...]]:
         engine.dispose()
 
 
+_RECORDED_LINES = (
+    "SELECT client_id, app, place_kind, place_id, generation, (entry->>'seq')::numeric AS seq, at AS first_read_at,"
+    " entry->>'name' AS speaker, entry->>'kind' AS kind, entry->>'text' AS text, own, (entry->>'spoken')::boolean AS"
+    " spoken, (entry->>'cut')::boolean AS cut, (entry->>'act')::boolean AS act, speaker_id, audience, present, origin,"
+    " ordinal FROM kept_entries WHERE kind = 'line'"
+)
+
+
 def kept_lines(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
-    """The rows of the lines table, read with plain SQL in the order of agent and ``seq``."""
+    """The lines of the record, told or not, under the names of a line's own fields and ``ordinal``, read with plain
+    SQL in the order of agent and ``seq``."""
+    return _rows_of(target, f"SELECT {columns} FROM ({_RECORDED_LINES}) AS lines ORDER BY client_id, seq")  # noqa: S608 - test-chosen column names
+
+
+def legacy_lines(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+    """The rows of the lines table, which only an erase and the sweep still touch, in the order of agent and ``seq``."""
     return _rows_of(target, f"SELECT {columns} FROM lines ORDER BY client_id, seq")  # noqa: S608 - test-chosen column names
 
 
@@ -174,11 +188,11 @@ def _waiting_statements_through(engine: Engine, database: str) -> int:
 
 
 @contextmanager
-def lines_table_locked(target: DatabaseTarget) -> Iterator[None]:
-    """Another session holds the lines table, so that a write to it waits."""
+def table_locked(target: DatabaseTarget, table: str) -> Iterator[None]:
+    """Another session holds the table, so that a write to it waits."""
     engine = create_engine(server_url().set(database=target.dbname))
     with engine.connect() as connection:
-        connection.execute(text("LOCK TABLE lines IN ACCESS EXCLUSIVE MODE"))
+        connection.execute(text(f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))  # noqa: S608 - a test-chosen table
         try:
             yield
         finally:

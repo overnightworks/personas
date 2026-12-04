@@ -29,7 +29,7 @@ from personas.main import CONFIGURATION_ERROR_EXIT_CODE, STORE_ERROR_EXIT_CODE, 
 from personas.memory import PostgresHistoryStore, PostgresLineStore
 from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_sentence, an_act
-from tests.support.postgres import kept_lines, run_sql
+from tests.support.postgres import kept_lines, legacy_lines, run_sql
 from tests.support.standings import window_of
 
 if TYPE_CHECKING:
@@ -102,6 +102,15 @@ def kept_by_the_store(target: DatabaseTarget, *reads: WindowRead) -> None:
             await store.close()
 
     asyncio.run(keep_each())
+
+
+def a_line_an_older_release_kept(target: DatabaseTarget, client_id: str) -> None:
+    """A row of the lines table, which only a release before the fold writes."""
+    run_sql(
+        target,
+        f"INSERT INTO lines VALUES ('{client_id}', 'app', 'call', 'room', 'visit', 1, now(), 'Ada', 'message', 'text',"  # noqa: S608 - test-chosen values
+        " false, false, false, false, NULL, NULL, NULL, NULL)",
+    )
 
 
 def three_visits_of_two_agents(target: DatabaseTarget, spoken: Spoken) -> None:
@@ -320,13 +329,16 @@ def test_erasing_one_agent_removes_its_lines_keeps_the_others_and_prints_the_num
     """LOG-5."""
     spoken = Spoken()
     three_visits_of_two_agents(database, spoken)
+    a_line_an_older_release_kept(database, AGENT)
+    a_line_an_older_release_kept(database, OTHER_AGENT)
     configured_for(files, database, monkeypatch)
 
     main(arguments=["memory", "erase", "--agent", AGENT])
 
     output = capsys.readouterr()
-    assert output.out == "4 lines, 0 history entries, 0 kept entries and 0 answered turns erased\n"
+    assert output.out == "1 line, 0 history entries, 4 kept entries and 0 answered turns erased\n"
     assert agents_kept(database) == [OTHER_AGENT, OTHER_AGENT]
+    assert [row[0] for row in legacy_lines(database, "client_id")] == [OTHER_AGENT]
     no_content_in(output.out + output.err + caplog.text, spoken, files)
 
 
@@ -340,7 +352,7 @@ def test_erasing_all_removes_every_line_and_a_later_write_through_the_store_is_k
 
     main(arguments=list(ERASE_ALL))
 
-    assert capsys.readouterr().out == "6 lines, 0 history entries, 0 kept entries and 0 answered turns erased\n"
+    assert capsys.readouterr().out == "0 lines, 0 history entries, 6 kept entries and 0 answered turns erased\n"
     assert agents_kept(database) == []
     kept_by_the_store(database, a_read(AGENT, FIRST_VISIT, spoken.lines(1, 1), 4))
     assert agents_kept(database) == [AGENT]
@@ -364,7 +376,7 @@ def test_erasing_one_line_one_history_entry_and_one_answered_turn_prints_each_co
     files, database, monkeypatch, capsys
 ):
     spoken = Spoken()
-    kept_by_the_store(database, a_read(AGENT, FIRST_VISIT, spoken.lines(1, 1), 0))
+    a_line_an_older_release_kept(database, AGENT)
     one_turn = (a_turn_through(1, 0.5),)
     histories_kept(database, (AGENT, a_history_delta(spoken.history(1, 0), one_turn)))
     configured_for(files, database, monkeypatch)
@@ -446,7 +458,7 @@ def test_a_memory_command_against_a_store_that_cannot_be_reached_stops_with_its_
 @pytest.mark.postgres
 @pytest.mark.parametrize(
     ("arguments", "broken_table"),
-    [(LIST, "lines"), (ERASE_AGENT, "lines"), (ERASE_AGENT, "answered_turns")],
+    [(LIST, "kept_entries"), (ERASE_AGENT, "lines"), (ERASE_AGENT, "answered_turns")],
     ids=["list", "erase", "erase failing past the lines"],
 )
 def test_a_memory_command_met_by_a_database_error_stops_with_its_code_and_deletes_nothing(
@@ -500,7 +512,7 @@ def test_a_window_still_open_keeps_nothing_it_held_before_its_agent_was_erased(f
     kept_by_the_store(database, in_the_call)
 
     assert agents_kept(database) == []
-    assert capsys.readouterr().out == "2 lines, 0 history entries, 0 kept entries and 0 answered turns erased\n"
+    assert capsys.readouterr().out == "0 lines, 0 history entries, 2 kept entries and 0 answered turns erased\n"
 
 
 @pytest.mark.postgres
@@ -518,7 +530,10 @@ def test_the_list_shows_one_row_per_agents_history_with_its_counts_and_first_and
         (AGENT, 3, 2, WALL_START, WALL_START + timedelta(hours=2)),
         (OTHER_AGENT, 1, 0, WALL_START + timedelta(hours=5), WALL_START + timedelta(hours=5)),
     }
-    assert listed(output.out) == set()
+    assert listed(output.out) == {
+        a_row(AGENT, FIRST_VISIT, 3, 0, 2),
+        a_row(OTHER_AGENT, FIRST_VISIT, 1, 5, 5),
+    }
     assert listed_record(output.out) == {
         (AGENT, "line", 3, WALL_START, WALL_START + timedelta(hours=2)),
         (OTHER_AGENT, "line", 1, WALL_START + timedelta(hours=5), WALL_START + timedelta(hours=5)),
@@ -584,7 +599,7 @@ def test_erasing_one_agent_removes_his_lines_entries_and_answered_turns_and_keep
 
     main(arguments=["memory", "erase", "--agent", AGENT])
 
-    assert capsys.readouterr().out == "4 lines, 3 history entries, 3 kept entries and 2 answered turns erased\n"
+    assert capsys.readouterr().out == "0 lines, 3 history entries, 7 kept entries and 2 answered turns erased\n"
     assert history_loaded(database, AGENT) == KeptHistory(0, (), 0, ())
     assert history_loaded(database, OTHER_AGENT) == others_before
 

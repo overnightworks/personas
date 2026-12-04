@@ -80,8 +80,8 @@ class LookupBounds:
 @dataclass(frozen=True)
 class EntrySearch:
     """What the store is asked: the entries of this agent's room, every visit, that hold the words of ``text``, newest
-    first, at most ``rows`` of them: those of the record whose ordinal is below ``first_ordinal`` and the lines first
-    read before ``first_read_before`` that the record does not hold."""
+    first, at most ``rows`` of them: those of the record whose ordinal is below ``first_ordinal`` and its lines no
+    turn was told that were first read before ``first_read_before``."""
 
     client_id: str
     app: str
@@ -124,8 +124,8 @@ def line_search(
     ``result_bytes`` is at least ``SMALLEST_RESULT_BYTES``, which the configuration enforces.
 
     Only what the history does not tell is given: the record's entries below the first ordinal the admitted history
-    still holds, and the lines first read before that entry. An admitted history always holds the entry that woke
-    the turn.
+    still holds, and its lines no turn was told that were first read before that entry. An admitted history always
+    holds the entry that woke the turn.
     """
     return EntrySearch(
         client_id, app, place, text, history.left_out, entry_time(history.entries[0]), _search_rows(result_bytes)

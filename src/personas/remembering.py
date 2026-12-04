@@ -16,12 +16,12 @@ if TYPE_CHECKING:
 
 
 class LineStore(Protocol):
-    """Keeps the lines of the windows the loops read, searches them and the record; it owns the time one write or
-    read may take."""
+    """Keeps the lines of the windows the loops read that no history took, and searches the record; it owns the time
+    one write or read may take."""
 
     async def keep(self, read: WindowRead) -> None:
-        """Keeps the lines above the place's read-through mark, with who was there; raises ``StoreUnavailable`` when it
-        cannot now."""
+        """Keeps the lines above the place's read-through mark that the read did not take into his history, with who
+        was there; raises ``StoreUnavailable`` when it cannot now."""
         ...
 
     async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:

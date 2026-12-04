@@ -291,8 +291,8 @@ An entry has its app and the time he took it (`at`), and is one of:
 - TURNS-40: An entry matches when its words hold every word of `text` (Postgres full text, `simple`: no stemming): a
   line's and a sentence's text, a view's state values, a call's tool name, its arguments' values and its result's
   text, never a key, a kind, an app or a place name; a `text` with no word matches every entry. Only entries from
-  before his history are given: those of the record below the ordinal his history begins at, and the lines first read
-  before his history's first entry that the record does not hold. They are given newest first in the form his history
+  before his history are given: those of the record below the ordinal his history begins at, and the record's lines no
+  turn was told, first read before his history's first entry. They are given newest first in the form his history
   tells them, as many as fit `lookup_bytes`, with `older_dropped` when more matched and `too_large` counting the
   matches too large for a result on their own, so `entries` is empty when every match is too large, and `older_dropped`
   is true there only when the row cap cut off more matches, which are then not reached.

@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from personas.reporting import StateChange
     from personas.sweep import SweptStore
     from personas.tokens import GrantedToken
+    from tests.support.histories_in_postgres import HistoriesInPostgres
 
 pytest_plugins = ["tests.support.app_session"]
 
@@ -355,6 +356,17 @@ def postgres_template() -> Iterator[str]:
 
     with migrated_template() as name:
         yield name
+
+
+@pytest.fixture
+async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[HistoriesInPostgres]:
+    """The histories a runner test holds, which every write also reaches in the database."""
+    from personas.memory import PostgresHistoryStore
+    from tests.support.histories_in_postgres import HistoriesInPostgres
+
+    postgres = PostgresHistoryStore(database)
+    yield HistoriesInPostgres(postgres=postgres)
+    await postgres.close()
 
 
 @pytest.fixture

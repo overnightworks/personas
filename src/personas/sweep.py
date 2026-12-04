@@ -1,5 +1,5 @@
-"""The sweep: the task that removes the lines and the record's entries kept longer than the keep period, beside the
-loops."""
+"""The sweep: the task that removes the record's entries, and the rows of the lines table, kept longer than the keep
+period, beside the loops."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Swept:
-    """What one sweep removed: lines, and entries of the record."""
+    """What one sweep removed: rows of the lines table, and entries of the record."""
 
     lines: int
     entries: int
@@ -31,8 +31,8 @@ class SweptStore(Protocol):
     """What the sweep asks of the store."""
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
-        """Deletes every line first read before the time and every entry of the record that entered before it and that
-        no history holds, and returns how many; ``StoreUnavailable`` when it cannot now."""
+        """Deletes every row of the lines table first read before the time and every entry of the record that entered
+        before it and that no history holds, and returns how many; ``StoreUnavailable`` when it cannot now."""
         ...
 
 

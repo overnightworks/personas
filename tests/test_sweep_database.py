@@ -23,7 +23,7 @@ from tests.support.gateway import Gateway, says
 from tests.support.history import a_sentence
 from tests.support.hopin import LIMIT_SECONDS
 from tests.support.logs import formatted, lines_of
-from tests.support.postgres import kept_lines, kept_record, lines_table_locked, run_sql
+from tests.support.postgres import kept_lines, kept_record, legacy_lines, run_sql, table_locked
 from tests.support.standings import line, window_of
 
 if TYPE_CHECKING:
@@ -66,6 +66,16 @@ def read_of(text: str, *, days_ago: float, now, client_id: str = "agent-mozart",
     )
 
 
+def an_older_release_kept(database: DatabaseTarget, text: str, *, days_ago: float, now) -> None:
+    """A row of the lines table, which only a release before the fold writes."""
+    first_read_at = (now - timedelta(days=days_ago)).isoformat()
+    run_sql(
+        database,
+        f"INSERT INTO lines VALUES ('agent-mozart', 'app', 'call', 'room', 'visit', 1, '{first_read_at}', 'Ada',"  # noqa: S608 - test-chosen values
+        f" 'message', '{text}', false, false, false, false, NULL, NULL, NULL, NULL)",
+    )
+
+
 def sweeping(runner, store: PostgresLineStore, **memory) -> SweepClock:
     """The runner remembers in ``store`` and sweeps every ``SWEEP_MINUTES`` on a clock that waits for its gate."""
     runner.clock = SweepClock(SWEEP_SECONDS)
@@ -98,6 +108,20 @@ async def test_the_first_sweep_removes_the_line_first_read_longer_ago_than_the_k
     await clock.until_waiting(1)
 
     assert kept_lines(database, "text") == [("Younger",)]
+    assert runner.reports.entries_removed() == [1]
+
+
+async def test_the_first_sweep_still_empties_the_lines_table_an_older_release_wrote_past_the_keep_period(
+    runner, store, database
+):
+    """CONFIG-34."""
+    now = runner.clock.wall()
+    an_older_release_kept(database, "Older", days_ago=OLD_DAYS, now=now)
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    assert legacy_lines(database, "text") == []
     assert runner.reports.lines_removed() == [1]
 
 
@@ -179,7 +203,7 @@ async def test_a_sweep_slower_than_the_write_bound_is_cut_as_a_timeout_logged_an
     await store.keep(read_of("Older", days_ago=OLD_DAYS, now=runner.clock.wall()))
     clock = sweeping(runner, store)
     try:
-        with lines_table_locked(database):
+        with table_locked(database, "lines"):
             runner.start()
             await clock.until_waiting(1)
     finally:
@@ -278,9 +302,10 @@ async def test_a_sweep_that_removes_lines_and_entries_counts_each(runner, store,
     now = runner.clock.wall()
     await store.keep(read_of("Older", days_ago=OLD_DAYS, now=now))
     await recorded_days_ago(histories, now, OLD_DAYS, left_out=1)
+    an_older_release_kept(database, "Older still", days_ago=OLD_DAYS, now=now)
     clock = sweeping(runner, store)
     runner.start()
     await clock.until_waiting(1)
 
-    assert (runner.reports.lines_removed(), runner.reports.entries_removed()) == ([1], [1])
+    assert (runner.reports.lines_removed(), runner.reports.entries_removed()) == ([1], [2])
     assert kept_lines(database, "text") == []
