@@ -69,11 +69,10 @@ none an instruction:
    the turn is told of a hold.
 
 - TURNS-10: A turn's message holds when it was admitted (`at`, UTC to the whole second), what woke him (`woke`), and
-  every entry he took since the message before it or since the round before it (`entries`), each told once, in the
-  order he took them. A message before a round holds `entries` alone.
-  `woke` names its app and place and either `lines`, with the `seqs` of the lines the turn is for, whether older
-  lines were `missed` and whether his answer is heard aloud, or `view`, with the `revision` it is for and `missed`
-  only when older lines were.
+  every entry he took since the message or round before it (`entries`), each told once, in the order taken. A message
+  before a round holds `entries` alone. `woke` names its app and place and either `lines`, with the `seqs` of the lines
+  it is for, whether older lines were `missed` and whether his answer is heard aloud, or `view`, with the `revision` it
+  is for and `missed` only when they were.
 
 An entry has its app and the time he took it (`at`), and is one of:
 
