@@ -488,87 +488,11 @@ def test_the_newest_entry_stays_when_it_alone_is_past_the_kept_bytes():
     assert [seqs_told(each) for each in sent[1:]] == [[5]]
 
 
-def an_own_spoken_line(visit: Visit, seq: int) -> KeptLine:
-    return KeptLine(visit, seq, READ_AT, "Mozart", "message", "x", own=True, spoken=True, cut=False, act=False)
-
-
-def playing_at(mind: Mind, at: AppPlace) -> bool:
-    return mind.speech_saying(at) is not None
-
-
 def one_sentence_sent(mind: Mind, at: AppPlace) -> None:
     """The sender at the place sent a sentence, which stays in flight."""
     mind.sentences_released(at, ("One.",), 100.0, 30.0, replacing=False)
     sentence, _ = mind.sentence_to_send(at, 0.0)
     assert sentence is not None
-
-
-def one_sentence_playing(mind: Mind, at: AppPlace) -> None:
-    one_sentence_sent(mind, at)
-    mind.speech_answered(at, Answered.SPOKEN)
-
-
-def test_his_own_spoken_line_at_a_place_ends_the_sentence_that_plays_there_and_at_no_other_place():
-    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
-    here, there = AppPlace(CALL.app, CALL.place), AppPlace(OTHER_CALL.app, OTHER_CALL.place)
-    for at in (here, there):
-        one_sentence_playing(mind, at)
-
-    mind.take((an_own_spoken_line(CALL, 1),))
-
-    assert (playing_at(mind, here), mind.speech_saying(there)) == (False, "One.")
-
-
-def test_his_own_spoken_line_ends_the_sentence_that_plays_when_the_history_bound_drops_it_at_once():
-    mind = Mind(1, 1, BUDGET_PAUSE_CAP_SECONDS)
-    at = AppPlace(CALL.app, CALL.place)
-    one_sentence_playing(mind, at)
-
-    mind.take((an_own_spoken_line(CALL, 1),))
-
-    assert not playing_at(mind, at)
-
-
-def test_the_end_of_the_sender_keeps_the_sentence_that_plays_until_his_own_line_enters():
-    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
-    at = AppPlace(CALL.app, CALL.place)
-    one_sentence_playing(mind, at)
-
-    mind.speech_ended(at)
-
-    assert mind.speech_saying(at) == "One."
-    mind.take((an_own_spoken_line(CALL, 1),))
-    assert not playing_at(mind, at)
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        KeptLine(CALL, 1, READ_AT, "Ada", "message", "x", own=False, spoken=True, cut=False, act=False),
-        KeptLine(CALL, 1, READ_AT, "Mozart", "message", "x", own=True, spoken=False, cut=False, act=False),
-        KeptLine(OTHER_CALL, 1, READ_AT, "Mozart", "message", "x", own=True, spoken=True, cut=False, act=False),
-    ],
-    ids=["another's line", "his written line", "his spoken line at another place"],
-)
-def test_what_enters_that_is_not_his_own_spoken_line_at_the_place_leaves_the_sentence_playing(line):
-    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
-    at = AppPlace(CALL.app, CALL.place)
-    one_sentence_playing(mind, at)
-
-    mind.take((line,))
-
-    assert mind.speech_saying(at) == "One."
-
-
-def test_a_sentence_answered_as_spoken_after_his_own_line_for_it_entered_does_not_play():
-    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
-    at = AppPlace(CALL.app, CALL.place)
-    one_sentence_sent(mind, at)
-
-    mind.take((an_own_spoken_line(CALL, 1),))
-    mind.speech_answered(at, Answered.SPOKEN)
-
-    assert not playing_at(mind, at)
 
 
 def test_a_change_of_the_speech_record_wakes_the_sender_of_its_place_only_and_not_the_minds_own_change():

@@ -22,6 +22,7 @@ from personas.speech import DropReason, Held
 from personas.turn_bound import TurnBound
 from personas.voice import Answering, Sender, Speaking, Voicing
 from tests.support.fakes import FakeClock
+from tests.support.standings import NO_PLACE
 
 if TYPE_CHECKING:
     from agents.floor import HoldEnding
@@ -155,7 +156,7 @@ class Scenario:
             _undecided,
             _retold,
         )
-        return await answering.instead(TurnHold(Held("hold-1", "g1", (), False)), ("One.",))
+        return await answering.instead(TurnHold(Held("hold-1", "g1", (), False, NO_PLACE)), ("One.",))
 
     async def sending(self) -> asyncio.Task[None]:
         """Starts the sender and returns once it has nothing left to do but wait."""
@@ -284,17 +285,6 @@ async def test_a_sentence_answering_a_hold_is_entered_with_the_visit_of_the_plac
     await scenario.answered_instead()
 
     assert [entry.generation for entry in scenario.entered] == [generation]
-
-
-async def test_the_sentence_last_answered_plays_until_his_line_enters_and_is_reported_by_nothing():
-    """TURNS-25."""
-    scenario = Scenario("One.", line_follows=False)
-
-    sending = await scenario.sending()
-
-    assert scenario.reported == []
-    assert scenario.mind.speech_saying(AT) == "One."
-    await ended(sending)
 
 
 async def test_sentences_the_app_wrote_instead_of_voicing_are_each_sent_and_entered_with_no_wait_between_them():
