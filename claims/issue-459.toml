@@ -1,8 +1,0 @@
-claim_id = "558f51c782fa41fab4bf0e741130170a"
-agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
-role = "builder"
-base = "e77bc8cc28efc683910d56244bb209efe72b1fa3"
-branch = "claude/issue-459-drop-the-own-line-matching-once-every-ap"
-scope = [".aco/ahead-of-caller.toml", "docs/turns.md", "pyproject.toml", "src/personas/holds.py", "src/personas/mind.py", "src/personas/speech.py", "src/personas/voice.py", "tests", "uv.lock"]
-opened_commit = "e4fa1caad423c28b30797c066f4eae393716a7ce"
-whole_reason = "The matching spans the speech record, the Mind's accessor, the voice's answer handling and the hold's fallback, and its tests go with it."
