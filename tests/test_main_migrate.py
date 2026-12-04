@@ -6,7 +6,6 @@ import json
 import os
 import subprocess
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -28,6 +27,7 @@ from personas.main import (
 )
 from tests.support.pods import ENTRY_POINT_CALL
 from tests.support.postgres import (
+    LINES_FIRST_READ_AT,
     STAMP_COLUMNS,
     a_line_of_the_lines_table,
     at_an_unknown_revision,
@@ -135,7 +135,6 @@ def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp
     assert (kept_people(target, "id"), kept_marks(target, "client_id")) == ([], [])
 
 
-FIRST_READ_AT: Final = datetime(2026, 11, 2, 10, 0, 0, 500000, tzinfo=UTC)
 VISIT: Final = Visit("app", PlaceRef(kind="call", id="room"), "visit")
 A_STAMP: Final = {
     "speaker_id": {"people_id": 7, "kind": "person"},
@@ -184,11 +183,16 @@ def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_recor
 
     copies = [row[:-1] for row in kept_lines(target, f"{LINE_COLUMNS}, ordinal") if row[-1] is None]
     assert copies == [row for row in legacy_lines(target, LINE_COLUMNS) if row[5] != HELD_SEQ]
-    stored = sorted(
-        (entry for ordinal, entry in kept_record(target, "ordinal, entry") if ordinal is None), key=lambda e: e["seq"]
+    copied = sorted(
+        (row for row in kept_record(target, "ordinal, entry, own, speaker") if row[0] is None),
+        key=lambda row: row[1]["seq"],
     )
+    stored = [entry for _, entry, _, _ in copied]
+    assert [(own, speaker) for _, _, own, speaker in copied] == [
+        (own, None if own else speaker) for _, speaker, _, own, *_ in LINES_THE_RECORD_LACKS
+    ]
     assert [entry_from_stored(entry) for entry in stored] == [
-        KeptLine(VISIT, seq, FIRST_READ_AT, speaker, "message", text, own, spoken, cut, act)
+        KeptLine(VISIT, seq, LINES_FIRST_READ_AT, speaker, "message", text, own, spoken, cut, act)
         for seq, speaker, text, own, spoken, cut, act, _ in LINES_THE_RECORD_LACKS
     ]
     assert len(legacy_lines(target, "seq")) == len(LINES_THE_RECORD_LACKS) + 1
