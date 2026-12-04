@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from functools import partial
@@ -533,17 +532,6 @@ async def test_a_stops_statement_that_does_not_go_out_within_its_margin_is_logge
     assert runner.reports.reported(started=False).count((Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)) == 1
 
 
-class RunningClock(FakeClock):
-    """A fake clock that also runs with real time, so that a stop's deadline passes while the test waits."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._started = time.monotonic()
-
-    def now(self) -> float:
-        return super().now() + time.monotonic() - self._started
-
-
 class HistoriesYieldingOnWrite(KeptHistories):
     """Histories whose every write gives up the loop once before it keeps what it is handed: a store a write of no
     time left is cut in."""
@@ -555,7 +543,6 @@ class HistoriesYieldingOnWrite(KeptHistories):
 
 async def test_a_stops_statement_cut_by_its_share_of_the_margin_is_kept_as_cancelled_by_the_last_write(runner):
     """TURNS-108, TURNS-43."""
-    runner.clock = RunningClock()
     runner.histories = HistoriesYieldingOnWrite()
     runner.remember_in(ScriptedStore())
     runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=0.4))

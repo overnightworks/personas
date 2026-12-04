@@ -17,6 +17,8 @@ from agents.member import (
 from agents.member_party import PartyKind
 
 from personas.entries import (
+    KIND_OF_ENTRY,
+    KIND_OF_UNTOLD,
     UNSTAMPED,
     Answered,
     KeptLine,
@@ -509,3 +511,7 @@ def test_no_account_of_a_stamp_shows_in_the_repr_of_what_holds_it(built):
     secret = secrets.token_hex(8)
 
     assert secret not in repr(built(secret))
+
+
+def test_no_kind_of_an_untold_entry_is_the_kind_of_a_history_entry():
+    assert set(KIND_OF_UNTOLD.values()).isdisjoint(KIND_OF_ENTRY.values())
