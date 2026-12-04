@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
+ONE_HOUR_SECONDS = 3600.0
+
 
 def derived_of(database: DatabaseTarget, kind: str) -> list[object]:
     """The ``derived_from`` of each row of the record of one kind, in the order kept."""
@@ -109,3 +111,30 @@ async def test_a_hold_decision_of_his_is_kept_as_unknown_when_the_talk_over_it_n
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
     assert await kept_rows(postgres_histories, database, "hold_decision", 1) == [None]
+
+
+async def test_a_call_after_a_lookup_showed_a_line_with_no_party_is_unknown_and_the_lookup_before_it_is_not(
+    runner, postgres_histories, lines, database
+):
+    runner.histories = postgres_histories
+    runner.app.serves_parties = True
+    runner.remember_in(lines, memory_target())
+    earlier, now = Subjects(), Subjects()
+    word = secrets.token_hex(4)
+    runner.app.speak(PLACE_ID, PERSON, "Ada", f"Before you came {word}", **earlier.stamps())
+    runner.gateway = Gateway(
+        tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word})),
+        tool_round(say(secrets.token_hex(4))),
+        completion("done"),
+    )
+    await restarted_in_the_call(runner)
+    runner.clock.time += ONE_HOUR_SECONDS
+
+    runner.app.speak(PLACE_ID, PERSON, "Bo", ADDRESSED, **now.stamps())
+    await runner.reports.until_a_turn_completed()
+
+    ids = people_by_subject(database)
+    (lookup,) = await kept_rows(postgres_histories, database, "lookup", 1)
+    (act,) = await kept_rows(postgres_histories, database, "act", 1)
+    assert sorted(lookup) == sorted(ids[each] for each in now.all())
+    assert act is None
