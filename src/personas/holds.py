@@ -67,7 +67,7 @@ DECISIONS_BOUND_TEXT: Final = "this hold takes no more decisions"
 LINE_ARGUMENT: Final = "line"
 STYLE_ARGUMENT: Final = "style"
 FINISH_ARGUMENT: Final = "finish"
-_FINISH_ALONE_TEXT: Final = "finish comes without a line or a style"
+FINISH_ALONE_TEXT: Final = "finish comes without a line or a style"
 NOT_SERVED_TEXT: Final = (
     "this app does not serve finish: call continue_speaking without it, or stop_speaking, or reply with text"
 )
@@ -483,7 +483,7 @@ class HoldDeciding:
         if self._mind.hold_decided_key(at) == told.held.key:
             return ToolOutcome(DECIDED_TEXT, is_error=True)
         if finishes(arguments) and carries_line(arguments):
-            return ToolOutcome(_FINISH_ALONE_TEXT, is_error=True)
+            return ToolOutcome(FINISH_ALONE_TEXT, is_error=True)
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             return await voiced.answering.line_decided(told, arguments)
         if not told.take_decision():
@@ -627,7 +627,7 @@ class HoldDeciding:
         if not deciding.pending:
             return ToolOutcome(DECIDED_TEXT, is_error=True)
         if finishes(arguments) and carries_line(arguments):
-            return ToolOutcome(_FINISH_ALONE_TEXT, is_error=True)
+            return ToolOutcome(FINISH_ALONE_TEXT, is_error=True)
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             if answering is None:
                 return ToolOutcome(_NO_SPEECH_FOR_LINE_TEXT, is_error=True)
