@@ -34,6 +34,7 @@ from personas.present import (
     Present,
     answered_into,
     arrived_since,
+    derived_from,
     held_told,
     taken_into,
     told,
@@ -676,3 +677,23 @@ def test_a_holds_told_holds_what_people_said_over_him_as_parts_with_their_stamps
         (speech, Stamp(anna, (anna, listener), (anna, listener)))
     ]
     assert "wait" in message_texts(held.messages)[-1]
+
+
+@pytest.mark.parametrize(
+    ("unsaid", "waiting", "known"),
+    [
+        pytest.param(("Und dann.",), None, False, id="a sentence of his left unsaid, which carries no stamp yet"),
+        pytest.param((), ("say", {}), False, id="the call of his that waits, which carries no stamp yet"),
+        pytest.param((), None, True, id="nothing of his, so the people of what was said over him"),
+    ],
+)
+def test_a_request_told_a_hold_is_derived_from_unknown_when_the_hold_holds_what_of_his_carries_no_stamp(
+    unsaid, waiting, known
+):
+    anna = party("anna")
+    speech = PartialSpeech(name="Anna", text="wait", by=anna, audience=(anna,), present=(anna,))
+    standing = HoldStanding("hold-1", hold_place(None, None), unsaid, (held_part(speech),), waiting)
+
+    held = told("Mozart", EMPTY_PRESENT, a_lines_turn(through=0), {}, [standing])
+
+    assert derived_from(held.parts) == ((anna.principal,) if known else None)

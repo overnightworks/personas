@@ -325,13 +325,13 @@ class Told:
         return self.messages[self.own_span.start : self.own_span.stop]
 
 
-type AnswerPart = HeldPart | ToldEntry
+type AnswerPart = HeldPart | ToldEntry | HoldStanding
 
 
 def _stamp_it_must_name(part: AnswerPart) -> Stamp | None:
     """The stamp of a part, or none where it does not name what its kind must: a line or a sentence somebody said
     needs its speaker, audience and present; a view needs its audience and present; a call and a sentence of his own
-    carry no stamp yet."""
+    carry no stamp yet, nor do the sentences of his that a hold left unsaid and the call of his that waits."""
     if isinstance(part, HeldPart | KeptLine):
         stamp, needed = part.stamp, (part.stamp.speaker, part.stamp.audience, part.stamp.present)
     elif isinstance(part, ViewSeen):
@@ -390,9 +390,10 @@ def loading(tools: tuple[str, ...]) -> ToolAnswer:
     return ToolAnswer("", is_error=False, loads=tools)
 
 
-def answer_of(outcome: ToolOutcome) -> ToolAnswer:
-    """What the app answered a call, as it gave it."""
-    return ToolAnswer(outcome.content, outcome.is_error, image=outcome.image, loads=outcome.loads)
+def answer_of(outcome: ToolOutcome, acts: tuple[ActDone, ...]) -> ToolAnswer:
+    """What the app answered a call, as it gave it; what it shows can hold people's words and views, so the answer
+    holds the ``acts`` that recorded the call, whose stamp says whose they are."""
+    return ToolAnswer(outcome.content, outcome.is_error, acts, outcome.image, outcome.loads)
 
 
 def words_over_him(words: Iterable[PartialSpeech]) -> ToolAnswer:
@@ -441,7 +442,11 @@ def told(you: str, present: Present, current: TurnTold, deferred: Deferred, own:
     own_end = len(messages)
     records = tuple(own)
     messages += (_own_message(record, deferred) for record in records)
-    parts += (part for record in records if isinstance(record, HoldStanding) for part in record.speech)
+    for record in records:
+        if isinstance(record, HoldStanding):
+            parts += record.speech
+            if record.unsaid or record.waiting is not None:
+                parts.append(record)
     return Told(tuple(parts), tuple(messages), range(own_start, own_end))
 
 

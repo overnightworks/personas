@@ -679,11 +679,11 @@ class Turning:
             return held
         if not calls.take():
             return told_refusal(_CALL_BOUND_TEXT)
-        sent = await _sent(
+        sent, acts = await _sent(
             hold,
             self._recorded_as_act(self._app, at, name, arguments, derived_from, self._invoke(session, name, arguments)),
         )
-        return hold.telling_went_on(answer_of(sent))
+        return hold.telling_went_on(answer_of(sent, acts))
 
     async def _invoke(self, session: MemberSession, name: str, arguments: JsonObject) -> ToolOutcome:
         await self._renew_token()
@@ -709,16 +709,29 @@ class Turning:
             app,
             calls,
             hold,
-            lambda: self._recorded_as_act(
-                app,
-                at,
-                name,
-                arguments,
-                derived_from,
-                self._sessions.ask_elsewhere(app, lambda session: session.invoke(name, arguments), record),
-            ),
+            lambda: self._relayed_elsewhere(app, at, name, arguments, derived_from, record),
         )
-        return hold.telling_went_on(answer if isinstance(answer, ToolAnswer) else answer_of(answer))
+        return hold.telling_went_on(answer)
+
+    async def _relayed_elsewhere(
+        self,
+        app: AppTarget,
+        at: AppPlace,
+        name: str,
+        arguments: JsonObject,
+        derived_from: DerivedFrom,
+        record: TaskRecord,
+    ) -> ToolAnswer | CallFailure:
+        """What the app answers a call to it from another app's turn, as the model is shown it, or its failure."""
+        answer, acts = await self._recorded_as_act(
+            app,
+            at,
+            name,
+            arguments,
+            derived_from,
+            self._sessions.ask_elsewhere(app, lambda session: session.invoke(name, arguments), record),
+        )
+        return answer if isinstance(answer, CallFailure) else answer_of(answer, acts)
 
     async def _asked_elsewhere[Answer](
         self, app: AppTarget, calls: Calls, hold: HoldBack, asking: Callable[[], Awaitable[Answer | CallFailure]]
@@ -742,18 +755,18 @@ class Turning:
         arguments: JsonObject,
         derived_from: DerivedFrom,
         request: Awaitable[Answer],
-    ) -> Answer:
+    ) -> tuple[Answer, tuple[ActDone, ...]]:
         """Awaits the request of a relayed call and records it as an act of the agent however it ends, made in the room
-        of the turn's place ``at``.
+        of the turn's place ``at``; with the answer, the act it recorded, which the answer shows the model.
 
         Whether the turn is being cancelled is asked once the request and every scope inside it have exited.
         """
         ended: ToolOutcome | BaseException | None = None
+        recorded: list[ActDone] = []
         self._calls_in_flight += 1
         try:
             answer = await request
             ended = answer
-            return answer
         except Exception as error:
             ended = error
             raise
@@ -764,9 +777,9 @@ class Turning:
             outcome = None if ended is None else act_outcome(ended, cancelling=task_is_being_cancelled())
             if outcome is not None:
                 room = Room(at.app, at.place, self._mind.generation_at(at))
-                self._mind.take(
-                    (ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from),)
-                )
+                done = ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from)
+                recorded.append(done)
+                self._mind.take((done,))
             self._calls_in_flight -= 1
             if not self._calls_in_flight and (act := self._at_safe_point) is not None:
                 self._at_safe_point = None
@@ -775,6 +788,7 @@ class Turning:
                     # The cancellation reaches the turn at its next suspension, which can come after the model's next
                     # request went out; the answer of the call does not go back to the model.
                     raise_if_cancelled()
+        return answer, tuple(recorded)
 
 
 async def _sent[Answer](hold: HoldBack, sending: Awaitable[Answer]) -> Answer:
