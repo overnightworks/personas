@@ -1,0 +1,8 @@
+claim_id = "19a1933fa422498cbe4ea88d716086bf"
+agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
+role = "builder"
+base = "38ca7e7bc1d48f38827ea90c3a7de62b2c5865b7"
+branch = "claude/issue-496-a-seated-agent-is-told-missed"
+scope = ["docs/turns.md", "src/personas/decision.py", "src/personas/due.py", "src/personas/entries.py", "src/personas/loop.py", "src/personas/present.py", "tests/test_due.py", "tests/test_loop_reading.py", "tests/test_present.py"]
+opened_commit = "7e45c6266e1f7d5b6cfa9fe3ac9b45affd70c90b"
+whole_reason = "The flag runs from the perception (decision) through the pending due (due) and the occasion (entries) to what the wake tells (present), performed by the loop; a part alone tells nothing."
