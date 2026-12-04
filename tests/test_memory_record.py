@@ -1,5 +1,5 @@
-"""The memory's search against a real Postgres: what of the record it finds by their words, in which room, and what it
-leaves to the lines table; and whom the rows it keeps name and how far each place's reading has been kept."""
+"""The memory's search against a real Postgres: what of the record it finds by their words, in which room, and which
+lines no turn was told it finds; and whom the rows it keeps name and how far each place's reading has been kept."""
 
 from __future__ import annotations
 
@@ -541,10 +541,10 @@ async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(sto
     ada, bo = two_people()
     run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608 - test-chosen values
     renewal = f"UPDATE agent_owner SET generation = generation + 1 WHERE client_id = '{AGENT}'"  # noqa: S608 - test-chosen values
-    with uncommitted_session(database, ["LOCK TABLE lines IN ACCESS EXCLUSIVE MODE"]) as holder:
+    with uncommitted_session(database, ["LOCK TABLE kept_entries IN ACCESS EXCLUSIVE MODE"]) as holder:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
         await until_a_statement_waits(database)
-        # The renewal waits for the keep's share lock on the owner row while the keep waits for the lines table.
+        # The renewal waits for the keep's share lock on the owner row while the keep waits for the kept_entries table.
         renewing = asyncio.create_task(asyncio.to_thread(holder.execute, text(renewal)))
         with pytest.raises(StoreUnavailable) as ended:
             await keeping
@@ -562,7 +562,8 @@ async def test_a_keep_the_database_ends_with_a_serialization_failure_leaves_as_a
     )
     run_sql(
         database,
-        "CREATE TRIGGER fail_serialization BEFORE INSERT ON lines FOR EACH ROW EXECUTE FUNCTION fail_serialization()",
+        "CREATE TRIGGER fail_serialization BEFORE INSERT ON kept_entries"
+        " FOR EACH ROW EXECUTE FUNCTION fail_serialization()",
     )
     ada, bo = two_people()
     reading = a_read_in(a_visit(VISIT), a_circle_of(ada, bo))
