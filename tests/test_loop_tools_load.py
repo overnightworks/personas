@@ -109,7 +109,7 @@ async def test_a_skill_read_and_a_tools_load_are_not_held_back_by_what_arrived_a
 async def test_load_tools_answers_references_to_a_skills_deferred_tools_and_the_next_round_calls_one(
     runner, songmaker, arranging, reads_first
 ):
-    """TURNS-119, TURNS-127."""
+    """TURNS-119, TURNS-127, TURNS-132."""
     name = arranging(runner, songmaker)
     first_round = tool_round(reading(name), loading(name)) if reads_first else tool_round(loading(name))
     runner.gateway = Gateway(first_round, tool_round(a_song("model-song")), completion("done"))
@@ -169,7 +169,7 @@ async def test_a_tool_no_skill_of_its_app_names_is_shown_and_a_call_to_it_is_ser
 async def test_of_two_tools_one_a_skill_names_is_deferred_and_loaded_by_the_skill_and_the_other_is_shown(
     runner, songmaker
 ):
-    """TURNS-118, TURNS-127, TURNS-132."""
+    """TURNS-118, TURNS-127."""
     songmaker.shelf = Shelf({SONGMAKER: a_skill_file(SONGMAKER, tools=CREATE_SONG)})
     runner.gateway = Gateway(tool_round(loading(SONGMAKER)), completion("done"))
     await restarted_in_the_call(runner)
