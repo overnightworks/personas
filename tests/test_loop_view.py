@@ -629,7 +629,7 @@ async def a_window_dropped_lines_past_his_position(runner):
 
 
 async def test_a_view_turn_after_the_window_dropped_lines_past_his_position_is_told_they_were_missed_once(runner):
-    """TURNS-4 and TURNS-10."""
+    """TURNS-4 and TURNS-50."""
     await a_window_dropped_lines_past_his_position(runner)
     waits(runner, 2)
     await runner.gateway.until_turns(1)

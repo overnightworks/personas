@@ -144,7 +144,7 @@ def told_one_bytes() -> int:
 
 
 def test_a_view_turn_message_tells_its_admission_what_woke_him_and_every_entry_with_the_time_it_happened_at():
-    """TURNS-10."""
+    """TURNS-10 and TURNS-50."""
     view = PlaceView(revision=3, awaits_you=True, state={"hand": ["x", {"seen": True}], "umläut": "ä"})
     history = history_holding(
         (
@@ -199,7 +199,7 @@ def test_a_time_is_told_in_utc_whatever_the_zone_it_is_held_in():
 def test_a_written_turn_is_told_in_which_place_it_woke_which_lines_it_is_for_and_whether_older_ones_were_not_seen(
     missed,
 ):
-    """TURNS-10."""
+    """TURNS-49."""
     woke = json.loads(told_a_written_turn(missed=missed, seqs=(9, 3)))["woke"]
 
     assert woke == {
@@ -212,7 +212,7 @@ def test_a_written_turn_is_told_in_which_place_it_woke_which_lines_it_is_for_and
 
 
 def test_a_turn_that_is_spoken_is_told_so_in_what_woke_him_and_any_other_turn_is_told_no_such_key():
-    """TURNS-10."""
+    """TURNS-49."""
     assert json.loads(told_a_written_turn(aloud=True))["woke"]["aloud"] is True
     assert "aloud" not in json.loads(told_a_written_turn())["woke"]
 
