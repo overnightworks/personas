@@ -31,6 +31,8 @@ seat, its lease or its client.
 
 ## When a turn is due
 
+Ruled by the operator.
+
 - TURNS-5: Every line by someone else gives one turn, unless the app marked it as an act or as followed by more of the
   same speaker's speech, or it was said at a place with a view. His own lines give none.
 - TURNS-6: One turn runs at a time across all his apps. What arrives meanwhile enters his history at once; each place

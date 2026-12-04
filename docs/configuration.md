@@ -1,5 +1,9 @@
 # Configuration reference
 
+What the stores keep is in [the architecture](ARCHITECTURE.md), Persistence. A test
+cites each rule by its ID at the start of its docstring, such as `CONFIG-1`. Every list item that opens with an
+ID and every table row is a rule; prose without an ID is context.
+
 ## The file
 
 Ruled by the operator.
@@ -7,10 +11,6 @@ Ruled by the operator.
 - CONFIG-1: The runner reads one TOML file named by `PERSONAS_CONFIG`. `src/personas/config.py` owns every field and
   refusal; every value is checked at start, an unknown key is refused, and an error names the field or path,
   never a secret.
-
-What the stores keep is in [the architecture](ARCHITECTURE.md), Persistence. A test
-cites each rule by its ID at the start of its docstring, such as `CONFIG-1`. Every list item that opens with an
-ID and every table row is a rule; prose without an ID is context.
 
 ## Top level
 
@@ -60,6 +60,8 @@ Ruled by the operator.
   model needs a restart; the runner fetches and checks nothing about a figure's address or bytes.
 
 ## `[gateway]`
+
+Ruled by the operator.
 
 - CONFIG-21: The table holds the fields of the agents library's `AgentConfig` that reach the model gateway: `api_group`
   and `[gateway.gateway]` with `origin`, `key_file` and, for HTTPS, `ca_file`. It is required
