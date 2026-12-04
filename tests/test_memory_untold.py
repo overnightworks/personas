@@ -88,9 +88,10 @@ async def test_two_agents_keep_the_same_position_each(histories, database):
 async def test_a_decision_a_write_the_generation_refuses_carried_is_kept_nowhere(histories, database):
     stale = await histories.take_over(AGENT)
     await histories.take_over(AGENT)
+    delta = stated(0, a_statement())
 
     with pytest.raises(StaleGenerationError):
-        await histories.write(AGENT, stale, stated(0, a_statement()), NO_TURNS_KEPT)
+        await histories.write(AGENT, stale, delta, NO_TURNS_KEPT)
 
     assert kept_record(database, "id") == []
 
