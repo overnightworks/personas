@@ -204,6 +204,13 @@ def finishes(arguments: JsonObject) -> bool:
     return arguments.get(FINISH_ARGUMENT) is True
 
 
+def finish_refusal(arguments: JsonObject) -> ToolOutcome | None:
+    """The refusal of a ``finish`` that comes with a line or a style, which has no sentence to finish."""
+    if finishes(arguments) and carries_line(arguments):
+        return ToolOutcome(FINISH_ALONE_TEXT, is_error=True)
+    return None
+
+
 def continue_ending(arguments: JsonObject) -> HoldEnding:
     """How a ``continue_speaking`` of his ends the hold, a short line apart, which `Answering.line_decided` ends."""
     return HoldEnding.FINISHED if finishes(arguments) else HoldEnding.CONTINUED
@@ -483,8 +490,8 @@ class HoldDeciding:
         at = self._at(voiced.admitted.place)
         if self._mind.hold_decided_key(at) == told.held.key:
             return ToolOutcome(DECIDED_TEXT, is_error=True)
-        if finishes(arguments) and carries_line(arguments):
-            return ToolOutcome(FINISH_ALONE_TEXT, is_error=True)
+        if refused := finish_refusal(arguments):
+            return refused
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             return await voiced.answering.line_decided(told, arguments)
         if not told.take_decision():
@@ -495,7 +502,7 @@ class HoldDeciding:
             return ToolOutcome(APP_FAILED_TEXT, is_error=True)
         if isinstance(ended, NotDecided):
             return await self._not_decided(voiced.admitted.place, voiced.record, told, ended)
-        if outcome is not HoldEnding.STOPPED:
+        if outcome is HoldEnding.CONTINUED:
             return ToolOutcome(CONTINUED_TEXT, is_error=False)
         waiting = await self._cut_parked_run(voiced, hearing)
         self._report_told_hold_dropped(voiced)
@@ -627,8 +634,8 @@ class HoldDeciding:
         outcome = decided_ending(name, arguments)
         if not deciding.pending:
             return ToolOutcome(DECIDED_TEXT, is_error=True)
-        if finishes(arguments) and carries_line(arguments):
-            return ToolOutcome(FINISH_ALONE_TEXT, is_error=True)
+        if refused := finish_refusal(arguments):
+            return refused
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             if answering is None:
                 return ToolOutcome(_NO_SPEECH_FOR_LINE_TEXT, is_error=True)
@@ -644,5 +651,5 @@ class HoldDeciding:
         if isinstance(ended, NotDecided):
             deciding.outcome = None
             return await self._not_decided(place, record, deciding, ended)
-        told = told_stop(unsaid, None) if outcome is HoldEnding.STOPPED else CONTINUED_TEXT
+        told = CONTINUED_TEXT if outcome is HoldEnding.CONTINUED else told_stop(unsaid, None)
         return ToolOutcome(told, is_error=False)
