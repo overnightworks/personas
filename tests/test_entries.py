@@ -43,6 +43,7 @@ from personas.entries import (
     told_outcome,
     turn_from_stored,
     untold_line_rows,
+    untold_lines,
     view_taken,
 )
 from tests.support.history import (
@@ -333,37 +334,29 @@ def test_the_record_keeps_what_a_turn_is_told_and_every_row_has_the_ordinal_its_
 
 
 @pytest.mark.parametrize(
-    ("mark", "taken", "held", "untold"),
+    ("taken", "held", "untold"),
     [
-        (None, [], [], [1, 2, 3]),
-        (None, [1, 2, 3], [], []),
-        (None, [2], [], [1, 3]),
-        (None, [], [2], [1, 3]),
-        (None, [1], [3], [2]),
-        (ReadMark("morning", 2), [], [], [3]),
-        (ReadMark("morning", 3), [], [], []),
-        (ReadMark("another visit", 2), [], [], [1, 2, 3]),
+        ([], [], [1, 2, 3]),
+        ([1, 2, 3], [], []),
+        ([2], [], [1, 3]),
+        ([], [2], [1, 3]),
+        ([1], [3], [2]),
     ],
     ids=[
-        "a read that took nothing, as after a pause or a restart: every line past the mark",
+        "a read that took nothing, as after a pause or a restart: every kept line",
         "a read that took every line: none",
         "a read that took some: the others",
-        "no mark: the lines the record holds already are left out",
-        "no mark: those the read took and those the record holds are both left out",
-        "the lines above the mark of the same visit",
-        "nothing at the mark",
-        "another visit: the whole window",
+        "the lines the record holds are left out",
+        "those the read took and those the record holds are both left out",
     ],
 )
-def test_the_untold_rows_of_a_read_are_the_lines_past_its_mark_that_the_read_did_not_take_and_a_markless_place_not_held(
-    mark, taken, held, untold
-):
+def test_the_untold_lines_are_those_the_read_did_not_take_and_the_record_does_not_hold(taken, held, untold):
     window = window_of(line(1, "a"), line(2, "b"), line(3, "c"), generation="morning")
     read = WindowRead("agent", APP, MORNING.place, window, LATER, frozenset(taken))
 
-    rows = untold_line_rows(read, mark, frozenset(held))
+    lines = untold_lines(read, window.entries, frozenset(held))
 
-    assert [(row.ordinal, row.entry["seq"]) for row in rows] == [(None, seq) for seq in untold]
+    assert [kept.seq for kept in lines] == untold
 
 
 def test_an_untold_row_is_the_row_a_told_line_of_the_same_read_would_be_with_no_ordinal():
@@ -371,7 +364,7 @@ def test_an_untold_row_is_the_row_a_told_line_of_the_same_read_would_be_with_no_
     said_by_ada = line(4, "hello", by=party("ada"))
     read = WindowRead("agent", APP, MORNING.place, window_of(said_by_ada, generation="morning"), LATER)
 
-    (untold,) = untold_line_rows(read, None, frozenset())
+    (untold,) = untold_line_rows(read, MORNING.generation, read.window.entries)
     (told,) = record_rows(0, taken_lines(MORNING, (said_by_ada,), LATER))
 
     assert untold == replace(told, ordinal=None)

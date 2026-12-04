@@ -30,7 +30,7 @@ from personas.entries import (
     view_taken,
 )
 from personas.failures import STORE_CONFLICT_CODE, StoreDefect, StoreUnavailable
-from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory
+from personas.memory import LINES_PER_KEEP, PostgresHistoryStore, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.memory_search import (
@@ -348,6 +348,79 @@ async def test_a_stamped_window_names_each_person_once_per_agent_and_two_agents_
 
     assert Counter(owner for owner, *_ in kept_people(database, "client_id")) == {AGENT: 3, SECOND_AGENT: 3}
     assert people_by_subject(database, AGENT)[ada] != people_by_subject(database, SECOND_AGENT)[ada]
+
+
+def a_line_in_a_room_of_six(seq: int) -> PlaceEntry:
+    circle = tuple(party(secrets.token_hex(8)) for _ in range(6))
+    return line(
+        seq,
+        f"line {seq}",
+        by=circle[0],
+        audience=circle,
+        present=circle,
+        origin=party(secrets.token_hex(8), PartyKind.AGENT),
+    )
+
+
+def a_window_of_lines_in_rooms_of_six(lines: int) -> tuple[PlaceEntry, ...]:
+    return tuple(a_line_in_a_room_of_six(seq) for seq in range(1, lines + 1))
+
+
+async def test_a_place_with_no_mark_keeps_no_line_the_record_holds_past_its_first_batch(store, histories, database):
+    told_past_the_first_batch = LINES_PER_KEEP + 1
+    await recorded(histories, a_line_of(told_past_the_first_batch, "Told"))
+
+    await store.keep(a_read_in(a_visit(VISIT), *(line(seq, f"line {seq}") for seq in range(1, LINES_PER_KEEP + 6))))
+
+    seqs = [seq for seq, _ in kept_lines(database, "seq, ordinal")]
+    assert sorted(seqs) == list(range(1, LINES_PER_KEEP + 6))
+    assert (told_past_the_first_batch, 0) in kept_lines(database, "seq, ordinal")
+
+
+async def test_a_keep_that_fails_after_its_first_batch_keeps_that_batch_and_the_next_read_goes_on_from_the_mark(
+    store, database
+):
+    window = a_window_of_lines_in_rooms_of_six(LINES_PER_KEEP + 5)
+    run_sql(
+        database,
+        """CREATE FUNCTION refuse_a_line() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF CAST(NEW.entry->>'seq' AS numeric) = :seq THEN
+                RAISE EXCEPTION 'refused';
+            END IF;
+            RETURN NEW;
+        END $$""".replace(":seq", str(LINES_PER_KEEP + 1)),
+    )
+    run_sql(
+        database,
+        "CREATE TRIGGER refuse BEFORE INSERT ON kept_entries FOR EACH ROW EXECUTE FUNCTION refuse_a_line()",
+    )
+
+    with pytest.raises(StoreDefect):
+        await store.keep(a_read_in(a_visit(VISIT), *window))
+
+    assert len(kept_lines(database, "seq")) == LINES_PER_KEEP
+    assert kept_marks(database, "generation, seq") == [(VISIT, LINES_PER_KEEP)]
+
+    run_sql(database, "DROP TRIGGER refuse ON kept_entries")
+    await store.keep(a_read_in(a_visit(VISIT), *window))
+
+    assert [seq for (seq,) in kept_lines(database, "seq")] == list(range(1, LINES_PER_KEEP + 6))
+    assert kept_marks(database, "generation, seq") == [(VISIT, LINES_PER_KEEP + 5)]
+
+
+async def test_concurrent_keeps_of_different_visits_of_one_place_over_several_batches_each_end_with_their_whole_window(
+    store, database
+):
+    window = tuple(line(seq, f"line {seq}") for seq in range(1, LINES_PER_KEEP + 6))
+    visits = [f"visit {number}" for number in range(6)]
+
+    async with asyncio.timeout(20):
+        await asyncio.gather(*(store.keep(a_read_in(a_visit(visit), *window)) for visit in visits))
+
+    assert Counter(generation for generation, _ in kept_lines(database, "generation, seq")) == {
+        visit: len(window) for visit in visits
+    }
 
 
 async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_and_no_row_holds_an_account(

@@ -17,6 +17,7 @@ import math
 import re
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from decimal import Decimal
 from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
@@ -66,6 +67,7 @@ from personas.entries import (
     turn_from_stored,
     turns_from_stored,
     untold_line_rows,
+    untold_lines,
 )
 from personas.failures import (
     STORE_CONFLICT_CODE,
@@ -98,8 +100,8 @@ from personas.tables import (
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Mapping
     from datetime import datetime
-    from decimal import Decimal
 
+    from agents.member import PlaceEntry, PlaceWindow
     from agents.turn import Principal
     from pydantic import JsonValue
     from sqlalchemy import Cast, ColumnElement, Delete, FromClause, Insert, Select, Update
@@ -118,6 +120,9 @@ fraction, so the bound is rounded up."""
 RECORD_ROWS_PER_STATEMENT: Final = 1000
 """The most rows one keep statement inserts, of the record or of the lines, which keeps its parameters below the
 driver's limit."""
+LINES_PER_KEEP: Final = 250
+"""The most lines one keep transaction takes, so that a window of thousands of lines, each naming people the record has
+not met, keeps in transactions that each stay far below the default ``write_seconds``."""
 
 _ERASED_TABLES: Final = (LINES, HISTORY_ENTRIES, KEPT_ENTRIES, ANSWERED_TURNS)
 """The tables an erase empties, in the order ``MemoryErased`` counts them."""
@@ -413,12 +418,15 @@ def _marked(place: dict[str, str], generation: str, seq: int) -> Insert:
     )
 
 
-async def _held_line_seqs(connection: AsyncConnection, place: dict[str, str], generation: str) -> frozenset[int]:
-    """The seqs of the visit's lines that the record holds a line row of, told or not."""
+async def _held_line_seqs(
+    connection: AsyncConnection, place: dict[str, str], generation: str, lines: tuple[PlaceEntry, ...]
+) -> frozenset[int]:
+    """The seqs of the lines (ascending) that the record holds a line row of, told or not."""
     held = select(_line_seq(KEPT_ENTRIES)).where(
         *(KEPT_ENTRIES.c[name] == value for name, value in place.items()),
         KEPT_ENTRIES.c.generation == generation,
         KEPT_ENTRIES.c.kind == LINE_KIND,
+        _line_seq(KEPT_ENTRIES).between(Decimal(lines[0].seq), Decimal(lines[-1].seq)),
     )
     return frozenset(int(seq) for seq in (await connection.execute(held)).scalars())
 
@@ -428,16 +436,9 @@ class PostgresLineStore(_PostgresStore):
 
     async def keep(self, read: WindowRead) -> None:
         """Keeps the window's lines above its place's read-through mark that no history took as rows of the record
-        without an ordinal and moves the mark past all of them, in one transaction, or raises ``StoreUnavailable`` or
-        ``StoreDefect`` with a code.
-
-        The agent's owner row is share-locked first, so an erase waits for this keep and a keep that starts after the
-        erase waits for it; the erase would otherwise miss the people row a keep adds. The place's advisory lock
-        follows, so the keeps of one place run one after another, mark row or none; the mark row and the people rows,
-        in ``(iss, sub)`` order as an erase locks them, come last, so no two can deadlock. A place with no mark was read
-        before the marks existed or never: its visit's lines the record already holds, told or copied from the lines
-        table, are not kept again.
-        """
+        without an ordinal and moves the mark past all of them, or raises ``StoreUnavailable`` or ``StoreDefect`` with
+        a code. The lines go ``LINES_PER_KEEP`` at a time, each batch in its own transaction that moves the mark, so a
+        failed keep keeps the batches before it, and a batch leaves out the lines the record holds."""
         place = {
             "client_id": read.client_id,
             "app": read.app,
@@ -445,22 +446,35 @@ class PostgresLineStore(_PostgresStore):
             "place_id": without_nul(read.place.id),
         }
         window = read.window.model_copy(update={"generation": without_nul(read.window.generation)})
+        more = True
+        while more:
+            more = await self._keep_batch(place, read, window)
+
+    async def _keep_batch(self, place: dict[str, str], read: WindowRead, window: PlaceWindow) -> bool:
+        """Keeps the next batch of lines past the mark and answers whether lines remain.
+
+        The locks come in one order: the agent's owner row first, so an erase waits for this keep and would otherwise
+        miss the people row it adds; the place's advisory lock; then the mark row and the people rows, in
+        ``(iss, sub)`` order as an erase locks them, so no two deadlock.
+        """
         async with self._bounded_transaction() as connection:
             await _owner_held(connection, read.client_id)
             await _place_held(connection, place)
             mark = await _read_mark(connection, place)
             past = lines_past(window, mark)
             if not past:
-                return
-            held = frozenset[int]() if mark is not None else await _held_line_seqs(connection, place, window.generation)
-            read_of_window = WindowRead(read.client_id, read.app, read.place, window, read.read_at, read.taken)
-            rows = untold_line_rows(read_of_window, mark, held)
+                return False
+            pending = untold_lines(read, past, await _held_line_seqs(connection, place, window.generation, past))
+            batch = pending[:LINES_PER_KEEP]
+            rows = untold_line_rows(read, window.generation, batch)
             ids = await people_ids(connection, read.client_id, (row.stamp for row in rows))
-            for batch in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
+            for rows_of_statement in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
                 await connection.execute(
-                    insert(KEPT_ENTRIES).values([_record_values(read.client_id, row, ids) for row in batch])
+                    insert(KEPT_ENTRIES).values([_record_values(read.client_id, row, ids) for row in rows_of_statement])
                 )
-            await connection.execute(_marked(place, window.generation, max(line.seq for line in past)))
+            more = len(batch) < len(pending)
+            await connection.execute(_marked(place, window.generation, (batch if more else past)[-1].seq))
+            return more
 
     async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:
         """The entries of the agent's place that hold every word of the text, newest first, at most the rows asked
