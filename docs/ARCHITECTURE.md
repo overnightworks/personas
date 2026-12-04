@@ -72,9 +72,10 @@ flowchart LR
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
 - **Decisions** (`entries` <- `recall` <- `speech` <- `decision` <- `present` <- `due`) are pure: no process, network or
   clock. `config.py` alone owns the TOML's fields and refusals.
-- **The stores** (`memory.py`, its migrations in `src/personas/migrations`, `tables.py` for the schema they read
-  and `people.py` for the one owner of the `people` table) are the history store, always, and the line store
-  with `[memory]`; `sweep.py` removes old lines.
+- **The stores** (`memory.py`, its migrations in `src/personas/migrations`, `tables.py` for the schema they read,
+  `record_search.py` for the record lookup's SQL, `record_words.py` for the words of a row it matches and
+  `people.py` for the one owner of the `people` table) are the history store, always, and the line store with
+  `[memory]`; `sweep.py` removes old lines. No other module holds SQL.
 - **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the log, the ready
   marker (`readiness.py`) and the stores, each behind a narrow port so the loop is driven with scripted ones.
 - **Characters** (`src/characters/<name>.md`) are the agents' persona files, shipped in the image. Their
