@@ -66,7 +66,7 @@ def calls_of_voice(runner) -> list[str]:
 async def test_a_hold_with_words_where_no_turn_of_his_speaks_makes_his_turn_due_and_that_turn_decides_it(
     runner, tool, outcome
 ):
-    """TURNS-30, TURNS-31, LOG-17."""
+    """TURNS-30, TURNS-31, TURNS-53, LOG-17."""
     await a_voice_call(runner, deciding(tool), completion(TWO_SENTENCES))
 
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
@@ -105,7 +105,7 @@ async def test_a_hold_without_words_makes_no_turn_due_until_it_has_words_or_its_
 
 
 async def test_a_hold_left_standing_when_his_speech_ends_is_decided_by_his_next_turn_who_is_told_the_sentence(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-53."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(FIRST), deciding(STOP_SPEAKING_TOOL), completion("[silent]"))
     answer = runner.app.hold_next_speak()
@@ -141,7 +141,7 @@ def with_a_skill_to_read(runner) -> None:
 async def test_every_other_call_of_a_turn_told_a_hold_is_answered_deciding_first_until_he_decides(
     runner, early, arrange, block_reads
 ):
-    """TURNS-31."""
+    """TURNS-31, TURNS-52."""
     arrange(runner)
     replies = [
         tool_round(early),
@@ -163,7 +163,7 @@ async def test_every_other_call_of_a_turn_told_a_hold_is_answered_deciding_first
 
 @pytest.mark.parametrize("reply", [completion("[silent]"), BUDGET_SPENT], ids=["silent", "failed turn"])
 async def test_a_turn_that_ends_without_a_decision_drops_what_waited_and_the_next_read_stops_him_once(runner, reply):
-    """TURNS-31, LOG-17."""
+    """TURNS-31, TURNS-53, LOG-17."""
     await a_voice_call(runner, reply)
 
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
@@ -179,7 +179,7 @@ async def test_a_turn_that_ends_without_a_decision_drops_what_waited_and_the_nex
 
 
 async def test_a_turn_told_a_hold_that_ends_undecided_drops_the_rest_of_an_ended_turn_and_the_stop_sends_none(runner):
-    """TURNS-31, LOG-17."""
+    """TURNS-31, TURNS-53, LOG-17."""
     await a_voice_call(runner, completion(TWO_SENTENCES), completion("[silent]"))
     answer = runner.app.hold_next_speak()
     say_in_the_call(runner, ADDRESSED, spoken=True)
@@ -210,7 +210,7 @@ async def test_a_turn_told_a_hold_that_ends_undecided_drops_the_rest_of_an_ended
 async def test_a_round_for_a_newer_hold_that_stops_him_or_ends_undecided_logs_the_older_hold_the_turn_was_told(
     runner, reply, outcome
 ):
-    """TURNS-31, LOG-17."""
+    """TURNS-31, TURNS-53, LOG-17."""
     await a_voice_call(runner, reply)
     runner.gateway.pause_request(1, "[sil", "ent]")
 
@@ -223,7 +223,7 @@ async def test_a_round_for_a_newer_hold_that_stops_him_or_ends_undecided_logs_th
 
 
 async def test_a_round_for_a_newer_hold_logs_no_line_for_the_older_hold_the_turn_already_decided(runner):
-    """TURNS-31, LOG-17."""
+    """TURNS-31, TURNS-53, LOG-17."""
     await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), deciding(STOP_SPEAKING_TOOL, "hold-2"))
     resumed = runner.gateway.pause_request(2, "Still ", "thinking.")
 
@@ -238,7 +238,7 @@ async def test_a_round_for_a_newer_hold_logs_no_line_for_the_older_hold_the_turn
 
 
 async def test_a_stop_the_app_refuses_because_no_such_hold_stands_decides_nothing_and_a_new_hold_gets_its_round(runner):
-    """LOG-17, TURNS-31."""
+    """TURNS-31, TURNS-61, LOG-17."""
     await a_voice_call(runner, completion("[silent]"), completion("[silent]"))
     refusal = StopSpeakingRefused(refused=StopSpeakingRefusal.NOT_INTERRUPTED)
     runner.app.hold_outcomes.append(ToolOutcome(refusal.model_dump_json(), is_error=True))
@@ -267,7 +267,7 @@ NOT_INTERRUPTED_REFUSALS = pytest.mark.parametrize(
 
 @NOT_INTERRUPTED_REFUSALS
 async def test_a_decision_for_a_hold_that_no_longer_stands_decides_nothing_and_he_is_told_so(runner, tool, refusal):
-    """TURNS-31, LOG-17."""
+    """TURNS-31, TURNS-62, LOG-17."""
     await a_voice_call(runner, deciding(tool), completion("[silent]"))
     runner.app.hold_outcomes.append(ToolOutcome(refusal.model_dump_json(), is_error=True))
 
@@ -282,7 +282,7 @@ async def test_a_decision_for_a_hold_that_no_longer_stands_decides_nothing_and_h
 async def test_a_turn_told_a_hold_whose_decision_the_app_voided_keeps_the_rest_of_its_reply_and_it_plays_after_the_hold(
     runner, tool, refusal
 ):
-    """TURNS-31, LOG-17."""
+    """TURNS-31, TURNS-62, LOG-17."""
     await a_voice_call(runner, deciding(tool), completion(TWO_SENTENCES))
     runner.app.hold_outcomes.append(ToolOutcome(refusal.model_dump_json(), is_error=True))
 
@@ -297,7 +297,7 @@ async def test_a_turn_told_a_hold_whose_decision_the_app_voided_keeps_the_rest_o
 
 
 async def test_a_stop_whose_call_failed_is_sent_again_by_a_later_read_and_decided_once(runner):
-    """TURNS-31, LOG-17."""
+    """TURNS-31, TURNS-53, TURNS-61, LOG-17."""
     await a_voice_call(runner, completion("[silent]"))
     runner.app.script(CALL, refuses_with_a_server_error)
 
@@ -312,7 +312,7 @@ async def test_a_stop_whose_call_failed_is_sent_again_by_a_later_read_and_decide
 
 
 async def test_a_hold_id_that_comes_again_in_a_new_window_generation_is_a_new_hold_that_is_decided(runner):
-    """TURNS-31, LOG-17."""
+    """TURNS-31, TURNS-53, LOG-17."""
     await a_voice_call(runner, completion("[silent]"), completion("[silent]"))
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
     assert await decided(runner) == ["dropped"]
@@ -326,7 +326,7 @@ async def test_a_hold_id_that_comes_again_in_a_new_window_generation_is_a_new_ho
 
 
 async def test_a_turn_told_a_hold_answers_the_lookup_that_it_decides_first_and_spends_no_lookup(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-52."""
     store = ScriptedStore()
     runner.remember_in(store)
     await a_voice_call(

@@ -135,7 +135,7 @@ async def test_the_round_is_asked_over_his_history_and_the_turns_tools_with_one_
 
 
 async def test_a_continue_lets_the_rest_play_and_his_unsent_sentences_follow(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-52."""
     await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion())
 
     assert await decided(runner) == ["continued"]
@@ -148,7 +148,7 @@ async def test_a_continue_lets_the_rest_play_and_his_unsent_sentences_follow(run
 
 
 async def test_a_stop_drops_the_unsent_sentences_and_tells_him_what_was_left_unsaid(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-52."""
     await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), deciding(STOP_SPEAKING_TOOL), completion())
 
     assert await decided(runner) == ["stopped"]
@@ -164,7 +164,7 @@ async def test_a_stop_drops_the_unsent_sentences_and_tells_him_what_was_left_uns
 
 @pytest.mark.parametrize("reply", [completion("[silent]"), BUDGET_SPENT], ids=["silent", "failed round"])
 async def test_a_round_that_makes_no_decision_stops_him_with_the_id_and_says_nothing(runner, reply):
-    """TURNS-31."""
+    """TURNS-31, TURNS-53."""
     await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), reply)
 
     assert await decided(runner) == ["dropped"]
@@ -270,7 +270,7 @@ async def test_a_hold_without_words_starts_no_round_until_it_has_words_or_its_re
 
 
 async def test_a_call_made_while_a_hold_stands_waits_and_goes_out_after_a_continue(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-54."""
     await calling_while_held(runner, deciding(CONTINUE_SPEAKING_TOOL), completion(), completion())
 
     await decided(runner)
@@ -283,7 +283,7 @@ async def test_a_call_made_while_a_hold_stands_waits_and_goes_out_after_a_contin
 async def test_a_call_made_while_a_hold_stands_goes_out_once_he_continues_though_the_window_still_states_the_hold(
     runner,
 ):
-    """TURNS-31."""
+    """TURNS-31, TURNS-54."""
     runner.app.hold_outcomes.append(ToolOutcome(json.dumps({"continued": True}), is_error=False))
     await calling_while_held(runner, deciding(CONTINUE_SPEAKING_TOOL), completion(), completion())
 
@@ -318,7 +318,7 @@ async def test_words_said_over_him_after_a_round_was_told_the_hold_are_told_once
 
 
 async def test_a_call_made_while_a_hold_stands_is_never_sent_after_a_stop_and_he_is_told_so(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-54."""
     await calling_while_held(runner, deciding(STOP_SPEAKING_TOOL), completion())
 
     await decided(runner)
@@ -336,7 +336,7 @@ async def test_a_call_made_while_a_hold_stands_is_never_sent_after_a_stop_and_he
 
 
 async def test_a_call_made_while_a_hold_stands_is_never_sent_after_a_round_that_decides_nothing(runner):
-    """TURNS-31."""
+    """TURNS-31, TURNS-54."""
     await calling_while_held(runner, completion("[silent]"))
 
     assert await decided(runner) == ["dropped"]
@@ -354,7 +354,7 @@ async def test_a_call_made_while_a_hold_stands_is_never_sent_after_a_round_that_
 async def test_a_call_already_sent_when_a_hold_cuts_the_speech_runs_to_its_answer_and_enters_with_it(
     runner, round_replies
 ):
-    """TURNS-31."""
+    """TURNS-31, TURNS-54."""
     holding_sentence_ends(runner)
     await a_voice_call(
         runner,
@@ -589,7 +589,7 @@ async def test_a_relayed_call_that_fails_beside_a_decision_that_fails_ends_the_r
 async def test_a_call_made_while_a_hold_stands_ends_the_turn_limit_exceeded_at_its_deadline_and_is_never_sent(
     runner, wordless
 ):
-    """TURNS-28, TURNS-31."""
+    """TURNS-28, TURNS-31, TURNS-54, TURNS-56."""
     await calling_while_held(runner, completion(), words=False, wordless=wordless)
     runner.clock.time += PERSONA_MAX_DURATION_SECONDS
     runner.sleeps.release.set()

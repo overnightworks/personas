@@ -47,7 +47,7 @@ async def answered_in_the_round(runner, *replies):
 
 
 async def test_a_round_that_replies_with_text_answers_instead_and_the_rest_follows_plain(runner):
-    """TURNS-27, TURNS-31, LOG-17, LOG-36."""
+    """TURNS-27, TURNS-31, TURNS-64, TURNS-66, TURNS-67, LOG-17, LOG-36."""
     await answered_in_the_round(runner, completion(ANSWER))
 
     assert await decided(runner) == ["answered"]
@@ -68,7 +68,7 @@ async def test_a_round_that_replies_with_text_answers_instead_and_the_rest_follo
 
 
 async def test_text_then_a_decision_call_in_one_reply_answers_instead_and_the_call_is_answered_decided(runner):
-    """TURNS-27, TURNS-31."""
+    """TURNS-27, TURNS-31, TURNS-65."""
     stopping = tool_round(tool_call("stop-call", STOP_SPEAKING_TOOL, {"id": HOLD_ID}), content=ANSWER_FIRST)
     await answered_in_the_round(runner, stopping, completion("[silent]"))
 
@@ -103,7 +103,7 @@ async def test_a_first_answer_sentence_the_app_refused_sends_no_further_one_and_
 
 
 async def test_a_first_answer_sentence_refused_as_stale_ends_the_hold_undecided_and_stops_him(runner):
-    """TURNS-27, TURNS-31."""
+    """TURNS-27, TURNS-31, TURNS-68, TURNS-69."""
     await refused_ends_the_hold_as_the_app_says(
         runner,
         lambda: answered_in_the_round(runner, completion(ANSWER)),
@@ -122,7 +122,7 @@ async def test_a_first_answer_sentence_refused_as_stale_ends_the_hold_undecided_
 async def test_a_first_answer_sentence_refused_as_not_interrupted_drops_nothing_and_the_new_hold_is_decided_first(
     runner, beside_parked_run, said
 ):
-    """TURNS-27, TURNS-31, TURNS-47, LOG-17."""
+    """TURNS-27, TURNS-31, TURNS-47, TURNS-62, TURNS-68, TURNS-69, TURNS-70, LOG-17."""
     runner.app.new_holds_before_decision.append((SECOND_HOLD, ("Bob", "no, wait")))
     if beside_parked_run:
         await calling_while_held(
@@ -193,7 +193,7 @@ async def test_a_turn_told_a_hold_whose_first_answer_sentence_failed_without_an_
 
 
 async def test_a_round_beside_his_parked_run_that_replies_with_text_cuts_the_run_and_answers_instead(runner):
-    """TURNS-27, TURNS-31, LOG-17."""
+    """TURNS-27, TURNS-31, TURNS-64, TURNS-65, LOG-17."""
     deciding_round = await calling_while_held(runner, completion(ANSWER), hold_round=True)
     await runner.gateway.until_requested(3)
     deciding_round.set()
@@ -210,7 +210,7 @@ async def test_a_round_beside_his_parked_run_that_replies_with_text_cuts_the_run
 
 
 async def test_text_then_a_decision_call_in_the_round_beside_his_parked_run_is_answered_decided(runner):
-    """TURNS-27, TURNS-31."""
+    """TURNS-27, TURNS-31, TURNS-65."""
     stopping = tool_round(tool_call("stop-call", STOP_SPEAKING_TOOL, {"id": HOLD_ID}), content=ANSWER_FIRST)
     deciding_round = await calling_while_held(runner, stopping, completion("[silent]"), hold_round=True)
     await runner.gateway.until_requested(3)
