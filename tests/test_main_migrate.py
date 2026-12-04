@@ -150,7 +150,8 @@ LINES_THE_RECORD_LACKS: Final = [
 def a_line_of_the_table(seq: int, speaker: str, text: str, *marks: bool, stamp: str | None) -> str:
     own, spoken, cut, act = (str(each).lower() for each in marks)
     return (
-        f"INSERT INTO lines VALUES ('agent','app','call','room','visit',{seq},'2026-11-02 10:00:00.5+00','{speaker}',"
+        f"INSERT INTO lines VALUES ('agent','app','call','room','visit',{seq},"  # noqa: S608 - test-chosen values
+        f"'2026-11-02 10:00:00.5+00','{speaker}',"
         f"'message','{text}',{own},{spoken},{cut},{act},{'NULL' if stamp is None else repr(stamp)},NULL,NULL,NULL)"
     )
 
