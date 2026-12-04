@@ -8,6 +8,8 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING, Final, cast
 
 from agents.member_outcomes import CallFailure, StatusFailure, Unreachable, UnusableAnswer, status_code
+from psycopg.errors import DeadlockDetected, SerializationFailure
+from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator, Iterator
@@ -166,3 +168,22 @@ def failure_reason(failure: CallFailure) -> str:
             return UNEXPECTED_STATUS_REASON
         return _jsonrpc_reason(failure.code) or failure.code
     return NETWORK_FAILURE_CODE
+
+
+_LOCK_CONFLICTS: Final = (DeadlockDetected, SerializationFailure)
+
+
+@contextmanager
+def as_store_failure() -> Generator[None]:
+    """A database error leaves as a code alone: a conflict the store ended itself and an outage are the store's, any
+    other is a defect."""
+    try:
+        yield
+    except OperationalError as error:
+        if isinstance(error.orig, _LOCK_CONFLICTS):
+            raise StoreUnavailable(STORE_CONFLICT_CODE) from None
+        raise StoreUnavailable(STORE_UNREACHABLE_CODE) from None
+    except InterfaceError:
+        raise StoreUnavailable(STORE_UNREACHABLE_CODE) from None
+    except SQLAlchemyError:
+        raise StoreDefect(STORE_DEFECT_CODE) from None
