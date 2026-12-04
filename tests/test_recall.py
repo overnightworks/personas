@@ -27,9 +27,7 @@ from personas.recall import (
     RECALL_DECLARATION,
     SCOPE_TEXT,
     SMALLEST_RESULT_BYTES,
-    Hit,
     line_search,
-    lookup_result,
     search_text,
     swept_before,
     text_refused_text,
@@ -44,15 +42,11 @@ from tests.support.history import (
     an_act,
     entry,
     history_holding,
+    result_of_lookup,
     said,
 )
 
 CLIENT = "mozart-client"
-
-
-def result_of_lookup(found, result_bytes):
-    """The result of a lookup that found the entries, the row id of each its position from one."""
-    return lookup_result([Hit(row, entry) for row, entry in enumerate(found, start=1)], result_bytes)
 
 
 LATER_TOLD = "2026-11-10T18:00:00Z"

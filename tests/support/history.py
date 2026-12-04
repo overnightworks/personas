@@ -29,6 +29,7 @@ from personas.entries import (
     Visit,
 )
 from personas.present import EMPTY_PRESENT, Present, taken_into
+from personas.recall import Hit, lookup_result
 from tests.support.logs import lines_of
 from tests.support.standings import active
 
@@ -254,6 +255,16 @@ def a_hold_decision(
 ) -> HoldDecisionSent:
     """A decision of a hold sent for him, by default a continue that the app took, with no line and no told changes."""
     return HoldDecisionSent(app, place, "hold-1", ending, None, outcome, LATER - timedelta(seconds=9), line, style)
+
+
+def hits_found(found) -> tuple[Hit, ...]:
+    """The hits of a search that found the entries, the row id of each its position from one."""
+    return tuple(Hit(row, entry) for row, entry in enumerate(found, start=1))
+
+
+def result_of_lookup(found, result_bytes: int):
+    """The result of a lookup that found the entries."""
+    return lookup_result(hits_found(found), result_bytes)
 
 
 def a_lookup(*, text="red fox", hits=(3, 5), refusal=None, place=TABLE, app=APP) -> LookupMade:

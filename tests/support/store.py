@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from personas.recall import Hit
+from tests.support.history import hits_found
 from tests.support.hopin import LIMIT_SECONDS
 
 if TYPE_CHECKING:
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
     from personas.entries import ToldEntry, WindowRead
     from personas.failures import StoreUnavailable
-    from personas.recall import EntrySearch
+    from personas.recall import EntrySearch, Hit
     from personas.sweep import Swept
 
 
@@ -59,7 +59,7 @@ class ScriptedStore:
         if self.search_failure is not None:
             self.on_search_failure()
             raise self.search_failure
-        return tuple(Hit(row, entry) for row, entry in enumerate(self.found, start=1))
+        return hits_found(self.found)
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
         raise AssertionError("a test about the loop swept")
