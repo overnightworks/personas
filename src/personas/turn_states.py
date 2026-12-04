@@ -12,11 +12,10 @@ from agents.member_outcomes import CallFailure
 from agents.turn import StopOutcome
 
 from personas.decision import (
-    TURN_CANCELLED_CODE,
     answers_unknown_tool,
-    statement_unanswered,
     sync_seat_ends,
     turn_end_state,
+    unanswered_request,
 )
 from personas.entries import TurnStateStated, Unanswered
 from personas.failures import failure_reason, task_is_being_cancelled, within_call_time
@@ -181,11 +180,11 @@ class TurnStates:
                 await self._renew_token()
                 refusal = await session.set_turn_state(statement)
         except asyncio.CancelledError:
-            self._kept(statement, Unanswered(TURN_CANCELLED_CODE))
+            self._kept(statement, unanswered_request(None, cut=True))
             raise
         except CallFailure as failure:
             lost = session is self._ended_session
-            self._kept(statement, statement_unanswered(failure, cut=lost or task_is_being_cancelled()))
+            self._kept(statement, unanswered_request(failure, cut=lost or task_is_being_cancelled()))
             if lost:
                 self._report(Event.TURN_STATE_LOST, None, None, None)
                 return False
