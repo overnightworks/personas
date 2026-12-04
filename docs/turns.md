@@ -328,6 +328,5 @@ An entry has its app and the time he took it (`at`), and is one of:
   while that is still due and `unavailable` does not stand. Where `unavailable` stands, the stop states nothing
   more, because no full pass went through since: `unavailable` is what the app holds. Stating `unavailable`
   stops at the first seat whose statement the app does not answer.
-- TURNS-108: With `[memory]` each statement a turn states is kept in the record as a `turn_state`: its arguments and the
-  app's refusal, or the code of its failure, none where the app took it; `cancelled` is the code of one cut by the end
-  of its session. A write retried keeps it once. Without `[memory]` nothing is kept.
+- TURNS-108: With `[memory]` each statement sent is kept as a `turn_state` with its arguments and the app's refusal or
+  failure code, once across write retries; without `[memory]` nothing is kept.
