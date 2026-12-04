@@ -5,11 +5,13 @@ from __future__ import annotations
 import secrets
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 from agents.member import PlaceRef, PlaceView, Spoken
 from agents.skills import Skill, SkillIdentity
 from agents.tools import ToolDeclaration
 
+from personas.decision import accepts_for
 from personas.entries import (
     ActDone,
     Answered,
@@ -211,6 +213,7 @@ def a_view(revision: int, *, awaits_you: bool = True) -> PlaceView:
 
 
 APP = "https://app.test/mcp"
+accepts_here = partial(accepts_for, app=APP)
 
 
 def said(

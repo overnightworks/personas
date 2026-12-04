@@ -61,7 +61,7 @@ class AppPlaces:
         """Sets the subject's standings and signals the change, as an app does once the state is visible."""
         self.standings[subject] = list(standings)
         for each in standings:
-            self.content.update([each.place.id, *([each.invitation.id] if each.invitation else [])])
+            self.content.update([each.invitation.id] if each.invitation else [])
         self._announce(Principal(iss=ISSUER, sub=subject), STANDING_URI)
 
     def speak(

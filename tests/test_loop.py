@@ -19,7 +19,6 @@ from mcp_types import INVALID_PARAMS
 from personas.config import load_config
 from personas.decision import (
     BACKOFF_CAP_SECONDS,
-    NETWORK_FAILURE_CODE,
     NO_FINAL_EVENT_REASON,
     RENEW_BEFORE_EXPIRY_SECONDS,
     SUSPENDED_RETRY_SECONDS,
@@ -27,7 +26,7 @@ from personas.decision import (
     accept_arguments,
     backoff_delay,
 )
-from personas.failures import TokenStatusFailure, leaves_of
+from personas.failures import NETWORK_FAILURE_CODE, TokenStatusFailure, leaves_of
 from personas.loop import AgentLoop, Boundaries
 from personas.reporting import Event
 from tests.support.fakes import (

@@ -11,7 +11,6 @@ Within the pure chain it imports ``entries`` and ``recall`` and is imported by `
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from http import HTTPStatus
@@ -61,7 +60,13 @@ from personas.entries import (
     SpeechOutcome,
     Unanswered,
 )
-from personas.failures import TokenStatusFailure, leaves_of
+from personas.failures import (
+    INVALID_PARAMS_REASON,
+    TokenStatusFailure,
+    failure_code,
+    failure_reason,
+    leaves_of,
+)
 from personas.recall import RECALL_TOOL
 from personas.secret import Secret
 
@@ -97,7 +102,6 @@ RESERVED_TOOLS: Final = frozenset(
 and the statement of his turns at a place."""
 RENEW_BEFORE_EXPIRY_SECONDS: Final = 60.0
 """A token is renewed once this little of its lifetime remains, so no call carries an expired one."""
-NETWORK_FAILURE_CODE: Final = "network"
 NO_TURNS_CODE: Final = "no_turns"
 """The reason an invitation is left out: the loop has no way to take turns at the place."""
 BACKOFF_BASE_SECONDS: Final = 1.0
@@ -143,12 +147,21 @@ class Accept:
 
 
 @dataclass(frozen=True)
+class AppPlace:
+    """One of an agent's places, whichever of his apps it is in."""
+
+    app: str
+    place: PlaceRef
+
+
+@dataclass(frozen=True)
 class Decline:
     """The decline the loop performs of one invitation: the library's reason for a runner that takes no more places."""
 
     place: PlaceRef
     invitation_id: str
     epoch: int
+    held: AppPlace
     reason: DeclineInvitationReason = DeclineInvitationReason.BUSY
 
 
@@ -213,19 +226,26 @@ def active_places(standings: tuple[Standing, ...]) -> frozenset[PlaceRef]:
     return frozenset(standing.place for standing in standings if standing.state is StandingState.ACTIVE)
 
 
-def _busy(standings: tuple[Standing, ...], standing: Standing, memory: Memory, *, held_elsewhere: bool) -> bool:
-    """A call invitation while the agent holds an active place other than the invited one, in this app or, as
-    ``held_elsewhere`` says, in another, or while an earlier call invitation of this read is the one to accept; a table
-    or tool reached from the call is not a call place and stays accepted."""
+def _holding(
+    standings: tuple[Standing, ...], standing: Standing, memory: Memory, *, app: str, held_elsewhere: AppPlace | None
+) -> AppPlace | None:
+    """The place that makes a call invitation busy: an active place other than the invited one, in this app (``app``)
+    or, as ``held_elsewhere`` says, in another, or the call of an earlier invitation of this read, which is the one to
+    accept; a table or tool reached from the call is not a call place and stays accepted."""
     if not _is_call(standing):
-        return False
-    if held_elsewhere or any(place != standing.place for place in active_places(standings)):
-        return True
+        return None
+    if held_elsewhere is not None:
+        return held_elsewhere
+    held = next((place for place in active_places(standings) if place != standing.place), None)
+    if held is not None:
+        return AppPlace(app, held)
     first = next(
         (other for other, invitation in _invited(standings) if _is_call(other) and invitation.id not in memory.stale),
         None,
     )
-    return first is not None and first.place != standing.place
+    if first is not None and first.place != standing.place:
+        return AppPlace(app, first.place)
+    return None
 
 
 def _accepted(standing: Standing, *, takes_turns: bool) -> bool:
@@ -250,7 +270,8 @@ def accepts_for(
     memory: Memory,
     *,
     takes_turns: bool,
-    held_elsewhere: bool = False,
+    app: str,
+    held_elsewhere: AppPlace | None = None,
     figure: FigureRef | None = None,
     voices: tuple[VoiceName, ...] = (),
     room: HttpsFileRef | None = None,
@@ -259,25 +280,25 @@ def accepts_for(
     take turns, for each other invited place, whether or not it serves a view yet: a seated agent that cannot act
     leaves the place waiting. Every accept brings the agent's figure and room and, in his order, the names of his
     voices, if he has them. At most one call is accepted, the first the standing lists; the others are declined busy, as
-    is every call while ``held_elsewhere`` says the agent holds an active place in another app."""
+    is every call while ``held_elsewhere`` names an active place the agent holds in another app; ``app`` is this one."""
     return tuple(
         Accept(standing.place, invitation.id, invitation.epoch, figure, voices, room)
         for standing, invitation in _invited(standings)
         if _accepted(standing, takes_turns=takes_turns)
         and invitation.id not in memory.stale
-        and not _busy(standings, standing, memory, held_elsewhere=held_elsewhere)
+        and _holding(standings, standing, memory, app=app, held_elsewhere=held_elsewhere) is None
     )
 
 
 def declines_for(
-    standings: tuple[Standing, ...], memory: Memory, *, held_elsewhere: bool = False
+    standings: tuple[Standing, ...], memory: Memory, *, app: str, held_elsewhere: AppPlace | None = None
 ) -> tuple[Decline, ...]:
-    """One decline for each invitation to a call while the agent holds an active place that was not handled yet: the
-    inviter learns he is busy and invites again once the agent is free."""
+    """One decline for each invitation to a call while the agent holds an active place that was not handled yet, with
+    the place that holds him: the inviter learns he is busy and invites again once the agent is free."""
     return tuple(
-        Decline(standing.place, invitation.id, invitation.epoch)
+        Decline(standing.place, invitation.id, invitation.epoch, held)
         for standing, invitation in _invited(standings)
-        if _busy(standings, standing, memory, held_elsewhere=held_elsewhere)
+        if (held := _holding(standings, standing, memory, app=app, held_elsewhere=held_elsewhere)) is not None
         and invitation.id not in memory.declined | memory.stale
     )
 
@@ -354,60 +375,6 @@ def budget_pause(refusals: int, cap_seconds: float) -> float:
     """The wait before his next turn after the ``refusals``-th turn in a row the gateway refused for a spent budget
     (from one): doubling from the backoff base up to ``cap_seconds``."""
     return _doubling_wait(refusals, cap_seconds)
-
-
-def failure_code(failure: CallFailure) -> str:
-    """The code a failure logs: the HTTP status of a server error, the code of an unusable answer, else a fixed word
-    for the network."""
-    if isinstance(failure, StatusFailure):
-        return status_code(failure.status)
-    if isinstance(failure, UnusableAnswer):
-        return failure.code
-    return NETWORK_FAILURE_CODE
-
-
-INVALID_PARAMS_REASON: Final = "invalid_params"
-"""The reason of a JSON-RPC invalid-params error, which an app also answers to a tool it does not serve."""
-_JSONRPC_ERROR_REASONS: Final = {
-    -32700: "parse_error",
-    -32600: "invalid_request",
-    -32601: "method_not_found",
-    -32602: INVALID_PARAMS_REASON,
-    -32603: "internal_error",
-}
-_MEDIA_TYPE_REASONS: Final = {"application/json": "json", "text/html": "html", "text/plain": "plain_text"}
-_JSONRPC_CODE: Final = re.compile(r"jsonrpc_(-?\d+)")
-NO_ANSWER_REASON: Final = "no_answer"
-"""The reason of an error status that carried neither a JSON-RPC error nor a media type."""
-OTHER_JSONRPC_REASON: Final = "other_jsonrpc_error"
-OTHER_MEDIA_TYPE_REASON: Final = "other_media_type"
-"""The one word of every media type no reason names: an app's content type is no closed set."""
-UNEXPECTED_STATUS_REASON: Final = "unexpected_status"
-"""The reason of a redirect, which no call expects."""
-
-
-def _jsonrpc_reason(code: str) -> str | None:
-    matched = _JSONRPC_CODE.fullmatch(code)
-    return None if matched is None else _JSONRPC_ERROR_REASONS.get(int(matched[1]), OTHER_JSONRPC_REASON)
-
-
-def _answer_reason(answer: str | None) -> str:
-    """The reason an error status's answer gives: the JSON-RPC error by name, a known media type by name, else a
-    fixed word; an app's own value never reaches the line."""
-    if answer is None:
-        return NO_ANSWER_REASON
-    return _jsonrpc_reason(answer) or _MEDIA_TYPE_REASONS.get(answer, OTHER_MEDIA_TYPE_REASON)
-
-
-def failure_reason(failure: CallFailure) -> str:
-    """The closed reason a failure logs; its status and failed method are logged beside it."""
-    if isinstance(failure, StatusFailure):
-        return _answer_reason(failure.answer)
-    if isinstance(failure, UnusableAnswer):
-        if failure.code.startswith("http_"):
-            return UNEXPECTED_STATUS_REASON
-        return _jsonrpc_reason(failure.code) or failure.code
-    return NETWORK_FAILURE_CODE
 
 
 def error_reason(error: BaseException) -> str:
@@ -778,14 +745,6 @@ def turn_call_bound(bounds: Iterable[int]) -> int | None:
 def call_within_bound(made: int, bound: int) -> bool:
     """Whether an app whose bound is ``bound`` takes one more call after ``made``."""
     return made < bound
-
-
-@dataclass(frozen=True)
-class AppPlace:
-    """One of an agent's places, whichever of his apps it is in."""
-
-    app: str
-    place: PlaceRef
 
 
 def round_seconds(remaining: float) -> int:

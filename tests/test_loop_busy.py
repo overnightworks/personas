@@ -15,11 +15,11 @@ from agents.member import (
 from agents.member_outcomes import UnrecognisedRefusal
 from agents.tools import ToolOutcome
 
-from personas.decision import Decline, decline_arguments
+from personas.decision import AppPlace, Decline, decline_arguments
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import PLACE_ID
-from tests.support.fakes import read_of
+from tests.support.fakes import app_target, read_of
 from tests.support.hopin import PLAY_TOOL, FakeApp
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited
@@ -30,7 +30,7 @@ OTHER_CALL_ID = "room-at-the-other-app"
 
 
 async def test_a_call_invitation_at_one_app_is_declined_busy_while_a_call_is_active_at_another(runner, other):
-    """TURNS-1"""
+    """TURNS-1, LOG-41"""
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.start()
     await runner.app.until_standing_read(1)
@@ -40,6 +40,8 @@ async def test_a_call_invitation_at_one_app_is_declined_busy_while_a_call_is_act
 
     assert [(each.place.id, each.reason) for each in other.declined] == [(OTHER_CALL_ID, DeclineInvitationReason.BUSY)]
     assert other.accepted == []
+    (declined,) = runner.reports.changes_of(Event.INVITATION_DECLINED)
+    assert declined.held == AppPlace(runner.app_url, PlaceRef(kind="call", id=PLACE_ID))
 
 
 async def test_a_call_invitation_while_a_place_is_active_is_declined_once_and_not_accepted(scenario):
@@ -49,7 +51,8 @@ async def test_a_call_invitation_while_a_place_is_active_is_declined_once_and_no
 
     await run.play()
 
-    assert run.session.declined == [decline_arguments(Decline(PlaceRef(kind="call", id="room-7"), "inv-3", 2))]
+    held = AppPlace(app_target().mcp_url, PlaceRef(kind="call", id="room-1"))
+    assert run.session.declined == [decline_arguments(Decline(PlaceRef(kind="call", id="room-7"), "inv-3", 2, held))]
     assert run.session.accepted == []
     assert [event for event, _ in run.reports.reported()].count(Event.INVITATION_DECLINED) == 1
 
@@ -129,7 +132,7 @@ async def test_no_decline_is_sent_to_an_app_that_lists_no_tool_to_decline_with(r
     ],
 )
 async def test_a_decline_the_app_refuses_is_logged_as_refused_and_not_sent_again(runner, other, answer, reason):
-    """TURNS-1"""
+    """TURNS-1, LOG-11"""
     other.decline_outcomes = [ToolOutcome(answer, is_error=True)]
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.start()

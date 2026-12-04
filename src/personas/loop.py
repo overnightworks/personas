@@ -16,7 +16,6 @@ from logline import StepTimer, unit_trace
 
 from personas.admission import Admitted
 from personas.decision import (
-    NETWORK_FAILURE_CODE,
     NO_TOKEN,
     NO_TURNS_CODE,
     SUSPENDED_RETRY_SECONDS,
@@ -39,8 +38,6 @@ from personas.decision import (
     decisive_failure,
     decline_arguments,
     declines_for,
-    failure_code,
-    failure_reason,
     forget_gone,
     is_defect,
     is_voice_app,
@@ -59,7 +56,7 @@ from personas.decision import (
 )
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines
-from personas.failures import leaves_of, raise_if_cancelled
+from personas.failures import NETWORK_FAILURE_CODE, failure_code, failure_reason, leaves_of, raise_if_cancelled
 from personas.remembering import LineStore, Remembering
 from personas.reporting import (
     LOG,
@@ -381,11 +378,12 @@ class AgentLoop:
             self._report(Event.INVITATION_LEFT_OUT, NO_TURNS_CODE, place_kind=standing.place.kind)
         # No await between reading what is held elsewhere and claiming the places to accept: another app's loop that
         # decides meanwhile sees them held and declines its own invitations.
-        held_elsewhere = self._mind.holds_active_place_elsewhere(self._app.mcp_url)
+        held_elsewhere = self._mind.active_place_elsewhere(self._app.mcp_url)
         accepts = accepts_for(
             standings,
             self._memory,
             takes_turns=takes_turns,
+            app=self._app.mcp_url,
             held_elsewhere=held_elsewhere,
             figure=self._agent.figure,
             room=self._agent.room,
@@ -394,7 +392,7 @@ class AgentLoop:
         unjoined = frozenset(accept.place for accept in accepts)
         self._mind.claim_places(self._app.mcp_url, unjoined)
         try:
-            for decline in declines_for(standings, self._memory, held_elsewhere=held_elsewhere):
+            for decline in declines_for(standings, self._memory, app=self._app.mcp_url, held_elsewhere=held_elsewhere):
                 await self._decline(session, decline)
             for accept in accepts:
                 await self._renew_token()
@@ -417,7 +415,9 @@ class AgentLoop:
         if isinstance(answer, DeclineInvitationRefusal | UnrecognisedRefusal):
             self._report(Event.DECLINE_REFUSED, answer.value, place_kind=decline.place.kind)
         elif answer is Delivery.SENT:
-            self._report(Event.INVITATION_DECLINED, decline.reason.value, place_kind=decline.place.kind)
+            self._report(
+                Event.INVITATION_DECLINED, decline.reason.value, place_kind=decline.place.kind, held=decline.held
+            )
 
     async def _read_windows(self, session: MemberSession, standings: tuple[Standing, ...], began: float) -> bool:
         """Reads the active window places' windows, a turn of his running or not, and takes their lines in. ``began`` is
@@ -766,6 +766,7 @@ class AgentLoop:
         failure: CallFailure | None = None,
         *,
         place_kind: str | None = None,
+        held: AppPlace | None = None,
         model: str | None = None,
         sentence_count: int | None = None,
         hold_id: str | None = None,
@@ -777,6 +778,7 @@ class AgentLoop:
                 (app or self._app).mcp_url,
                 code,
                 place_kind=place_kind,
+                held=held,
                 model=model,
                 failure=failure,
                 sentences=sentence_count,

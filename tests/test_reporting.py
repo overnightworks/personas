@@ -6,12 +6,13 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+from agents.member import PlaceRef
 from agents.member_outcomes import StatusFailure, Unreachable
 from agents.turn import FailureCode, RejectionCode, TurnUsage
 from logline import Outcome
 from logline.testing import configured
 
-from personas.decision import TurnEnding
+from personas.decision import AppPlace, TurnEnding
 from personas.entries import InputSizes
 from personas.reporting import Event, StateChange, log_state_change, start_turn_tally
 
@@ -54,9 +55,20 @@ def of(event: Event, code: str | None = None, **fields: object) -> StateChange:
             id="left out",
         ),
         pytest.param(
-            of(Event.INVITATION_DECLINED, "busy", place_kind="call"),
+            of(
+                Event.INVITATION_DECLINED,
+                "busy",
+                place_kind="call",
+                held=AppPlace("https://held.test/mcp", PlaceRef(kind="table", id="table-1")),
+            ),
             "invitation.declined",
-            {"reason": "busy", "place_kind": "call"},
+            {
+                "reason": "busy",
+                "place_kind": "call",
+                "held_app_id": "held.test",
+                "held_place_kind": "table",
+                "held_place_id": "table-1",
+            },
             id="declined",
         ),
         pytest.param(
@@ -107,7 +119,7 @@ def of(event: Event, code: str | None = None, **fields: object) -> StateChange:
     ],
 )
 def test_a_change_is_one_literal_event_with_ids_the_host_of_the_app_and_closed_codes(written, change, event, fields):
-    """LOG-2, LOG-6, LOG-7, LOG-8, LOG-9, LOG-10, LOG-11, LOG-15, LOG-16, LOG-19, LOG-20, LOG-36."""
+    """LOG-2, LOG-6, LOG-7, LOG-8, LOG-9, LOG-10, LOG-11, LOG-41, LOG-15, LOG-16, LOG-19, LOG-20, LOG-36."""
     line = written(change)
 
     assert line["event"] == event
