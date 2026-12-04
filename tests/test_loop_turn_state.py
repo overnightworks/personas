@@ -710,3 +710,17 @@ async def test_a_defect_in_a_stops_statement_still_writes_the_turn_the_stop_cut(
     assert [leaf for leaf in leaves_of(ended_as) if leaf is defect] == [defect]
     kept = runner.histories.turns[runner.config.agents[0].client_id]
     assert [due.place for due in kept.due] == [CALL_PLACE]
+
+
+async def test_a_defect_the_stops_statement_raises_ends_the_runner_loud(runner):
+    """TURNS-112."""
+    defect = ValueError("a defect")
+    runner.open_session = opener_whose_request_raises("set_turn_state", defect, after=2)
+    await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
+    await runner.app.until_turn_states(1)
+    gated(runner)
+
+    runner.task.cancel()
+    ended_as = await ended_by(runner.task)
+
+    assert [leaf for leaf in leaves_of(ended_as) if leaf is defect] == [defect]
