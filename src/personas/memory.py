@@ -438,8 +438,7 @@ class PostgresLineStore(_PostgresStore):
         """Keeps the window's lines above its place's read-through mark that no history took as rows of the record
         without an ordinal and moves the mark past all of them, or raises ``StoreUnavailable`` or ``StoreDefect`` with
         a code. The lines go ``LINES_PER_KEEP`` at a time, each batch in its own transaction that moves the mark, so a
-        failed keep keeps the batches before it, and a batch leaves out the lines the record holds, so no retry keeps
-        one twice."""
+        failed keep keeps the batches before it, and a batch leaves out the lines the record holds."""
         place = {
             "client_id": read.client_id,
             "app": read.app,
@@ -465,10 +464,9 @@ class PostgresLineStore(_PostgresStore):
             past = lines_past(window, mark)
             if not past:
                 return False
-            held = await _held_line_seqs(connection, place, window.generation, past)
-            pending = untold_lines(read, past, held)
+            pending = untold_lines(read, past, await _held_line_seqs(connection, place, window.generation, past))
             batch = pending[:LINES_PER_KEEP]
-            rows = untold_line_rows(read, window.generation, batch, held)
+            rows = untold_line_rows(read, window.generation, batch)
             ids = await people_ids(connection, read.client_id, (row.stamp for row in rows))
             for rows_of_statement in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
                 await connection.execute(
