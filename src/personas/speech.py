@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Literal, NamedTuple, cast
 
@@ -38,7 +38,7 @@ class Sentence:
     bound: float
     allowed: float
     """The seconds the bound was given for, which a going on gives the sentence again."""
-    derived_from: DerivedFrom = None
+    derived_from: DerivedFrom = field(default=None, repr=False)
     """Whose words and views the request that yielded the sentence held, which the entry of its saying keeps."""
 
 

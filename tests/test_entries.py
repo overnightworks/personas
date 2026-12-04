@@ -39,6 +39,7 @@ from personas.entries import (
     told_outcome,
     view_taken,
 )
+from personas.speech import Sentence, SpeechRecord
 from personas.stored import (
     KIND_OF_ENTRY,
     KIND_OF_UNTOLD,
@@ -552,8 +553,10 @@ def test_a_read_keeps_the_lines_above_the_marks_seq_in_the_same_visit_and_all_of
         lambda secret: view_taken(ViewSeen(APP, TABLE, a_view_of(secret), LATER), "morning", (party(secret),)),
         lambda secret: record_rows(0, (replace(said(1, "hello"), stamp=a_stamp(secret)),))[0],
         lambda secret: WindowRead("agent", APP, TABLE, window_of(line(1, "x", by=party(secret))), LATER),
+        lambda secret: Sentence("hello", 1.0, 1.0, (party(secret).principal,)),
+        lambda secret: SpeechRecord(unsent=(Sentence("hello", 1.0, 1.0, (party(secret).principal,)),)),
     ],
-    ids=["stamp", "line", "view", "record row", "window read"],
+    ids=["stamp", "line", "view", "record row", "window read", "sentence", "speech record"],
 )
 def test_no_account_of_a_stamp_shows_in_the_repr_of_what_holds_it(built):
     secret = secrets.token_hex(8)
