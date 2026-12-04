@@ -162,10 +162,10 @@ restart, is kept by the read itself, as a row of the record with no ordinal, and
 history's first entry. A read of a window keeps only the lines past the place's read-through mark, so neither a
 sweep nor an erase brings back a line the app still holds, and a new visit, which the window's generation names,
 keeps its whole window; a place's keeps run one after another under its advisory lock, so two pods keeping one
-place never deadlock on its mark and the `people` rows. A place with no mark keeps of its visit only the lines the
-record does not hold. A keep takes a window in bounded batches, each its own transaction under
-`write_seconds` that moves the mark past its lines, so a keep that fails or times out keeps the batches before it and
-the next read goes on from the mark. Without `[memory]` no sweep runs, so what was kept before stays until
+place never deadlock on its mark and the `people` rows. A keep takes a window in bounded batches, each its own
+transaction under `write_seconds` that moves the mark past its lines, so a keep that fails or times out keeps the
+batches before it and the next read goes on from the mark; each batch leaves out the lines the record already holds, so
+a place with no mark keeps of its visit only the lines the record does not hold. Without `[memory]` no sweep runs, so what was kept before stays until
 `memory erase`. No picture byte is kept anywhere.
 
 A line, and a view revision, is kept with who was there as the app gave it: who spoke, whom it reached, who

@@ -366,14 +366,15 @@ def a_window_of_lines_in_rooms_of_six(lines: int) -> tuple[PlaceEntry, ...]:
     return tuple(a_line_in_a_room_of_six(seq) for seq in range(1, lines + 1))
 
 
-async def test_a_first_keep_of_the_largest_window_an_app_serves_lands_with_the_mark_at_its_last_line(store, database):
-    largest_window = 2600
-    window = a_window_of_lines_in_rooms_of_six(largest_window)
+async def test_a_place_with_no_mark_keeps_no_line_the_record_holds_past_its_first_batch(store, histories, database):
+    told_past_the_first_batch = LINES_PER_KEEP + 1
+    await recorded(histories, a_line_of(told_past_the_first_batch, "Told"))
 
-    await store.keep(a_read_in(a_visit(VISIT), *window))
+    await store.keep(a_read_in(a_visit(VISIT), *(line(seq, f"line {seq}") for seq in range(1, LINES_PER_KEEP + 6))))
 
-    assert len(kept_lines(database, "seq")) == largest_window
-    assert kept_marks(database, "generation, seq") == [(VISIT, largest_window)]
+    seqs = [seq for seq, _ in kept_lines(database, "seq, ordinal")]
+    assert sorted(seqs) == list(range(1, LINES_PER_KEEP + 6))
+    assert (told_past_the_first_batch, 0) in kept_lines(database, "seq, ordinal")
 
 
 async def test_a_keep_that_fails_after_its_first_batch_keeps_that_batch_and_the_next_read_goes_on_from_the_mark(
