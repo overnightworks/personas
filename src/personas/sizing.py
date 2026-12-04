@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from agents.tools import HandTool, ToolOutcome
 from agents.turn import ToolRound, TurnMessage, TurnRole
 
 from personas.entries import InputSizes, message_bytes, picture_bytes, told_bytes
-from personas.present import loaded_by
+from personas.present import AnswerTool, loaded_by
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
@@ -16,7 +15,7 @@ if TYPE_CHECKING:
     from agents.tools import ToolDeclaration
     from agents.turn import JsonObject, Principal
 
-    from personas.present import Told
+    from personas.present import Told, ToolAnswer
 
 _MODEL_FACING: Final = {"name", "description", "parameters"}
 _RESULT_ROLE: Final = "tool"
@@ -61,17 +60,17 @@ class Sizing:
         """The bytes of the turn's own span of the history, which the messages the runner adds after it do not weigh."""
         self._own_span = sum(map(_message_bytes, told.own_span_messages))
 
-    def measuring(self, tool: HandTool) -> HandTool:
+    def measuring(self, tool: AnswerTool) -> AnswerTool:
         """The tool with a handler that counts the result it returns."""
 
-        async def handler(principal: Principal, arguments: JsonObject) -> ToolOutcome:
-            outcome = await tool.handler(principal, arguments)
-            self._loaded += sum(self._declared[name] for name in outcome.loads)
-            self._results += message_bytes(_RESULT_ROLE, outcome.content)
-            self._images += picture_bytes(outcome.image)
-            return outcome
+        async def handler(principal: Principal, arguments: JsonObject) -> ToolAnswer:
+            answer = await tool.handler(principal, arguments)
+            self._loaded += sum(self._declared[name] for name in answer.loads)
+            self._results += message_bytes(_RESULT_ROLE, answer.content)
+            self._images += picture_bytes(answer.image)
+            return answer
 
-        return HandTool(tool.declaration, handler)
+        return AnswerTool(tool.declaration, handler)
 
     def sizes(self) -> InputSizes | None:
         """The weights, or none while the request is not built."""

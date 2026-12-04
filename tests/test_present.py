@@ -51,6 +51,7 @@ from tests.support.history import (
     TABLE,
     a_sentence,
     a_view,
+    a_view_seen,
     an_act,
     history_holding,
     message_texts,
@@ -486,11 +487,6 @@ def an_own_line(seq: int, text: str = "mine") -> KeptLine:
     return KeptLine(MORNING, seq, LATER, "Mozart", "message", text, own=True, spoken=False, cut=False, act=False)
 
 
-def a_view_seen(revision: int, *, size: int | None = None) -> ViewSeen:
-    state = {"hand": "x" * size} if size is not None else {"hand": secrets.token_hex(4)}
-    return ViewSeen(APP, TABLE, PlaceView(revision=revision, awaits_you=False, state=state), LATER)
-
-
 def taking(history: History, *entries, size_bytes: int = ROOMY_BYTES) -> History:
     return history_after(history, entries, size_bytes)
 
@@ -616,7 +612,7 @@ def test_what_arrived_when_the_bound_leaves_only_the_newest_entry_taken_during_t
 
 
 def told_held(arrived: Arrived) -> dict:
-    return json.loads(held_told(arrived))
+    return json.loads(held_told(arrived).content)
 
 
 def test_a_held_call_is_told_it_was_not_sent_and_every_arrived_entry_his_own_act_too():
@@ -637,7 +633,7 @@ def test_a_held_text_whose_arrivals_pass_the_event_bound_tells_the_newest_that_f
     third = MAX_EVENT_BYTES // 3 + 1
     views = tuple(a_view_seen(each, size=third) for each in (1, 2, 3))
 
-    text = held_told(Arrived(views, older_dropped=False))
+    text = held_told(Arrived(views, older_dropped=False)).content
 
     told_text = json.loads(text)
     assert len(text.encode()) <= MAX_EVENT_BYTES
@@ -646,7 +642,7 @@ def test_a_held_text_whose_arrivals_pass_the_event_bound_tells_the_newest_that_f
 
 
 def test_an_arrival_that_alone_passes_the_event_bound_is_left_out_and_older_dropped_is_said():
-    text = held_told(Arrived((a_view_seen(1, size=MAX_EVENT_BYTES),), older_dropped=False))
+    text = held_told(Arrived((a_view_seen(1, size=MAX_EVENT_BYTES),), older_dropped=False)).content
 
     assert json.loads(text) == {"sent": False, "arrived": {"older_dropped": True, "entries": []}}
 

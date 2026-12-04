@@ -69,10 +69,13 @@ flowchart LR
   session of its own, and puts the rest into the record.
 - **The model gate** (`model_gate.py`) is the one place the model is reached: it builds each request from the persona
   and a `Told` and runs it on a backend of its own, for a turn and for the round beside a hold, so no other module holds
-  a backend, a `Turn` or a `TurnRequest`. A `Told` (`present.py`) is what a request tells after the persona: the
-  rendered messages, the parts of people's words they hold, each with its stamp, and where the turn's own span ends.
-  Only `present.told` builds one, from the history, the turn and the runner's own message records (`entries.py`: that
-  he went on, the standing of a hold with what was said over him as parts, the skills he read and the tools he loaded).
+  a backend, a `Turn`, a `TurnRequest`, a `HandTool` or a `ToolOutcome`. A `Told` (`present.py`) is what a request
+  tells after the persona: the rendered messages, the parts of people's words they hold, each with its stamp, and where
+  the turn's own span ends. Only `present.told` builds one, from the history, the turn and the runner's own message
+  records (`entries.py`: that he went on, the standing of a hold with what was said over him as parts, the skills he
+  read and the tools he loaded). A tool answers with a `ToolAnswer` (`present.py`) in the same way: its content, and
+  the parts of people's words it holds with their stamps (what was said over him, the entries a held call tells, a
+  lookup's hits); only the builders of `present.py` make one and the gate renders it as the backend's outcome.
 - **A sender** (`voice.py`) is a task of the loop's serving group at each place where a turn spoke, on the loop's
   session: it sends the record's unsent sentences to `speak`, one request at a time, also after the turn, and
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
@@ -235,9 +238,10 @@ whose `import-contract` rule holds the import direction to the layers contract u
 contract `core-imports-no-adapter` there, and keeps the model's backend behind the gate through four `protected`
 contracts there (`agents.backend.gateway`, `agents.agent_file`, `agents.config`, `agents.voice.reply`), each with its
 allowed importers; the structure test `tests/test_model_gate.py` seals what no import contract sees, that only
-`present.py` builds a `Told` and only `model_gate.py` a `Turn` or a `TurnRequest`; its `adapter-import` rule applies that contract to core unit tests and the
-support modules they import, and its `integration-marker` rule has every other test that reaches an adapter carry
-the `integration` mark.
+`present.py` builds a `Told` and only `model_gate.py` a `Turn`, a `TurnRequest`, a `HandTool` or a `ToolOutcome`; it
+finds constructors by call name, a tripwire for cooperative agents whose boundary is the import contracts; its
+`adapter-import` rule applies that contract to core unit tests and the support modules they import, and its
+`integration-marker` rule has every other test that reaches an adapter carry the `integration` mark.
 
 **Errors.** A failure that could corrupt the history, the store or ownership ends the runner loud. A refusal
 by the realm or an app suspends that loop, a network failure backs it off, and a store outage is logged

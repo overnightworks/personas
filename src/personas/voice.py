@@ -12,7 +12,6 @@ from agents.backend import TurnStopKind, TurnStopped
 from agents.floor import HoldEnding
 from agents.member import SpeakRefusal, Spoken, Written
 from agents.member_outcomes import CallFailure
-from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 from agents.turn_events import FinalEvent, ToolCallEvent
 from agents.voice import StayedSilent
@@ -30,6 +29,7 @@ from personas.holds import (
     STYLE_ARGUMENT,
     dropping,
 )
+from personas.present import told_answer, told_refusal
 from personas.reporting import Event, failure_event
 from personas.speech import Answered, DropReason, NotDecided, answered_as, bound_reached, hold_ended_as
 from personas.task_record import (
@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from personas.config import AppTarget
     from personas.holds import HoldInbox, TurnHold
     from personas.mind import Mind
+    from personas.present import ToolAnswer
     from personas.reporting import LoopReport, TurnTally
     from personas.speech import Held, Sentence
     from personas.turn_bound import TurnBound
@@ -68,15 +69,15 @@ def _is_text(value: object) -> bool:
     return isinstance(value, str) and bool(value)
 
 
-def _line_told(ended: HoldEnding | NotDecided) -> ToolOutcome:
+def _line_told(ended: HoldEnding | NotDecided) -> ToolAnswer:
     """What his short line's call is told once the hold ended as ``ended``, other than as stale."""
     match ended:
         case HoldEnding.SAID_THEN_CONTINUED:
-            return ToolOutcome(CONTINUED_TEXT, is_error=False)
+            return told_answer(CONTINUED_TEXT)
         case NotDecided.GONE:
-            return ToolOutcome(GONE_TEXT, is_error=False)
+            return told_answer(GONE_TEXT)
         case _:
-            return ToolOutcome(APP_FAILED_TEXT, is_error=True)
+            return told_refusal(APP_FAILED_TEXT)
 
 
 @dataclass(frozen=True)
@@ -101,7 +102,7 @@ class Voicing:
         told: TurnHold | None,
         decided: Callable[[Held, HoldEnding], None],
         ended_undecided: Callable[[Held], Awaitable[HoldEnding | NotDecided | None]],
-        retold: Callable[[TurnHold], Awaitable[ToolOutcome]],
+        retold: Callable[[TurnHold], Awaitable[ToolAnswer]],
     ) -> tuple[Speaking, Answering]:
         """One spoken turn's speech and its answer instead of a hold of his."""
         speaking = Speaking(
@@ -132,7 +133,7 @@ class Answering:
         told: TurnHold | None,
         decided: Callable[[Held, HoldEnding], None],
         ended_undecided: Callable[[Held], Awaitable[HoldEnding | NotDecided | None]],
-        retold: Callable[[TurnHold], Awaitable[ToolOutcome]],
+        retold: Callable[[TurnHold], Awaitable[ToolAnswer]],
     ) -> None:
         self._told = told
         self._sessions = loop.sessions
@@ -195,20 +196,20 @@ class Answering:
             self._inbox.answer_refused()
         return ended
 
-    async def line_decided(self, told: TurnHold, arguments: JsonObject) -> ToolOutcome:
+    async def line_decided(self, told: TurnHold, arguments: JsonObject) -> ToolAnswer:
         """His ``continue_speaking`` of the hold ``told`` with a ``line`` and maybe a ``style``: the line says at once,
         in that style, what the call tells him, which for a line told too few changes is what was said since; a line or
         style that is no non-empty string, or a style without a line, decides nothing. The hold the turn was told is
         decided for the turn's calls."""
         line, style = arguments.get(LINE_ARGUMENT), arguments.get(STYLE_ARGUMENT)
         if LINE_ARGUMENT in arguments and not _is_text(line):
-            return ToolOutcome(_LINE_TEXT, is_error=True)
+            return told_refusal(_LINE_TEXT)
         if STYLE_ARGUMENT in arguments and not _is_text(style):
-            return ToolOutcome(_STYLE_TEXT, is_error=True)
+            return told_refusal(_STYLE_TEXT)
         if not isinstance(line, str):
-            return ToolOutcome(_STYLE_ALONE_TEXT, is_error=True)
+            return told_refusal(_STYLE_ALONE_TEXT)
         if not told.take_decision():
-            return ToolOutcome(DECISIONS_BOUND_TEXT, is_error=True)
+            return told_refusal(DECISIONS_BOUND_TEXT)
         ended = await self._line(told, line, style if isinstance(style, str) else None)
         if ended is NotDecided.STALE:
             return await self._retold(told)
