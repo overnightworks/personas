@@ -11,7 +11,7 @@ from personas.config import (
     DEFAULT_CONTEND_SECONDS,
     DEFAULT_GRACE_SECONDS,
     DEFAULT_HEARTBEAT_TIMEOUT_SECONDS,
-    DEFAULT_LINES_KEEP_DAYS,
+    DEFAULT_KEEP_DAYS,
     DEFAULT_LOOKUP_BYTES,
     DEFAULT_LOOKUP_CALLS,
     DEFAULT_STOP_SECONDS,
@@ -118,8 +118,8 @@ def test_an_ownership_time_that_is_no_positive_finite_number_stops_the_start_and
 @pytest.mark.parametrize(
     ("written", "days", "minutes"),
     [
-        ({}, DEFAULT_LINES_KEEP_DAYS, DEFAULT_SWEEP_MINUTES),
-        ({"lines_keep_days": "inf", "sweep_minutes": "inf"}, math.inf, math.inf),
+        ({}, DEFAULT_KEEP_DAYS, DEFAULT_SWEEP_MINUTES),
+        ({"keep_days": "inf", "sweep_minutes": "inf"}, math.inf, math.inf),
     ],
     ids=["defaults", "no limit"],
 )
@@ -132,7 +132,7 @@ def test_a_memory_table_keeps_and_sweeps_by_default_unless_it_sets_either_or_lea
     memory = load_config(files.write()).memory
 
     assert memory is not None
-    assert memory.lines_keep_days == days
+    assert memory.keep_days == days
     assert memory.sweep_minutes == minutes
 
 
@@ -225,8 +225,10 @@ def test_a_missing_or_malformed_database_field_stops_the_start_and_names_it(
     assert "in-the-file" not in error
 
 
-@pytest.mark.parametrize("field", ["host", "port", "dbname", "user", "password_file", "write_seconds"])
-def test_a_connection_field_in_the_memory_table_stops_the_start_and_names_it(files, monkeypatch, capsys, field):
+@pytest.mark.parametrize(
+    "field", ["host", "port", "dbname", "user", "password_file", "write_seconds", "lines_keep_days"]
+)
+def test_a_connection_field_or_the_retired_keep_field_in_the_memory_table_stops_the_start_and_names_it(files, monkeypatch, capsys, field):
     files.text += f"[memory]\n{field} = 1\n"
 
     assert f"memory.{field}" in fails_at_start(files.write(), monkeypatch, capsys)
@@ -235,10 +237,10 @@ def test_a_connection_field_in_the_memory_table_stops_the_start_and_names_it(fil
 @pytest.mark.parametrize(
     ("overrides", "named"),
     [
-        ({"lines_keep_days": "0"}, "memory.lines_keep_days"),
-        ({"lines_keep_days": "-3"}, "memory.lines_keep_days"),
-        ({"lines_keep_days": '"30"'}, "memory.lines_keep_days"),
-        ({"lines_keep_days": "nan"}, "memory.lines_keep_days"),
+        ({"keep_days": "0"}, "memory.keep_days"),
+        ({"keep_days": "-3"}, "memory.keep_days"),
+        ({"keep_days": '"30"'}, "memory.keep_days"),
+        ({"keep_days": "nan"}, "memory.keep_days"),
         ({"sweep_minutes": "0"}, "memory.sweep_minutes"),
         ({"sweep_minutes": "-3"}, "memory.sweep_minutes"),
         ({"sweep_minutes": '"60"'}, "memory.sweep_minutes"),

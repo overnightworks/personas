@@ -36,11 +36,11 @@ class SweptStore(Protocol):
         ...
 
 
-async def sweep_lines(store: SweptStore, memory: MemoryTarget, clock: Clock, report: Reporter) -> None:
+async def sweep_memory(store: SweptStore, memory: MemoryTarget, clock: Clock, report: Reporter) -> None:
     """Sweeps once and then after every ``sweep_minutes``; it ends when nothing is ever swept or after the first
     sweep when the minutes are infinite. A store that cannot be reached is reported once per outage."""
     outage = StoreOutage(lambda event, code: report(StateChange(event, None, None, code)))
-    while (cutoff := swept_before(clock.wall(), memory.lines_keep_days)) is not None:
+    while (cutoff := swept_before(clock.wall(), memory.keep_days)) is not None:
         try:
             removed = await store.erase_before(cutoff)
         except StoreUnavailable as unavailable:

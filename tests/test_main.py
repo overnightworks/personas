@@ -523,7 +523,7 @@ def test_a_runner_whose_database_is_behind_its_head_stops_before_it_writes_its_r
     from tests.support.postgres import run_sql
 
     if has_memory:
-        files.text += files.memory_table(lines_keep_days="inf")
+        files.text += files.memory_table(keep_days="inf")
     files.use_database(database)
     monkeypatch.setenv(CONFIG_ENVIRONMENT_VARIABLE, files.write()[CONFIG_ENVIRONMENT_VARIABLE])
     run_sql(database, "UPDATE alembic_version SET version_num = '0001'")

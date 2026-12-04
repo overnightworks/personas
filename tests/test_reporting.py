@@ -133,7 +133,7 @@ def test_the_sweep_belongs_to_no_agent_and_no_app_and_says_its_line_and_entry_co
     """LOG-21."""
     line = written(StateChange(Event.SWEPT, None, None, lines=7, entries=3))
 
-    assert (line["event"], line["line_count"], line["entry_count"]) == ("lines.swept", 7, 3)
+    assert (line["event"], line["line_count"], line["entry_count"]) == ("memory.swept", 7, 3)
     assert not {"agent_id", "app_id"} & line.keys()
 
 

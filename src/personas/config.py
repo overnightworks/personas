@@ -30,7 +30,7 @@ starts; the grace is above the first three together, so that the pod that lost t
 ``stop_seconds`` is how long after a SIGTERM the runner may take to stop before it ends at once; it is above the
 cancel margin, so that it never cuts the write a stopping agent's margin allows.
 The optional ``[memory]`` table keeps every line the agents read in that database: how long a line is
-kept (``lines_keep_days``) and how often older ones are swept (``sweep_minutes``); ``inf`` keeps every line or sweeps
+kept (``keep_days``) and how often older ones are swept (``sweep_minutes``); ``inf`` keeps every line or sweeps
 once, at the start. A turn may look up what was said in its place before its history (``lookup_calls``, the lookups one
 turn makes, and ``lookup_bytes``, the bytes of one result and the longest text a lookup accepts); both are integers,
 the calls above 0 and the bytes at least what a result without a line takes, and neither turns the lookup off.
@@ -77,7 +77,7 @@ DEFAULT_CALL_SECONDS: Final = 30.0
 DEFAULT_WRITE_SECONDS: Final = 2.0
 DEFAULT_HISTORY_BYTES: Final = 49152
 DEFAULT_HISTORY_KEEP_BYTES: Final = 32768
-DEFAULT_LINES_KEEP_DAYS: Final = 30.0
+DEFAULT_KEEP_DAYS: Final = 30.0
 DEFAULT_SWEEP_MINUTES: Final = 60.0
 DEFAULT_LOOKUP_CALLS: Final = 2
 DEFAULT_LOOKUP_BYTES: Final = 8192
@@ -148,7 +148,7 @@ class OwnershipTimings:
 class MemoryTarget:
     """How long a line is kept, how often older ones are swept, and what a turn's lookups may take."""
 
-    lines_keep_days: float = DEFAULT_LINES_KEEP_DAYS
+    keep_days: float = DEFAULT_KEEP_DAYS
     sweep_minutes: float = DEFAULT_SWEEP_MINUTES
     lookup_calls: int = DEFAULT_LOOKUP_CALLS
     lookup_bytes: int = DEFAULT_LOOKUP_BYTES
@@ -333,7 +333,7 @@ class _OwnershipEntry(_Entry):
 
 
 class _MemoryEntry(_Entry):
-    lines_keep_days: PositiveFloat = Field(default=DEFAULT_LINES_KEEP_DAYS, strict=True)
+    keep_days: PositiveFloat = Field(default=DEFAULT_KEEP_DAYS, strict=True)
     sweep_minutes: PositiveFloat = Field(default=DEFAULT_SWEEP_MINUTES, strict=True)
     lookup_calls: PositiveInt = Field(default=DEFAULT_LOOKUP_CALLS, strict=True)
     lookup_bytes: int = Field(default=DEFAULT_LOOKUP_BYTES, strict=True, ge=SMALLEST_RESULT_BYTES)
@@ -475,7 +475,7 @@ def _memory_target(entry: _MemoryEntry | None) -> MemoryTarget | None:
     if entry is None:
         return None
     return MemoryTarget(
-        entry.lines_keep_days,
+        entry.keep_days,
         entry.sweep_minutes,
         entry.lookup_calls,
         entry.lookup_bytes,

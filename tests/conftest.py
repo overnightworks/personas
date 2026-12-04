@@ -176,7 +176,7 @@ class Harness:
         """
         self.lines = store
         self.swept = store
-        self.config = replace(self.config, memory=memory or MemoryTarget(lines_keep_days=math.inf))
+        self.config = replace(self.config, memory=memory or MemoryTarget(keep_days=math.inf))
 
     def add_tools_only_app(self, app: ToolsOnlyApp, url: str, scope: str = TOOLS_ONLY_SCOPE) -> None:
         """Binds the tools of an app that listens to nothing and lets the agent's tokens for its scope into it."""

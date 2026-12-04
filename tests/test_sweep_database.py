@@ -69,7 +69,7 @@ def read_of(text: str, *, days_ago: float, now, client_id: str = "agent-mozart",
 def sweeping(runner, store: PostgresLineStore, **memory) -> SweepClock:
     """The runner remembers in ``store`` and sweeps every ``SWEEP_MINUTES`` on a clock that waits for its gate."""
     runner.clock = SweepClock(SWEEP_SECONDS)
-    runner.remember_in(store, MemoryTarget(lines_keep_days=KEEP_DAYS, sweep_minutes=SWEEP_MINUTES, **memory))
+    runner.remember_in(store, MemoryTarget(keep_days=KEEP_DAYS, sweep_minutes=SWEEP_MINUTES, **memory))
     return runner.clock
 
 
@@ -197,7 +197,7 @@ async def test_no_line_text_speaker_or_password_reaches_a_log_line_of_a_sweep(ru
     await clock.until_waiting(1)
 
     logged = formatted(caplog.get_records("call"))
-    assert lines_of(caplog.get_records("call"), "lines.swept")
+    assert lines_of(caplog.get_records("call"), "memory.swept")
     for held in (text, speaker, database.password.reveal()):
         assert held not in logged
 
