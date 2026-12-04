@@ -408,6 +408,14 @@ async def _owner_held(connection: AsyncConnection, client_id: str) -> None:
     )
 
 
+async def _place_held(connection: AsyncConnection, place: dict[str, str]) -> None:
+    """Takes the place's transaction-scoped advisory lock, which serializes the keeps of one place."""
+    await connection.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:place, 0))"),
+        {"place": json.dumps([place["client_id"], place["app"], place["place_kind"], place["place_id"]])},
+    )
+
+
 async def _read_mark(connection: AsyncConnection, place: dict[str, str]) -> ReadMark | None:
     """The place's read-through mark, locked until the transaction ends."""
     row = (
@@ -448,9 +456,10 @@ class PostgresLineStore(_PostgresStore):
 
         The agent's owner row is share-locked first, so an erase of the agent waits for this keep and a keep that
         starts after the erase waits for it; the erase would otherwise miss the people row a keep adds and has not
-        committed. The mark row is locked next and the people rows after it, in ``(iss, sub)`` order, as an erase
-        locks them, so the two cannot deadlock. The insert's conflict guard only absorbs a second pod at a place's
-        first keep and rows an older release kept above a stale mark.
+        committed. The place's advisory lock is taken next, so the keeps of one place run one after another, whether
+        or not its mark row exists yet to lock; then come the mark row and the people rows after it, in ``(iss, sub)``
+        order, as an erase locks them, so no two of these can deadlock. The insert's conflict guard only absorbs rows
+        an older release kept above a stale mark.
         """
         place = {
             "client_id": read.client_id,
@@ -461,6 +470,7 @@ class PostgresLineStore(_PostgresStore):
         window = read.window.model_copy(update={"generation": without_nul(read.window.generation)})
         async with self._bounded_transaction() as connection:
             await _owner_held(connection, read.client_id)
+            await _place_held(connection, place)
             mark = await _read_mark(connection, place)
             lines = lines_past(window, mark)
             if not lines:

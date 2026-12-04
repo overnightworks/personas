@@ -158,8 +158,8 @@ and answer; how the cut shrinks the history to `history_keep_bytes` is in
 [the turns reference](turns.md), What a turn is told. A kept line holds its text verbatim, its speaker and
 its first-read time, from which the sweep counts `lines_keep_days`. A read of a window keeps only the lines past
 the place's read-through mark, so neither a sweep nor an erase brings back a line the app still holds, and a
-new visit, which the window's generation names, keeps its whole window; the insert's conflict guard only
-absorbs a second pod at a place's first keep. A place read for the first time after the release that added
+new visit, which the window's generation names, keeps its whole window; a place's keeps run one after another
+under its advisory lock, so two pods keeping one place never deadlock on its mark and the `people` rows. A place read for the first time after the release that added
 the marks keeps its whole window once. Without `[memory]` no sweep runs, so lines kept before stay until
 `memory erase`. No picture byte is kept anywhere.
 

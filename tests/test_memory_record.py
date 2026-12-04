@@ -455,3 +455,33 @@ async def test_two_stores_keeping_the_same_window_at_once_keep_each_line_once(da
 
     assert kept_lines(database, "seq") == [(seq,) for seq in range(1, 6)]
     assert kept_marks(database, "seq") == [(5,)]
+
+
+async def test_two_stores_keeping_one_place_in_turn_abort_no_keep(database):
+    patient = replace(database, write_seconds=120.0)
+    first, second = PostgresLineStore(patient), PostgresLineStore(patient)
+    failures: list[BaseException] = []
+
+    async def keep_rounds(store: PostgresLineStore, agent: str, people: tuple, tag: str) -> None:
+        for round_ in range(6):
+            lines = [
+                line(1 + round_ * 2 + each, f"{tag}{round_}{each}", by=people[0], audience=people, present=people)
+                for each in range(2)
+            ]
+            try:
+                await store.keep(a_read_in(a_visit(VISIT), *lines, client_id=agent))
+            except Exception as error:
+                failures.append(error)
+
+    try:
+        for attempt in range(6):
+            people = tuple(party(secrets.token_hex(4)) for _ in range(300))
+            await asyncio.gather(
+                keep_rounds(first, f"agent-{attempt}", people, "a"),
+                keep_rounds(second, f"agent-{attempt}", people, "b"),
+            )
+    finally:
+        await first.close()
+        await second.close()
+
+    assert failures == []
