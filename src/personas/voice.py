@@ -17,9 +17,9 @@ from agents.turn_events import FinalEvent, ToolCallEvent
 from agents.voice import StayedSilent
 from agents.voice.reply import ReplyReader
 
-from personas.decision import AppPlace, failure_code, speech_outcome
+from personas.decision import AppPlace, speech_outcome
 from personas.entries import SaidAloud
-from personas.failures import task_is_being_cancelled
+from personas.failures import failure_code, task_is_being_cancelled
 from personas.holds import (
     APP_FAILED_TEXT,
     CONTINUED_TEXT,

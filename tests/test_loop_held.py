@@ -17,7 +17,8 @@ from agents.tools import ToolOutcome
 from agents.turn import FailureCode, Principal, person_fingerprint
 from mcp_types import ListToolsResult
 
-from personas.decision import LOAD_TOOLS_CALLS, NETWORK_FAILURE_CODE, READ_SKILL_CALLS, TURN_CANCELLED_CODE
+from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, TURN_CANCELLED_CODE
+from personas.failures import NETWORK_FAILURE_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled, shows, waits
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call

@@ -12,8 +12,8 @@ from agents.skills import Skill, SkillEntry, SkillRefused
 from agents.turn import is_within_event_bound
 from logline import StepTimer
 
-from personas.decision import failure_code, is_not_granted
-from personas.failures import within_call_time
+from personas.decision import is_not_granted
+from personas.failures import failure_code, within_call_time
 from personas.present import blocks_due, load_round, skill_round, skill_text
 from personas.reporting import LOG, Event, agent_app_fields, failure_event, stepping
 

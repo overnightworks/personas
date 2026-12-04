@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 import pytest
 from agents.backend.fake_gateway import Reply
 
-from personas.decision import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
+from personas.failures import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import FakeClock
 from tests.support.gateway import Gateway, says

@@ -33,8 +33,8 @@ from mcp_types import (
 )
 
 from personas.app_session import open_app_session
-from personas.decision import NETWORK_FAILURE_CODE, SUSPENDED_RETRY_SECONDS, backoff_delay
-from personas.failures import leaves_of
+from personas.decision import SUSPENDED_RETRY_SECONDS, backoff_delay
+from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call

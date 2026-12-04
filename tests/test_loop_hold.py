@@ -11,7 +11,7 @@ from agents.member import VoiceState
 from agents.turn import FailureCode
 
 from personas.config import load_config
-from personas.decision import NETWORK_FAILURE_CODE
+from personas.failures import NETWORK_FAILURE_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import (

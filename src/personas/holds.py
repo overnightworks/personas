@@ -14,8 +14,9 @@ from agents.member_outcomes import CallFailure, Delivery
 from agents.tools import HandTool, ToolDeclaration, ToolEffect, ToolOutcome
 from agents.turn import Turn
 
-from personas.decision import TURN_ROLE, AppPlace, call_within_bound, failure_code, round_seconds
+from personas.decision import TURN_ROLE, AppPlace, call_within_bound, round_seconds
 from personas.entries import TurnTold, told_hold, told_stop, told_went_on, told_words
+from personas.failures import failure_code
 from personas.present import turn_messages, user_message
 from personas.reporting import Event, failure_event
 from personas.speech import (

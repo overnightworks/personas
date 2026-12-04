@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING, Final, cast
 
-from agents.member_outcomes import StatusFailure, Unreachable
+from agents.member_outcomes import CallFailure, StatusFailure, Unreachable, UnusableAnswer, status_code
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator, Iterator
 
+NETWORK_FAILURE_CODE: Final = "network"
 STORE_UNREACHABLE_CODE: Final = "store_unreachable"
 """The code of a store that could not be reached or ended the connection."""
 STORE_TIMEOUT_CODE: Final = "store_timeout"
@@ -108,3 +110,57 @@ def raise_if_cancelled() -> None:
     """
     if task_is_being_cancelled():
         raise asyncio.CancelledError
+
+
+def failure_code(failure: CallFailure) -> str:
+    """The code a failure logs: the HTTP status of a server error, the code of an unusable answer, else a fixed word
+    for the network."""
+    if isinstance(failure, StatusFailure):
+        return status_code(failure.status)
+    if isinstance(failure, UnusableAnswer):
+        return failure.code
+    return NETWORK_FAILURE_CODE
+
+
+INVALID_PARAMS_REASON: Final = "invalid_params"
+"""The reason of a JSON-RPC invalid-params error, which an app also answers to a tool it does not serve."""
+_JSONRPC_ERROR_REASONS: Final = {
+    -32700: "parse_error",
+    -32600: "invalid_request",
+    -32601: "method_not_found",
+    -32602: INVALID_PARAMS_REASON,
+    -32603: "internal_error",
+}
+_MEDIA_TYPE_REASONS: Final = {"application/json": "json", "text/html": "html", "text/plain": "plain_text"}
+_JSONRPC_CODE: Final = re.compile(r"jsonrpc_(-?\d+)")
+NO_ANSWER_REASON: Final = "no_answer"
+"""The reason of an error status that carried neither a JSON-RPC error nor a media type."""
+OTHER_JSONRPC_REASON: Final = "other_jsonrpc_error"
+OTHER_MEDIA_TYPE_REASON: Final = "other_media_type"
+"""The one word of every media type no reason names: an app's content type is no closed set."""
+UNEXPECTED_STATUS_REASON: Final = "unexpected_status"
+"""The reason of a redirect, which no call expects."""
+
+
+def _jsonrpc_reason(code: str) -> str | None:
+    matched = _JSONRPC_CODE.fullmatch(code)
+    return None if matched is None else _JSONRPC_ERROR_REASONS.get(int(matched[1]), OTHER_JSONRPC_REASON)
+
+
+def _answer_reason(answer: str | None) -> str:
+    """The reason an error status's answer gives: the JSON-RPC error by name, a known media type by name, else a
+    fixed word; an app's own value never reaches the line."""
+    if answer is None:
+        return NO_ANSWER_REASON
+    return _jsonrpc_reason(answer) or _MEDIA_TYPE_REASONS.get(answer, OTHER_MEDIA_TYPE_REASON)
+
+
+def failure_reason(failure: CallFailure) -> str:
+    """The closed reason a failure logs; its status and failed method are logged beside it."""
+    if isinstance(failure, StatusFailure):
+        return _answer_reason(failure.answer)
+    if isinstance(failure, UnusableAnswer):
+        if failure.code.startswith("http_"):
+            return UNEXPECTED_STATUS_REASON
+        return _jsonrpc_reason(failure.code) or failure.code
+    return NETWORK_FAILURE_CODE

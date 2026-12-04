@@ -25,8 +25,8 @@ from agents.tools import ToolOutcome
 from agents.turn import StopOutcome
 
 from personas.app_session import open_app_session
-from personas.decision import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, SUSPENDED_RETRY_SECONDS
-from personas.failures import leaves_of
+from personas.decision import SUSPENDED_RETRY_SECONDS
+from personas.failures import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, leaves_of
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import FakeClock
