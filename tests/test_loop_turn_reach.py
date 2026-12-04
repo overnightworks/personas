@@ -196,7 +196,7 @@ async def test_a_tools_only_app_that_lists_one_of_its_two_bound_tools_lends_that
 async def test_a_tool_the_app_lists_beyond_the_configuration_is_declared_and_the_reserved_names_never_are(
     runner, songmaker
 ):
-    """TURNS-18."""
+    """TURNS-18, TURNS-125."""
     added = "remix_song"
 
     async def lists_an_added_tool_and_the_reserved_names(reply):
@@ -224,7 +224,7 @@ async def test_a_tool_the_app_lists_beyond_the_configuration_is_declared_and_the
 async def test_a_name_two_apps_offer_goes_to_the_first_app_and_the_later_app_is_reported_once_per_session(
     runner, songmaker
 ):
-    """TURNS-18, LOG-18."""
+    """TURNS-125, LOG-18."""
     second = ToolsOnlyApp()
     async with second.serving() as second_url:
         runner.add_tools_only_app(second, second_url, "mcp-second")

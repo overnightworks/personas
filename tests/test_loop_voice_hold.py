@@ -425,6 +425,7 @@ async def test_his_own_call_to_either_decision_outside_a_round_is_answered_local
 
 @pytest.mark.parametrize("aloud", [True, False], ids=["spoken", "written"])
 async def test_no_request_carries_parallel_tool_calls(runner, aloud):
+    """TURNS-131."""
     runner.app.state_voice(PLACE_ID, VoiceState.AVAILABLE if aloud else VoiceState.UNAVAILABLE)
     await a_voice_call(runner, completion("done"))
     say_in_the_call(runner, ADDRESSED)
@@ -435,6 +436,7 @@ async def test_no_request_carries_parallel_tool_calls(runner, aloud):
 
 
 async def test_a_speaking_tool_called_in_a_written_turn_is_answered_apart_and_never_sent(runner):
+    """TURNS-129, TURNS-130."""
     runner.app.state_voice(PLACE_ID, VoiceState.UNAVAILABLE)
     await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), completion("done"))
     say_in_the_call(runner, ADDRESSED)
