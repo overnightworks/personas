@@ -16,6 +16,7 @@ from agents.turn import FailureCode
 from anyio import BrokenResourceError
 
 from personas.failures import leaves_of
+from personas.holds import ROUND_CALLS
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
@@ -176,7 +177,7 @@ async def test_a_round_that_makes_no_decision_stops_him_with_the_id_and_says_not
 
 async def test_a_round_whose_calls_are_spent_without_a_decision_is_cut_and_the_hold_ends_dropped(runner):
     """TURNS-83, TURNS-84."""
-    calls_allowed = 9
+    calls_allowed = ROUND_CALLS
     past_the_bound = [tool_round(say(f"early {each}", PLACE_ID)) for each in range(calls_allowed + 1)]
     await calling_while_held(runner, *past_the_bound, completion("[silent]"))
 
