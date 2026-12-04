@@ -1,5 +1,5 @@
 claim_id = "9a6052fd1a694dfa96bf385a1225223d"
-agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
+agent = "Claude c160dbb3-820a-461c-b404-320c10d8ea9b"
 role = "builder"
 base = "11d828bdfd5ac3bbefc8f176179c1a9c04288a4e"
 branch = "claude/issue-513-a-first-keep-of-a-large-window-can-excee"
