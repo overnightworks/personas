@@ -279,7 +279,7 @@ def rounds_spending_every_bound(runner) -> list[object]:
 async def test_every_apps_bound_of_a_turn_is_spent_in_full_and_the_call_past_a_held_apps_bound_is_an_error(
     runner, other, songmaker
 ):
-    """TURNS-22."""
+    """TURNS-22, TURNS-80."""
     held_bound = runner.config.apps[1].max_tool_calls
     own_bound = runner.config.apps[0].max_tool_calls
     rounds = rounds_spending_every_bound(runner)
@@ -300,7 +300,7 @@ async def test_every_apps_bound_of_a_turn_is_spent_in_full_and_the_call_past_a_h
 async def test_the_call_past_the_turn_bound_of_the_three_apps_ends_the_turn_as_limit_exceeded_and_is_not_sent(
     runner, other, songmaker
 ):
-    """TURNS-22."""
+    """TURNS-80."""
     rounds = rounds_spending_every_bound(runner)
     await seated_in_the_call(runner, other, *rounds, tool_round(play(words(1)[0])), completion("done"))
     say_in_the_call(runner, ADDRESSED)

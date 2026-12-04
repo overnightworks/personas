@@ -185,7 +185,7 @@ async def test_a_stale_decision_is_no_decision_and_the_one_made_again_plays_what
 async def test_decisions_told_too_few_changes_past_the_bound_end_the_hold_undecided_and_stop_him_naming_no_count(
     runner, beside_parked_run, tool, line
 ):
-    """TURNS-22, TURNS-31, TURNS-57, TURNS-58, TURNS-59, TURNS-60."""
+    """TURNS-83, TURNS-31, TURNS-57, TURNS-58, TURNS-59, TURNS-60."""
     runner.config = replace(runner.config, apps=(replace(runner.config.apps[0], max_tool_calls=1),))
     runner.app.count_worded_changes()
     runner.app.words_before_decision.extend(more_from_ada(*[f"wait {each}" for each in range(DECISION_CALLS)]))

@@ -174,6 +174,20 @@ async def test_a_round_that_makes_no_decision_stops_him_with_the_id_and_says_not
     assert sentences_spoken(runner) == [FIRST]
 
 
+async def test_a_round_whose_calls_are_spent_without_a_decision_is_cut_and_the_hold_ends_dropped(runner):
+    """TURNS-83, TURNS-84."""
+    calls_allowed = 9
+    past_the_bound = [tool_round(say(f"early {each}", PLACE_ID)) for each in range(calls_allowed + 1)]
+    await calling_while_held(runner, *past_the_bound, completion("[silent]"))
+
+    assert await decided(runner) == ["dropped"]
+    await runner.reports.until_a_turn_ended()
+
+    (number,) = runner.gateway.rounds()
+    assert runner.gateway.arrivals == number - 1 + calls_allowed + 1
+    assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID)]
+
+
 async def test_a_round_that_makes_no_decision_whose_stop_the_app_cannot_take_reports_no_decision(runner):
     deciding_round = await calling_while_held(runner, completion("[silent]"), hold_round=True)
     await runner.gateway.until_requested(3)

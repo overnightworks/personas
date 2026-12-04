@@ -163,7 +163,7 @@ async def test_every_other_call_of_a_turn_told_a_hold_is_answered_deciding_first
 
 @pytest.mark.parametrize("reply", [completion("[silent]"), BUDGET_SPENT], ids=["silent", "failed turn"])
 async def test_a_turn_that_ends_without_a_decision_drops_what_waited_and_the_next_read_stops_him_once(runner, reply):
-    """TURNS-31, TURNS-53, LOG-17."""
+    """TURNS-31, TURNS-53, LOG-17, LOG-46."""
     await a_voice_call(runner, reply)
 
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)

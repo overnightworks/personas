@@ -150,14 +150,17 @@ An entry has its app and the time he took it (`at`), and is one of:
   failure's code or `cancelled`; a call past an app's bound was never sent and does not enter. An answered
   `read_skill` enters as a skill entry instead, and a `load_tools` that loaded tools as a load entry; a block enters
   as the same entries, written by the runner as it appends them, never as a call entry.
-- TURNS-22: A call past an app's bound is answered with an error and the model may go on. The turn's total is the sum
-  of the apps' bounds plus one for the held call and one for the speaking tools, which count eight in a turn told a hold, plus `lookup_calls` with `[memory]`
-  the two reads `read_skill` takes and the two loads `load_tools` takes, so a model that keeps calling past a bound can spend it and end
-  the turn without its `say`. A block's reads and loads are the runner's: they take none of the two reads or two
-  loads, no app's bound and nothing of the turn's total. A round beside a parked run is bound to nine calls, whatever the
-  parked turn's total is: the eight decisions and one call past them, and any call of the round counts, a call that takes no
-  decision included, so each such call leaves one less for the decisions and the call past them, and a model that wastes a
-  second one is cut before its eighth decision and the hold ends `dropped`.
+- TURNS-22: A call past an app's bound is answered with an error and the model may go on.
+- TURNS-80: The turn's total is the sum of the apps' bounds plus one for the held call and one for the speaking tools,
+  which count eight in a turn told a hold.
+- TURNS-81: `lookup_calls` with `[memory]`, the two reads `read_skill` takes and the two loads `load_tools` takes join the
+  turn's total, so a model that keeps calling past a bound can spend it and end the turn without its `say`.
+- TURNS-82: A block's reads and loads are the runner's: they take none of the two reads or two loads, no app's bound and
+  nothing of the turn's total.
+- TURNS-83: A round beside a parked run is bound to nine calls, whatever the parked turn's total is: the eight decisions
+  and one call past them.
+- TURNS-84: Any call of the round counts, a call that takes no decision included, so a round of nine calls without a
+  decision ends the hold `dropped`.
 - TURNS-23: In a call and at a table at once, a turn at either can answer in the call and act at the table, also
   when it is not his move; the table refuses what its rules do not allow.
 
