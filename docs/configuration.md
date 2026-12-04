@@ -1,5 +1,9 @@
 # Configuration reference
 
+## The file
+
+Ruled by the operator.
+
 - CONFIG-1: The runner reads one TOML file named by `PERSONAS_CONFIG`. `src/personas/config.py` owns every field and
   refusal; every value is checked at start, an unknown key is refused, and an error names the field or path,
   never a secret.
@@ -10,7 +14,7 @@ ID and every table row is a rule; prose without an ID is context.
 
 ## Top level
 
-Decided by the head.
+Ruled by the operator.
 
 | ID | Name | Type | Default | Meaning |
 |---|---|---|---|---|
@@ -97,6 +101,8 @@ Decided by the head.
   with `terminationGracePeriodSeconds` above it, Kubernetes sees that exit instead of killing the pod.
 
 ## `[memory]`
+
+Ruled by the operator.
 
 - CONFIG-33: Its presence keeps every line the agents read and every entry their history takes in the record,
   sweeps both and gives every turn the lookup `recall`; removing it stops all three, and what the record holds

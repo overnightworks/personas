@@ -100,7 +100,7 @@ Decided by the head.
 
 ## `turn.ended`
 
-Decided by the head.
+Ruled by the operator.
 
 - LOG-28: `duration_ms` from the turn's start to its last model round's end (its sentences' sending is no part of
   it), and an `outcome`: `ok` for an answer, `refused` by the gateway,

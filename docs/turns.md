@@ -279,7 +279,7 @@ Decided by the head.
 
 ## Places with a view
 
-Decided by the head.
+Ruled by the operator.
 
 - TURNS-34: A place whose standing has `serves_view` is read through its view (newest state: `revision`, whether it
   waits for him, the app's `state`) and its window (lines). After every standing read he reads the views of
@@ -302,6 +302,8 @@ Decided by the head.
   ends the pausing.
 
 ## Recall
+
+Ruled by the operator.
 
 - TURNS-39: With `[memory]` every turn holds `recall`, first among its tools: one string `text`, read only from what he
   kept in the turn's own app and place, every visit of it: lines, views, his calls with their results and his
