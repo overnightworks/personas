@@ -1,0 +1,8 @@
+claim_id = "16ceaec4525b4df39f79ad9b50cc69a8"
+agent = "Claude 46f2e223-947d-4e64-84bc-6cabfda7cb09"
+role = "builder"
+base = "38ca7e7bc1d48f38827ea90c3a7de62b2c5865b7"
+branch = "claude/issue-517-lines-folded-into-the-record"
+scope = ["docs", "src/personas/config.py", "src/personas/entries.py", "src/personas/loop.py", "src/personas/main.py", "src/personas/memory.py", "src/personas/migrations/versions/0008_untold_lines.py", "src/personas/recall.py", "src/personas/remembering.py", "src/personas/reporting.py", "src/personas/sweep.py", "tests"]
+opened_commit = "69a39b8969d9d08ba345e9a494476b040fd802fc"
+whole_reason = "The copy, the keep that writes untold lines, the one recall query, the list count and the renamed field and event replace one store; a part alone leaves recall reading two."
