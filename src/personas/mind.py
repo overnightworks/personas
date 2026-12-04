@@ -394,10 +394,18 @@ class Mind:
         """An accept of ``places`` at ``app`` did not take them: they count as held no more."""
         self._claimed = {**self._claimed, app: self._claimed.get(app, frozenset()) - places}
 
-    def holds_active_place_elsewhere(self, app: str) -> bool:
-        """Whether he holds, or has claimed, an active place of any kind in an app other than ``app``; a parked app's
-        places are recorded as none."""
-        return any(places for each, places in (*self._active.items(), *self._claimed.items()) if each != app)
+    def active_place_elsewhere(self, app: str) -> AppPlace | None:
+        """An active place of any kind he holds, or has claimed, in an app other than ``app``, none if there is none; a
+        parked app's places are recorded as none."""
+        return next(
+            (
+                AppPlace(each, place)
+                for each, places in (*self._active.items(), *self._claimed.items())
+                if each != app
+                for place in places
+            ),
+            None,
+        )
 
     def sync_checkpoints(self, app: str, standings: tuple[Standing, ...], before: tuple[Standing, ...]) -> None:
         """Keeps the checkpoints of ``app``'s places in line with a standing read there, given the one read before."""

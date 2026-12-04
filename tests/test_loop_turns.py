@@ -10,7 +10,8 @@ import pytest
 from agents.backend.fake_gateway import Reply, completion
 from agents.turn import Principal, RejectionCode, person_fingerprint
 
-from personas.decision import BACKOFF_BASE_SECONDS, NETWORK_FAILURE_CODE
+from personas.decision import BACKOFF_BASE_SECONDS
+from personas.failures import NETWORK_FAILURE_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call

@@ -630,11 +630,10 @@ class FakeApp(AppVoice):
         return place is not None and place.id in self.failing_windows
 
     def _take_in(self, call: dict[str, Any]) -> None:
-        """Content a request carries counts as held before any scripted answer, refusal or status can ignore it."""
+        """Content a request carries counts as held before any scripted answer, refusal or status can ignore it; a
+        place's id is an id a line may name, so it is none."""
         arguments = call.get("arguments") or {}
-        place = arguments.get("place") or {}
-        place_id = place.get("id") if isinstance(place, dict) else place
-        taken = (place_id, arguments.get("invitation"), arguments.get("text"))
+        taken = (arguments.get("invitation"), arguments.get("text"))
         self.content.update(value for value in taken if isinstance(value, str))
 
     def _noting_acknowledgements(self, send: Callable[..., Any]) -> Callable[..., Any]:
