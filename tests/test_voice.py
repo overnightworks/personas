@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 import pytest
-from agents.member import PlaceRef, SpeakAnswer, SpeakRefusal, Spoken, Written, hold_place
+from agents.member import PlaceRef, SpeakAnswer, SpeakRefusal, Spoken, Written
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 from agents.turn_events import AssistantTextEvent, FinalEvent
@@ -22,6 +22,7 @@ from personas.speech import DropReason, Held
 from personas.turn_bound import TurnBound
 from personas.voice import Answering, Sender, Speaking, Voicing
 from tests.support.fakes import FakeClock
+from tests.support.standings import NO_PLACE
 
 if TYPE_CHECKING:
     from agents.floor import HoldEnding
@@ -155,7 +156,7 @@ class Scenario:
             _undecided,
             _retold,
         )
-        return await answering.instead(TurnHold(Held("hold-1", "g1", (), False, hold_place(None, None))), ("One.",))
+        return await answering.instead(TurnHold(Held("hold-1", "g1", (), False, NO_PLACE)), ("One.",))
 
     async def sending(self) -> asyncio.Task[None]:
         """Starts the sender and returns once it has nothing left to do but wait."""

@@ -12,7 +12,6 @@ from agents.member import (
     TalkedOver,
     WentOn,
     Written,
-    hold_place,
 )
 
 from personas.speech import (
@@ -47,8 +46,8 @@ from personas.speech import (
     went_on_marked_told,
     went_on_untold,
 )
+from tests.support.standings import NO_PLACE
 
-NO_PLACE = hold_place(None, None)
 ALLOWED, NOW = 30.0, 1000.0
 ONE, TWO, THREE = Sentence("One.", 100.0, ALLOWED), Sentence("Two.", 100.0, ALLOWED), Sentence("Three.", 100.0, ALLOWED)
 
