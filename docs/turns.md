@@ -314,8 +314,9 @@ An entry has its app and the time he took it (`at`), and is one of:
   and once it ends what its end calls for: that his turns answer after an answer, the gateway's refusal
   (`budget_spent`, `busy`, `not_enabled`) after one, `unavailable` after any failure. A cancelled turn
   states again what the last turn end in this seat stated, that his turns answer when none did; so does a
-  turn the runner's stop cuts, on a session of its own within half of `cancel_margin_seconds`, so his figure is not
-  left thinking; one it cuts is kept as unanswered, which his last write takes in the second half. At a seat he no
+  turn the runner's stop cuts, on a session of its own within the first half of `cancel_margin_seconds`, so his figure
+  is not left thinking, and his last write takes the second half; a statement the app has not answered within the
+  first half is cut and kept as unanswered with the cancelled code, which the last write keeps. At a seat he no
   longer holds nothing is stated. One app's statements go out in order, so a
   turn's thinking never overtakes the end of the turn before it; a refused or failed statement, or one the app
   does not answer within its `call_seconds`, is logged as `turn_state.failed` and the turn goes on. A seat

@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from personas.ownership import Owned
 
 STATEMENTS_SHARE_OF_STOP: Final = 0.5
-"""The share of the stop's margin that his statements have; his last write has the rest."""
+"""The first half of the stop's margin, in which his statements run; his last write takes the second."""
 
 
 class WriteThrough:
@@ -81,8 +81,8 @@ class WriteThrough:
         self._mind.written(changes)
 
     def stopping(self, margin_seconds: float) -> None:
-        """His stop begins now; it has ``margin_seconds`` to end, of which his statements have their share and his last
-        write the rest."""
+        """His stop begins now; it has ``margin_seconds`` to end: his statements run in the first half, his last write
+        takes the second."""
         now = self._boundaries.clock.now()
         self._stop_deadline = now + margin_seconds
         self._statements_deadline = now + margin_seconds * STATEMENTS_SHARE_OF_STOP
