@@ -780,7 +780,7 @@ def test_the_block_due_is_each_present_apps_skill_whose_read_or_deferred_tools_h
 
 def test_only_a_tool_a_skill_of_its_app_names_is_sent_deferred_and_an_app_with_none_has_none():
     offers = (
-        an_offer(APP, (a_skill_of("greeting", "play"),), "say", "play"),
+        an_offer(APP, (a_skill_of("greeting", "play", "wave"),), "say", "play"),
         an_offer(SECOND, (QUIET,), "wave"),
         an_offer("https://none.test/mcp", ()),
         an_offer("https://empty.test/mcp", (GREETING,)),

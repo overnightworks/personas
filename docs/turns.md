@@ -116,11 +116,11 @@ Ruled by the operator.
 
 - TURNS-18: A turn holds every tool its own app listed after its last tools notice on the loop's open stream, or at the
   turn's start when that stream carries no notice, the tools of every other app where he holds an active place, and
-  those of the tools-only apps, declared in the configuration's order. One that a skill of its own app names is sent deferred: the model is
-  shown it once a load in his history or in the turn names it, and a call to it is served as before; every other is
-  shown. An app without the skills extension has one implicit skill naming all its tools. At the end of
-  each turn's request the runner appends a block for each app where he holds an active place, in the configuration's
-  order, from that app's own listing: for each of its skills, in the listing's order, a `read_skill` round with the
+  those of the tools-only apps, declared in the configuration's order. One that a skill of its own app names is sent
+  deferred: the model is shown it once a load in his history or in the turn names it, and a call to it is served as
+  before; every other is shown. An app without the skills extension has one implicit skill naming all its tools. At the
+  end of each turn's request the runner appends a block for each app where he holds an active place, in the
+  configuration's order, from that app's own listing: for each of its skills, in the listing's order, a `read_skill` round with the
   skill's text when his history holds no read of that skill of that app, then a `load_tools` round naming the skill's
   tools that the app sends deferred and that no load of that app in his history names yet. A skill whose tools are
   loaded already, or that names none, gets its read round alone, and a skill whose read his history holds gets its load
