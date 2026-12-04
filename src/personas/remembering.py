@@ -20,7 +20,8 @@ class LineStore(Protocol):
     read may take."""
 
     async def keep(self, read: WindowRead) -> None:
-        """Keeps every line of the window once; raises ``StoreUnavailable`` when it cannot now."""
+        """Keeps the lines above the place's read-through mark, with who was there; raises ``StoreUnavailable`` when it
+        cannot now."""
         ...
 
     async def search(self, search: EntrySearch) -> tuple[ToldEntry, ...]:

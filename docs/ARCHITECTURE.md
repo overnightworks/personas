@@ -72,8 +72,9 @@ flowchart LR
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
 - **Decisions** (`entries` <- `recall` <- `speech` <- `decision` <- `present` <- `due`) are pure: no process, network or
   clock. `config.py` alone owns the TOML's fields and refusals.
-- **The stores** (`memory.py`, its migrations in `src/personas/migrations`) are the history store, always,
-  and the line store with `[memory]`; `sweep.py` removes old lines.
+- **The stores** (`memory.py`, its migrations in `src/personas/migrations`, `tables.py` for the schema they read
+  and `people.py` for the one owner of the `people` table) are the history store, always, and the line store
+  with `[memory]`; `sweep.py` removes old lines.
 - **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the log, the ready
   marker (`readiness.py`) and the stores, each behind a narrow port so the loop is driven with scripted ones.
 - **Characters** (`src/characters/<name>.md`) are the agents' persona files, shipped in the image. Their
@@ -140,8 +141,10 @@ release path is in [the release runbook](runbooks/release.md).
 | `answered_turns` | what each answered turn's message told | the entries it told left, or `memory erase` |
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
-| `lines`, with `[memory]` | every line of every window he read; `recall` reads the ones before his history's first entry that the record does not hold | a sweep past `lines_keep_days`, or `memory erase` |
-| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, each with its app, place and visit; `recall` finds by words in it what his history no longer holds | a sweep past `lines_keep_days` once his history no longer holds it, or `memory erase` |
+| `lines`, with `[memory]` | every line of every window he read, with who spoke, received it and was present and whose call it came from, as party records by `people` id; `recall` reads the ones before his history's first entry that the record does not hold | a sweep past `lines_keep_days`, or `memory erase` |
+| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, each with its app, place and visit, and a line's or view's party records by `people` id; `recall` finds by words in it what his history no longer holds | a sweep past `lines_keep_days` once his history no longer holds it, or `memory erase` |
+| `people`, with `[memory]` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | `memory erase` |
+| `read_marks`, with `[memory]` | for each place he read, its visit and the highest line seq kept of it | a new visit replaces it; it stays across `memory erase` and the sweep |
 
 The mind writes through on every change, under his generation, so a write from a pod that lost him is
 refused. A restart or a takeover loads his history and turns, and his next turn is told what the holder
@@ -153,9 +156,21 @@ read before resumes where reading stood, so a line said while no pod served him 
 reads is in [the turns reference](turns.md), Joining and reading. A history entry keeps a call's arguments
 and answer; how the cut shrinks the history to `history_keep_bytes` is in
 [the turns reference](turns.md), What a turn is told. A kept line holds its text verbatim, its speaker and
-its first-read time, from which the sweep counts `lines_keep_days`. A line a sweep removed from a window the
-app still holds is kept again with a new first-read time. Without `[memory]` no sweep runs, so lines kept
-before stay until `memory erase`. No picture byte is kept anywhere.
+its first-read time, from which the sweep counts `lines_keep_days`. A read of a window keeps only the lines past
+the place's read-through mark, so neither a sweep nor an erase brings back a line the app still holds, and a
+new visit, which the window's generation names, keeps its whole window; a place's keeps run one after another
+under its advisory lock, so two pods keeping one place never deadlock on its mark and the `people` rows. A place read for the first time after the release that added
+the marks keeps its whole window once. Without `[memory]` no sweep runs, so lines kept before stay until
+`memory erase`. No picture byte is kept anywhere.
+
+A line, and a view revision, is kept with who was there as the app gave it: who spoke, whom it reached, who
+was present and whose relayed call made it, each unknown where the app gave none; a call and a sentence are
+kept without. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
+never the account. A view's present is the window's present united with the view's audience, since one who
+left between the two reads still received the view, and is unknown where the window gave none. The keep
+resolves every account of a batch in one call that locks the `people` rows in `(iss, sub)` order, as the erase
+does, so the two cannot deadlock. A line keep also share-locks the agent's owner row first, so an erase of the
+agent waits for every keep in flight and deletes the `people` rows each added.
 
 The record is written in the same transaction as his history, under his generation, and the cut never drops
 a row of it: every entry his history takes is kept with the next write, even one that entered and left
@@ -165,7 +180,8 @@ and visit it was taken in, whether he said or did it and the speaker of another'
 release before the room took has its target app and no place, and a view or a sentence such a release took
 has no visit. The first write after a pod loads him copies every entry his loaded history holds, so what a
 release before it wrote reaches the record; an entry that release cut before a release with the record
-loaded him is not kept. An ordinal is kept once and its first row stays; a row with another time or kind at
+loaded him is not kept. The entry's JSON holds no party, so the record names people only through its party
+columns, and a view's JSON holds none either. An ordinal is kept once and its first row stays; a row with another time or kind at
 an ordinal a write hands over is a store defect: the write takes nothing and he stops on this pod (LOG-23)
 until `memory erase` removes the leftover. Without `[memory]` the record is neither written, copied into nor
 swept. A release before the record works on the migrated schema and never reads or cuts it.
@@ -186,8 +202,11 @@ table states and tool answers reach the model as user messages, none of them an 
 the apps' tools and the gateway's budget bounds what the model then does. A turn holds the tools of every
 app where the agent sits, so what is said in one app can lead to a call in another, and so can a lookup's
 result. Postgres holds content verbatim: names, lines, table states, tool arguments and answers, the
-views, calls and results of the record for as long as `lines_keep_days`. Whoever holds the database
-password reads it. The runner sets no TLS mode, so the driver's defaults apply;
+views, calls and results of the record for as long as `lines_keep_days`. It also holds the account ids
+(issuer and subject) of the people at each entry an app serves them for; an app serves them only to an agent
+account, and Postgres holds them once per agent in `people` and, until the cut, in the history's entries. The
+record names them by `people` id only, and they reach no prompt, log line, error or repr. Whoever holds the
+database password reads it. The runner sets no TLS mode, so the driver's defaults apply;
 encryption at rest and network access to the database are the platform's and unknown here. The model
 gateway sees the persona and everything a turn is told. The log carries ids, numbers and closed codes, never
 content, a token or a secret. Unknown here: how the realm and each app enforce their grants, which their
