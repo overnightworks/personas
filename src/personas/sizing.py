@@ -64,11 +64,11 @@ class Sizing:
         """The tool with a handler that counts the result it returns."""
 
         async def handler(principal: Principal, arguments: JsonObject) -> ToolAnswer:
-            outcome = await tool.handler(principal, arguments)
-            self._loaded += sum(self._declared[name] for name in outcome.loads)
-            self._results += message_bytes(_RESULT_ROLE, outcome.content)
-            self._images += picture_bytes(outcome.image)
-            return outcome
+            answer = await tool.handler(principal, arguments)
+            self._loaded += sum(self._declared[name] for name in answer.loads)
+            self._results += message_bytes(_RESULT_ROLE, answer.content)
+            self._images += picture_bytes(answer.image)
+            return answer
 
         return AnswerTool(tool.declaration, handler)
 
