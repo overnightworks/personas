@@ -30,7 +30,7 @@ from personas.entries import (
     view_taken,
 )
 from personas.failures import STORE_CONFLICT_CODE, StoreDefect, StoreUnavailable
-from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory
+from personas.memory import LINES_PER_KEEP, PostgresHistoryStore, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.memory_search import (
@@ -362,14 +362,50 @@ def a_line_in_a_room_of_six(seq: int) -> PlaceEntry:
     )
 
 
-async def test_a_first_keep_of_the_largest_window_an_app_serves_lands_within_the_default_write_seconds(store, database):
-    lines_per_window = 100
-    window = tuple(a_line_in_a_room_of_six(seq) for seq in range(1, lines_per_window + 1))
+def a_window_of_lines_in_rooms_of_six(lines: int) -> tuple[PlaceEntry, ...]:
+    return tuple(a_line_in_a_room_of_six(seq) for seq in range(1, lines + 1))
+
+
+async def test_a_first_keep_of_the_largest_window_an_app_serves_lands_with_the_mark_at_its_last_line(store, database):
+    largest_window = 2600
+    window = a_window_of_lines_in_rooms_of_six(largest_window)
 
     await store.keep(a_read_in(a_visit(VISIT), *window))
 
-    assert len(kept_lines(database, "seq")) == lines_per_window
-    assert kept_marks(database, "generation, seq") == [(VISIT, lines_per_window)]
+    assert len(kept_lines(database, "seq")) == largest_window
+    assert kept_marks(database, "generation, seq") == [(VISIT, largest_window)]
+
+
+async def test_a_keep_that_fails_after_its_first_batch_keeps_that_batch_and_the_next_read_goes_on_from_the_mark(
+    store, database
+):
+    window = a_window_of_lines_in_rooms_of_six(LINES_PER_KEEP + 5)
+    run_sql(
+        database,
+        """CREATE FUNCTION refuse_a_line() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF CAST(NEW.entry->>'seq' AS numeric) = :seq THEN
+                RAISE EXCEPTION 'refused';
+            END IF;
+            RETURN NEW;
+        END $$""".replace(":seq", str(LINES_PER_KEEP + 1)),
+    )
+    run_sql(
+        database,
+        "CREATE TRIGGER refuse BEFORE INSERT ON kept_entries FOR EACH ROW EXECUTE FUNCTION refuse_a_line()",
+    )
+
+    with pytest.raises(StoreDefect):
+        await store.keep(a_read_in(a_visit(VISIT), *window))
+
+    assert len(kept_lines(database, "seq")) == LINES_PER_KEEP
+    assert kept_marks(database, "generation, seq") == [(VISIT, LINES_PER_KEEP)]
+
+    run_sql(database, "DROP TRIGGER refuse ON kept_entries")
+    await store.keep(a_read_in(a_visit(VISIT), *window))
+
+    assert [seq for (seq,) in kept_lines(database, "seq")] == list(range(1, LINES_PER_KEEP + 6))
+    assert kept_marks(database, "generation, seq") == [(VISIT, LINES_PER_KEEP + 5)]
 
 
 async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_and_no_row_holds_an_account(

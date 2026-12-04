@@ -163,9 +163,10 @@ history's first entry. A read of a window keeps only the lines past the place's 
 sweep nor an erase brings back a line the app still holds, and a new visit, which the window's generation names,
 keeps its whole window; a place's keeps run one after another under its advisory lock, so two pods keeping one
 place never deadlock on its mark and the `people` rows. A place with no mark keeps of its visit only the lines the
-record does not hold. A keep is one transaction under `write_seconds`; the default holds a first keep of a few thousand
-stamped lines, and a larger window needs a larger `write_seconds`. Without `[memory]` no sweep runs, so what
-was kept before stays until `memory erase`. No picture byte is kept anywhere.
+record does not hold. A keep takes a window in bounded batches, each its own transaction under
+`write_seconds` that moves the mark past its lines, so a keep that fails or times out keeps the batches before it and
+the next read goes on from the mark. Without `[memory]` no sweep runs, so what was kept before stays until
+`memory erase`. No picture byte is kept anywhere.
 
 A line, and a view revision, is kept with who was there as the app gave it: who spoke, whom it reached, who
 was present and whose relayed call made it, each unknown where the app gave none; a call and a sentence are
