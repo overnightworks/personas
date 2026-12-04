@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Final, NoReturn
 
 from personas.decision import backoff_delay
 from personas.due import kept_turns, pause_deadline
@@ -16,6 +16,9 @@ if TYPE_CHECKING:
     from personas.loop import Boundaries
     from personas.mind import Mind
     from personas.ownership import Owned
+
+STATEMENTS_SHARE_OF_STOP: Final = 0.5
+"""The share of the stop's margin that his statements have; his last write has the rest."""
 
 
 class WriteThrough:
@@ -36,6 +39,7 @@ class WriteThrough:
         self._written_turns: KeptTurns = owned.history.turns
         self._paused = (mind.turn_state().turns.not_before, owned.history.turns.paused_until)
         self._stop_deadline: float | None = None
+        self._statements_deadline: float | None = None
 
     async def run(self) -> NoReturn:
         failures = 0
@@ -77,12 +81,22 @@ class WriteThrough:
         self._mind.written(changes)
 
     def stopping(self, margin_seconds: float) -> None:
-        """His stop begins now; it has ``margin_seconds`` to end."""
-        self._stop_deadline = self._boundaries.clock.now() + margin_seconds
+        """His stop begins now; it has ``margin_seconds`` to end, of which his statements have their share and his last
+        write the rest."""
+        now = self._boundaries.clock.now()
+        self._stop_deadline = now + margin_seconds
+        self._statements_deadline = now + margin_seconds * STATEMENTS_SHARE_OF_STOP
 
     def seconds_left_to_stop(self) -> float:
         assert self._stop_deadline is not None  # noqa: S101 - a stop begins before the agent's task is cancelled
-        return max(0.0, self._stop_deadline - self._boundaries.clock.now())
+        return self._seconds_until(self._stop_deadline)
+
+    def seconds_left_for_statements(self) -> float:
+        assert self._statements_deadline is not None  # noqa: S101 - a stop begins before the agent's task is cancelled
+        return self._seconds_until(self._statements_deadline)
+
+    def _seconds_until(self, deadline: float) -> float:
+        return max(0.0, deadline - self._boundaries.clock.now())
 
     async def flush_on_stop(self) -> None:
         """Writes what the stop cut off, within what is left of its margin; a write the time or the store did not take

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from functools import partial
@@ -27,7 +28,7 @@ from agents.turn import StopOutcome
 
 from personas.app_session import open_app_session
 from personas.decision import SUSPENDED_RETRY_SECONDS, TURN_CANCELLED_CODE
-from personas.entries import TurnStateStated, Unanswered
+from personas.entries import HistoryDelta, KeptTurns, TurnStateStated, Unanswered
 from personas.failures import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, leaves_of
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -36,6 +37,7 @@ from tests.support.gateway import BUDGET_SPENT, Gateway, says
 from tests.support.hopin import CALL, LIMIT_SECONDS, READ, SAY_TOOL
 from tests.support.logs import lines_of
 from tests.support.openers import ClosingHold, opener_whose_request_raises
+from tests.support.ownership import KeptHistories
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
 from tests.support.store import ScriptedStore
@@ -529,6 +531,41 @@ async def test_a_stops_statement_that_does_not_go_out_within_its_margin_is_logge
 
     assert isinstance(ended_as, asyncio.CancelledError)
     assert runner.reports.reported(started=False).count((Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)) == 1
+
+
+class RunningClock(FakeClock):
+    """A fake clock that also runs with real time, so that a stop's deadline passes while the test waits."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._started = time.monotonic()
+
+    def now(self) -> float:
+        return super().now() + time.monotonic() - self._started
+
+
+class HistoriesYieldingOnWrite(KeptHistories):
+    """Histories whose every write gives up the loop once before it keeps what it is handed: a store a write of no
+    time left is cut in."""
+
+    async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
+        await asyncio.sleep(0)
+        await super().write(client_id, generation, delta, turns)
+
+
+async def test_a_stops_statement_cut_by_its_share_of_the_margin_is_kept_as_cancelled_by_the_last_write(runner):
+    """TURNS-108, TURNS-43."""
+    runner.clock = RunningClock()
+    runner.histories = HistoriesYieldingOnWrite()
+    runner.remember_in(ScriptedStore())
+    runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=0.4))
+    await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
+    await runner.app.until_turn_states(1)
+    held = HeldStatement(runner)
+
+    await stopped_while_held(runner, held)
+
+    assert stated_for_him(runner) == [(THINKING, None), *[(ended(None), Unanswered(TURN_CANCELLED_CODE))] * 2]
 
 
 @pytest.mark.parametrize("status", [HTTPStatus.BAD_REQUEST, HTTPStatus.OK], ids=["error status", "success status"])
