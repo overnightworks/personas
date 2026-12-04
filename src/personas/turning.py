@@ -87,7 +87,7 @@ if TYPE_CHECKING:
     from personas.app_session import SessionOpener
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
-    from personas.entries import DerivedFrom
+    from personas.entries import ActOutcome, DerivedFrom
     from personas.mind import Mind
     from personas.model_gate import AgentGate, ModelRun
     from personas.present import AppSkill, Told
@@ -756,42 +756,37 @@ class Turning:
         """Awaits the request of a relayed call and records it as an act of the agent however it ends, made in the room
         of the turn's place ``at``; with the answer, the act it recorded, which the answer shows the model."""
         self._calls_in_flight += 1
+
+        def act_for(outcome: ActOutcome) -> ActDone:
+            room = Room(at.app, at.place, self._mind.generation_at(at))
+            return ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from)
+
         try:
             answer = await request
         except BaseException as error:
-            self._call_ended(app, at, name, arguments, derived_from, error)
+            self._ended(act_for, error)
             raise
-        return answer, self._call_ended(app, at, name, arguments, derived_from, answer)
+        return answer, self._ended(act_for, answer)
 
-    def _call_ended(
-        self,
-        app: AppTarget,
-        at: AppPlace,
-        name: str,
-        arguments: JsonObject,
-        derived_from: DerivedFrom,
-        ended: ToolOutcome | BaseException,
-    ) -> tuple[ActDone, ...]:
+    def _ended(self, act: Callable[[ActOutcome], ActDone], ended: ToolOutcome | BaseException) -> tuple[ActDone, ...]:
         """Records the act a call made however its request ended, and asks whether the turn is being cancelled once the
         request and every scope inside it have exited."""
-        acts: tuple[ActDone, ...] = ()
         try:
             outcome = act_outcome(ended, cancelling=task_is_being_cancelled())
-            if outcome is not None:
-                room = Room(at.app, at.place, self._mind.generation_at(at))
-                done = ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from)
-                self._mind.take((done,))
-                acts = (done,)
+            if outcome is None:
+                return ()
+            done = act(outcome)
+            self._mind.take((done,))
+            return (done,)
         finally:
             self._calls_in_flight -= 1
-            if not self._calls_in_flight and (act := self._at_safe_point) is not None:
+            if not self._calls_in_flight and (at_safe_point := self._at_safe_point) is not None:
                 self._at_safe_point = None
-                act()
+                at_safe_point()
                 if not isinstance(ended, BaseException):
                     # The cancellation reaches the turn at its next suspension, which can come after the model's next
                     # request went out; the answer of the call does not go back to the model.
                     raise_if_cancelled()
-        return acts
 
 
 async def _sent[Answer](hold: HoldBack, sending: Awaitable[Answer]) -> Answer:
