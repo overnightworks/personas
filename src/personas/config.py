@@ -63,7 +63,7 @@ from pydantic import (
 )
 
 from personas.decision import BACKOFF_BASE_SECONDS, DEFAULT_BUDGET_PAUSE_CAP_SECONDS, TURN_ROLE
-from personas.locks import key_of
+from personas.lock_keys import key_of
 from personas.recall import SMALLEST_RESULT_BYTES
 from personas.secret import Secret
 
