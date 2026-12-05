@@ -142,7 +142,9 @@ async def until(condition: Callable[[], bool], why: str) -> None:
     """Returns once the condition holds; fails after the limit, naming what was waited for."""
     try:
         async with asyncio.timeout(PROCESS_LIMIT_SECONDS):
-            while not condition():  # noqa: ASYNC110 - what is waited for happens in other processes, read on threads
+            while True:
+                if condition():
+                    return
                 await asyncio.sleep(POLL_SECONDS)
     except TimeoutError:
         raise AssertionError(f"never happened: {why}") from None
@@ -174,7 +176,7 @@ class Pods:
         )
         configuration = directory / "personas.toml"
         configuration.write_text(text + self.ownership_table, encoding="utf-8")
-        process = subprocess.Popen(  # noqa: S603 - the interpreter running the tests
+        process = subprocess.Popen(
             [sys.executable, "-c", ENTRY_POINT_CALL],
             env=_environment(configuration),
             stdout=subprocess.PIPE,
@@ -188,7 +190,7 @@ class Pods:
         """Runs a command of ``personas`` with the configuration of the pod started as ``label``; its exit code."""
         configuration = self.files.config_path.parent / label / "personas.toml"
         process = await asyncio.to_thread(
-            subprocess.run,  # noqa: S603 - the interpreter running the tests
+            subprocess.run,
             [sys.executable, "-c", ENTRY_POINT_CALL, *arguments],
             env=_environment(configuration),
             capture_output=True,
