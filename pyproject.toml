@@ -163,8 +163,8 @@ min_confidence = 80
 
 [tool.importlinter]
 root_packages = ["personas"]
-# The core contract forbids uvicorn, the server library tests/support reaches
-# through the loopback fake; import-linter takes external packages only here.
+# The core contract forbids the database and HTTP drivers and uvicorn (the server library
+# tests/support reaches through the loopback fake); import-linter takes external packages only here.
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -204,8 +204,36 @@ forbidden_modules = [
     "personas.locks",
     "personas.clock",
     "personas.main",
+    "personas.record_search",
+    "personas.record_words",
+    "personas.sweep",
+    "personas.write_through",
+    "personas.model_gate",
+    "personas.readiness",
+    "personas.ownership",
+    "personas.loop",
+    "personas.turning",
+    "sqlalchemy",
+    "psycopg",
+    "httpx2",
+    "alembic",
+    "agents.mcp_client",
     "uvicorn",
 ]
+
+[[tool.importlinter.contracts]]
+id = "config-reads-no-driver"
+name = "the configuration loads no driver"
+type = "forbidden"
+source_modules = ["personas.config"]
+forbidden_modules = ["psycopg", "sqlalchemy", "alembic", "httpx2"]
+
+[[tool.importlinter.contracts]]
+id = "stores-own-the-stored-rows"
+name = "only the stores import the stored rows"
+type = "protected"
+protected_modules = ["personas.stored"]
+allowed_importers = ["personas.memory", "personas.record_words"]
 
 [[tool.importlinter.contracts]]
 id = "gate-owns-the-gateway-backend"
