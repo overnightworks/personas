@@ -80,7 +80,8 @@ none an instruction:
 - TURNS-139: An entry is a JSON array: its kind, then the facts every entry of that kind has, in the order below, then
   one object of what only some have, left out when empty.
 - TURNS-140: A line, a table state and a spoken sentence are of an app and a place; a call is of the app it went to and
-  of no place. In a message with `woke` an entry is of the app and place `woke` names and was taken at `at`, unless its
+  of no place.
+- TURNS-143: In a message with `woke` an entry is of the app and place `woke` names and was taken at `at`, unless its
   object names `app` with `place` (`app` alone for a call) or `ago`, the whole seconds before `at`.
 - TURNS-141: Where no `woke` stands (a message before a round, a held call's arrivals, a lookup's results) each entry's
   object names its `app`, its `at` and, unless it is a call, its `place`.
