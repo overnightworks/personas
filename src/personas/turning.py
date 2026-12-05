@@ -766,8 +766,7 @@ class Turning:
         except BaseException as error:
             self._ended(act_for, error)
             raise
-        done = self._ended(act_for, answer)
-        return answer, (() if done is None else (done,))
+        return answer, (() if (done := self._ended(act_for, answer)) is None else (done,))
 
     def _ended(self, act: Callable[[ActOutcome], ActDone], ended: ToolOutcome | BaseException) -> ActDone | None:
         """Records the act a call made however its request ended, and asks whether the turn is being cancelled once the
