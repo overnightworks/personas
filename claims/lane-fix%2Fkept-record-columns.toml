@@ -1,7 +1,0 @@
-claim_id = "cd72e6522f4042bdbe440cfd7c53087c"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "d1cc341c43e795b9e070bc2a97394752eaa3b813"
-branch = "fix/kept-record-columns"
-scope = ["tests/test_memory_record.py"]
-opened_commit = "0cbde7606502b6e5deb2f601159c969101fc3ad4"
