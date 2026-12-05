@@ -3,7 +3,6 @@ record."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import secrets
@@ -284,23 +283,16 @@ class FailingFirstKeep:
 
 
 async def test_a_keep_that_fails_once_leaves_each_untold_line_once_in_the_memory_listing(
-    recording_runner, postgres_histories, lines, monkeypatch
+    recording_runner, postgres_histories, lines
 ):
     """Each line is kept once."""
-    recording_runner.remember_in(FailingFirstKeep(lines))
-    history_may_write = asyncio.Event()
-    write = postgres_histories.write
-
-    async def written_once_the_keep_retried(*arguments):
-        await history_may_write.wait()
-        await write(*arguments)
-
-    monkeypatch.setattr(postgres_histories, "write", written_once_the_keep_retried)
+    recording_runner.lines = FailingFirstKeep(lines)
+    postgres_histories.may_write.clear()
     await restarted_in_the_call(recording_runner)
 
     await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
     await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
-    history_may_write.set()
+    postgres_histories.may_write.set()
     await postgres_histories.until_written(lambda: len(postgres_histories.entries()) == 2)
 
     (visit,) = await lines.kept_visits(None)
