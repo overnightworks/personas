@@ -1,0 +1,8 @@
+claim_id = "14298813d3ff49a4b609011cc1423747"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "04e88f627fa1786d7aa466bde688ba4c3879c4e8"
+branch = "claude/issue-539-a-skill-an-app-marks-as-on-request-keeps"
+scope = ["docs/turns.md", "pyproject.toml", "src/personas/present.py", "tests", "uv.lock"]
+opened_commit = "e7fb2fc208e2da70a158c5c3494bd33ce22c3777"
+whole_reason = "The pin that brings the mark, the one decider that honours it, its ruled sentence and its loop tests move together."
