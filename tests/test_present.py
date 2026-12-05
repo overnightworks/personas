@@ -16,6 +16,7 @@ from personas.decision import TURN_CANCELLED_CODE
 from personas.entries import (
     Answered,
     Entry,
+    HeldPart,
     History,
     HoldStanding,
     KeptLine,
@@ -33,6 +34,7 @@ from personas.present import (
     Present,
     answered_into,
     arrived_since,
+    derived_from,
     held_told,
     taken_into,
     told,
@@ -654,6 +656,15 @@ def test_the_repr_of_an_arrival_shows_no_entry():
     assert marker not in repr(arrived)
 
 
+def test_a_request_holds_as_parts_each_entry_of_the_history_it_tells_and_not_one_it_leaves_for_a_later_turn():
+    told_line, later_line = said(1, "one"), said(2, "two")
+    present = taken_into(EMPTY_PRESENT, (told_line, later_line), ROOMY_BYTES, ROOMY_BYTES)
+
+    request = told("Mozart", present, a_lines_turn(1, through=1), {})
+
+    assert request.parts == (told_line,)
+
+
 def test_a_holds_told_holds_what_people_said_over_him_as_parts_with_their_stamps():
     anna, listener = party("anna"), party("listener")
     speech = PartialSpeech(name="Anna", text="wait", by=anna, audience=(anna, listener), present=(anna, listener))
@@ -662,7 +673,27 @@ def test_a_holds_told_holds_what_people_said_over_him_as_parts_with_their_stamps
 
     held = told("Mozart", present, a_lines_turn(1, through=1), {}, [standing])
 
-    assert [(each.speech, each.stamp) for each in held.parts] == [
+    assert [(each.speech, each.stamp) for each in held.parts if isinstance(each, HeldPart)] == [
         (speech, Stamp(anna, (anna, listener), (anna, listener)))
     ]
     assert "wait" in message_texts(held.messages)[-1]
+
+
+@pytest.mark.parametrize(
+    ("unsaid", "waiting", "known"),
+    [
+        pytest.param(("Und dann.",), None, False, id="a sentence of his left unsaid, which carries no stamp yet"),
+        pytest.param((), ("say", {}), False, id="the call of his that waits, which carries no stamp yet"),
+        pytest.param((), None, True, id="nothing of his, so the people of what was said over him"),
+    ],
+)
+def test_a_request_told_a_hold_is_derived_from_unknown_when_the_hold_holds_what_of_his_carries_no_stamp(
+    unsaid, waiting, known
+):
+    anna = party("anna")
+    speech = PartialSpeech(name="Anna", text="wait", by=anna, audience=(anna,), present=(anna,))
+    standing = HoldStanding("hold-1", hold_place(None, None), unsaid, (held_part(speech),), waiting)
+
+    held = told("Mozart", EMPTY_PRESENT, a_lines_turn(through=0), {}, [standing])
+
+    assert derived_from(held.parts) == ((anna.principal,) if known else None)

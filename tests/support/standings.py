@@ -3,6 +3,8 @@ the windows of lines it shows him."""
 
 from __future__ import annotations
 
+import secrets
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from agents.member import (
@@ -91,3 +93,23 @@ def line(
 
 def window_of(*lines: PlaceEntry, generation: str = GENERATION, present: Parties | None = None) -> PlaceWindow:
     return PlaceWindow(generation=generation, starts_at=lines[0].seq if lines else 1, entries=lines, present=present)
+
+
+@dataclass(frozen=True)
+class Subjects:
+    """The accounts of one scenario, generated for it: Ada speaks to Bo, Cy is also there, Bo's agent relays it."""
+
+    ada: str = field(default_factory=lambda: secrets.token_hex(8))
+    bo: str = field(default_factory=lambda: secrets.token_hex(8))
+    cy: str = field(default_factory=lambda: secrets.token_hex(8))
+
+    def said_over(self) -> dict[str, object]:
+        """The party fields of what Ada says to Bo with Cy there, as a partial utterance states them."""
+        ada, bo, cy = party(self.ada), party(self.bo), party(self.cy)
+        return {"by": ada, "audience": (ada, bo), "present": (ada, bo, cy)}
+
+    def stamps(self) -> dict[str, object]:
+        return {**self.said_over(), "origin": party(self.bo, PartyKind.AGENT)}
+
+    def all(self) -> tuple[str, str, str]:
+        return self.ada, self.bo, self.cy

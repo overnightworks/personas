@@ -39,9 +39,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from agents.member import PlaceEntry
-    from agents.turn import JsonObject
+    from agents.turn import JsonObject, Principal
 
-    from personas.entries import ToldEntry, WindowRead
+    from personas.entries import DerivedFrom, ToldEntry, WindowRead
 
 
 STORED_KIND_KEY: Final = "entry"
@@ -113,9 +113,9 @@ def turns_from_stored(stored: JsonObject) -> KeptTurns:
 class RecordRow:
     """One entry as the record keeps it: its ordinal in his history, none for a line no turn was told, its time and
     kind, the app, place and visit it was taken in, whether he said or did it, the display name of another's line, the
-    entry's JSON and the stamp the entry carried, which the JSON leaves out so that the record names people only
-    through the stamp. A decision no turn is told has no ordinal either, and ``untold_seq`` is its position among the
-    ones his mind took."""
+    entry's JSON and the stamp or ``derived_from`` the entry carried, which the JSON leaves out so that the record names
+    people only through them. A decision no turn is told has no ordinal either, and ``untold_seq`` is its position
+    among the ones his mind took."""
 
     ordinal: int | None
     at: datetime
@@ -127,13 +127,20 @@ class RecordRow:
     speaker: str | None = field(repr=False)
     entry: JsonObject = field(repr=False)
     stamp: Stamp = field(default=UNSTAMPED, repr=False)
+    derived_from: DerivedFrom = field(default=None, repr=False)
     untold_seq: int | None = None
+
+    def principals(self) -> tuple[Principal, ...]:
+        """The accounts the row names, through its stamp and its ``derived_from``."""
+        return (*self.stamp.principals(), *(self.derived_from or ()))
 
 
 def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
-    stamp = UNSTAMPED
+    stamp, derived_from = UNSTAMPED, None
     if isinstance(entry, KeptLine | ViewSeen):
         stamp, entry = entry.stamp, replace(entry, stamp=UNSTAMPED)
+    else:
+        derived_from, entry = entry.derived_from, replace(entry, derived_from=None)
     stored = stored_entry(entry)
     room = entry_room(entry)
     # Only a call a release before the room took has none: it keeps its target app, and no place.
@@ -143,7 +150,17 @@ def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
     speaker = entry.name if isinstance(entry, KeptLine) and not entry.own else None
     kind = str(stored[STORED_KIND_KEY])
     return RecordRow(
-        ordinal, entry_time(entry), kind, app, place, generation, is_his_own(entry), speaker, stored, stamp
+        ordinal,
+        entry_time(entry),
+        kind,
+        app,
+        place,
+        generation,
+        is_his_own(entry),
+        speaker,
+        stored,
+        stamp,
+        derived_from,
     )
 
 
@@ -154,7 +171,9 @@ def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
 
 
 def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
-    stored = stored_untold(decision)
+    # No model request yields a turn-state statement, so its column is unknown.
+    derived_from = None if isinstance(decision, TurnStateStated) else decision.derived_from
+    stored = stored_untold(decision if derived_from is None else replace(decision, derived_from=None))
     return RecordRow(
         None,
         decision.at,
@@ -165,6 +184,7 @@ def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
         own=True,
         speaker=None,
         entry=stored,
+        derived_from=derived_from,
         untold_seq=seq,
     )
 
@@ -172,7 +192,8 @@ def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
 def untold_rows(first: int, decisions: Iterable[UntoldEntry]) -> tuple[RecordRow, ...]:
     """The rows the record takes of the ``decisions`` no turn is told, the first of them at the position ``first``
     among those his mind took: his own, in the place and app they were made at, with no stamp, since the wire names no
-    party for them."""
+    party for them, and with the ``derived_from`` of the request that yielded one; a statement of the runner's own has
+    none."""
     return tuple(_untold_row(seq, decision) for seq, decision in enumerate(decisions, start=first))
 
 

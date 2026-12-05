@@ -43,7 +43,7 @@ from personas.task_record import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+    from collections.abc import Awaitable, Callable, Coroutine
 
     from agents.backend import TurnEvent
     from agents.mcp_client import MemberSession
@@ -52,8 +52,10 @@ if TYPE_CHECKING:
 
     from personas.clock import Clock
     from personas.config import AppTarget
+    from personas.entries import DerivedFrom
     from personas.holds import HoldInbox, TurnHold
     from personas.mind import Mind
+    from personas.model_gate import ModelRun
     from personas.present import ToolAnswer
     from personas.reporting import LoopReport, TurnTally
     from personas.speech import Held, Sentence
@@ -155,9 +157,7 @@ class Answering:
         self._ended_undecided = ended_undecided
         self._retold = retold
 
-    async def hear_round(
-        self, events: AsyncIterator[TurnEvent], told: TurnHold, cut_parked_run: Callable[[], Awaitable[object]]
-    ) -> bool:
+    async def hear_round(self, run: ModelRun, told: TurnHold, cut_parked_run: Callable[[], Awaitable[object]]) -> bool:
         """Reads the events of the round that decides the hold ``told``: its first text while the hold is undecided
         answers instead, and the parked run is cut with its waiting call unsent once the app took the answer or the
         stop that follows its failure; the rest of that reply follows the answer. Text of a later reply says nothing;
@@ -166,40 +166,42 @@ class Answering:
         reader = ReplyReader()
         answer: HoldEnding | NotDecided | None = None
         tried = False
-        async for event in events:
+        async for event in run.events:
             sentences = reader.read(event).sentences
             if sentences and answer is HoldEnding.ANSWERED:
-                self._release(sentences)
+                self._release(sentences, run.derived_from)
             elif sentences and not tried and self._mind.hold_decided_key(self._at) != told.held.key:
                 tried = True
-                answer = await self.instead(told, sentences)
+                answer = await self.instead(told, sentences, run.derived_from)
                 if isinstance(answer, HoldEnding):
                     await cut_parked_run()
             if isinstance(event, ToolCallEvent | FinalEvent):
                 answer = None
         return tried
 
-    async def instead_told(self, sentences: tuple[str, ...]) -> None:
+    async def instead_told(self, sentences: tuple[str, ...], derived_from: DerivedFrom) -> None:
         """The sentences answer the hold the turn was told instead; the hold is decided for the turn's calls."""
         assert self._told is not None  # noqa: S101 - only a turn told a hold has text that answers it
-        ended = await self.instead(self._told, sentences)
+        ended = await self.instead(self._told, sentences, derived_from)
         self._told.outcome = HoldEnding.DROPPED if ended is NotDecided.GONE else ended
 
-    async def instead(self, told: TurnHold, sentences: tuple[str, ...]) -> HoldEnding | NotDecided:
+    async def instead(
+        self, told: TurnHold, sentences: tuple[str, ...], derived_from: DerivedFrom
+    ) -> HoldEnding | NotDecided:
         """The sentences answer the hold ``told`` instead of what he had not yet said; how the hold ended. The unsent
         sentences drop once the app took the first sentence; one it refused as stale, for the words that came while he
         answered, ends the hold undecided, since no call of his can be told what was said since."""
         self._inbox.answering()
         first, *rest = sentences
         with dropping(self._mind, self._at, self._inbox):
-            ended = await self._sent_naming(told, first, HoldEnding.ANSWERED, rest)
+            ended = await self._sent_naming(told, first, HoldEnding.ANSWERED, rest, derived_from)
             if ended is NotDecided.STALE:
                 ended = await self._ended_undecided(told.held) or HoldEnding.DROPPED
         if ended is NotDecided.GONE:
             self._inbox.answer_refused()
         return ended
 
-    async def line_decided(self, told: TurnHold, arguments: JsonObject) -> ToolAnswer:
+    async def line_decided(self, told: TurnHold, arguments: JsonObject, derived_from: DerivedFrom) -> ToolAnswer:
         """His ``continue_speaking`` of the hold ``told`` with a ``line`` and maybe a ``style``: the line says at once,
         in that style, what the call tells him, which for a line told too few changes is what was said since; a line or
         style that is no non-empty string, or a style without a line, decides nothing. The hold the turn was told is
@@ -213,14 +215,16 @@ class Answering:
             return told_refusal(_STYLE_ALONE_TEXT)
         if not told.take_decision():
             return told_refusal(DECISIONS_BOUND_TEXT)
-        ended = await self._line(told, line, style if isinstance(style, str) else None)
+        ended = await self._line(told, line, style if isinstance(style, str) else None, derived_from)
         if ended is NotDecided.STALE:
             return await self._retold(told)
         if self._told is told:
             told.outcome = ended
         return _line_told(ended)
 
-    async def _line(self, told: TurnHold, line: str, style: str | None) -> HoldEnding | NotDecided:
+    async def _line(
+        self, told: TurnHold, line: str, style: str | None, derived_from: DerivedFrom
+    ) -> HoldEnding | NotDecided:
         """The line goes to ``speak`` naming the hold ``told``, the hold's sentence cut and the unsent ones kept for
         after it; a line the app refused or never answered sends no further sentence. The inbox stays open: a hold
         that stands after it is a new hold."""
@@ -237,11 +241,12 @@ class Answering:
             hold.worded_changes,
             line=line,
             style=style,
+            derived_from=derived_from,
         )
         with unanswered_kept(keep):
-            answer = await self._speak_naming(told, line, HoldEnding.SAID_THEN_CONTINUED, style)
+            answer = await self._speak_naming(told, line, HoldEnding.SAID_THEN_CONTINUED, style, derived_from)
         keep(line_answer(answer, cancelling=task_is_being_cancelled()))
-        return await self._ended_by(answer, hold, HoldEnding.SAID_THEN_CONTINUED, ())
+        return await self._ended_by(answer, hold, HoldEnding.SAID_THEN_CONTINUED, (), derived_from)
 
     async def _sent_naming(
         self,
@@ -249,17 +254,18 @@ class Answering:
         first: str,
         ended_as: HoldEnding,
         rest: list[str] | tuple[str, ...],
+        derived_from: DerivedFrom,
         style: str | None = None,
     ) -> HoldEnding | NotDecided:
         """The sentence goes to ``speak`` naming the hold ``told`` and the changes he was told; once the app took it the
         hold ends as ``ended_as``, what he had not said drops if his answer replaces it, and the rest follows; how the
         hold ended."""
         hold = told.held
-        answer = await self._speak_naming(told, first, ended_as, style)
-        return await self._ended_by(answer, hold, ended_as, rest)
+        answer = await self._speak_naming(told, first, ended_as, style, derived_from)
+        return await self._ended_by(answer, hold, ended_as, rest, derived_from)
 
     async def _speak_naming(
-        self, told: TurnHold, first: str, ended_as: HoldEnding, style: str | None
+        self, told: TurnHold, first: str, ended_as: HoldEnding, style: str | None, derived_from: DerivedFrom
     ) -> SpeakAnswer | SpeakRefusal | CallFailure:
         """The sentence goes to ``speak`` naming the hold ``told`` and the changes he was told, and enters the history
         however the app answered."""
@@ -279,6 +285,7 @@ class Answering:
                     outcome,
                     self._clock.wall(),
                     self._mind.generation_at(self._at),
+                    derived_from,
                 ),
             )
         )
@@ -290,6 +297,7 @@ class Answering:
         hold: Held,
         ended_as: HoldEnding,
         rest: list[str] | tuple[str, ...],
+        derived_from: DerivedFrom,
     ) -> HoldEnding | NotDecided:
         """How the hold ended once the app answered the sentence that named it: as ``ended_as`` when the app took it,
         else as the failure or the refusal says."""
@@ -298,7 +306,7 @@ class Answering:
             if ended_as is HoldEnding.ANSWERED:
                 _, dropped = self._mind.speech_stopped(self._at)
                 self._report_dropped(DropReason.REPLACED, dropped)
-            self._release(rest)
+            self._release(rest, derived_from)
             return ended_as
         if isinstance(answer, CallFailure):
             self._report(failure_event(self._app), failure_code(answer), self._app, answer)
@@ -308,11 +316,13 @@ class Answering:
                 return not_decided
         return await self._ended_undecided(hold) or HoldEnding.DROPPED
 
-    def _release(self, sentences: list[str] | tuple[str, ...]) -> None:
+    def _release(self, sentences: list[str] | tuple[str, ...], derived_from: DerivedFrom) -> None:
         """More sentences of the reply that answered join the record, to be sent plain with the turn's bound."""
         for _ in sentences:
             self._tally.sentence_released()
-        self._mind.sentences_released(self._at, sentences, self._bound.ends_at(), self._bound.allowed, replacing=False)
+        self._mind.sentences_released(
+            self._at, sentences, self._bound.ends_at(), self._bound.allowed, derived_from, replacing=False
+        )
 
     async def _speak(
         self, text: str, hold_id: str, style: str | None, told_changes: int | None, *, keeps_queue: bool
@@ -360,8 +370,9 @@ class Speaking:
         self._reader = ReplyReader()
         self.was_cut = False
 
-    def hear(self, event: TurnEvent) -> tuple[str, ...]:
-        """Releases the sentences the event completed, and counts a round that opened with the silent marker. The
+    def hear(self, event: TurnEvent, derived_from: Callable[[], DerivedFrom]) -> tuple[str, ...]:
+        """Releases the sentences the event completed, with whose words and views the request held until now (asked
+        only for sentences it releases), and counts a round that opened with the silent marker. The
         sentences that answer instead the hold the turn was told, while he has not decided it, are returned, not
         released; once that answer failed the rest of the reply is dropped."""
         reading = self._reader.read(event)
@@ -376,7 +387,12 @@ class Speaking:
         for _ in reading.sentences:
             self._tally.sentence_released()
         dropped = self._mind.sentences_released(
-            self._at, reading.sentences, self._bound.ends_at(), self._bound.allowed, replacing=self._replacing
+            self._at,
+            reading.sentences,
+            self._bound.ends_at(),
+            self._bound.allowed,
+            derived_from(),
+            replacing=self._replacing,
         )
         self._replacing = False
         self._report_dropped(DropReason.REPLACED, dropped)
@@ -515,6 +531,7 @@ class Sender:
                             outcome,
                             self._clock.wall(),
                             self._mind.generation_at(self._at),
+                            sentence.derived_from,
                         ),
                     )
                 )

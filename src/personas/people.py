@@ -23,20 +23,18 @@ if TYPE_CHECKING:
     from sqlalchemy import ColumnElement
     from sqlalchemy.ext.asyncio import AsyncConnection
 
-    from personas.entries import Stamp
+    from personas.entries import DerivedFrom, Stamp
 
 ACCOUNTS_PER_STATEMENT: Final = 1000
 """The most accounts one statement adds, which keeps its parameters below the driver's limit."""
 
 
-async def people_ids(connection: AsyncConnection, client_id: str, stamps: Iterable[Stamp]) -> dict[Principal, int]:
-    """The id of each account the stamps name, in the agent's ``people`` rows, which the call adds and row-locks until
+async def people_ids(
+    connection: AsyncConnection, client_id: str, principals: Iterable[Principal]
+) -> dict[Principal, int]:
+    """The id of each account in ``principals``, in the agent's ``people`` rows, which the call adds and row-locks until
     its transaction ends; one call resolves a whole keep, so its rows are locked in one order."""
-    stored = {
-        principal: (without_nul(principal.iss), without_nul(principal.sub))
-        for stamp in stamps
-        for principal in stamp.principals()
-    }
+    stored = {principal: (without_nul(principal.iss), without_nul(principal.sub)) for principal in principals}
     if not stored:
         return {}
     ids: dict[tuple[str, str], int] = {}
@@ -59,6 +57,11 @@ def party_columns(stamp: Stamp, ids: Mapping[Principal, int]) -> dict[str, objec
         "present": _party_records(stamp.present, ids),
         "origin": None if stamp.origin is None else _party_record(stamp.origin, ids),
     }
+
+
+def derived_column(derived_from: DerivedFrom, ids: Mapping[Principal, int]) -> list[int] | None:
+    """The ``derived_from`` column of a row: the people ids of the accounts, null where they are unknown."""
+    return None if derived_from is None else [ids[principal] for principal in derived_from]
 
 
 def _party_record(party: Party, ids: Mapping[Principal, int]) -> dict[str, object]:

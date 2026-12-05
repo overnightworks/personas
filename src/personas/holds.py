@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from personas.admission import Admitted
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
-    from personas.entries import HoldAnswer, Unanswered
+    from personas.entries import DerivedFrom, HoldAnswer, Unanswered
     from personas.held_tools import HeldTools
     from personas.mind import Mind
     from personas.model_gate import AgentGate, TurnCall
@@ -268,9 +268,13 @@ def keep_decision(
     *,
     line: str | None = None,
     style: str | None = None,
+    derived_from: DerivedFrom = None,
 ) -> None:
-    """Hands the record the decision of his that the app answered with ``outcome``."""
-    mind.decided(HoldDecisionSent(app, place, hold_id, ending, told_changes, outcome, clock.wall(), line, style))
+    """Hands the record the decision of his that the app answered with ``outcome``, and whose words and views the
+    request that yielded it held; the runner's own stop of a hold yields none."""
+    mind.decided(
+        HoldDecisionSent(app, place, hold_id, ending, told_changes, outcome, clock.wall(), line, style, derived_from)
+    )
 
 
 async def _decision_sent(
@@ -501,9 +505,9 @@ class HoldDeciding:
         )
         answered_instead = False
         try:
-            async with voiced.setup.events(voiced.call, round_told, tools, bounds) as events:
+            async with voiced.setup.events(voiced.call, round_told, tools, bounds) as run:
                 cut_parked_run = partial(self._cut_parked_run, voiced, hearing)
-                answered_instead = await voiced.answering.hear_round(events, turn_hold, cut_parked_run)
+                answered_instead = await voiced.answering.hear_round(run, turn_hold, cut_parked_run)
         except RelayFailed:
             raise
         except TurnStopped:
@@ -516,7 +520,14 @@ class HoldDeciding:
                 self._report_told_hold_dropped(voiced)
 
     async def _answer_round(
-        self, voiced: Voiced, hearing: _Hearing, told: TurnHold, name: str, _principal: Principal, arguments: JsonObject
+        self,
+        voiced: Voiced,
+        hearing: _Hearing,
+        told: TurnHold,
+        name: str,
+        _principal: Principal,
+        arguments: JsonObject,
+        derived_from: DerivedFrom,
     ) -> ToolAnswer:
         """A call of the round: only his two decisions reach the app, for the hold he was told."""
         if name not in (CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL):
@@ -528,11 +539,13 @@ class HoldDeciding:
         if isinstance(outcome, ToolAnswer):
             return outcome
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
-            return await voiced.answering.line_decided(told, arguments)
+            return await voiced.answering.line_decided(told, arguments, derived_from)
         if not told.take_decision():
             return told_refusal(DECISIONS_BOUND_TEXT)
         unsaid = self._mind.speech_unsaid(at)
-        ended = await self.end_hold(voiced.admitted.place, voiced.record, told.held, outcome, voiced.bound)
+        ended = await self.end_hold(
+            voiced.admitted.place, voiced.record, told.held, outcome, voiced.bound, derived_from
+        )
         if ended is None:
             return told_refusal(APP_FAILED_TEXT)
         if isinstance(ended, NotDecided):
@@ -580,10 +593,17 @@ class HoldDeciding:
         return answer
 
     async def end_hold(
-        self, place: PlaceRef, record: TaskRecord, hold: Held, outcome: HoldEnding, bound: TurnBound
+        self,
+        place: PlaceRef,
+        record: TaskRecord,
+        hold: Held,
+        outcome: HoldEnding,
+        bound: TurnBound,
+        derived_from: DerivedFrom = None,
     ) -> HoldEnding | NotDecided | None:
-        """Sends his decision in a session of its own; how the hold ended, ``NotDecided`` when the app took no decision
-        of his, or ``None`` when the app did not answer.
+        """Sends his decision in a session of its own, kept with whose words and views the request that yielded it held
+        (none for one of the runner's own); how the hold ended, ``NotDecided`` when the app took no decision of his, or
+        ``None`` when the app did not answer.
 
         A continue gives the unsent sentences the deciding turn's ``bound``, since a read of the window can end the hold
         in the record before the app's answer arrives, and names the changes of the talk-over he was told. A stop or a
@@ -596,7 +616,17 @@ class HoldDeciding:
         told_changes = None if outcome is HoldEnding.DROPPED else hold.worded_changes
         if not drops:
             self._mind.speech_continued(at, bound.ends_at())
-        keep = partial(keep_decision, self._mind, self._clock, self._app.mcp_url, place, hold.id, outcome, told_changes)
+        keep = partial(
+            keep_decision,
+            self._mind,
+            self._clock,
+            self._app.mcp_url,
+            place,
+            hold.id,
+            outcome,
+            told_changes,
+            derived_from=derived_from,
+        )
         with dropping(self._mind, at, self._inbox_at(place)) if drops else nullcontext():
             with unanswered_kept(keep):
                 answer = await self._asked(
@@ -674,6 +704,7 @@ class HoldDeciding:
         name: str,
         _principal: Principal,
         arguments: JsonObject,
+        derived_from: DerivedFrom,
     ) -> ToolAnswer:
         """His decision of the hold the turn was told, sent to the app with the standing id; a second one is refused."""
         if not deciding.pending:
@@ -684,12 +715,12 @@ class HoldDeciding:
         if outcome is HoldEnding.CONTINUED and carries_line(arguments):
             if answering is None:
                 return told_refusal(_NO_SPEECH_FOR_LINE_TEXT)
-            return await answering.line_decided(deciding, arguments)
+            return await answering.line_decided(deciding, arguments, derived_from)
         if not deciding.take_decision():
             return told_refusal(DECISIONS_BOUND_TEXT)
         deciding.outcome = outcome
         unsaid = self._mind.speech_unsaid(self._at(place))
-        ended = await self.end_hold(place, record, deciding.held, outcome, bound)
+        ended = await self.end_hold(place, record, deciding.held, outcome, bound, derived_from)
         if ended is None:
             deciding.outcome = None
             return told_refusal(APP_FAILED_TEXT)

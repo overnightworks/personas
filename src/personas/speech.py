@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Literal, NamedTuple, cast
 
@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     from agents.floor import HoldEnding
     from agents.member import PartialSpeech, PlaceEntry, PlaceWindow
 
+    from personas.entries import DerivedFrom
+
 
 @dataclass(frozen=True)
 class Sentence:
@@ -36,6 +38,8 @@ class Sentence:
     bound: float
     allowed: float
     """The seconds the bound was given for, which a going on gives the sentence again."""
+    derived_from: DerivedFrom = field(default=None, repr=False)
+    """Whose words and views the request that yielded the sentence held, which the entry of its saying keeps."""
 
 
 @dataclass(frozen=True)
@@ -126,13 +130,19 @@ def bound_reached(now: float, bound: float) -> bool:
 
 
 def sentences_released(
-    record: SpeechRecord, texts: Iterable[str], bound: float, allowed: float, *, replacing: bool
+    record: SpeechRecord,
+    texts: Iterable[str],
+    bound: float,
+    allowed: float,
+    derived_from: DerivedFrom,
+    *,
+    replacing: bool,
 ) -> tuple[SpeechRecord, int]:
     """The record once a turn released sentences with its bound, and how many unsent ones it dropped: the first
     sentence of a spoken turn replaces the rest of the turns before it, the sentence in flight
     staying."""
     kept = () if replacing else record.unsent
-    released = tuple(Sentence(text, bound, allowed) for text in texts)
+    released = tuple(Sentence(text, bound, allowed, derived_from) for text in texts)
     return replace(record, unsent=(*kept, *released)), len(record.unsent) - len(kept)
 
 

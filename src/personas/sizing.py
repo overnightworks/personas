@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from agents.tools import ToolDeclaration
     from agents.turn import JsonObject, Principal
 
+    from personas.entries import DerivedFrom
     from personas.present import Told, ToolAnswer
 
 _MODEL_FACING: Final = {"name", "description", "parameters"}
@@ -63,8 +64,8 @@ class Sizing:
     def measuring(self, tool: AnswerTool) -> AnswerTool:
         """The tool with a handler that counts the result it returns."""
 
-        async def handler(principal: Principal, arguments: JsonObject) -> ToolAnswer:
-            answer = await tool.handler(principal, arguments)
+        async def handler(principal: Principal, arguments: JsonObject, derived_from: DerivedFrom) -> ToolAnswer:
+            answer = await tool.handler(principal, arguments, derived_from)
             self._loaded += sum(self._declared[name] for name in answer.loads)
             self._results += message_bytes(_RESULT_ROLE, answer.content)
             self._images += picture_bytes(answer.image)

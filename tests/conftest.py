@@ -62,7 +62,7 @@ if TYPE_CHECKING:
     from personas.app_session import SessionOpener
     from personas.config import DatabaseTarget
     from personas.decision import Refusal
-    from personas.memory import PostgresHistoryStore
+    from personas.memory import PostgresHistoryStore, PostgresLineStore
     from personas.remembering import LineStore
     from personas.reporting import StateChange
     from personas.sweep import SweptStore
@@ -379,6 +379,16 @@ async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[Historie
     postgres = PostgresHistoryStore(database)
     yield HistoriesInPostgres(postgres=postgres)
     await postgres.close()
+
+
+@pytest.fixture
+async def lines(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
+    """The store of the lines, of this test's database."""
+    from personas.memory import PostgresLineStore
+
+    store = PostgresLineStore(database)
+    yield store
+    await store.close()
 
 
 @pytest.fixture

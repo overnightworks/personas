@@ -127,9 +127,11 @@ class AppVoice(AppPlaces):
     waiting_choices: dict[str, asyncio.Future[bool]] = field(default_factory=dict[str, asyncio.Future[bool]])
     """The decision that waits at each place; its result says whether it plays or was voided."""
 
-    @staticmethod
-    def _partial_speeches(said: tuple[tuple[str, str], ...]) -> tuple[PartialSpeech, ...]:
-        return tuple(PartialSpeech(name=name, text=text) for name, text in said)
+    partial_parties: dict[str, object] = field(default_factory=dict[str, object])
+    """The party fields (``by``, ``audience`` and ``present``) the app states on each partial it shows."""
+
+    def _partial_speeches(self, said: tuple[tuple[str, str], ...]) -> tuple[PartialSpeech, ...]:
+        return tuple(PartialSpeech(name=name, text=text, **self.partial_parties) for name, text in said)
 
     def hold(self, place_id: str, hold_id: str, *said: tuple[str, str]) -> None:
         """The member is held at the place: the window states the hold and, over it, what each person has said so far

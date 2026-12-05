@@ -19,7 +19,7 @@ import re
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
-from itertools import batched
+from itertools import batched, chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
 
@@ -61,7 +61,7 @@ from personas.failures import (
     StoreUnavailable,
     task_is_being_cancelled,
 )
-from personas.people import party_columns, people_deleted, people_ids
+from personas.people import derived_column, party_columns, people_deleted, people_ids
 from personas.recall import Hit
 from personas.record_search import line_seq, recorded_entries
 from personas.record_words import LINE_KIND, SIMPLE_CONFIGURATION
@@ -414,7 +414,7 @@ class PostgresLineStore(_PostgresStore):
             pending = untold_lines(read, past, await _held_line_seqs(connection, place, window.generation, past))
             batch = pending[:LINES_PER_KEEP]
             rows = untold_line_rows(read, window.generation, batch)
-            ids = await people_ids(connection, read.client_id, (row.stamp for row in rows))
+            ids = await people_ids(connection, read.client_id, chain.from_iterable(row.principals() for row in rows))
             for rows_of_statement in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
                 await connection.execute(
                     insert(KEPT_ENTRIES).values([_record_values(read.client_id, row, ids) for row in rows_of_statement])
@@ -505,6 +505,7 @@ def _record_values(
         "entry": _storable(row.entry),
         "owner_generation": owner_generation,
         "untold_seq": row.untold_seq,
+        "derived_from": derived_column(row.derived_from, ids),
     } | party_columns(row.stamp, ids)
 
 
@@ -586,7 +587,7 @@ class PostgresHistoryStore(_PostgresStore):
             raise OrdinalReusedError(STORE_DEFECT_CODE)
         kept = [row for row in rows if row.ordinal not in held_as]
         # The people of the whole batch are resolved before any row is inserted, so the locks are taken in one order.
-        ids = await people_ids(connection, client_id, (row.stamp for row in kept))
+        ids = await people_ids(connection, client_id, chain.from_iterable(row.principals() for row in kept))
         for batch in batched(kept, RECORD_ROWS_PER_STATEMENT, strict=False):
             await connection.execute(
                 insert(KEPT_ENTRIES)
@@ -600,10 +601,11 @@ class PostgresHistoryStore(_PostgresStore):
         ones its mind took, so one handed over again after a write whose answer was lost is kept once."""
         key = [KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.owner_generation, KEPT_ENTRIES.c.untold_seq]
         rows = untold_rows(delta.untold_first, delta.untold)
+        ids = await people_ids(connection, client_id, chain.from_iterable(row.principals() for row in rows))
         for batch in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
             await connection.execute(
                 insert(KEPT_ENTRIES)
-                .values([_record_values(client_id, row, {}, generation) for row in batch])
+                .values([_record_values(client_id, row, ids, generation) for row in batch])
                 .on_conflict_do_nothing(index_elements=key)
             )
 

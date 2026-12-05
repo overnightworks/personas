@@ -6,16 +6,13 @@ from __future__ import annotations
 import json
 import logging
 import secrets
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import STOP_SPEAKING_TOOL
-from agents.member_party import PartyKind
 
 from personas.entries import HoldDecisionSent, LookupMade
-from personas.memory import PostgresHistoryStore, PostgresLineStore
+from personas.memory import PostgresHistoryStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from tests.support.app_driving import settled, shows, waits
@@ -26,24 +23,12 @@ from tests.support.history import TABLE, at_table, bounded_history, url_of
 from tests.support.logs import formatted
 from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_record, people_by_subject
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import party
+from tests.support.standings import Subjects, party
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, deciding
-
-if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-
-    from personas.config import DatabaseTarget
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
 ONE_HOUR_SECONDS = 3600.0
-
-
-@pytest.fixture
-async def lines(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
-    store = PostgresLineStore(database)
-    yield store
-    await store.close()
 
 
 async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dropped_from_his_history(
@@ -146,22 +131,6 @@ async def test_a_hold_decision_of_his_is_kept_in_the_record_with_no_ordinal_and_
     ]
     assert (ordinal, own) == (None, True)
     assert (decision["hold_id"], decision["ending"], decision["outcome"]) == (HOLD_ID, "stopped", "decided")
-
-
-@dataclass(frozen=True)
-class Subjects:
-    """The accounts of one scenario, generated for it: Ada speaks to Bo, Cy is also there, Bo's agent relays it."""
-
-    ada: str = field(default_factory=lambda: secrets.token_hex(8))
-    bo: str = field(default_factory=lambda: secrets.token_hex(8))
-    cy: str = field(default_factory=lambda: secrets.token_hex(8))
-
-    def stamps(self) -> dict[str, object]:
-        ada, bo, cy = party(self.ada), party(self.bo), party(self.cy)
-        return {"by": ada, "audience": (ada, bo), "present": (ada, bo, cy), "origin": party(self.bo, PartyKind.AGENT)}
-
-    def all(self) -> tuple[str, str, str]:
-        return self.ada, self.bo, self.cy
 
 
 async def said_in_the_call_and_taken(app, **stamps) -> None:

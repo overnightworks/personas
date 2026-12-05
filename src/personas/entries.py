@@ -27,7 +27,7 @@ from agents.member import (
     Written,
 )
 from agents.member_party import Parties, Party, without_parties
-from agents.turn import JsonObject, Principal  # noqa: TC002 - pydantic resolves the fields' types at run time
+from agents.turn import JsonObject, Principal
 from agents.voice.conversation import told_hold as agents_told_hold
 from agents.voice.conversation import told_went_on as agents_told_went_on
 
@@ -87,6 +87,10 @@ class Stamp:
 
 
 UNSTAMPED: Final = Stamp()
+
+type DerivedFrom = tuple[Principal, ...] | None
+"""The accounts whose words or views the request that yielded an entry held: none for a request that held no word of
+people, and ``None`` where the request held a part whose stamp is unknown, never a smaller set."""
 
 
 def stamp_of(line: PlaceEntry) -> Stamp:
@@ -155,6 +159,7 @@ class ActDone:
     outcome: ActOutcome
     at: datetime
     room: Room | None = None
+    derived_from: DerivedFrom = field(default=None, repr=False)
 
 
 type SpeechOutcome = SpeakAnswer | SpeakRefusal | Unanswered
@@ -170,6 +175,7 @@ class SaidAloud:
     outcome: SpeechOutcome
     at: datetime
     generation: str | None = None
+    derived_from: DerivedFrom = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -184,6 +190,7 @@ class SkillRead:
     body: str = field(repr=False)
     at: datetime
     call_id: str
+    derived_from: DerivedFrom = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -196,6 +203,7 @@ class ToolsLoaded:
     tools: tuple[str, ...]
     at: datetime
     call_id: str
+    derived_from: DerivedFrom = field(default=None, repr=False)
 
 
 type ToldEntry = KeptLine | ViewSeen | ActDone | SaidAloud
@@ -205,7 +213,8 @@ type Entry = ToldEntry | SkillRead | ToolsLoaded
 @dataclass(frozen=True)
 class TurnStateStated:
     """A ``set_turn_state`` stated for an agent to the app at ``app``, with the wall time its request ended: the
-    ``outcome`` is the app's refusal, the code of the failure that left it unanswered, or none where the app took it."""
+    ``outcome`` is the app's refusal, the code of the failure that left it unanswered, or none where the app took it.
+    The runner makes it without a model request, so it keeps no ``derived_from``: the record holds it as unknown."""
 
     app: str
     statement: SetTurnStateArguments
@@ -254,6 +263,7 @@ class HoldDecisionSent:
     at: datetime
     line: str | None = field(default=None, repr=False)
     style: str | None = field(default=None, repr=False)
+    derived_from: DerivedFrom = field(default=None, repr=False)
 
 
 class LookupRefusal(StrEnum):
@@ -277,6 +287,7 @@ class LookupMade:
     text: str | None = field(default=None, repr=False)
     hits: tuple[int, ...] = ()
     refusal: LookupRefusal | None = None
+    derived_from: DerivedFrom = field(default=None, repr=False)
 
 
 type UntoldEntry = TurnStateStated | HoldDecisionSent | LookupMade
