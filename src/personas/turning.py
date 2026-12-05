@@ -766,18 +766,19 @@ class Turning:
         except BaseException as error:
             self._ended(act_for, error)
             raise
-        return answer, self._ended(act_for, answer)
+        done = self._ended(act_for, answer)
+        return answer, (() if done is None else (done,))
 
-    def _ended(self, act: Callable[[ActOutcome], ActDone], ended: ToolOutcome | BaseException) -> tuple[ActDone, ...]:
+    def _ended(self, act: Callable[[ActOutcome], ActDone], ended: ToolOutcome | BaseException) -> ActDone | None:
         """Records the act a call made however its request ended, and asks whether the turn is being cancelled once the
         request and every scope inside it have exited."""
         try:
             outcome = act_outcome(ended, cancelling=task_is_being_cancelled())
             if outcome is None:
-                return ()
+                return None
             done = act(outcome)
             self._mind.take((done,))
-            return (done,)
+            return done
         finally:
             self._calls_in_flight -= 1
             if not self._calls_in_flight and (at_safe_point := self._at_safe_point) is not None:

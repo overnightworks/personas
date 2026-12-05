@@ -455,7 +455,7 @@ def _told_in_span(
 ) -> list[TurnMessage | ToolRound]:
     """What the turn tells of its span of the history; the entries it tells join ``parts``."""
     entries = history.entries[start - history.left_out : turn.through - history.left_out]
-    parts += filter(is_told, entries)
+    parts.extend(filter(is_told, entries))
     return _told_in_turn(_naming_told_lines(turn, history), entries, deferred)
 
 
