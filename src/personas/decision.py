@@ -423,7 +423,7 @@ def turn_end_state(ending: TurnEnding, last: StopOutcome | None) -> StopOutcome 
             return last
         case EndedFor(Outcome.REFUSED, reason):
             return outcome_of_stop(RejectionCode(reason))
-        case EndedFor():
+        case _:
             return StopOutcome.UNAVAILABLE
 
 
