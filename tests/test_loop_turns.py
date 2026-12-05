@@ -204,7 +204,6 @@ async def test_a_turn_tells_an_entry_of_its_own_app_and_place_without_either_and
 async def test_the_system_text_holds_the_form_of_what_he_is_told_once_in_a_view_turn_and_in_a_written_one(
     runner, other
 ):
-    """TURNS-139."""
     running = await at_a_table_turn_that_waits_for_the_model(runner, other)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
     running.set()

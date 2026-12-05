@@ -22,7 +22,9 @@ from personas.present import (
     blocks_due,
     held_told,
     history_delta,
+    load_round,
     present_of,
+    skill_round,
     taken_into,
     told,
 )
@@ -183,7 +185,7 @@ def seen_in(messages) -> list[object]:
             [
                 ("message", []),
                 ("message", [1]),
-                ("round", "call-body", '{"skill": "greeting"}', "Greet people by name.", 1),
+                ("round", "call-body", '{"skill":"greeting"}', "Greet people by name.", 1),
                 ("message", [2]),
             ],
             id="one read between two lines",
@@ -199,9 +201,9 @@ def seen_in(messages) -> list[object]:
             [
                 ("message", []),
                 ("message", [1]),
-                ("round", "call-body", '{"skill": "greeting"}', "Greet people by name.", 1),
+                ("round", "call-body", '{"skill":"greeting"}', "Greet people by name.", 1),
                 ("message", [2]),
-                ("round", "call-other", '{"skill": "other"}', EMPTY_SKILL_TEXT, 1),
+                ("round", "call-other", '{"skill":"other"}', EMPTY_SKILL_TEXT, 1),
                 ("message", [3]),
             ],
             id="two reads, the second with no text",
@@ -210,8 +212,8 @@ def seen_in(messages) -> list[object]:
             (a_skill_read(), a_tools_load(), said(1, "one")),
             [
                 ("message", []),
-                ("round", "call-body", '{"skill": "greeting"}', "Greet people by name.", 1),
-                ("round", "call-load", '{"skill": "greeting"}', "", 1),
+                ("round", "call-body", '{"skill":"greeting"}', "Greet people by name.", 1),
+                ("round", "call-load", '{"skill":"greeting"}', "", 1),
                 ("message", [1]),
             ],
             id="a read and a load before the first line, each its round",
@@ -280,3 +282,22 @@ def test_a_held_call_is_told_no_skill_and_no_load_that_arrived_beside_a_line():
     told = json.loads(held_told(arrived).content)
 
     assert [each[0] for each in told["arrived"]["entries"]] == ["line"]
+
+
+SEPARATED_NAME = "a\u0085b\u2028c\u2029d"
+
+
+@pytest.mark.parametrize(
+    "round_of",
+    [
+        pytest.param(lambda: skill_round(a_skill_read(name=SEPARATED_NAME)), id="a skill read"),
+        pytest.param(lambda: load_round(a_tools_load(skill=SEPARATED_NAME), {}), id="a tools load"),
+    ],
+)
+def test_the_arguments_of_a_round_are_compact_with_the_line_separators_escaped(round_of):
+    """TURNS-142."""
+    (call,) = round_of().calls
+
+    assert json.loads(call.arguments) == {"skill": SEPARATED_NAME}
+    assert not any(separator in call.arguments for separator in "\u0085\u2028\u2029")
+    assert '": ' not in call.arguments
