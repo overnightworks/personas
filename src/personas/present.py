@@ -467,6 +467,10 @@ type Deferred = Mapping[str, tuple[str, ...]]
 
 EMPTY_SKILL_TEXT: Final = "this skill has no text"
 NO_SUCH_SKILL_TEXT: Final = "no skill of that name is listed in your instructions"
+APART_TEXT: Final = (
+    "a hold is decided in a round of its own when one starts: nothing is held now, so there is nothing to decide"
+)
+WRITTEN_TURN_TEXT: Final = "this turn is not spoken: continue_speaking and stop_speaking act only in a spoken turn"
 NOT_OFFERED_TEXT: Final = "these tools are not offered now"
 _SKILL_ARGUMENT: Final = "skill"
 _SKILL_PARAMETERS: Final = {

@@ -34,9 +34,11 @@ from personas.holds import (
 from personas.model_gate import TurnCall
 from personas.outcomes import act_outcome
 from personas.present import (
+    APART_TEXT,
     LOAD_TOOLS_DECLARATION,
     NO_SUCH_SKILL_TEXT,
     READ_SKILL_DECLARATION,
+    WRITTEN_TURN_TEXT,
     AnswerTool,
     ListedSkill,
     ToolAnswer,
@@ -99,10 +101,6 @@ if TYPE_CHECKING:
     from personas.voice import Answering
 
 _CALL_BOUND_TEXT: Final = "this app takes no more calls in this turn"
-_APART_TEXT: Final = (
-    "a hold is decided in a round of its own when one starts: nothing is held now, so there is nothing to decide"
-)
-_WRITTEN_TURN_TEXT: Final = "this turn is not spoken: continue_speaking and stop_speaking act only in a spoken turn"
 _SKILLS_SPENT_TEXT: Final = "no more skills can be read in this turn"
 _SKILL_REFUSED_TEXT: Final = "this skill cannot be read"
 _SKILL_TOO_LARGE_TEXT: Final = "this skill is too large to read"
@@ -499,7 +497,7 @@ class Turning:
                 )
                 for each in DECISION_DECLARATIONS
             ]
-        apart = partial(self._answered_apart, _APART_TEXT if admitted.aloud else _WRITTEN_TURN_TEXT)
+        apart = partial(self._answered_apart, APART_TEXT if admitted.aloud else WRITTEN_TURN_TEXT)
         return [AnswerTool(each, apart) for each in DECISION_DECLARATIONS]
 
     def _enter_load(self, app: str, skill: str, tools: tuple[str, ...], derived_from: DerivedFrom) -> None:
