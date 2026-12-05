@@ -214,8 +214,16 @@ forbidden_modules = [
     "psycopg",
     "httpx2",
     "alembic",
+    "agents.mcp_client",
     "uvicorn",
 ]
+
+[[tool.importlinter.contracts]]
+id = "config-reads-no-driver"
+name = "the configuration loads no database driver"
+type = "forbidden"
+source_modules = ["personas.config"]
+forbidden_modules = ["psycopg", "sqlalchemy", "alembic"]
 
 [[tool.importlinter.contracts]]
 id = "stores-own-the-stored-rows"
