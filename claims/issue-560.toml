@@ -1,8 +1,0 @@
-claim_id = "5fe7445674b24805b0fe0bc5c01d9872"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "7999555b8dd605653251e9f01252c9424967ef53"
-branch = "claude/issue-560-the-core-contract-names-every-adapter-an"
-scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "src/personas/config.py", "src/personas/lock_keys.py", "src/personas/locks.py", "tests/test_config.py", "tests/test_locks.py"]
-opened_commit = "baa557021edf18bdb5cccc4bdda604b3478075ef"
-whole_reason = "One import boundary: its contract, the one function that crosses it, and the document that states it."
