@@ -15,10 +15,10 @@ from personas.decision import (
     answers_unknown_tool,
     sync_seat_ends,
     turn_end_state,
-    unanswered_by,
 )
 from personas.entries import TurnStateStated, Unanswered
 from personas.failures import NETWORK_FAILURE_CODE, failure_reason, task_is_being_cancelled, within_call_time
+from personas.outcomes import unanswered_by
 from personas.reporting import Event
 
 if TYPE_CHECKING:

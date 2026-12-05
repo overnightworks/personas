@@ -12,7 +12,7 @@ from agents.turn import FailureCode, RejectionCode, TurnUsage
 from logline import Outcome
 from logline.testing import configured
 
-from personas.decision import AppPlace, TurnEnding
+from personas.decision import AppPlace, Ended, EndedFor, TurnEnding
 from personas.entries import InputSizes
 from personas.reporting import Event, StateChange, log_state_change, start_turn_tally
 
@@ -156,7 +156,7 @@ def test_a_turn_says_its_counts_tokens_and_input_bytes_beside_its_duration(turn_
     usage = TurnUsage(input_tokens=250, cached_input_tokens=140, cache_write_tokens=10, output_tokens=8, requests=2)
 
     line = turn_line(
-        TurnEnding(Outcome.OK),
+        Ended(Outcome.OK),
         usage=usage,
         sizes=InputSizes(1, 2, 3, 4, 5),
         sentence_count=3,
@@ -183,7 +183,7 @@ def test_a_turn_says_its_counts_tokens_and_input_bytes_beside_its_duration(turn_
 
 
 def test_a_turn_that_sent_nothing_says_zero_counts_and_no_first_output_tokens_or_sizes(turn_line):
-    line = turn_line(TurnEnding(Outcome.OK))
+    line = turn_line(Ended(Outcome.OK))
 
     assert (line["sentence_count"], line["silent_count"], line["tool_call_count"]) == (0, 0, 0)
     assert not {"first_output_ms", "input_tokens", "tools_bytes", "told_new_bytes"} & line.keys()
@@ -194,7 +194,7 @@ def test_the_first_sentence_released_marks_the_first_output(capsys):
         tally = start_turn_tally(AGENT, APP_URL)
         tally.sentence_released()
         tally.sentence_released()
-        tally.end(TurnEnding(Outcome.OK))
+        tally.end(Ended(Outcome.OK))
     line = json.loads(capsys.readouterr().out)
 
     assert (line["sentence_count"], isinstance(line["first_output_ms"], float)) == (2, True)
@@ -203,10 +203,10 @@ def test_the_first_sentence_released_marks_the_first_output(capsys):
 @pytest.mark.parametrize(
     ("ending", "outcome", "level", "reason"),
     [
-        (TurnEnding(Outcome.OK), "ok", "info", None),
-        (TurnEnding(Outcome.CANCELLED), "cancelled", "info", None),
-        (TurnEnding(Outcome.REFUSED, RejectionCode.BUDGET_SPENT.value), "refused", "info", "budget_spent"),
-        (TurnEnding(Outcome.FAILED, FailureCode.PROVIDER_ERROR.value), "failed", "error", "provider_error"),
+        (Ended(Outcome.OK), "ok", "info", None),
+        (Ended(Outcome.CANCELLED), "cancelled", "info", None),
+        (EndedFor(Outcome.REFUSED, RejectionCode.BUDGET_SPENT.value), "refused", "info", "budget_spent"),
+        (EndedFor(Outcome.FAILED, FailureCode.PROVIDER_ERROR.value), "failed", "error", "provider_error"),
     ],
     ids=["answered", "cancelled", "refused by the gateway", "failed"],
 )

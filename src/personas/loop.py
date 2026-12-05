@@ -56,7 +56,7 @@ from personas.decision import (
 )
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines, view_taken
-from personas.failures import failure_code, failure_reason, leaves_of, raise_if_cancelled
+from personas.failures import failure_code, failure_reason, known, leaves_of, raise_if_cancelled
 from personas.remembering import LineStore, Remembering
 from personas.reporting import (
     LOG,
@@ -534,8 +534,9 @@ class AgentLoop:
         """Moves the place's checkpoint and takes the new lines into the agent's history, and returns their seqs;
         ``waking_line`` decides whether they make a turn due, and in whose trace. No await stands in it."""
         at = AppPlace(self._app.mcp_url, place)
-        checkpoint = self._mind.checkpoint(at)
-        assert checkpoint is not None  # noqa: S101 - the standing read before gave every active window place one
+        checkpoint = known(
+            self._mind.checkpoint(at), "the standing read before gave every active window place a checkpoint"
+        )
         perception = perceive(window, checkpoint)
         self._mind.move_checkpoint(at, perception.checkpoint)
         self._mind.take(taken_lines(Visit(self._app.mcp_url, place, window.generation), perception.new, read_at))
@@ -639,8 +640,8 @@ class AgentLoop:
     def _turn_over(self, session: MemberSession, task: asyncio.Task[None]) -> None:
         """The one writer of ``turn.ended``, whatever way the task ended. A view revision whose turn read its tool list
         before a tools notice that came before the turn ended is not turned yet."""
-        turn, self._turn = self._turn, None
-        assert turn is not None  # noqa: S101 - the loop clears its turn only here and once per task
+        turn = known(self._turn, "the loop clears its turn only here and once per task")
+        self._turn = None
         turn.watcher.cancel()
         cancelled = task.cancelled()
         error = None if cancelled else task.exception()

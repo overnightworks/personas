@@ -21,8 +21,9 @@ from mcp_types import (
 )
 
 from personas.config import load_config
-from personas.decision import BACKOFF_BASE_SECONDS, TURN_CANCELLED_CODE
+from personas.decision import BACKOFF_BASE_SECONDS
 from personas.failures import NETWORK_FAILURE_CODE, leaves_of
+from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock, failed_turn, refused_turn

@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
 import itertools
 import secrets
 
 import pytest
-from agents.backend import TurnStopKind, TurnStopped
 from agents.member import (
     DECLINE_INVITATION_TOOL,
     LISTEN_BOUND_SECONDS,
@@ -16,15 +14,11 @@ from agents.member import (
     FigureRef,
     PlaceRef,
     PlaceWindow,
-    SpeakRefusal,
-    Spoken,
     Standing,
     StandingState,
     VoiceState,
-    Written,
 )
 from agents.member_outcomes import StatusFailure, Unreachable, UnrecognisedRefusal, UnusableAnswer, jsonrpc_code
-from agents.tools import ToolOutcome
 from agents.turn import FailureCode, RejectionCode
 from logline import Outcome
 from mcp_types import INVALID_PARAMS
@@ -37,8 +31,9 @@ from personas.decision import (
     NO_TOKEN,
     RENEW_BEFORE_EXPIRY_SECONDS,
     RESERVED_TOOLS,
-    TURN_CANCELLED_CODE,
     Accept,
+    Ended,
+    EndedFor,
     Joined,
     Memory,
     Paused,
@@ -47,8 +42,6 @@ from personas.decision import (
     Restarted,
     Suspend,
     Token,
-    TurnEnding,
-    act_outcome,
     active_view_places,
     active_window_places,
     after_refusal,
@@ -70,7 +63,6 @@ from personas.decision import (
     renewal_due,
     sets_where_reading_starts,
     speaks_aloud,
-    speech_outcome,
     sync_checkpoints,
     sync_turned_revisions,
     turn_call_bound,
@@ -79,11 +71,10 @@ from personas.decision import (
     view_turn_due,
     waking_line,
 )
-from personas.entries import Answered, Lines, Reading, Unanswered, Waiting
+from personas.entries import Lines, Reading, Waiting
 from personas.failures import NETWORK_FAILURE_CODE, TokenStatusFailure, failure_code, failure_reason
 from personas.secret import Secret
 from tests.support.history import MORNING, OTHER_TABLE, TABLE, a_declaration, a_view, accepts_here
-from tests.support.pictures import a_picture
 from tests.support.standings import GENERATION, active, invited, line, paused, window_of
 
 TRANSIENT_REFUSALS = [
@@ -690,46 +681,46 @@ def test_a_failure_logs_a_closed_reason_that_never_holds_a_value_the_app_chose(f
 @pytest.mark.parametrize(
     ("ended", "ending"),
     [
-        pytest.param({"answered": True}, TurnEnding(Outcome.OK), id="an answer"),
-        pytest.param({}, TurnEnding(Outcome.FAILED, NO_FINAL_EVENT_REASON), id="events that end without a final event"),
+        pytest.param({"answered": True}, Ended(Outcome.OK), id="an answer"),
+        pytest.param({}, EndedFor(Outcome.FAILED, NO_FINAL_EVENT_REASON), id="events that end without a final event"),
         pytest.param(
-            {"error": Unreachable("down")}, TurnEnding(Outcome.FAILED, NETWORK_FAILURE_CODE), id="a failed call"
+            {"error": Unreachable("down")}, EndedFor(Outcome.FAILED, NETWORK_FAILURE_CODE), id="a failed call"
         ),
         pytest.param(
             {"error": BaseExceptionGroup("session", [Unreachable("down"), StatusFailure(502)])},
-            TurnEnding(Outcome.FAILED, NETWORK_FAILURE_CODE),
+            EndedFor(Outcome.FAILED, NETWORK_FAILURE_CODE),
             id="failed calls in a group",
         ),
-        pytest.param({"error": RuntimeError("bug")}, TurnEnding(Outcome.FAILED, DEFECT_REASON), id="a defect"),
+        pytest.param({"error": RuntimeError("bug")}, EndedFor(Outcome.FAILED, DEFECT_REASON), id="a defect"),
         pytest.param(
             {"error": ExceptionGroup("session", [Unreachable("down"), RuntimeError("bug")])},
-            TurnEnding(Outcome.FAILED, DEFECT_REASON),
+            EndedFor(Outcome.FAILED, DEFECT_REASON),
             id="a defect beside a failed call",
         ),
         pytest.param(
             {"stop_code": RejectionCode.BUDGET_SPENT.value},
-            TurnEnding(Outcome.REFUSED, RejectionCode.BUDGET_SPENT.value),
+            EndedFor(Outcome.REFUSED, RejectionCode.BUDGET_SPENT.value),
             id="a stop the gateway refused",
         ),
         pytest.param(
             {"stop_code": FailureCode.LIMIT_EXCEEDED.value},
-            TurnEnding(Outcome.FAILED, FailureCode.LIMIT_EXCEEDED.value),
+            EndedFor(Outcome.FAILED, FailureCode.LIMIT_EXCEEDED.value),
             id="a stop that failed",
         ),
         pytest.param(
             {"stop_code": RejectionCode.BUSY.value, "error": Unreachable("late answer")},
-            TurnEnding(Outcome.REFUSED, RejectionCode.BUSY.value),
+            EndedFor(Outcome.REFUSED, RejectionCode.BUSY.value),
             id="a reported stop beside the failure that left with it",
         ),
-        pytest.param({"cancelled": True}, TurnEnding(Outcome.CANCELLED), id="a cancellation"),
+        pytest.param({"cancelled": True}, Ended(Outcome.CANCELLED), id="a cancellation"),
         pytest.param(
             {"cancelled": True, "answered": True},
-            TurnEnding(Outcome.OK),
+            Ended(Outcome.OK),
             id="a cancellation in the teardown of an answered turn",
         ),
         pytest.param(
             {"error": RuntimeError("bug"), "answered": True},
-            TurnEnding(Outcome.OK),
+            Ended(Outcome.OK),
             id="an error in the teardown of an answered turn",
         ),
     ],
@@ -892,61 +883,6 @@ def test_an_accept_shows_neither_its_figure_nor_its_voice_in_its_repr():
     assert voice not in shown
     assert figure.url not in shown
     assert figure.sha256 not in shown
-
-
-@pytest.mark.parametrize(
-    ("ended", "cancelling", "expected"),
-    [
-        pytest.param(
-            ToolOutcome("posted", is_error=False),
-            True,
-            Answered("posted", is_error=False),
-            id="an answer while cancelled",
-        ),
-        pytest.param(ToolOutcome("gone", is_error=True), False, Answered("gone", is_error=True), id="an error answer"),
-        pytest.param(
-            ToolOutcome("seen", is_error=False, image=a_picture()),
-            False,
-            Answered("seen", is_error=False, image_shown=True),
-            id="an answer with a picture",
-        ),
-        pytest.param(StatusFailure(502), True, Unanswered(TURN_CANCELLED_CODE), id="a failure while cancelled"),
-        pytest.param(StatusFailure(502), False, Unanswered("http_502"), id="a failure"),
-        pytest.param(Unreachable("cut"), False, Unanswered(NETWORK_FAILURE_CODE), id="an unreachable app"),
-        pytest.param(asyncio.CancelledError(), True, Unanswered(TURN_CANCELLED_CODE), id="a cancellation"),
-        pytest.param(asyncio.CancelledError(), False, Unanswered(TURN_CANCELLED_CODE), id="an unasked cancellation"),
-        pytest.param(RuntimeError("defect"), True, Unanswered(TURN_CANCELLED_CODE), id="another error while cancelled"),
-        pytest.param(RuntimeError("defect"), False, None, id="another error"),
-    ],
-)
-def test_how_a_request_ended_decides_the_outcome_of_the_act_it_made(ended, cancelling, expected):
-    assert act_outcome(ended, cancelling=cancelling) == expected
-
-
-GIVEN_UP = TurnStopped(TurnStopKind.FAILED, FailureCode.LIMIT_EXCEEDED)
-
-
-@pytest.mark.parametrize(
-    ("ended", "cancelling", "expected"),
-    [
-        pytest.param(Spoken(spoken=True), True, Spoken(spoken=True), id="a spoken sentence while cancelled"),
-        pytest.param(Written(written=True), True, Written(written=True), id="a written sentence while cancelled"),
-        pytest.param(SpeakRefusal.NOT_ACTIVE, False, SpeakRefusal.NOT_ACTIVE, id="a refusal"),
-        pytest.param(StatusFailure(502), True, Unanswered(TURN_CANCELLED_CODE), id="a failure while cancelled"),
-        pytest.param(StatusFailure(502), False, Unanswered("http_502"), id="a failure"),
-        pytest.param(asyncio.CancelledError(), True, Unanswered(TURN_CANCELLED_CODE), id="a cancellation"),
-        pytest.param(RuntimeError("defect"), True, Unanswered(TURN_CANCELLED_CODE), id="another error while cancelled"),
-        pytest.param(RuntimeError("defect"), False, None, id="another error"),
-        pytest.param(
-            GIVEN_UP, False, Unanswered(FailureCode.LIMIT_EXCEEDED.value), id="a request given up at the deadline"
-        ),
-        pytest.param(
-            GIVEN_UP, True, Unanswered(TURN_CANCELLED_CODE), id="a request given up at the deadline, cancelled"
-        ),
-    ],
-)
-def test_how_a_speak_request_ended_decides_the_outcome_of_the_sentence_it_sent(ended, cancelling, expected):
-    assert speech_outcome(ended, cancelling=cancelling) == expected
 
 
 @pytest.mark.parametrize(

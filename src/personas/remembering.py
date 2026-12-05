@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
 
-from personas.failures import StoreUnavailable
+from personas.failures import StoreUnavailable, known
 from personas.reporting import StoreOutage
 
 if TYPE_CHECKING:
@@ -78,8 +78,7 @@ class Remembering:
 
         A defect of the store leaves as itself and ends the runner.
         """
-        store = self._store
-        assert store is not None  # noqa: S101 - only a configuration with a memory hands out the lookup and builds the store
+        store = known(self._store, "only a configuration with a memory hands out the lookup and builds the store")
         try:
             found = await store.search(search)
         except StoreUnavailable as unavailable:

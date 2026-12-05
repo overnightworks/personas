@@ -36,6 +36,7 @@ from personas.due import (
     yields_to_spoken,
 )
 from personas.entries import Reading, SkillRead, ToolsLoaded
+from personas.failures import known
 from personas.present import EMPTY_PRESENT, answered_into, appended_by, round_call_id, taken_into
 from personas.speech import (
     NO_SPEECH,
@@ -49,8 +50,8 @@ from personas.speech import (
     answerable_lines,
     hold_decided,
     hold_forgotten,
-    hold_marked_told,
     hold_read,
+    hold_told,
     hold_turn_ended,
     hold_untold,
     sentence_taken,
@@ -198,10 +199,9 @@ class Mind:
 
     def speech_answered(self, at: AppPlace, answered: Answered) -> Request:
         """The request in flight at the place ended; the request it was."""
-        record = self._speech.get(at, NO_SPEECH)
-        assert record.in_flight is not None  # noqa: S101 - an answer ends the request that was sent
-        self._set_speech(at, speech_answered(record, answered))
-        return record.in_flight
+        record, request = speech_answered(self._speech.get(at, NO_SPEECH), answered)
+        self._set_speech(at, record)
+        return request
 
     def speech_unsaid(self, at: AppPlace) -> tuple[str, ...]:
         """The sentences not said yet at the place: the one in flight, then the unsent ones."""
@@ -250,10 +250,9 @@ class Mind:
     def hold_to_tell(self, at: AppPlace) -> Held | None:
         """The hold a turn that starts at the place is told, marked as told: the one that stands, that no turn was
         told and that may be told."""
-        record = self._speech.get(at, NO_SPEECH)
-        held = hold_untold(record)
+        record, held = hold_told(self._speech.get(at, NO_SPEECH))
         if held is not None:
-            self._set_speech(at, hold_marked_told(record))
+            self._set_speech(at, record)
         return held
 
     def went_on_to_tell(self, at: AppPlace) -> bool:
@@ -579,14 +578,17 @@ class Mind:
         if self._stopping:
             self._leave_due_unless_acted()
 
+    def _running_claim(self) -> Claim:
+        return known(self._claim, "a turn runs only from its claim until its release")
+
     def cut_for_renewal(self) -> None:
         """The running turn failed on a 401 the loop renews its token for: unless it relayed a call or sent a sentence,
         its place is due again, so the renewed token answers it without a new line."""
         self._leave_due_unless_acted()
 
     def _leave_due_unless_acted(self) -> None:
-        assert self._claim is not None  # noqa: S101 - a turn runs only from its claim until its release
-        turns = cut_by_stop(self._turns, self._claim, self._present.history)
+        claim = self._running_claim()
+        turns = cut_by_stop(self._turns, claim, self._present.history)
         if turns != self._turns:
             self._turns = turns
             self._change()
@@ -594,8 +596,7 @@ class Mind:
     def cut_for_spoken(self) -> None:
         """The running written turn ended at a safe point for a spoken place: its place is due again for what it was
         for, after the spoken places."""
-        assert self._claim is not None  # noqa: S101 - a turn runs only from its claim until its release
-        self._turns = cut_for_spoken(self._turns, self._claim)
+        self._turns = cut_for_spoken(self._turns, self._running_claim())
         self._change()
 
     def release(self) -> None:

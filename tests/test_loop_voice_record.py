@@ -13,8 +13,8 @@ from agents.floor import HoldEnding
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal
 from agents.member_outcomes import status_code
 
-from personas.decision import TURN_CANCELLED_CODE
 from personas.entries import HoldAnswer, HoldDecisionSent, NotDecided, Unanswered
+from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, say_in_the_call
 from tests.support.history import url_of
