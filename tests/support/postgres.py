@@ -236,7 +236,7 @@ def run_sql(
 def at_an_unknown_revision(target: DatabaseTarget) -> str:
     """Sets the database to a revision the migration scripts do not know and returns it."""
     unknown = "".join(secrets.choice(string.ascii_lowercase) for _ in range(12))
-    run_sql(target, update(table("alembic_version")).values(version_num=unknown))
+    run_sql(target, update(table("alembic_version", column("version_num"))).values(version_num=unknown))
     return unknown
 
 
