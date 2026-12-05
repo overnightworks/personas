@@ -13,7 +13,7 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL
 from agents.member_outcomes import status_code
-from agents.skills import SkillRefusal, implicit_skill_name
+from agents.skills import SkillLoad, SkillRefusal, implicit_skill_name
 from agents.turn import MAX_EVENT_BYTES
 
 from personas.decision import BACKOFF_BASE_SECONDS, LOAD_TOOLS_CALLS, LOAD_TOOLS_TOOL, READ_SKILL_CALLS, READ_SKILL_TOOL
@@ -24,8 +24,8 @@ from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
-from tests.support.gateway import BUDGET_SPENT, ERROR_MARK, Gateway, loading, reading, referenced
-from tests.support.history import OTHER_TABLE, at_table, bounded_history, told_line_bytes, url_of
+from tests.support.gateway import BUDGET_SPENT, ERROR_MARK, Gateway, loading, play, reading, referenced
+from tests.support.history import OTHER_TABLE, TABLE, at_table, bounded_history, told_line_bytes, url_of
 from tests.support.hopin import PLAY_TOOL, SAY_TOOL, SKILLS_GET
 from tests.support.logs import lines_of
 from tests.support.skills import HOPIN, Shelf, a_skill_file
@@ -221,6 +221,42 @@ async def test_a_declared_apps_block_is_a_read_and_a_load_per_skill_in_listing_o
         True,
     ]
     assert other.log.count(SKILLS_GET) == 3
+
+
+async def test_a_skill_its_app_marks_as_loaded_on_request_gets_no_round_and_the_model_loads_its_tools_when_it_asks(
+    runner, other
+):
+    """TURNS-144, TURNS-127."""
+    other.shelf = Shelf(
+        {
+            "plain": a_skill_file("plain", tools=None),
+            "rare": a_skill_file("rare", tools=PLAY_TOOL, load=SkillLoad.ON_REQUEST),
+        }
+    )
+    played = secrets.token_hex(4)
+    await after_a_first_turn(
+        runner,
+        other,
+        completion("first"),
+        completion("joined"),
+        tool_round(loading("rare")),
+        tool_round(play(played)),
+        completion("done"),
+    )
+
+    await a_turn(runner, 2)
+
+    assert [(tool, skill) for tool, skill, _ in told(runner.gateway.appended_rounds(2))] == [(READ_SKILL_TOOL, "plain")]
+    assert PLAY_TOOL in runner.gateway.deferred_tools(2)
+    assert entries_of(runner, ToolsLoaded, 1) == []
+    assert "rare" in runner.gateway.body_of(2)["messages"][0]["content"]
+
+    await a_turn(runner, 3)
+    await runner.gateway.until_requested(5)
+
+    assert referenced(runner.gateway.tool_results(4)[-1]) == [PLAY_TOOL]
+    await other.said_count(1)
+    assert other.said == [(SUBJECT, TABLE.id, played)]
 
 
 async def test_two_present_apps_whose_skills_share_a_name_each_get_a_block_that_loads_their_own_tools(runner, other):

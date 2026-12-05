@@ -124,14 +124,16 @@ Ruled by the operator.
 - TURNS-119: An app without the skills extension has one implicit skill naming all its tools.
 - TURNS-120: At the end of each turn's request the runner appends a block for each app where he holds an active place, in
   the configuration's order, from that app's own listing.
-- TURNS-121: A block holds, for each skill of its app in the listing's order, a `read_skill` round with the skill's text
-  when his history holds no read of that skill of that app.
+- TURNS-121: A block holds, for each skill of its app that is not marked as loaded on request, in the listing's order, a
+  `read_skill` round with the skill's text when his history holds no read of that skill of that app.
 - TURNS-122: Then it holds a `load_tools` round naming the skill's tools that the app sends deferred and that no load
   of that app in his history names yet.
 - TURNS-123: A skill whose tools are loaded already, or that names none, gets its read round alone, and a skill whose read
   his history holds gets its load round alone, so a tool a notice added loads at his next turn.
 - TURNS-124: His first turn after a join appends that app's block once, and a second place or a second join at an app
   whose block his history holds appends none.
+- TURNS-144: A skill its app marks as loaded on request gets no round in a block: its tools stay deferred until
+  `load_tools` loads them, and `read_skill` reads it on request. A skill without the mark is appended as above.
 - TURNS-125: A name two apps offer goes to the first; `accept_invitation`, `speak`, `recall`, `read_skill`,
   `load_tools`, `continue_speaking`, `stop_speaking` and `set_turn_state` are the runner's own and never taken from an
   app.

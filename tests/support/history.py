@@ -9,7 +9,7 @@ from functools import partial
 
 from agents.floor import HoldEnding
 from agents.member import PlaceRef, PlaceView, SetTurnStateArguments, Spoken
-from agents.skills import Skill, SkillIdentity
+from agents.skills import Skill, SkillIdentity, SkillLoad
 from agents.tools import ToolDeclaration
 
 from personas.decision import accepts_for
@@ -296,7 +296,7 @@ def a_skill_read(
 def a_skill_of(name: str, *tools: str) -> Skill:
     """A skill of this name that names these tools."""
     identity = SkillIdentity(server=name, uri=f"skill://{name}/SKILL.md")
-    return Skill(identity=identity, name=name, description="Does things.", body="", tools=tools)
+    return Skill(identity=identity, name=name, description="Does things.", body="", tools=tools, load=SkillLoad.AT_JOIN)
 
 
 def a_declaration(name: str) -> ToolDeclaration:
