@@ -403,15 +403,10 @@ async def test_a_say_whose_only_effect_is_an_act_starts_no_further_turn_once_his
 )
 async def test_the_bound_counts_an_act_by_the_utf8_bytes_of_its_told_json(runner, bytes_over_the_three, kept_kinds):
     text = "Grüße ♠"
-    app = url_of(runner, 0)
-    told_act = (
-        f'{{"entry": "act", "app": "{app}", "at": "2026-11-10T08:16:40Z", "tool": "say",'
-        f' "arguments": {{"place": "{PLACE_ID}", "text": "{text}"}},'
-        ' "outcome": {"answered": true, "is_error": false, "text": "said"}}'
-    )
+    told_act = f'["act","say",{{"place":"{PLACE_ID}","text":"{text}"}},"said"]'
     act_bytes = len(told_act.encode())
-    own_line_bytes = told_line_bytes(app, PLACE_ID, text, seq=2, name=AGENT_NAME, own=True)
-    new_line_bytes = told_line_bytes(app, PLACE_ID, AGAIN, seq=3)
+    own_line_bytes = told_line_bytes(text, seq=2, name=AGENT_NAME, own=True)
+    new_line_bytes = told_line_bytes(AGAIN, seq=3)
     runner.config = bounded_history(runner.config, act_bytes + own_line_bytes + new_line_bytes + bytes_over_the_three)
     runner.gateway = Gateway(say_round(text), completion("done"), completion("again"))
     await restarted_in_the_call(runner)

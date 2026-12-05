@@ -238,7 +238,7 @@ async def test_two_present_apps_whose_skills_share_a_name_each_get_a_block_that_
 
 def with_a_history_of_two_lines(runner) -> None:
     """A history that holds two lines: a block entered after the first line and the second line do not both fit."""
-    line_bytes = told_line_bytes(url_of(runner, 0), PLACE_ID, f"{ADDRESSED} {secrets.token_hex(3)}")
+    line_bytes = told_line_bytes(f"{ADDRESSED} {secrets.token_hex(3)}")
     runner.config = bounded_history(runner.config, 2 * line_bytes)
 
 

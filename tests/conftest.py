@@ -450,6 +450,7 @@ async def other(runner):
     params=[
         pytest.param(("one", "one"), id="plain text"),
         pytest.param(('ä♠"\n', r"ä♠\"\n"), id="two-, three- and escaped characters"),
+        pytest.param(("\x85\u2028\u2029", r"\u0085\u2028\u2029"), id="the characters a line reader splits at"),
     ]
 )
 def text_and_its_told_json(request):

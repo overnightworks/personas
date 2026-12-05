@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
@@ -11,6 +10,7 @@ from agents.member import CONTINUE_SPEAKING_TOOL
 from agents.voice.conversation import told_went_on
 
 from personas.decision import READ_SKILL_TOOL
+from personas.entries import told_json
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
@@ -46,7 +46,7 @@ def said_texts(runner) -> list[str]:
 
 def told_of_going_on(runner) -> list[int]:
     """The numbers (from one) of the requests that carried the line that tells him he went on."""
-    line = json.dumps(told_went_on())
+    line = told_json(told_went_on())
     return [number for number in range(1, len(runner.gateway.requests) + 1) if line in runner.gateway.told_in(number)]
 
 
@@ -236,7 +236,7 @@ async def test_at_its_going_on_the_result_of_a_skill_read_tells_he_went_on_once_
 
     turn_rounds = 3
     assert told_of_going_on(runner) == [2, turn_rounds]
-    assert runner.gateway.told_in(turn_rounds).count(json.dumps(told_went_on())) == 1
+    assert runner.gateway.told_in(turn_rounds).count(told_json(told_went_on())) == 1
 
 
 async def test_at_its_going_on_the_result_of_a_waiting_call_to_another_app_tells_he_went_on_once(runner, songmaker):

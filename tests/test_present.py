@@ -25,8 +25,10 @@ from personas.entries import (
     TurnTold,
     Unanswered,
     ViewSeen,
+    Visit,
     Waiting,
     held_part,
+    told_json,
 )
 from personas.present import (
     EMPTY_PRESENT,
@@ -61,9 +63,12 @@ from tests.support.history import (
     told_line_bytes,
 )
 from tests.support.standings import party
+from tests.support.told import read_entries, read_message
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+OTHER_APP = "https://other.test/mcp"
 
 
 def history_after(history: History, new: Iterable[Entry], size_bytes: int) -> History:
@@ -149,11 +154,11 @@ def test_a_view_another_places_turn_told_first_is_named_by_the_woke_revision_of_
 @pytest.fixture
 def told_one_bytes() -> int:
     """The bytes the line ``said(1, "one")`` is told as in the history."""
-    return told_line_bytes(APP, "room-7", "one", name="Bo")
+    return told_line_bytes("one", name="Bo")
 
 
 def test_a_view_turn_message_tells_its_admission_what_woke_him_and_every_entry_with_the_time_it_happened_at():
-    """TURNS-10 and TURNS-50."""
+    """TURNS-10, TURNS-50, TURNS-139 and TURNS-140."""
     view = PlaceView(revision=3, awaits_you=True, state={"hand": ["x", {"seen": True}], "umläut": "ä"})
     history = history_holding(
         (
@@ -169,31 +174,35 @@ def test_a_view_turn_message_tells_its_admission_what_woke_him_and_every_entry_w
         "at": "2026-11-10T18:00:00Z",
         "woke": {"why": "view", "app": APP, "place": {"kind": "table", "id": "table-1"}, "revision": 3},
         "entries": [
-            {
-                "entry": "line",
-                "app": NOON.app,
-                "place": {"kind": "call", "id": "room-8"},
-                "at": "2026-11-10T18:00:00Z",
-                "seq": 1,
-                "name": "Ada",
-                "kind": "message",
-                "text": "Spiel den Buben",
-                "own": False,
-                "spoken": True,
-            },
-            {
-                "entry": "view",
-                "app": APP,
-                "place": {"kind": "table", "id": "table-1"},
-                "at": "2026-11-10T17:59:52Z",
-                "revision": 3,
-                "awaits_you": True,
-                "state": view.state,
-            },
+            [
+                "line",
+                1,
+                "Ada",
+                "message",
+                "Spiel den Buben",
+                {"spoken": True, "app": NOON.app, "place": {"kind": "call", "id": "room-8"}},
+            ],
+            ["view", 3, True, view.state, {"ago": 8}],
         ],
     }
     assert "ä" in told
-    assert told.count(json.dumps(view.state, ensure_ascii=False)) == 1
+    assert told.count(told_json(view.state)) == 1
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param(ViewSeen(OTHER_APP, TABLE, a_view(3), LATER), id="a view"),
+        pytest.param(said(1, "Hallo", visit=Visit(OTHER_APP, TABLE, "g")), id="a line"),
+    ],
+)
+def test_an_entry_of_another_app_at_the_place_id_of_the_turn_names_its_app_and_place(entry):
+    """TURNS-143."""
+    turn = TurnTold(LATER, APP, TABLE, Waiting(3), aloud=False, through=1)
+
+    [(*_, marks)] = json.loads(told_turn(turn, (entry,)))["entries"]
+
+    assert (marks["app"], marks["place"]) == (OTHER_APP, {"kind": "table", "id": "table-1"})
 
 
 def test_a_time_is_told_in_utc_whatever_the_zone_it_is_held_in():
@@ -233,7 +242,7 @@ def test_a_turn_told_an_empty_history_is_told_no_entries():
 def test_the_history_is_told_in_the_order_it_holds_its_entries():
     history = history_holding((said(2, "later", visit=NOON), said(1, "earlier")))
 
-    told = json.loads(told_a_written_turn(history))
+    told = read_message(json.loads(told_a_written_turn(history)))
 
     assert [entry["text"] for entry in told["entries"]] == ["later", "earlier"]
 
@@ -257,7 +266,7 @@ def test_the_history_keeps_the_newest_lines_that_fit_the_bound_counted_in_utf8_b
     text_and_its_told_json, bound_over_the_two_lines, kept_seqs, older_dropped
 ):
     text, told_text = text_and_its_told_json
-    two_lines = 2 * told_line_bytes(APP, "room-7", told_text, name="Bo")
+    two_lines = 2 * told_line_bytes(told_text, name="Bo")
 
     history = history_after(EMPTY_HISTORY, (said(1, text), said(2, text)), two_lines + bound_over_the_two_lines)
 
@@ -296,7 +305,7 @@ def test_a_view_that_differs_in_app_place_or_revision_from_every_held_one_is_app
         ViewSeen(APP, TABLE, a_view(3), LATER),
         ViewSeen(APP, TABLE, a_view(4), LATER),
         ViewSeen(APP, OTHER_TABLE, a_view(3), LATER),
-        ViewSeen("https://other.test/mcp", TABLE, a_view(3), LATER),
+        ViewSeen(OTHER_APP, TABLE, a_view(3), LATER),
     ]
 
     history = history_after(EMPTY_HISTORY, views, 10_000)
@@ -329,7 +338,7 @@ def test_the_bound_counts_a_line_by_its_told_json_and_a_view_by_the_utf8_json_by
     bound_over_the_two, kept_kinds, older_dropped, told_one_bytes
 ):
     view = ViewSeen(APP, TABLE, PlaceView(revision=1, awaits_you=True, state={"hand": "ä♠"}), LATER)
-    state_bytes = len('{"hand": "ä♠"}'.encode())
+    state_bytes = len('{"hand":"ä♠"}'.encode())
     size = told_one_bytes + state_bytes + bound_over_the_two
 
     history = history_after(EMPTY_HISTORY, (said(1, "one"), view), size)
@@ -341,23 +350,13 @@ def test_the_bound_counts_a_line_by_its_told_json_and_a_view_by_the_utf8_json_by
 @pytest.mark.parametrize(
     ("act", "told_act"),
     [
+        pytest.param(an_act(), '["act","say",{"text":"hi"},"posted"]', id="an answer"),
         pytest.param(
-            an_act(),
-            '{"entry": "act", "app": "https://app.test/mcp", "at": "2026-11-10T17:59:51Z", "tool": "say",'
-            ' "arguments": {"text": "hi"}, "outcome": {"answered": true, "is_error": false, "text": "posted"}}',
-            id="an answer",
-        ),
-        pytest.param(
-            an_act(outcome=Unanswered("network")),
-            '{"entry": "act", "app": "https://app.test/mcp", "at": "2026-11-10T17:59:51Z", "tool": "say",'
-            ' "arguments": {"text": "hi"}, "outcome": {"answered": false, "code": "network"}}',
-            id="no answer",
+            an_act(outcome=Unanswered("network")), '["act","say",{"text":"hi"},null,{"code":"network"}]', id="no answer"
         ),
         pytest.param(
             an_act(arguments={"text": 'ä♠"\n'}),
-            '{"entry": "act", "app": "https://app.test/mcp", "at": "2026-11-10T17:59:51Z", "tool": "say",'
-            ' "arguments": {"text": "ä♠\\"\\n"},'
-            ' "outcome": {"answered": true, "is_error": false, "text": "posted"}}',
+            '["act","say",{"text":"ä♠\\"\\n"},"posted"]',
             id="arguments of two-, three- and escaped characters",
         ),
     ],
@@ -402,16 +401,7 @@ def test_an_answered_act_is_told_with_its_app_tool_arguments_answer_and_time():
 
     told_entries = json.loads(told_a_written_turn(history_holding((act,))))["entries"]
 
-    assert told_entries == [
-        {
-            "entry": "act",
-            "app": APP,
-            "at": "2026-11-10T17:59:51Z",
-            "tool": "say",
-            "arguments": {"place": "room-7", "text": "ä"},
-            "outcome": {"answered": True, "is_error": True, "text": "gone"},
-        }
-    ]
+    assert told_entries == [["act", "say", {"place": "room-7", "text": "ä"}, "gone", {"is_error": True, "ago": 9}]]
 
 
 def test_an_unanswered_act_is_told_with_the_code_and_no_text():
@@ -420,16 +410,16 @@ def test_an_unanswered_act_is_told_with_the_code_and_no_text():
 
     told_entry = json.loads(told_a_written_turn(history_holding((act,))))["entries"][0]
 
-    assert told_entry["outcome"] == {"answered": False, "code": TURN_CANCELLED_CODE}
+    assert told_entry == ["act", "say", {"text": "hi"}, None, {"code": TURN_CANCELLED_CODE, "ago": 9}]
 
 
 @pytest.mark.parametrize(
     ("outcome", "told_outcome"),
     [
-        pytest.param(Spoken(spoken=True), {"answered": True}, id="spoken"),
-        pytest.param(Written(written=True), {"answered": True, "written": True}, id="written to the place instead"),
-        pytest.param(SpeakRefusal.TOO_LONG, {"answered": True, "refused": "too_long"}, id="refused"),
-        pytest.param(Unanswered("network"), {"answered": False, "code": "network"}, id="no answer"),
+        pytest.param(Spoken(spoken=True), {}, id="spoken"),
+        pytest.param(Written(written=True), {"written": True}, id="written to the place instead"),
+        pytest.param(SpeakRefusal.TOO_LONG, {"refused": "too_long"}, id="refused"),
+        pytest.param(Unanswered("network"), {"code": "network"}, id="no answer"),
     ],
 )
 def test_a_spoken_sentence_is_told_as_a_speech_entry_with_its_text_time_and_how_the_app_took_it(outcome, told_outcome):
@@ -438,16 +428,8 @@ def test_a_spoken_sentence_is_told_as_a_speech_entry_with_its_text_time_and_how_
 
     told_entries = json.loads(told_a_written_turn(history_holding((sentence,))))["entries"]
 
-    assert told_entries == [
-        {
-            "entry": "speech",
-            "app": APP,
-            "place": {"kind": "call", "id": "room-7"},
-            "at": "2026-11-10T17:59:51Z",
-            "text": "Grüß dich.",
-            "outcome": told_outcome,
-        }
-    ]
+    marks = {"ago": 9} | told_outcome
+    assert told_entries == [["speech", "Grüß dich.", marks]]
 
 
 @pytest.mark.parametrize(
@@ -462,17 +444,7 @@ def test_the_bound_counts_a_spoken_sentence_by_the_utf8_bytes_of_its_told_json_(
     bound_over_the_two, kept_kinds, older_dropped, told_one_bytes
 ):
     sentence = a_sentence(text="ä♠")
-    told_sentence = json.dumps(
-        {
-            "entry": "speech",
-            "app": APP,
-            "place": {"kind": "call", "id": "room-7"},
-            "at": "2026-11-10T17:59:51Z",
-            "text": "ä♠",
-            "outcome": {"answered": True},
-        },
-        ensure_ascii=False,
-    )
+    told_sentence = '["speech","ä♠"]'
 
     size = told_one_bytes + len(told_sentence.encode()) + bound_over_the_two
     history = history_after(EMPTY_HISTORY, (said(1, "one"), sentence), size)
@@ -614,11 +586,12 @@ def test_what_arrived_when_the_bound_leaves_only_the_newest_entry_taken_during_t
 
 
 def told_held(arrived: Arrived) -> dict:
-    return json.loads(held_told(arrived).content)
+    held = json.loads(held_told(arrived).content)
+    return held | {"arrived": held["arrived"] | {"entries": read_entries(held["arrived"]["entries"])}}
 
 
 def test_a_held_call_is_told_it_was_not_sent_and_every_arrived_entry_his_own_act_too():
-    """TURNS-20."""
+    """TURNS-20 and TURNS-141."""
     act = an_act(at=LATER - timedelta(seconds=4))
     line = said(2, "Spiel den Buben", name="Ada")
 
@@ -639,8 +612,20 @@ def test_a_held_text_whose_arrivals_pass_the_event_bound_tells_the_newest_that_f
 
     told_text = json.loads(text)
     assert len(text.encode()) <= MAX_EVENT_BYTES
-    assert [each["revision"] for each in told_text["arrived"]["entries"]] == [2, 3]
+    assert [each[1] for each in told_text["arrived"]["entries"]] == [2, 3]
     assert told_text["arrived"]["older_dropped"] is True
+
+
+def test_a_held_text_of_lines_that_escape_to_three_times_their_size_still_passes_no_more_than_the_event_bound():
+    """TURNS-20."""
+    characters = MAX_EVENT_BYTES // 12
+    lines = tuple(said(each, "\x85" * characters) for each in range(1, 5))
+
+    answer = held_told(Arrived(lines, older_dropped=False))
+
+    assert len(answer.content.encode()) <= MAX_EVENT_BYTES
+    assert 0 < len(answer.parts) < len(lines)
+    assert json.loads(answer.content)["arrived"]["older_dropped"] is True
 
 
 def test_an_arrival_that_alone_passes_the_event_bound_is_left_out_and_older_dropped_is_said():

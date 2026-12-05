@@ -58,8 +58,8 @@ Ruled by the operator.
 
 Ruled by the operator.
 
-Every turn, written, aloud or at a view, is sent the same front: the persona followed by the reply rules in
-the system text, then one line for each skill of the apps the turn lists, and the runner's own tools,
+Every turn, written, aloud or at a view, is sent the same front: the persona followed by the reply rules and the form
+of what he is told (one fixed text) in the system text, then one line for each skill of the apps the turn lists, and the runner's own tools,
 `read_skill`, `load_tools`, `continue_speaking` and `stop_speaking` among them. A line is the skill's name and its description
 as the app declared them; an app that declares no skills extension has one implicit skill, whose description names
 the app by its derived name. A name two apps' skills share goes to the first in the configuration's order. The rest
@@ -77,18 +77,27 @@ none an instruction:
 - TURNS-10: A message holds its admission (`at`, UTC to the whole second), what woke him (`woke`) and entries he took
   since the message or round before (`entries`), each told once, in order taken. A message before a round has `entries`
   alone.
+- TURNS-139: An entry is a JSON array: its kind, then the facts every entry of that kind has, in the order below, then
+  one object of what only some have, left out when empty.
+- TURNS-140: A line, a table state and a spoken sentence are of an app and a place; a call is of the app it went to and
+  of no place.
+- TURNS-141: Where no `woke` stands (a message before a round, a held call's arrivals, a lookup's results) each entry's
+  object names its `app`, its `at` and, unless it is a call, its `place`.
+- TURNS-142: Every document he is told is compact JSON in which U+0085, U+2028 and U+2029 stand as their `\u` escapes.
+- TURNS-143: In a message with `woke` an entry is of the app and place `woke` names and was taken at `at`, unless its
+  object names `app` with `place` (`app` alone for a call) or `ago`, the whole seconds before `at`.
 - TURNS-49: `woke` names its app and place. A line wake adds the `seqs` of the lines it is for, `missed` when older
   lines were missed, and whether his answer is heard aloud.
 - TURNS-50: A view wake adds the `revision` it is for, and `missed` only when lines were missed.
 
-An entry has its app and the time he took it (`at`), and is one of:
+An entry is one of:
 
-| ID | Kind | Fields |
+| ID | Kind | Fields, in order, then the object |
 |---|---|---|
-| TURNS-11 | line | place, `seq`, own mark, `spoken`; `cut` only when the app cut it, its text then the part heard; `act` only when it says what someone did |
-| TURNS-12 | table state | place, `revision`, whether it waits for him, the state as the app sent it, told whole in the first turn that held it |
-| TURNS-13 | call | `tool`, the `arguments` he sent and an `outcome`: `"answered": true` with `text`, `is_error` and `image` when a picture came, or `"answered": false` with a `code` |
-| TURNS-14 | spoken sentence | `text` and an `outcome`: taken, with `refused` and its code or `written` when the app wrote it instead, or `"answered": false` with a `code` |
+| TURNS-11 | `"line"` | `seq`, name, kind, text; in the object `own`, `spoken`, `cut` (its text then the part heard, only when the app cut it) and `act` (only when it says what someone did), each only when true |
+| TURNS-12 | `"view"` | `revision`, whether it waits for him, the state as the app sent it, told whole in the first turn that held it |
+| TURNS-13 | `"act"` | `tool`, the `arguments` he sent, the answer's text or `null`; in the object `is_error` and `image` (a picture came) only when true, `code` when the app did not answer |
+| TURNS-14 | `"speech"` | `text`; in the object `written` when the app wrote it instead, `refused` with its code, or `code` when the app did not answer |
 
 - TURNS-15: Every message before the turn's own is byte for byte as the turn before sent it, the rounds that turn
   appended at its end included, so the gateway's cache reads it back; lines that arrived while that turn was set up are
@@ -328,7 +337,7 @@ Ruled by the operator.
   arguments' values and its result's text, never a key, a kind, an app or a place name.
 - TURNS-88: Only entries from before his history are given: those of the record below the ordinal his history begins
   at, and the record's lines no turn was told, first read before his history's first entry.
-- TURNS-89: The entries are given newest first in the form his history tells them, as many as fit `lookup_bytes`, with
+- TURNS-89: The entries are given newest first, each whole as TURNS-10 says, as many as fit `lookup_bytes`, with
   `older_dropped` when more matched.
 - TURNS-90: `too_large` counts the matches too large for a result on their own, so `entries` is empty when all are, and
   `older_dropped` is true there only when the row cap cut off more matches, which are then not reached.

@@ -3,7 +3,6 @@ record."""
 
 from __future__ import annotations
 
-import json
 import logging
 import secrets
 from typing import TYPE_CHECKING
@@ -25,6 +24,7 @@ from tests.support.logs import formatted
 from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_record, people_by_subject
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import Subjects, party
+from tests.support.told import read_result
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, deciding
 
 if TYPE_CHECKING:
@@ -55,7 +55,7 @@ async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dr
     await shows(recording_runner.app, 2, {"hand": secrets.token_hex(4)}, awaits_you=True)
     await recording_runner.gateway.until_requested(4)
 
-    by_view_word, by_call_word = (json.loads(each)["entries"] for each in recording_runner.gateway.tool_results(4))
+    by_view_word, by_call_word = (read_result(each)["entries"] for each in recording_runner.gateway.tool_results(4))
     (view,) = by_view_word
     (call,) = (each for each in by_call_word if each["entry"] == "act")
     assert (view["entry"], view["app"], view["revision"], view["state"]) == (
@@ -83,7 +83,7 @@ async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_
     await recording_runner.gateway.until_requested(2)
 
     (result,) = recording_runner.gateway.tool_results(2)
-    assert [each["text"] for each in json.loads(str(result))["entries"]] == [f"Before you came {word}"]
+    assert [each["text"] for each in read_result(str(result))["entries"]] == [f"Before you came {word}"]
     assert [(ordinal, "Before you came" in text) for text, ordinal in kept_lines(database, "text, ordinal")] == [
         (None, True),
         (0, False),

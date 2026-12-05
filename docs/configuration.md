@@ -20,11 +20,11 @@ Ruled by the operator.
 |---|---|---|---|---|
 | CONFIG-2 | `token_endpoint` | URL | required | the realm's token endpoint |
 | CONFIG-3 | `ready_file` | absolute path | required | the readiness marker |
-| CONFIG-4 | `history_bytes` | integer above 0 | 49152 | the history each agent keeps and tells every turn, counted in the JSON bytes of each entry as told |
+| CONFIG-4 | `history_bytes` | integer above 0 | 49152 | the history each agent keeps and tells every turn, counted in the bytes each entry is told in, without its app, place and age; a table state by its state's JSON |
 | CONFIG-5 | `history_keep_bytes` | integer above 0, at most `history_bytes` | 32768 | what stays after a cut; see [the turns reference](turns.md), What a turn is told |
 | CONFIG-6 | `budget_pause_cap_seconds` | number, at least 1 | 300 | the longest pause between his turns while the gateway refuses for a spent budget |
 
-At the default history, a skat game (40 to 50 states of about 1.5 KB) fills it after about half a game.
+A skat game adds about 8.5 KB to the history, so the default holds almost six games and half of it almost three.
 
 ## `[[apps]]`
 
