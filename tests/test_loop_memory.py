@@ -35,6 +35,7 @@ from personas.recall import (
     STORE_DID_NOT_ANSWER_TEXT,
     text_refused_text,
 )
+from personas.remembering import Recollection
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import (
@@ -152,8 +153,9 @@ LATER_TOLD = "2026-11-10T18:00:00Z"
 
 def stored_in(runner, store: ScriptedStore, **memory_fields) -> None:
     """The runner keeps and looks up through the scripted store, as a configuration with a memory table does."""
-    runner.lines = store
-    runner.config = replace(runner.config, memory=replace(memory_target(), **memory_fields))
+    target = replace(memory_target(), **memory_fields)
+    runner.memory = Recollection.of(store, target)
+    runner.config = replace(runner.config, memory=target)
 
 
 def recalling(text: str = "", **more):
@@ -492,6 +494,7 @@ async def test_a_turn_counts_the_lookups_declaration_in_its_tools_bytes(runner, 
     runner.task.cancel()
     await asyncio.gather(runner.task, return_exceptions=True)
     runner.config = replace(runner.config, memory=None)
+    runner.memory = None
     runner.gateway = Gateway(completion("done"))
     await restarted_in_the_call(runner)
     await settled(runner.app)

@@ -383,7 +383,7 @@ class ScriptedSessions(BareSession):
         self._windows = [window_of(line(1, "Mozart?"))]
         tokens = FakeTokens(self.clock, [jwt_grant() for _ in range(5)])
         boundaries = Boundaries(tokens, self.open, self.clock, self.reports, FakeReadyMarker(), gate=ModelGate(backend))
-        self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), config.apps, None)
+        self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), config.apps)
 
     @asynccontextmanager
     async def listen(self):
@@ -638,7 +638,6 @@ class TokenFetchSwallowingTheCancellation:
             boundaries,
             unstored_mind(),
             config.apps,
-            None,
         )
 
     async def fetch(self, agent, scope):

@@ -20,7 +20,7 @@ from agents.turn_events import FinalEvent
 from logline import current_traceparent, unit_trace
 
 from personas.app_session import open_app_session
-from personas.config import CONFIG_ENVIRONMENT_VARIABLE, load_config
+from personas.config import CONFIG_ENVIRONMENT_VARIABLE, MemoryTarget, load_config
 from personas.failures import STORE_UNREACHABLE_CODE, SchemaNotAtHeadError, StoreUnavailable, leaves_of
 from personas.main import (
     CONFIGURATION_ERROR_EXIT_CODE,
@@ -35,6 +35,7 @@ from personas.main import (
 from personas.memory import PostgresLineStore
 from personas.model_gate import ModelGate
 from personas.readiness import FileReadyMarker
+from personas.remembering import Recollection
 from personas.reporting import Event, log_state_change
 from personas.sweep import Swept
 from personas.tokens import HttpTokenSource
@@ -62,7 +63,6 @@ if TYPE_CHECKING:
     from personas.entries import WindowRead
     from personas.ownership import ServeAgent
     from personas.readiness import ReadyMarker
-    from personas.remembering import LineStore
     from personas.reporting import StateChange
     from personas.secret import Secret
     from tests.support.configfiles import Files
@@ -192,7 +192,7 @@ class World:
         self.issued: list[str] = []
         self.app.stand(AGENT_SUBJECT, invited("room-7", "inv-3"))
         self.on_joined: Callable[[], None] = self._stop
-        self.lines: LineStore | None = None
+        self.memory: Recollection | None = None
         self.schema: SchemaChecked | None = None
         self.events: list[Event] = []
 
@@ -229,7 +229,7 @@ class World:
                 report=self._report,
                 ready=ready,
                 gate=ModelGate(gateway_backend),
-                lines=self.lines,
+                memory=self.memory,
                 schema=self.schema,
                 ownership=NotingTheMarker(self.ownership, self.files.ready_path, self.marker_when_ownership_started),
             )
@@ -304,7 +304,7 @@ def test_a_runner_whose_memory_is_behind_its_head_stops_with_one_line_naming_mem
     world.on_joined = addressed_once_joined
     world.files.text += world.files.memory_table()
     world.files.write()
-    world.lines = StoreBehindHead()
+    world.memory = Recollection.of(StoreBehindHead(), MemoryTarget())
 
     with pytest.raises(SystemExit) as stopped:
         world.start()
@@ -424,7 +424,7 @@ def test_a_sigterm_in_a_sweep_or_in_its_wait_ends_the_entry_point_without_raisin
     @asynccontextmanager
     async def compose_sweeping(config: Config, ready: ReadyMarker) -> AsyncGenerator[SweepingBoundaries]:
         async with world.compose(config, ready) as boundaries:
-            yield replace(boundaries, lines=sweeping, swept=sweeping, clock=sweeping)
+            yield replace(boundaries, memory=Recollection.of(sweeping, MemoryTarget()), swept=sweeping, clock=sweeping)
 
     main(compose_sweeping)
 
@@ -632,7 +632,7 @@ def test_the_real_boundaries_hold_a_store_exactly_when_the_configuration_has_a_m
 
     async def composed_store() -> tuple[object, object]:
         async with real_boundaries(config, FileReadyMarker(config.ready_file)) as boundaries:
-            return boundaries.lines, boundaries.swept
+            return boundaries.memory and boundaries.memory.store, boundaries.swept
 
     store, swept = asyncio.run(composed_store())
 

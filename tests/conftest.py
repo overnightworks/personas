@@ -24,6 +24,7 @@ from personas.loop import AgentLoop, Boundaries
 from personas.main import ALEMBIC_LOGGER, SweepingBoundaries, run_with_sweep
 from personas.model_gate import ModelGate
 from personas.readiness import FileReadyMarker
+from personas.remembering import Recollection
 from personas.reporting import MCP_CLIENT_LOGGER, log_state_change
 from personas.secret import Secret
 from personas.tokens import HttpTokenSource
@@ -96,7 +97,6 @@ class Scenario:
             boundaries,
             unstored_mind(),
             (app_target(),),
-            None,
         )
 
     async def play(self) -> None:
@@ -159,7 +159,7 @@ class Harness:
         self.task: asyncio.Task[object] | None = None
         self.tools_only_apps: list[ToolsOnlyApp] = []
         self.other_apps: list[FakeApp] = []
-        self.lines: LineStore | None = None
+        self.memory: Recollection | None = None
         self.swept: SweptStore | None = None
         self.histories = KeptHistories()
         self.handed: list[tuple[HandTool, ...]] = []
@@ -178,9 +178,10 @@ class Harness:
 
         The table keeps every line unless the test names one, so that a runner on the fake clock never sweeps.
         """
-        self.lines = store
+        target = memory or MemoryTarget(keep_days=math.inf)
+        self.memory = Recollection.of(store, target)
         self.swept = store
-        self.config = replace(self.config, memory=memory or MemoryTarget(keep_days=math.inf))
+        self.config = replace(self.config, memory=target)
 
     def add_tools_only_app(self, app: ToolsOnlyApp, url: str, scope: str = TOOLS_ONLY_SCOPE) -> None:
         """Binds the tools of an app that listens to nothing and lets the agent's tokens for its scope into it."""
@@ -254,7 +255,7 @@ class Harness:
             report=self._report,
             ready=FileReadyMarker(self.ready_file),
             gate=ModelGate(self._backend),
-            lines=self.lines,
+            memory=self.memory,
             ownership=AllAgentsOwned(self.histories),
             swept=self.swept,
         )

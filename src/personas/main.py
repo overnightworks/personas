@@ -27,6 +27,7 @@ from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMem
 from personas.model_gate import ModelGate
 from personas.ownership import LockedOwnership
 from personas.readiness import FileReadyMarker, ReadinessError, ReadyMarker
+from personas.remembering import Recollection
 from personas.reporting import (
     MCP_CLIENT_LOGGER,
     Event,
@@ -110,7 +111,7 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
                 report=log_state_change,
                 ready=ready,
                 gate=None if config.gateway is None else ModelGate.at(config.gateway),
-                lines=lines,
+                memory=None if config.memory is None or lines is None else Recollection.of(lines, config.memory),
                 ownership=LockedOwnership(locks, histories, clock, config.ownership, log_state_change),
                 swept=lines,
                 schema=histories,

@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
 from personas.failures import StoreUnavailable
+from personas.recall import LookupBounds
 from personas.reporting import StoreOutage
 
 if TYPE_CHECKING:
@@ -13,8 +14,9 @@ if TYPE_CHECKING:
 
     from agents.member import PlaceRef
 
+    from personas.config import MemoryTarget
     from personas.entries import WindowRead
-    from personas.recall import EntrySearch, Hit, LookupBounds
+    from personas.recall import EntrySearch, Hit
     from personas.reporting import Event
 
 
@@ -40,12 +42,17 @@ class Recollection:
     store: LineStore
     lookup: LookupBounds
 
+    @classmethod
+    def of(cls, store: LineStore, target: MemoryTarget) -> Recollection:
+        """The store under the lookup bounds of the configuration's memory table."""
+        return cls(store, LookupBounds(target.lookup_calls, target.lookup_bytes))
+
 
 class Remembering:
     """One loop's way to the store: it keeps each window it reads and searches what is kept for a turn's lookup,
     within the ``memory``'s bounds.
 
-    Without a store there is nothing kept, and no turn looks. A store that fails a write or a search is reported once
+    Without a memory there is nothing kept, and no turn looks. A store that fails a write or a search is reported once
     per outage, shared by both, and the loop goes on without memory meanwhile; the report goes through
     ``report_state``, which names the loop's agent and app.
     """
@@ -80,7 +87,7 @@ class Remembering:
 
     async def search(self, memory: Recollection, search: EntrySearch) -> tuple[Hit, ...] | None:
         """The hits a turn's lookup asked for in the ``memory`` the loop was given, or ``None`` after the report of a
-        store that could not answer.
+        store that could not answer. The caller passes the memory it already holds, so no turn narrows ``self.memory``.
 
         A defect of the store leaves as itself and ends the runner.
         """

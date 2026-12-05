@@ -57,7 +57,7 @@ from personas.decision import (
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines, view_taken
 from personas.failures import failure_code, failure_reason, known, leaves_of, raise_if_cancelled
-from personas.remembering import LineStore, Recollection, Remembering
+from personas.remembering import Recollection, Remembering
 from personas.reporting import (
     LOG,
     DueOccasion,
@@ -109,7 +109,7 @@ class Boundaries:
     report: Reporter
     ready: ReadyMarker
     gate: ModelGate | None = None
-    lines: LineStore | None = None
+    memory: Recollection | None = None
 
 
 def _defect_of(task: asyncio.Task[object]) -> BaseException | None:
@@ -165,13 +165,12 @@ class AgentLoop:
         boundaries: Boundaries,
         mind: Mind,
         apps: tuple[AppTarget, ...],
-        memory: Recollection | None,
     ) -> None:
         self._agent = agent
         self._app = app
         self._boundaries = boundaries
         self._mind = mind
-        self._remembering = Remembering(memory, self._report)
+        self._remembering = Remembering(boundaries.memory, self._report)
         self._turning = Turning(
             agent,
             app,

@@ -357,15 +357,16 @@ async def test_a_database_error_that_is_no_outage_raises_a_code_that_holds_no_li
 
 
 async def test_a_runner_whose_store_cannot_be_reached_starts_and_reports_the_failure_once(runner, database):
-    runner.remember_in(ObservedStore(replace(database, port=CLOSED_PORT)))
+    store = ObservedStore(replace(database, port=CLOSED_PORT))
+    runner.remember_in(store)
     await restarted_in_the_call(runner)
     say_in_the_call(runner, "First line")
-    await runner.lines.until_finished(1)
+    await store.until_finished(1)
     say_in_the_call(runner, "Second line")
-    await runner.lines.until_finished(2)
+    await store.until_finished(2)
 
     assert runner.reports.reported() == [(Event.STARTED, None), (Event.STORE_FAILED, STORE_UNREACHABLE_CODE)]
-    await runner.lines.close()
+    await store.close()
 
 
 async def test_a_runner_with_a_schema_behind_its_head_ends_loud_with_nothing_but_the_field_in_its_error(
