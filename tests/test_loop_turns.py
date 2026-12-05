@@ -11,6 +11,7 @@ from agents.backend.fake_gateway import Reply, completion
 from agents.turn import Principal, RejectionCode, person_fingerprint
 
 from personas.decision import BACKOFF_BASE_SECONDS
+from personas.entries import FORM_TEXT
 from personas.failures import NETWORK_FAILURE_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
@@ -36,6 +37,7 @@ from tests.support.logs import lines_of
 from tests.support.openers import ClosingHold
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
+from tests.support.told import marks_of
 from tests.support.voice import HeldSleeps
 from tests.support.wire import answers_with, cuts
 
@@ -177,6 +179,38 @@ async def test_a_line_said_in_his_call_while_his_table_turn_runs_is_taken_at_onc
     assert [each["entry"] for each in table_turn.room["history"]["entries"]] == ["view"]
     assert call_turn.woke_seqs == [1]
     assert [each["entry"] for each in call_turn.room["history"]["entries"]] == ["view", "line"]
+
+
+async def test_a_turn_tells_an_entry_of_its_own_app_and_place_without_either_and_one_of_another_place_with_both(
+    runner, other
+):
+    """TURNS-10."""
+    running = await a_call_turn_that_waits_for_the_model(runner, other)
+    waits(other, 1)
+    await settled(other)
+    await said_and_taken(runner.app, PLACE_ID, AGAIN)
+    running.set()
+    await runner.gateway.until_turns(3)
+
+    first_call_turn, table_turn, _ = runner.gateway.openings()
+    (call_line,) = first_call_turn.own_told
+    table_view, later_line = table_turn.own_told
+    for in_frame in (table_view, call_line):
+        assert marks_of(in_frame).keys() & {"app", "place"} == set()
+    elsewhere = marks_of(later_line)
+    assert (elsewhere["app"], elsewhere["place"]) == (url_of(runner, 0), {"kind": "call", "id": PLACE_ID})
+
+
+async def test_the_system_text_holds_the_form_of_what_he_is_told_once_in_a_view_turn_and_in_a_written_one(
+    runner, other
+):
+    """TURNS-10."""
+    running = await at_a_table_turn_that_waits_for_the_model(runner, other)
+    await said_and_taken(runner.app, PLACE_ID, REMARK)
+    running.set()
+    await runner.gateway.until_turns(2)
+
+    assert [opening.system.count(FORM_TEXT) for opening in runner.gateway.openings()] == [1, 1]
 
 
 async def test_a_table_that_starts_waiting_at_another_app_during_his_call_turn_goes_before_a_line_said_after_it(

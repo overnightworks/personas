@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal, SpeakRefused, VoiceState
@@ -23,6 +21,7 @@ from tests.support.realm import LIFETIME_SECONDS
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
+from tests.support.told import read_result
 from tests.support.voice import (
     TWO_SENTENCES,
     a_voice_call,
@@ -529,7 +528,7 @@ async def test_a_line_heard_before_his_first_call_holds_that_call_once_and_the_m
     await runner.app.spoken_count(1)
     await runner.gateway.until_answered(3)
 
-    (held,) = (json.loads(each) for each in runner.gateway.tool_results(2) if each.startswith('{"sent": false'))
+    (held,) = (read_result(each) for each in runner.gateway.tool_results(2) if each.startswith('{"sent":false'))
     arrived = held["arrived"]["entries"]
     assert [(each["text"], each["spoken"]) for each in arrived if each["entry"] == "line" and not each["own"]] == [
         ("Anyone there?", True)

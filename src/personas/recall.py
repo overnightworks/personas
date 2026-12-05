@@ -3,7 +3,6 @@ result, and the period after which a kept line is swept. Pure values with no pro
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final
@@ -13,6 +12,7 @@ from agents.tools import ToolDeclaration, ToolEffect
 from agents.turn import MAX_EVENT_BYTES
 
 from personas.entries import (
+    ENTRY_SEPARATOR,
     ActDone,
     KeptLine,
     SaidAloud,
@@ -23,6 +23,7 @@ from personas.entries import (
     newest_that_fit,
     told_bytes,
     told_entry,
+    told_json,
 )
 
 if TYPE_CHECKING:
@@ -56,7 +57,6 @@ RECALL_DECLARATION: Final = ToolDeclaration(
     effect=ToolEffect.READ_ONLY,
 )
 
-_SEPARATOR: Final = ", "
 _LONG_AGO: Final = datetime.min.replace(tzinfo=UTC)
 _SMALLEST_ROOM: Final = PlaceRef(kind="k", id="i")
 # One empty entry of each kind: the least a hit can take of a result, whichever kind it is.
@@ -92,11 +92,8 @@ class EntrySearch:
     rows: int
 
 
-def _result_json(told: list[dict[str, object]], *, older_dropped: bool, too_large: int) -> str:
-    return json.dumps(
-        {"scope": SCOPE_TEXT, "older_dropped": older_dropped, "too_large": too_large, "entries": told},
-        ensure_ascii=False,
-    )
+def _result_json(told: list[list[object]], *, older_dropped: bool, too_large: int) -> str:
+    return told_json({"scope": SCOPE_TEXT, "older_dropped": older_dropped, "too_large": too_large, "entries": told})
 
 
 # The least a result holds: its scope and flags with no entry. A smaller bound holds no result at all.
@@ -107,12 +104,12 @@ def _room_for_entries(result_bytes: int, *, older_dropped: bool, too_large: int)
     """What is left of a result's bytes for entries and their separators, counting the separator the first entry
     lacks."""
     envelope = len(_result_json([], older_dropped=older_dropped, too_large=too_large).encode())
-    return min(result_bytes, MAX_EVENT_BYTES) - envelope + len(_SEPARATOR)
+    return min(result_bytes, MAX_EVENT_BYTES) - envelope + len(ENTRY_SEPARATOR)
 
 
 def _search_rows(result_bytes: int) -> int:
     """One more than the smallest entries that fit the result, so that no entry that fits is missed."""
-    smallest = min(told_bytes(told_entry(each)) for each in _SMALLEST_ENTRIES) + len(_SEPARATOR)
+    smallest = min(told_bytes(told_entry(each)) for each in _SMALLEST_ENTRIES) + len(ENTRY_SEPARATOR)
     return _room_for_entries(result_bytes, older_dropped=True, too_large=0) // smallest + 1
 
 
@@ -172,10 +169,10 @@ def lookup_result(hits_newest_first: Sequence[Hit], result_bytes: int) -> Looked
     shown = [
         (hit, each)
         for hit, each in zip(hits_newest_first, told, strict=True)
-        if told_bytes(each) + len(_SEPARATOR) <= alone
+        if told_bytes(each) + len(ENTRY_SEPARATOR) <= alone
     ]
     too_large = len(told) - len(shown)
-    sizes = [told_bytes(each) + len(_SEPARATOR) for _, each in shown]
+    sizes = [told_bytes(each) + len(ENTRY_SEPARATOR) for _, each in shown]
     capped = len(told) >= _search_rows(result_bytes)
     if not capped and newest_that_fit(
         sizes, _room_for_entries(result_bytes, older_dropped=False, too_large=too_large)
@@ -186,7 +183,7 @@ def lookup_result(hits_newest_first: Sequence[Hit], result_bytes: int) -> Looked
     return _looked_up(shown[: max(kept, 0)], older_dropped=True, too_large=too_large)
 
 
-def _looked_up(shown: Sequence[tuple[Hit, dict[str, object]]], *, older_dropped: bool, too_large: int) -> LookedUp:
+def _looked_up(shown: Sequence[tuple[Hit, list[object]]], *, older_dropped: bool, too_large: int) -> LookedUp:
     text = _result_json([each for _, each in shown], older_dropped=older_dropped, too_large=too_large)
     return LookedUp(text, tuple(hit for hit, _ in shown))
 

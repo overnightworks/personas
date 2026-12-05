@@ -39,6 +39,7 @@ from tests.support.history import (
     an_act,
     said,
 )
+from tests.support.told import read_message
 
 if TYPE_CHECKING:
     from personas.entries import Entry
@@ -169,7 +170,7 @@ def seen_in(messages) -> list[object]:
     return [
         ("round", each.calls[0].call_id, each.calls[0].arguments, each.calls[0].result, len(each.calls))
         if isinstance(each, ToolRound)
-        else ("message", [entry["seq"] for entry in json.loads(each.text).get("entries", [])])
+        else ("message", [entry["seq"] for entry in read_message(json.loads(each.text)).get("entries", [])])
         for each in messages
     ]
 
@@ -278,4 +279,4 @@ def test_a_held_call_is_told_no_skill_and_no_load_that_arrived_beside_a_line():
 
     told = json.loads(held_told(arrived).content)
 
-    assert [each["entry"] for each in told["arrived"]["entries"]] == ["line"]
+    assert [each[0] for each in told["arrived"]["entries"]] == ["line"]

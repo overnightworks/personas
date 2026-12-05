@@ -54,6 +54,7 @@ from tests.support.logs import formatted, lines_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.store import ScriptedStore
+from tests.support.told import read_result
 from tests.support.voice import HOLD_ID, SAID, a_voice_call, deciding
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -166,7 +167,7 @@ def told_said(seq: int, text: str) -> dict[str, object]:
 
 
 def result_of(runner, request: int, index: int = 0) -> dict[str, object]:
-    return json.loads(runner.gateway.tool_results(request)[index])
+    return read_result(runner.gateway.tool_results(request)[index])
 
 
 async def looking_in_the_call(runner, store: ScriptedStore, *replies, **memory_fields) -> None:

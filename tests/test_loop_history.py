@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import secrets
 from dataclasses import dataclass, field, replace
 
@@ -56,6 +55,7 @@ from tests.support.ownership import KeptHistories
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
+from tests.support.told import read_result
 from tests.support.voice import a_voice_call
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -192,9 +192,7 @@ async def test_what_was_said_before_the_runner_started_is_not_told_and_what_is_s
 
 
 async def test_lines_past_the_bound_leave_the_oldest_out_and_the_history_says_so(runner):
-    runner.config = bounded_history(
-        runner.config, 2 * told_line_bytes(url_of(runner, 0), PLACE_ID, "line-1") + STATE_BYTES + BLOCK_BYTES
-    )
+    runner.config = bounded_history(runner.config, 2 * told_line_bytes("line-1") + STATE_BYTES + BLOCK_BYTES)
     await restarted_in_the_call(runner)
     for number in (1, 2, 3):
         await said_and_taken(runner.app, PLACE_ID, f"line-{number}")
@@ -218,9 +216,7 @@ async def test_a_turn_is_told_as_many_of_the_newest_lines_as_the_bytes_they_are_
     app = url_of(runner, 0)
     runner.config = bounded_history(
         runner.config,
-        told_line_bytes(app, PLACE_ID, "second", seq=2)
-        + told_line_bytes(app, PLACE_ID, ADDRESSED, seq=3)
-        + BLOCK_BYTES,
+        told_line_bytes("second", seq=2) + told_line_bytes(ADDRESSED, seq=3) + BLOCK_BYTES,
     )
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, "opening line")
@@ -523,7 +519,7 @@ async def test_a_line_said_while_a_view_turn_runs_holds_its_call_once_and_is_tol
     await runner.gateway.until_turns(2, why="view")
 
     table = url_of(runner, 1)
-    (held,) = json.loads(runner.gateway.tool_results(2)[0])["arrived"]["entries"]
+    (held,) = read_result(runner.gateway.tool_results(2)[0])["arrived"]["entries"]
     assert held == entry(url_of(runner, 0), PLACE_ID, REMARK)
     assert histories(runner) == [
         history_of([view_entry(table, first, revision=1)]),
@@ -737,7 +733,7 @@ async def test_his_act_and_a_line_that_arrived_during_a_held_call_are_each_told_
     kinds_texts = [(each["entry"], each.get("text") or each["tool"]) for each in later.own["entries"]]
     assert kinds_texts == [("line", REMARK), ("act", "say"), ("line", ANSWER)]
     assert [message.count(REMARK) for message in later.texts[1:]] == [0, 1]
-    assert [message.count('"entry": "act"') for message in later.texts[1:]] == [0, 1]
+    assert [message.count('["act",') for message in later.texts[1:]] == [0, 1]
     assert [each["text"] for each in earlier.own["entries"]] == [ADDRESSED]
 
 
@@ -778,3 +774,19 @@ async def test_a_turn_cancelled_with_its_place_adds_no_message_and_the_next_turn
     (next_turn,) = runner.gateway.openings()
     assert len(next_turn.texts) == 3
     assert [each["text"] for each in next_turn.told("line")] == [f"{ADDRESSED} First.", f"{ADDRESSED} Second."]
+
+
+async def test_a_line_of_every_character_that_needs_an_escape_reaches_the_model_as_the_same_text_with_no_raw_separator(
+    runner,
+):
+    """TURNS-10."""
+    separators = "\N{NEXT LINE}\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}"
+    text = f'say "hi" \\ back\nline{separators}end'
+    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, text)
+    await runner.gateway.until_turns(1)
+
+    (opening,) = runner.gateway.openings()
+    assert [each["text"] for each in opening.told("line")] == [text]
+    assert not set(separators) & set("".join(opening.texts))
