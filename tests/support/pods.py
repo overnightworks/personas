@@ -17,12 +17,13 @@ from typing import TYPE_CHECKING
 
 import httpx2
 from agents.backend.fake_gateway import completion
+from agents.member import PlaceRef, place_window_uri
 
 import personas
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE, load_config
 from tests.support.configfiles import GATEWAY_ORIGIN, Files
 from tests.support.gateway import Gateway
-from tests.support.hopin import CALL, FakeApp
+from tests.support.hopin import CALL, READ, FakeApp
 from tests.support.loopback import over_http, serving
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
 from tests.support.standings import AGENT_SUBJECT
@@ -51,16 +52,23 @@ class TracedApp(FakeApp):
     async def _answer(
         self, scope: dict[str, Any], receive: Any, send: Any, body: bytes, document: dict[str, Any]
     ) -> None:
-        if document.get("method") == CALL:
+        method = document.get("method")
+        if method in (CALL, READ):
             headers = {name.decode(): value.decode() for name, value in scope["headers"]}
             bearer = headers.get("authorization", "").removeprefix("Bearer ")
-            self.calls_by.append((bearer, (document.get("params") or {}).get("name", "")))
+            params = document.get("params") or {}
+            if method == CALL:
+                self.calls_by.append((bearer, params.get("name", "")))
+            else:
+                self.reads_by.append((bearer, params.get("uri", "")))
         await super()._answer(scope, receive, send, body, document)
 
     def __post_init__(self) -> None:
         super().__post_init__()
         self.calls_by: list[tuple[str, str]] = []
         """The bearer and the tool of each call, in the order the calls arrived."""
+        self.reads_by: list[tuple[str, str]] = []
+        """The bearer and the uri of each resource read, in the order the reads arrived."""
 
 
 class LabelledRealm(FakeRealm):
@@ -200,6 +208,11 @@ class Pods:
     def calls_of(self, label: str, tool: str) -> int:
         """How many calls of the tool the pod made."""
         return sum(1 for bearer, name in self.app.calls_by if name == tool and self.pod_of(bearer) == label)
+
+    def window_reads_of(self, label: str, place_id: str) -> int:
+        """How many times the pod read the place's window."""
+        uri = place_window_uri(PlaceRef(kind="call", id=place_id))
+        return sum(1 for bearer, read in self.app.reads_by if read == uri and self.pod_of(bearer) == label)
 
     def stop_all(self) -> None:
         for runner in self.runners.values():

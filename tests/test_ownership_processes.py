@@ -144,10 +144,12 @@ async def test_a_line_that_a_killed_holder_answered_gets_no_second_turn_from_the
     await pods.app.said_count(1)
     await until(lambda: holder.lines("turn.ended"), "the holder's turn ended")
 
+    reads_by_the_other = pods.window_reads_of(other.label, PLACE_ID)
     await holder.kill()
     await until(lambda: is_listening(other, AGENT), "the other pod listens for the agent")
-    reads_by_the_holder = pods.app.window_reads(PLACE_ID)
-    await until(lambda: pods.app.window_reads(PLACE_ID) > reads_by_the_holder, "the other pod read the place")
+    await until(
+        lambda: pods.window_reads_of(other.label, PLACE_ID) > reads_by_the_other, "the other pod read the place"
+    )
     later_line = pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(2)
 
@@ -166,10 +168,12 @@ async def test_after_a_sigkill_of_the_holder_the_takers_next_turn_carries_the_ea
     await pods.app.said_count(1)
     await until(lambda: answered_turns_kept(database, AGENT) == 1, "the holder kept the answered turn")
 
+    reads_by_the_other = pods.window_reads_of(other.label, PLACE_ID)
     await holder.kill()
     await until(lambda: is_listening(other, AGENT), "the other pod listens for the agent")
-    reads_by_the_holder = pods.app.window_reads(PLACE_ID)
-    await until(lambda: pods.app.window_reads(PLACE_ID) > reads_by_the_holder, "the other pod read the place")
+    await until(
+        lambda: pods.window_reads_of(other.label, PLACE_ID) > reads_by_the_other, "the other pod read the place"
+    )
     pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(2)
 
@@ -193,8 +197,8 @@ async def test_an_erase_refuses_the_holders_next_write_so_he_stops_and_serves_th
     assert await pods.command("first", "memory", "erase", "--agent", AGENT) == 0
     pods.app.speak(PLACE_ID, PERSON, "Ada", AN_ACT, act=True)
     await until(lambda: holder.lines("agent.lost", AGENT), "the holder stopped the agent")
-    await until(lambda: len(holder.lines("loop.started", AGENT)) == 2, "the holder serves the agent again")
     reads_before = pods.app.window_reads(PLACE_ID)
+    await until(lambda: len(holder.lines("loop.started", AGENT)) == 2, "the holder serves the agent again")
     await until(lambda: pods.app.window_reads(PLACE_ID) > reads_before, "the holder read the place again")
     pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(2)
@@ -253,10 +257,12 @@ async def test_a_line_the_killed_holders_turn_was_answering_gets_no_turn_on_the_
     pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.gateway.until_requested(1)
 
+    reads_by_the_other = pods.window_reads_of(other.label, PLACE_ID)
     await holder.kill()
     await until(lambda: is_listening(other, AGENT), "the other pod listens for the agent")
-    reads_by_the_holder = pods.app.window_reads(PLACE_ID)
-    await until(lambda: pods.app.window_reads(PLACE_ID) > reads_by_the_holder, "the other pod read the place")
+    await until(
+        lambda: pods.window_reads_of(other.label, PLACE_ID) > reads_by_the_other, "the other pod read the place"
+    )
     later_line = pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(1)
 
@@ -293,10 +299,12 @@ async def test_a_line_whose_turn_had_spoken_when_a_sigterm_cut_it_gets_no_turn_o
     line = pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.gateway.until_requested(2)
 
+    reads_by_the_other = pods.window_reads_of(other.label, PLACE_ID)
     assert await holder.terminate() == 0
     await until(lambda: is_listening(other, AGENT), "the other pod listens for the agent")
-    reads_by_the_holder = pods.app.window_reads(PLACE_ID)
-    await until(lambda: pods.app.window_reads(PLACE_ID) > reads_by_the_holder, "the other pod read the place")
+    await until(
+        lambda: pods.window_reads_of(other.label, PLACE_ID) > reads_by_the_other, "the other pod read the place"
+    )
     later_line = pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(2)
 
