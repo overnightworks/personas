@@ -223,6 +223,10 @@ APP = "https://app.test/mcp"
 accepts_here = partial(accepts_for, app=APP)
 
 
+def a_view_taken_in(generation: str | None) -> ViewSeen:
+    return ViewSeen(APP, TABLE, PlaceView(revision=1, awaits_you=True, state={}), LATER, generation=generation)
+
+
 def a_view_seen(revision: int, *, size: int | None = None) -> ViewSeen:
     state = {"hand": "x" * size} if size is not None else {"hand": secrets.token_hex(4)}
     return ViewSeen(APP, TABLE, PlaceView(revision=revision, awaits_you=False, state=state), LATER)
