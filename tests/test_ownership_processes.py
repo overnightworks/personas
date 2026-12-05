@@ -18,7 +18,7 @@ from tests.support.postgres import answered_turns_kept, lock_holders, terminate_
 from tests.support.standings import AGENT_SUBJECT, active
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Awaitable
 
     from personas.entries import KeptTurns
 
@@ -63,6 +63,17 @@ async def holder_and_other(pods: Pods) -> tuple[Runner, Runner]:
     other = pods.start("second")
     await until(other.is_ready, "the second is ready")
     return holder, other
+
+
+async def stopped_until_taken_over[Stopped](pods: Pods, other: Runner, stopping: Awaitable[Stopped]) -> Stopped:
+    """The result of `stopping` the holder, once the other pod listens for the agent and has read the place after it."""
+    reads_by_the_other = pods.window_reads_of(other.label, PLACE_ID)
+    stopped = await stopping
+    await until(lambda: is_listening(other, AGENT), "the other pod listens for the agent")
+    await until(
+        lambda: pods.window_reads_of(other.label, PLACE_ID) > reads_by_the_other, "the other pod read the place"
+    )
+    return stopped
 
 
 async def test_two_pods_turn_ready_and_each_agent_listens_from_exactly_one_of_them(pods):
@@ -144,12 +155,7 @@ async def test_a_line_that_a_killed_holder_answered_gets_no_second_turn_from_the
     await pods.app.said_count(1)
     await until(lambda: holder.lines("turn.ended"), "the holder's turn ended")
 
-    reads_by_the_other = pods.window_reads_of(other.label, PLACE_ID)
-    await holder.kill()
-    await until(lambda: is_listening(other, AGENT), "the other pod listens for the agent")
-    await until(
-        lambda: pods.window_reads_of(other.label, PLACE_ID) > reads_by_the_other, "the other pod read the place"
-    )
+    await stopped_until_taken_over(pods, other, holder.kill())
     later_line = pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(2)
 
@@ -168,12 +174,7 @@ async def test_after_a_sigkill_of_the_holder_the_takers_next_turn_carries_the_ea
     await pods.app.said_count(1)
     await until(lambda: answered_turns_kept(database, AGENT) == 1, "the holder kept the answered turn")
 
-    reads_by_the_other = pods.window_reads_of(other.label, PLACE_ID)
-    await holder.kill()
-    await until(lambda: is_listening(other, AGENT), "the other pod listens for the agent")
-    await until(
-        lambda: pods.window_reads_of(other.label, PLACE_ID) > reads_by_the_other, "the other pod read the place"
-    )
+    await stopped_until_taken_over(pods, other, holder.kill())
     pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(2)
 
@@ -257,12 +258,7 @@ async def test_a_line_the_killed_holders_turn_was_answering_gets_no_turn_on_the_
     pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.gateway.until_requested(1)
 
-    reads_by_the_other = pods.window_reads_of(other.label, PLACE_ID)
-    await holder.kill()
-    await until(lambda: is_listening(other, AGENT), "the other pod listens for the agent")
-    await until(
-        lambda: pods.window_reads_of(other.label, PLACE_ID) > reads_by_the_other, "the other pod read the place"
-    )
+    await stopped_until_taken_over(pods, other, holder.kill())
     later_line = pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(1)
 
@@ -299,12 +295,7 @@ async def test_a_line_whose_turn_had_spoken_when_a_sigterm_cut_it_gets_no_turn_o
     line = pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.gateway.until_requested(2)
 
-    reads_by_the_other = pods.window_reads_of(other.label, PLACE_ID)
-    assert await holder.terminate() == 0
-    await until(lambda: is_listening(other, AGENT), "the other pod listens for the agent")
-    await until(
-        lambda: pods.window_reads_of(other.label, PLACE_ID) > reads_by_the_other, "the other pod read the place"
-    )
+    assert await stopped_until_taken_over(pods, other, holder.terminate()) == 0
     later_line = pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(2)
 
