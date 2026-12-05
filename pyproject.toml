@@ -173,6 +173,7 @@ layers = [
     "personas.due",
     "personas.present",
     "personas.decision",
+    "personas.outcomes",
     "personas.speech",
     "personas.recall | personas.stored",
     "personas.entries",
@@ -184,6 +185,7 @@ name = "the core imports no adapter"
 type = "forbidden"
 source_modules = [
     "personas.decision",
+    "personas.outcomes",
     "personas.speech",
     "personas.present",
     "personas.due",

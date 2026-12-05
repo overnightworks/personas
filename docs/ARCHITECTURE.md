@@ -31,7 +31,7 @@ flowchart LR
     loop["loop.py: one loop per agent and listening app"] -- "standings, windows, views" --> mind
     mind["mind.py: one agent's present and turns"] -- "one due place at a time" --> turning
     turning["turning.py, voice.py, holds.py: one turn"] -- "relayed calls, spoken sentences" --> mind
-    loop -. "pure decisions" .-> decision["entries, recall, decision, present, due"]
+    loop -. "pure decisions" .-> decision["entries, recall, outcomes, decision, present, due"]
     mind -- "write-through, fenced by generation" --> histories["PostgresHistoryStore"]
     loop -- "every window read, with [memory]" --> lines["PostgresLineStore"]
     turning -- "recall" --> lines
@@ -84,7 +84,7 @@ flowchart LR
 - **A sender** (`voice.py`) is a task of the loop's serving group at each place where a turn spoke, on the loop's
   session: it sends the record's unsent sentences to `speak`, one request at a time, also after the turn, and
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
-- **Decisions** (`entries` <- `recall` <- `speech` <- `decision` <- `present` <- `due`) are pure: no process, network or
+- **Decisions** (`entries` <- `recall` <- `speech` <- `outcomes` <- `decision` <- `present` <- `due`) are pure: no process, network or
   clock. `config.py` alone owns the TOML's fields and refusals. `stored.py` is pure too: it owns the form the stores keep
   entries, decisions, turns and the record's rows in, above `entries` and imported by the stores alone.
 - **The stores** (`memory.py`, its migrations in `src/personas/migrations`, `tables.py` for the schema they read,

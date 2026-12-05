@@ -14,7 +14,6 @@ from agents.member import PlaceRef, PlaceView
 from personas.decision import (
     BACKOFF_BASE_SECONDS,
     BACKOFF_CAP_SECONDS,
-    TURN_CANCELLED_CODE,
     AppPlace,
     Joined,
     Paused,
@@ -39,6 +38,7 @@ from personas.entries import (
     entry_size,
 )
 from personas.mind import Mind
+from personas.outcomes import TURN_CANCELLED_CODE
 from personas.present import present_of, round_call_id, told
 from personas.speech import Answered, HoldKey
 from tests.support.history import message_texts

@@ -14,7 +14,7 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from agents.member_outcomes import CallFailure
 from agents.tools import ToolDeclaration, ToolEffect
 
-from personas.decision import AppPlace, call_within_bound, hold_answer, round_seconds, unanswered_by
+from personas.decision import AppPlace, call_within_bound, round_seconds
 from personas.entries import (
     HoldDecisionSent,
     HoldStanding,
@@ -27,6 +27,7 @@ from personas.entries import (
 )
 from personas.failures import failure_code, task_is_being_cancelled
 from personas.model_gate import RoundBounds
+from personas.outcomes import hold_answer, unanswered_by
 from personas.present import AnswerTool, ToolAnswer, told, told_answer, told_refusal, words_over_him
 from personas.reporting import Event, failure_event
 from personas.speech import (

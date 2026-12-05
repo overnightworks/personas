@@ -16,7 +16,7 @@ from agents.turn import RejectionCode
 from agents.turn_events import FinalEvent, ToolCallEvent
 from logline import StepTimer
 
-from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, act_outcome, turn_call_bound
+from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, turn_call_bound
 from personas.entries import ActDone, LookupMade, LookupRefusal, OwnMessage, Room, TurnTold, WentOn
 from personas.failures import failure_code, leaves_of, raise_if_cancelled, task_is_being_cancelled
 from personas.held_tools import Calls, HeldTools, HoldBack, ToolLoads, TurnOffer
@@ -32,6 +32,7 @@ from personas.holds import (
     decision_calls,
 )
 from personas.model_gate import TurnCall
+from personas.outcomes import act_outcome
 from personas.present import (
     LOAD_TOOLS_DECLARATION,
     NO_SUCH_SKILL_TEXT,

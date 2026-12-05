@@ -13,10 +13,11 @@ from agents.turn import FailureCode
 from agents.turn_events import AssistantTextEvent, FinalEvent
 
 from personas.config import AppTarget
-from personas.decision import DEFAULT_BUDGET_PAUSE_CAP_SECONDS, TURN_CANCELLED_CODE, AppPlace
+from personas.decision import DEFAULT_BUDGET_PAUSE_CAP_SECONDS, AppPlace
 from personas.entries import KeptLine, Reading, SaidAloud, Unanswered, Visit
 from personas.holds import HoldInbox, TurnHold
 from personas.mind import Mind
+from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event, start_turn_tally
 from personas.speech import DropReason, Held
 from personas.turn_bound import TurnBound
