@@ -76,14 +76,15 @@ none an instruction:
 
 - TURNS-10: A message holds its admission (`at`, UTC to the whole second), what woke him (`woke`) and entries he took
   since the message or round before (`entries`), each told once, in order taken. A message before a round has `entries`
-  alone. An entry is a JSON array: its kind, then the facts every entry of that kind has, in the order below, then one
-  object of what only some have, left out when empty. A line, a table state and a spoken sentence are of an app and a
-  place; a call is of the app it went to and of no place. In a message with `woke` an entry is of the app, and where it
-  has one the place, that `woke` names, and was taken at the message's `at`, unless its object says otherwise: `app` and
-  `place` when a line, a table state or a spoken sentence is of another app or place; `app` alone when a call went to
-  another app; `ago`, the whole seconds it was taken before `at`. Where no `woke` stands (a message before a round, a
-  held call's arrivals, a lookup's results) each entry's object names its `app`, its `at` and, unless it is a call, its
-  `place`. Every document he is told is compact JSON in which U+0085, U+2028 and U+2029 stand as their `\u` escapes.
+  alone.
+- TURNS-139: An entry is a JSON array: its kind, then the facts every entry of that kind has, in the order below, then
+  one object of what only some have, left out when empty.
+- TURNS-140: A line, a table state and a spoken sentence are of an app and a place; a call is of the app it went to and
+  of no place. In a message with `woke` an entry is of the app and place `woke` names and was taken at `at`, unless its
+  object names `app` with `place` (`app` alone for a call) or `ago`, the whole seconds before `at`.
+- TURNS-141: Where no `woke` stands (a message before a round, a held call's arrivals, a lookup's results) each entry's
+  object names its `app`, its `at` and, unless it is a call, its `place`.
+- TURNS-142: Every document he is told is compact JSON in which U+0085, U+2028 and U+2029 stand as their `\u` escapes.
 - TURNS-49: `woke` names its app and place. A line wake adds the `seqs` of the lines it is for, `missed` when older
   lines were missed, and whether his answer is heard aloud.
 - TURNS-50: A view wake adds the `revision` it is for, and `missed` only when lines were missed.

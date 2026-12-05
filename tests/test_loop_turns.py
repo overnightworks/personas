@@ -184,7 +184,7 @@ async def test_a_line_said_in_his_call_while_his_table_turn_runs_is_taken_at_onc
 async def test_a_turn_tells_an_entry_of_its_own_app_and_place_without_either_and_one_of_another_place_with_both(
     runner, other
 ):
-    """TURNS-10."""
+    """TURNS-140."""
     running = await a_call_turn_that_waits_for_the_model(runner, other)
     waits(other, 1)
     await settled(other)

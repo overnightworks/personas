@@ -155,7 +155,7 @@ def told_one_bytes() -> int:
 
 
 def test_a_view_turn_message_tells_its_admission_what_woke_him_and_every_entry_with_the_time_it_happened_at():
-    """TURNS-10 and TURNS-50."""
+    """TURNS-10, TURNS-50, TURNS-139 and TURNS-140."""
     view = PlaceView(revision=3, awaits_you=True, state={"hand": ["x", {"seen": True}], "umläut": "ä"})
     history = history_holding(
         (
@@ -572,7 +572,7 @@ def told_held(arrived: Arrived) -> dict:
 
 
 def test_a_held_call_is_told_it_was_not_sent_and_every_arrived_entry_his_own_act_too():
-    """TURNS-20."""
+    """TURNS-20 and TURNS-141."""
     act = an_act(at=LATER - timedelta(seconds=4))
     line = said(2, "Spiel den Buben", name="Ada")
 
