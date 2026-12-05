@@ -11,6 +11,6 @@ if TYPE_CHECKING:
 
 def run_from(tree: Path, script: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
     """Runs the copy of ``script`` under the tree's ``scripts`` directory with ``arguments``."""
-    return subprocess.run(  # noqa: S603 - a shipped script under test, at a path the test computes
+    return subprocess.run(
         [str(tree / "scripts" / script.name), *arguments], capture_output=True, text=True, check=False
     )

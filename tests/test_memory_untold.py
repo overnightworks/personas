@@ -18,7 +18,10 @@ pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
 AGENT = "agent-mozart"
 OTHER_AGENT = "agent-ada"
-ROW_COLUMNS = "ordinal, kind, app, place_kind, place_id, generation, own, speaker, owner_generation, untold_seq"
+ROW_COLUMNS = (
+    *("ordinal", "kind", "app", "place_kind", "place_id", "generation", "own", "speaker"),
+    *("owner_generation", "untold_seq"),
+)
 
 
 def stated(first: int, *decisions) -> HistoryDelta:
@@ -34,7 +37,7 @@ async def test_a_decision_is_kept_without_an_ordinal_as_his_own_in_its_place_und
 
     await histories.write(AGENT, mine, stated(0, statement), NO_TURNS_KEPT)
 
-    assert kept_record(database, ROW_COLUMNS) == [
+    assert kept_record(database, *ROW_COLUMNS) == [
         (None, "turn_state", statement.app, TABLE.kind, TABLE.id, None, True, None, mine, 0)
     ]
 
@@ -48,7 +51,7 @@ async def test_a_decision_is_kept_with_its_arguments_and_the_apps_refusal_or_the
 
     await histories.write(AGENT, mine, stated(0, refused, failed, a_statement()), NO_TURNS_KEPT)
 
-    rows = sorted(kept_record(database, "untold_seq, entry"))
+    rows = sorted(kept_record(database, "untold_seq", "entry"))
     assert [(entry["statement"], entry["outcome"]) for _, entry in rows] == [
         ({"place": {"kind": "table", "id": "table-1"}}, "not_held"),
         ({"place": {"kind": "table", "id": "table-1"}, "thinking": True}, {"code": "network_failure"}),
@@ -76,7 +79,7 @@ async def test_a_new_owner_keeps_its_first_decision_beside_the_one_the_owner_bef
 
     await histories.write(AGENT, later, stated(0, a_statement()), NO_TURNS_KEPT)
 
-    assert sorted(kept_record(database, "owner_generation, untold_seq")) == [(earlier, 0), (later, 0)]
+    assert sorted(kept_record(database, "owner_generation", "untold_seq")) == [(earlier, 0), (later, 0)]
 
 
 async def test_two_agents_keep_the_same_position_each(histories, database):
@@ -85,7 +88,7 @@ async def test_two_agents_keep_the_same_position_each(histories, database):
     await histories.write(AGENT, mine, stated(0, a_statement()), NO_TURNS_KEPT)
     await histories.write(OTHER_AGENT, others, stated(0, a_statement()), NO_TURNS_KEPT)
 
-    assert sorted(kept_record(database, "client_id, untold_seq")) == [(OTHER_AGENT, 0), (AGENT, 0)]
+    assert sorted(kept_record(database, "client_id", "untold_seq")) == [(OTHER_AGENT, 0), (AGENT, 0)]
 
 
 async def test_a_decision_a_write_the_generation_refuses_carried_is_kept_nowhere(histories, database):
@@ -110,7 +113,7 @@ async def test_a_decision_is_listed_by_its_kind_beside_the_told_entries_and_is_n
     kept = await histories.kept_records(AGENT)
 
     assert [(each.kind, each.entries) for each in kept] == [("line", 1), ("turn_state", 1)]
-    [(untold,)] = [(entry,) for kind, entry in kept_record(database, "kind, entry") if kind == "turn_state"]
+    [(untold,)] = [(entry,) for kind, entry in kept_record(database, "kind", "entry") if kind == "turn_state"]
     with pytest.raises(ValueError, match="names no kind"):
         entry_from_stored(untold)
 
@@ -125,7 +128,7 @@ async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_
 
     await histories.write(AGENT, mine, stated(0, said_line, unanswered, a_lookup(hits=(3, 5))), NO_TURNS_KEPT)
 
-    rows = sorted(kept_record(database, f"untold_seq, kind, ordinal, own, {STAMP_COLUMNS}, entry"))
+    rows = sorted(kept_record(database, "untold_seq", "kind", "ordinal", "own", *STAMP_COLUMNS, "entry"))
     assert [row[1:8] for row in rows] == [
         ("hold_decision", None, True, None, None, None, None),
         ("hold_decision", None, True, None, None, None, None),

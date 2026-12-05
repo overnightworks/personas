@@ -69,7 +69,7 @@ async def test_a_line_heard_in_a_voice_place_is_kept_once_with_the_sentence_he_s
     await settled(runner.app)
     await store.close()
 
-    assert kept_lines(database, "seq, text, own, spoken") == [
+    assert kept_lines(database, "seq", "text", "own", "spoken") == [
         (1, ADDRESSED, False, True),
         (2, ANSWER, True, True),
         (3, "Nothing for him in this one.", False, False),

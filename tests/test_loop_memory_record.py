@@ -84,7 +84,7 @@ async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_
 
     (result,) = recording_runner.gateway.tool_results(2)
     assert [each["text"] for each in json.loads(str(result))["entries"]] == [f"Before you came {word}"]
-    assert [(ordinal, "Before you came" in text) for text, ordinal in kept_lines(database, "text, ordinal")] == [
+    assert [(ordinal, "Before you came" in text) for text, ordinal in kept_lines(database, "text", "ordinal")] == [
         (None, True),
         (0, False),
     ]
@@ -106,7 +106,7 @@ async def test_a_lookup_is_kept_with_the_ids_of_the_record_rows_its_result_showe
         lambda: any(isinstance(each, LookupMade) for _, each in postgres_histories.untold())
     )
 
-    rows = kept_record(database, "id, kind, entry")
+    rows = kept_record(database, "id", "kind", "entry")
     (line_id,) = [row_id for row_id, kind, entry in rows if kind == "line" and word in entry["text"]]
     (lookup,) = [entry for _, kind, entry in rows if kind == "lookup"]
     assert (lookup["text"], lookup["hits"], lookup["refusal"]) == (word, [line_id], None)
@@ -124,7 +124,7 @@ async def test_a_hold_decision_of_his_is_kept_in_the_record_with_no_ordinal_and_
 
     ((ordinal, own, decision),) = [
         (ordinal, own, entry)
-        for kind, ordinal, own, entry in kept_record(database, "kind, ordinal, own, entry")
+        for kind, ordinal, own, entry in kept_record(database, "kind", "ordinal", "own", "entry")
         if kind == "hold_decision"
     ]
     assert (ordinal, own) == (None, True)
@@ -151,7 +151,7 @@ async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_
     ids = people_by_subject(database)
     ada, bo, cy = (ids[each] for each in people.all())
     person, agent = (lambda who: {"people_id": who, "kind": "person"}), {"people_id": bo, "kind": "agent"}
-    assert kept_lines(database, STAMP_COLUMNS) == [
+    assert kept_lines(database, *STAMP_COLUMNS) == [
         (person(ada), [person(ada), person(bo)], [person(ada), person(bo), person(cy)], agent)
     ]
 
@@ -163,7 +163,7 @@ async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_p
 
     await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
 
-    assert kept_lines(database, STAMP_COLUMNS) == [(None, None, None, None)]
+    assert kept_lines(database, *STAMP_COLUMNS) == [(None, None, None, None)]
     assert kept_people(database, "id") == []
 
 
@@ -184,7 +184,7 @@ async def test_a_view_row_is_present_where_the_window_was_united_with_those_the_
 
     ids = people_by_subject(database)
     ((audience, present),) = [
-        (each[1], each[2]) for each in kept_record(database, "kind, audience, present") if each[0] == "view"
+        (each[1], each[2]) for each in kept_record(database, "kind", "audience", "present") if each[0] == "view"
     ]
     assert [each["people_id"] for each in audience] == [ids[people.ada], ids[people.bo]]
     assert [each["people_id"] for each in present] == [ids[people.ada], ids[people.cy], ids[people.bo]]
@@ -252,7 +252,7 @@ async def test_each_statement_a_turn_stated_is_kept_once_as_a_turn_state_and_lis
         lambda: len([row for row in kept_record(database, "kind") if row == ("turn_state",)]) >= 2
     )
 
-    rows = sorted(kept_record(database, "kind, untold_seq, ordinal"))
+    rows = sorted(kept_record(database, "kind", "untold_seq", "ordinal"))
     assert [(kind, seq, ordinal) for kind, seq, ordinal in rows if kind == "turn_state"] == [
         ("turn_state", 0, None),
         ("turn_state", 1, None),

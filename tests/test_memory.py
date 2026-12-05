@@ -151,7 +151,7 @@ async def test_a_window_read_again_and_after_a_restart_keeps_each_line_once_with
     await store.until_finished(3)
     await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 2)
 
-    assert kept_lines(database, "seq, text, first_read_at") == [
+    assert kept_lines(database, "seq", "text", "first_read_at") == [
         (1, "First line", first_read_at),
         (2, "Second line", second_read_at),
     ]
@@ -176,7 +176,7 @@ async def test_his_own_line_a_spoken_line_and_one_said_during_a_pause_are_kept_a
     await store.until_finished(3)
     await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 3)
 
-    assert kept_lines(database, "seq, speaker, text, own, spoken") == [
+    assert kept_lines(database, "seq", "speaker", "text", "own", "spoken") == [
         (1, "Ada", "Said aloud", False, True),
         (2, "Mozart", "My own words", True, False),
         (3, "Ada", "During the pause", False, False),
@@ -198,7 +198,7 @@ async def test_two_agents_in_one_place_keep_each_their_own_rows_under_their_own_
     await store.until_finished_for(SECOND_AGENT)
     await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 2)
 
-    assert kept_lines(database, "client_id, app, seq, text") == [
+    assert kept_lines(database, "client_id", "app", "seq", "text") == [
         (SECOND_AGENT, runner.app_url, 1, "Hello both"),
         (runner.agent.client_id, runner.app_url, 1, "Hello both"),
     ]
@@ -214,7 +214,7 @@ async def test_a_line_with_u0000_is_kept_with_the_character_replaced_and_the_oth
 
     await store.keep(WindowRead(AGENT, APP, place, window, WALL_START))
 
-    assert kept_lines(database, "place_kind, place_id, generation, seq, kind, speaker, text") == [
+    assert kept_lines(database, "place_kind", "place_id", "generation", "seq", "kind", "speaker", "text") == [
         ("ca�ll", "room�", "visit�", 1, "mess�age", "Ad�a", "before�after"),
         ("ca�ll", "room�", "visit�", 2, "message", "Ada", "plain"),
     ]
@@ -273,7 +273,7 @@ async def test_a_write_cancelled_while_its_connection_answers_nothing_ends_as_th
 async def test_a_line_whose_seq_is_beyond_64_bits_is_kept_with_the_other_lines_of_its_window(store, database):
     await store.keep(a_read(line(1, "Ordinary"), line(BEYOND_64_BITS, "Far along")))
 
-    assert kept_lines(database, "seq, text") == [(1, "Ordinary"), (BEYOND_64_BITS, "Far along")]
+    assert kept_lines(database, "seq", "text") == [(1, "Ordinary"), (BEYOND_64_BITS, "Far along")]
 
 
 def test_a_fraction_for_seq_is_refused_by_the_database(database):

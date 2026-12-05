@@ -164,8 +164,8 @@ class Pod:
                 async with asyncio.TaskGroup() as group:
                     group.create_task(self._written_through(owned))
                     await asyncio.Event().wait()
-            await asyncio.Event().wait()
-            raise AssertionError("an agent ended")  # pragma: no cover
+            while True:
+                await asyncio.Event().wait()
         except asyncio.CancelledError:
             self.cancelled[client_id].set()
             raise
