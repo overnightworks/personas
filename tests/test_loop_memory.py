@@ -67,7 +67,7 @@ reaches it."""
 async def test_a_store_that_is_down_is_reported_once_and_costs_no_answer_and_the_lines_are_kept_when_it_is_back(runner):
     store = ScriptedStore()
     store.failure = StoreUnavailable(STORE_UNREACHABLE_CODE)
-    runner.lines = store
+    stored_in(runner, store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
@@ -89,7 +89,7 @@ async def test_a_store_that_is_down_is_reported_once_and_costs_no_answer_and_the
 
 async def test_the_window_of_a_view_place_is_handed_to_the_store_under_its_kind_and_id_with_the_act_marks(runner):
     store = ScriptedStore()
-    runner.lines = store
+    stored_in(runner, store)
     runner.app.stand(SUBJECT, at_table())
     runner.app.speak(TABLE.id, "visitor", "Ada", "took a card", act=True)
     runner.app.show_view(TABLE.id, 1, a_state(), awaits_you=False)
@@ -105,7 +105,7 @@ async def test_a_write_that_ends_in_a_timeout_is_reported_by_its_code_and_the_tu
     store = ScriptedStore()
     store.release = asyncio.Event()
     store.failure = StoreUnavailable(STORE_TIMEOUT_CODE)
-    runner.lines = store
+    stored_in(runner, store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
@@ -124,7 +124,7 @@ async def test_a_write_held_past_the_listens_deadline_cancels_the_running_turn_w
     addressed_said, held_line_said = asyncio.Event(), asyncio.Event()
     runner.app.script(LISTEN, pulses_the_window_once(addressed_said), pulses_the_window_once(held_line_said))
     store = ScriptedStore()
-    runner.lines = store
+    stored_in(runner, store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     runner.gateway.hold_request(1)
     runner.app.stand(SUBJECT, active(PLACE_ID))

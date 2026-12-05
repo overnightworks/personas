@@ -57,7 +57,7 @@ from personas.decision import (
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines, view_taken
 from personas.failures import failure_code, failure_reason, known, leaves_of, raise_if_cancelled
-from personas.remembering import LineStore, Remembering
+from personas.remembering import LineStore, Recollection, Remembering
 from personas.reporting import (
     LOG,
     DueOccasion,
@@ -92,7 +92,6 @@ if TYPE_CHECKING:
     from personas.mind import Mind
     from personas.model_gate import AgentGate, ModelGate
     from personas.readiness import ReadyMarker
-    from personas.recall import LookupBounds
     from personas.secret import Secret
     from personas.speech import DropReason
     from personas.tokens import TokenSource
@@ -166,13 +165,13 @@ class AgentLoop:
         boundaries: Boundaries,
         mind: Mind,
         apps: tuple[AppTarget, ...],
-        lookup: LookupBounds | None,
+        memory: Recollection | None,
     ) -> None:
         self._agent = agent
         self._app = app
         self._boundaries = boundaries
         self._mind = mind
-        self._remembering = Remembering(boundaries.lines, self._report, lookup)
+        self._remembering = Remembering(memory, self._report)
         self._turning = Turning(
             agent,
             app,

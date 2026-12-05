@@ -302,6 +302,8 @@ def test_a_runner_whose_memory_is_behind_its_head_stops_with_one_line_naming_mem
         world.app.speak("room-7", "visitor-subject", "Ada", "Mozart, are you there?")
 
     world.on_joined = addressed_once_joined
+    world.files.text += world.files.memory_table()
+    world.files.write()
     world.lines = StoreBehindHead()
 
     with pytest.raises(SystemExit) as stopped:

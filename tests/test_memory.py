@@ -357,7 +357,7 @@ async def test_a_database_error_that_is_no_outage_raises_a_code_that_holds_no_li
 
 
 async def test_a_runner_whose_store_cannot_be_reached_starts_and_reports_the_failure_once(runner, database):
-    runner.lines = ObservedStore(replace(database, port=CLOSED_PORT))
+    runner.remember_in(ObservedStore(replace(database, port=CLOSED_PORT)))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, "First line")
     await runner.lines.until_finished(1)
@@ -372,7 +372,7 @@ async def test_a_runner_with_a_schema_behind_its_head_ends_loud_with_nothing_but
     runner, unmigrated_database
 ):
     store = ObservedStore(unmigrated_database)
-    runner.lines = store
+    runner.remember_in(store)
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
 
@@ -387,7 +387,7 @@ async def test_a_runner_met_by_a_database_error_that_is_no_outage_ends_with_a_co
     runner, database, caplog
 ):
     store = ObservedStore(database)
-    runner.lines = store
+    runner.remember_in(store)
     await store.keep(a_read(line(1, "Kept before")))
     run_sql(database, REFUSE_EVERY_NEW_ROW)
     say_in_the_call(runner, "A line to be lost")

@@ -12,6 +12,7 @@ from personas.loop import AgentLoop
 from personas.mind import Mind
 from personas.present import present_of
 from personas.recall import LookupBounds
+from personas.remembering import Recollection
 from personas.task_record import ending_loud_when_cancelled, unrequested_unless_cancelling
 from personas.write_through import WriteThrough
 
@@ -32,7 +33,10 @@ async def _run_loop(loop: AgentLoop, agent_task: asyncio.Task[object]) -> None:
 async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) -> NoReturn:
     """One loop for every app that listens, for each agent while this pod owns it; a loop never ends on its own."""
     memory = config.memory
-    lookup = None if memory is None else LookupBounds(memory.lookup_calls, memory.lookup_bytes)
+    remembered = None
+    if memory is not None:
+        store = known(boundaries.lines, "a configuration with a memory runs on a store")
+        remembered = Recollection(store, LookupBounds(memory.lookup_calls, memory.lookup_bytes))
     agents = {agent.client_id: agent for agent in config.agents}
 
     async def serve_agent(owned: Owned) -> NoReturn:
@@ -50,7 +54,7 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
         )
         agent = agents[owned.client_id]
         write_through = WriteThrough(mind, owned, boundaries)
-        loops = [AgentLoop(agent, app, boundaries, mind, config.apps, lookup) for app in config.apps if app.listens]
+        loops = [AgentLoop(agent, app, boundaries, mind, config.apps, remembered) for app in config.apps if app.listens]
         try:
             async with asyncio.TaskGroup() as group:
                 group.create_task(write_through.run())

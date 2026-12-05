@@ -94,8 +94,7 @@ if TYPE_CHECKING:
     from personas.mind import Mind
     from personas.model_gate import AgentGate, ModelRun
     from personas.present import AppSkill, Told
-    from personas.recall import LookupBounds
-    from personas.remembering import Remembering
+    from personas.remembering import Recollection, Remembering
     from personas.task_record import TaskRecord
     from personas.tokens import TokenSource
     from personas.voice import Answering
@@ -456,10 +455,11 @@ class Turning:
         skills, deferred = offered.skills, offered.deferred
         tools: list[AnswerTool] = []
         bounds: list[int] = []
-        lookup = self._remembering.lookup
-        if lookup is not None:
+        memory = self._remembering.memory
+        if memory is not None:
+            lookup = memory.lookup
             tools.append(
-                AnswerTool(RECALL_DECLARATION, partial(self._look, lookup, Calls(lookup.calls), admitted, hold))
+                AnswerTool(RECALL_DECLARATION, partial(self._look, memory, Calls(lookup.calls), admitted, hold))
             )
             bounds.append(lookup.calls)
         app_calls = {app.mcp_url: Calls(max_calls) for app, max_calls in self._apps}
@@ -539,7 +539,7 @@ class Turning:
 
     async def _look(
         self,
-        lookup: LookupBounds,
+        memory: Recollection,
         calls: Calls,
         admitted: Admitted,
         hold: HoldBack,
@@ -551,6 +551,7 @@ class Turning:
         never held back by what arrived, only by a hold he has not decided. Each lookup is kept with its text, the ids
         of the hits its result shows or why it gave none."""
         place = admitted.place
+        lookup = memory.lookup
         if hold.deciding_first:
             return self._lookup_refused(place, LookupRefusal.DECIDING_FIRST, DECIDING_FIRST_TEXT, derived_from)
         if not calls.take():
@@ -562,7 +563,7 @@ class Turning:
             self._agent.client_id, self._app.mcp_url, place, admitted.history, text, lookup.result_bytes
         )
         try:
-            found = await self._remembering.search(search)
+            found = await self._remembering.search(memory, search)
         except Exception as error:
             raise RelayFailed(error) from None
         if found is None:
