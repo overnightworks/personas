@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Literal, NamedTuple
@@ -108,7 +109,7 @@ NO_SPEECH: Final = SpeechRecord()
 
 def _revised(record: SpeechRecord, **changes: object) -> SpeechRecord:
     """The record with the named fields changed."""
-    return replace(record, **changes)
+    return copy.replace(record, **changes)
 
 
 _REFUSALS_ANSWERED: Final = {SpeakRefusal.HELD: Answered.HELD, SpeakRefusal.STOPPED: Answered.STOPPED}
