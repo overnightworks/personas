@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
 
 from personas.failures import StoreUnavailable
@@ -9,6 +10,8 @@ from personas.reporting import StoreOutage
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from agents.member import PlaceRef
 
     from personas.entries import WindowRead
     from personas.recall import EntrySearch, Hit, LookupBounds
@@ -48,17 +51,26 @@ class Remembering:
         self._store = store
         self.lookup = lookup
         self._outage = StoreOutage(report_state)
+        self._not_kept: dict[tuple[PlaceRef, str], frozenset[int]] = {}
 
     async def keep(self, read: WindowRead) -> None:
-        """Hands a window to the store, if there is one; its failure is reported once and never reaches the app."""
+        """Hands a window to the store, if there is one; its failure is reported once and never reaches the app.
+
+        The seqs a read took into his history stay with the visit until a keep of it succeeds, so the retry does not
+        keep them again as lines no history took.
+        """
         store = self._store
         if store is None or not read.window.entries:
             return
+        visit = (read.place, read.window.generation)
+        read = replace(read, taken=read.taken | self._not_kept.get(visit, frozenset()))
         try:
             await store.keep(read)
         except StoreUnavailable as unavailable:
+            self._not_kept[visit] = read.taken
             self._outage.failed(unavailable.code)
         else:
+            self._not_kept.pop(visit, None)
             self._outage.answered()
 
     async def search(self, search: EntrySearch) -> tuple[Hit, ...] | None:

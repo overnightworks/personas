@@ -3,15 +3,18 @@ record."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
+from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import STOP_SPEAKING_TOOL
 
 from personas.entries import HoldDecisionSent, LookupMade
+from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailable
 from personas.memory import PostgresHistoryStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
@@ -24,6 +27,11 @@ from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import Subjects, party
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, deciding
+
+if TYPE_CHECKING:
+    from personas.entries import WindowRead
+    from personas.memory import PostgresLineStore
+    from personas.recall import EntrySearch, Hit
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
@@ -256,3 +264,44 @@ async def test_each_statement_a_turn_stated_is_kept_once_as_a_turn_state_and_lis
     finally:
         await store.close()
     assert [(each.kind, each.entries) for each in kept if each.kind == "turn_state"] == [("turn_state", 2)]
+
+
+class FailingFirstKeep:
+    """The store of the lines, which fails its first keep as an outage does, then keeps as the real one does."""
+
+    def __init__(self, store: PostgresLineStore) -> None:
+        self._store = store
+        self.failed = False
+
+    async def keep(self, read: WindowRead) -> None:
+        if not self.failed:
+            self.failed = True
+            raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+        await self._store.keep(read)
+
+    async def search(self, search: EntrySearch) -> tuple[Hit, ...]:
+        return await self._store.search(search)
+
+
+async def test_a_keep_that_fails_once_leaves_each_untold_line_once_in_the_memory_listing(
+    recording_runner, postgres_histories, lines, monkeypatch
+):
+    """Each line is kept once."""
+    recording_runner.remember_in(FailingFirstKeep(lines))
+    history_may_write = asyncio.Event()
+    write = postgres_histories.write
+
+    async def written_once_the_keep_retried(*arguments):
+        await history_may_write.wait()
+        await write(*arguments)
+
+    monkeypatch.setattr(postgres_histories, "write", written_once_the_keep_retried)
+    await restarted_in_the_call(recording_runner)
+
+    await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
+    await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
+    history_may_write.set()
+    await postgres_histories.until_written(lambda: len(postgres_histories.entries()) == 2)
+
+    (visit,) = await lines.kept_visits(None)
+    assert visit.lines == 2
