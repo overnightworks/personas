@@ -21,7 +21,6 @@ from personas.failures import (
     StoreDefect,
     StoreUnavailable,
 )
-from personas.remembering import Recollection
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -250,8 +249,7 @@ async def test_the_history_is_told_with_no_memory_and_with_a_store_that_is_down_
     runner, store, failures
 ):
     if store is not None:
-        runner.memory = Recollection.of(store, memory_target())
-        runner.config = replace(runner.config, memory=memory_target())
+        runner.remember_in(store, memory_target())
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
     runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
