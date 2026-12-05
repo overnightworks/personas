@@ -354,11 +354,15 @@ def test_a_marker_that_cannot_be_created_ends_the_runner_with_its_exit_code_thou
     assert "missing-directory" in capsys.readouterr().err
 
 
-def test_a_loop_that_ends_is_a_defect_that_ends_the_entry_point(world, monkeypatch):
-    async def ends(*_: object) -> None:
+class EndsAtOnce:
+    """The ownership whose serving returns, which a runner whose loops never end does not."""
+
+    async def serve(self, client_ids: Sequence[str], serve_agent: ServeAgent, contending: Callable[[], None]) -> None:
         return None
 
-    monkeypatch.setattr("personas.main.run_all", ends)
+
+def test_a_loop_that_ends_is_a_defect_that_ends_the_entry_point(world):
+    world.ownership = EndsAtOnce()
 
     with pytest.raises(AssertionError, match="a loop ended"):
         world.start()
