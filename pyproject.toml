@@ -220,10 +220,10 @@ forbidden_modules = [
 
 [[tool.importlinter.contracts]]
 id = "config-reads-no-driver"
-name = "the configuration loads no database driver"
+name = "the configuration loads no driver"
 type = "forbidden"
 source_modules = ["personas.config"]
-forbidden_modules = ["psycopg", "sqlalchemy", "alembic"]
+forbidden_modules = ["psycopg", "sqlalchemy", "alembic", "httpx2"]
 
 [[tool.importlinter.contracts]]
 id = "stores-own-the-stored-rows"
