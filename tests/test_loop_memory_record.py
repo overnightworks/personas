@@ -5,18 +5,19 @@ from __future__ import annotations
 
 import logging
 import secrets
+from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import STOP_SPEAKING_TOOL
 
 from personas.entries import HoldDecisionSent, LookupMade
+from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailable
 from personas.memory import PostgresHistoryStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from tests.support.app_driving import settled, shows, waits
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, at_table, bounded_history, url_of
 from tests.support.logs import formatted
@@ -26,37 +27,40 @@ from tests.support.standings import Subjects, party
 from tests.support.told import read_result
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, deciding
 
+if TYPE_CHECKING:
+    from personas.entries import WindowRead
+    from personas.memory import PostgresLineStore
+    from personas.recall import EntrySearch, Hit
+
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
 ONE_HOUR_SECONDS = 3600.0
 
 
 async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dropped_from_his_history(
-    runner, postgres_histories, lines
+    recording_runner, postgres_histories
 ):
     """TURNS-39, TURNS-40."""
-    runner.histories = postgres_histories
-    runner.remember_in(lines, memory_target())
-    runner.config = bounded_history(runner.config, 1)
+    recording_runner.config = bounded_history(recording_runner.config, 1)
     call_word = secrets.token_hex(4)
-    runner.app.stand(SUBJECT, at_table())
-    view_word = waits(runner.app, 1)["hand"]
+    recording_runner.app.stand(SUBJECT, at_table())
+    view_word = waits(recording_runner.app, 1)["hand"]
     recalling = [tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word}) for word in (view_word, call_word)]
-    runner.gateway = Gateway(
+    recording_runner.gateway = Gateway(
         tool_round(say(call_word, TABLE.id)), completion("done"), tool_round(*recalling), completion("done")
     )
-    runner.start()
-    await runner.gateway.until_turns(1, why="view")
-    await runner.reports.until_a_turn_completed()
-    await shows(runner.app, 2, {"hand": secrets.token_hex(4)}, awaits_you=True)
-    await runner.gateway.until_requested(4)
+    recording_runner.start()
+    await recording_runner.gateway.until_turns(1, why="view")
+    await recording_runner.reports.until_a_turn_completed()
+    await shows(recording_runner.app, 2, {"hand": secrets.token_hex(4)}, awaits_you=True)
+    await recording_runner.gateway.until_requested(4)
 
-    by_view_word, by_call_word = (read_result(each)["entries"] for each in runner.gateway.tool_results(4))
+    by_view_word, by_call_word = (read_result(each)["entries"] for each in recording_runner.gateway.tool_results(4))
     (view,) = by_view_word
     (call,) = (each for each in by_call_word if each["entry"] == "act")
     assert (view["entry"], view["app"], view["revision"], view["state"]) == (
         "view",
-        url_of(runner, 0),
+        url_of(recording_runner, 0),
         1,
         {"hand": view_word},
     )
@@ -64,23 +68,21 @@ async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dr
 
 
 async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_his_next_turn_finds_it_by_its_words(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
     """TURNS-39, TURNS-88."""
-    runner.histories = postgres_histories
-    runner.remember_in(lines, memory_target())
     word = secrets.token_hex(4)
-    say_in_the_call(runner, f"Before you came {word}")
-    runner.gateway = Gateway(
+    say_in_the_call(recording_runner, f"Before you came {word}")
+    recording_runner.gateway = Gateway(
         tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word})), completion("done")
     )
-    await restarted_in_the_call(runner)
-    runner.clock.time += ONE_HOUR_SECONDS
+    await restarted_in_the_call(recording_runner)
+    recording_runner.clock.time += ONE_HOUR_SECONDS
 
-    await a_turn(runner, 1)
-    await runner.gateway.until_requested(2)
+    await a_turn(recording_runner, 1)
+    await recording_runner.gateway.until_requested(2)
 
-    (result,) = runner.gateway.tool_results(2)
+    (result,) = recording_runner.gateway.tool_results(2)
     assert [each["text"] for each in read_result(str(result))["entries"]] == [f"Before you came {word}"]
     assert [(ordinal, "Before you came" in text) for text, ordinal in kept_lines(database, "text, ordinal")] == [
         (None, True),
@@ -89,19 +91,17 @@ async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_
 
 
 async def test_a_lookup_is_kept_with_the_ids_of_the_record_rows_its_result_showed(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
     """TURNS-136."""
-    runner.histories = postgres_histories
-    runner.remember_in(lines, memory_target())
     word = secrets.token_hex(4)
-    say_in_the_call(runner, f"Before you came {word}")
-    runner.gateway = Gateway(
+    say_in_the_call(recording_runner, f"Before you came {word}")
+    recording_runner.gateway = Gateway(
         tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word})), completion("done")
     )
-    await restarted_in_the_call(runner)
-    runner.clock.time += ONE_HOUR_SECONDS
-    await a_turn(runner, 1)
+    await restarted_in_the_call(recording_runner)
+    recording_runner.clock.time += ONE_HOUR_SECONDS
+    await a_turn(recording_runner, 1)
     await postgres_histories.until_written(
         lambda: any(isinstance(each, LookupMade) for _, each in postgres_histories.untold())
     )
@@ -113,13 +113,11 @@ async def test_a_lookup_is_kept_with_the_ids_of_the_record_rows_its_result_showe
 
 
 async def test_a_hold_decision_of_his_is_kept_in_the_record_with_no_ordinal_and_the_apps_answer(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
     """TURNS-133."""
-    runner.histories = postgres_histories
-    runner.remember_in(lines, memory_target())
-    await a_voice_call(runner, deciding(STOP_SPEAKING_TOOL), completion(TWO_SENTENCES))
-    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await a_voice_call(recording_runner, deciding(STOP_SPEAKING_TOOL), completion(TWO_SENTENCES))
+    recording_runner.app.hold(PLACE_ID, HOLD_ID, SAID)
     await postgres_histories.until_written(
         lambda: any(isinstance(each, HoldDecisionSent) for _, each in postgres_histories.untold())
     )
@@ -141,16 +139,14 @@ async def said_in_the_call_and_taken(app, **stamps) -> None:
     await settled(app)
 
 
+@pytest.mark.parametrize("serves_parties", [True], ids=["parties served"])
 async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_was_present_by_people_id(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
     people = Subjects()
-    await restarted_in_the_call(runner)
+    await restarted_in_the_call(recording_runner)
 
-    await said_in_the_call_and_taken(runner.app, **people.stamps())
+    await said_in_the_call_and_taken(recording_runner.app, **people.stamps())
 
     ids = people_by_subject(database)
     ada, bo, cy = (ids[each] for each in people.all())
@@ -161,32 +157,30 @@ async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_
 
 
 async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_person_is_kept(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
-    runner.histories = postgres_histories
-    runner.remember_in(lines, memory_target())
-    await restarted_in_the_call(runner)
+    await restarted_in_the_call(recording_runner)
 
-    await said_in_the_call_and_taken(runner.app, **Subjects().stamps())
+    await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
 
     assert kept_lines(database, STAMP_COLUMNS) == [(None, None, None, None)]
     assert kept_people(database, "id") == []
 
 
+@pytest.mark.parametrize("serves_parties", [True], ids=["parties served"])
 async def test_a_view_row_is_present_where_the_window_was_united_with_those_the_view_reached(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
     people = Subjects()
-    runner.app.stand(SUBJECT, at_table())
-    runner.app.present[TABLE.id] = (party(people.ada), party(people.cy))
-    runner.gateway = Gateway(completion("done"))
-    runner.start()
-    runner.app.show_view(TABLE.id, 1, waits(runner.app, 1), audience=(party(people.ada), party(people.bo)))
-    await runner.gateway.until_turns(1, why="view")
-    await runner.reports.until_a_turn_completed()
+    recording_runner.app.stand(SUBJECT, at_table())
+    recording_runner.app.present[TABLE.id] = (party(people.ada), party(people.cy))
+    recording_runner.gateway = Gateway(completion("done"))
+    recording_runner.start()
+    recording_runner.app.show_view(
+        TABLE.id, 1, waits(recording_runner.app, 1), audience=(party(people.ada), party(people.bo))
+    )
+    await recording_runner.gateway.until_turns(1, why="view")
+    await recording_runner.reports.until_a_turn_completed()
 
     ids = people_by_subject(database)
     ((audience, present),) = [
@@ -197,17 +191,15 @@ async def test_a_view_row_is_present_where_the_window_was_united_with_those_the_
 
 
 @pytest.mark.parametrize("serves_parties", [False, True], ids=["no party served", "parties served"])
-async def test_the_model_is_told_the_line_as_it_is_told_without_any_party_and_no_account(runner, lines, serves_parties):
-    runner.app.serves_parties = serves_parties
-    runner.remember_in(lines, memory_target())
-    runner.gateway = Gateway(completion("done"))
+async def test_the_model_is_told_the_line_as_it_is_told_without_any_party_and_no_account(recording_runner):
+    recording_runner.gateway = Gateway(completion("done"))
     people = Subjects()
-    await restarted_in_the_call(runner)
+    await restarted_in_the_call(recording_runner)
 
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
-    await runner.gateway.until_requested(1)
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.stamps())
+    await recording_runner.gateway.until_requested(1)
 
-    (opening,) = runner.gateway.turns()
+    (opening,) = recording_runner.gateway.turns()
     (told,) = opening.told_own("line")
     assert {key: told[key] for key in ("name", "kind", "text", "own", "spoken", "seq")} == {
         "name": "Ada",
@@ -221,6 +213,7 @@ async def test_the_model_is_told_the_line_as_it_is_told_without_any_party_and_no
     assert not any(each in repr(opening.messages) for each in people.all())
 
 
+@pytest.mark.parametrize("serves_parties", [True], ids=["parties served"])
 @pytest.mark.parametrize(
     ("unsound", "ended"),
     [
@@ -230,35 +223,31 @@ async def test_the_model_is_told_the_line_as_it_is_told_without_any_party_and_no
     ids=["sound parties: the turn completes", "parties that break the rules: the client refuses with a code"],
 )
 async def test_no_account_reaches_a_log_line_in_a_stamped_run_of_a_turn_and_a_keep(
-    runner, caplog, lines, unsound, ended
+    recording_runner, caplog, unsound, ended
 ):
     caplog.set_level(logging.DEBUG)
-    runner.app.serves_parties = True
-    runner.app.serves_unsound_parties = unsound
-    runner.remember_in(lines, memory_target())
+    recording_runner.app.serves_unsound_parties = unsound
     people = Subjects()
     stamps = people.stamps() | ({"audience": (party(people.bo),)} if unsound else {})
-    runner.gateway = Gateway(completion("done"))
-    await restarted_in_the_call(runner)
+    recording_runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(recording_runner)
 
-    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **stamps)
-    await ended(runner.reports)
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **stamps)
+    await ended(recording_runner.reports)
 
     logged = formatted(caplog.get_records("call"))
     assert not any(each in logged for each in people.all())
 
 
 async def test_each_statement_a_turn_stated_is_kept_once_as_a_turn_state_and_listed_by_its_kind(
-    runner, postgres_histories, lines, database
+    recording_runner, postgres_histories, database
 ):
     """TURNS-109."""
-    runner.histories = postgres_histories
-    runner.remember_in(lines, memory_target())
-    runner.gateway = Gateway(completion("done"))
-    await restarted_in_the_call(runner)
+    recording_runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(recording_runner)
 
-    await a_turn(runner, 1)
-    await runner.reports.until_a_turn_completed()
+    await a_turn(recording_runner, 1)
+    await recording_runner.reports.until_a_turn_completed()
     await postgres_histories.until_written(
         lambda: len([row for row in kept_record(database, "kind") if row == ("turn_state",)]) >= 2
     )
@@ -274,3 +263,37 @@ async def test_each_statement_a_turn_stated_is_kept_once_as_a_turn_state_and_lis
     finally:
         await store.close()
     assert [(each.kind, each.entries) for each in kept if each.kind == "turn_state"] == [("turn_state", 2)]
+
+
+class FailingFirstKeep:
+    """The store of the lines, which fails its first keep as an outage does, then keeps as the real one does."""
+
+    def __init__(self, store: PostgresLineStore) -> None:
+        self._store = store
+        self.failed = False
+
+    async def keep(self, read: WindowRead) -> None:
+        if not self.failed:
+            self.failed = True
+            raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+        await self._store.keep(read)
+
+    async def search(self, search: EntrySearch) -> tuple[Hit, ...]:
+        return await self._store.search(search)
+
+
+async def test_a_keep_that_fails_once_leaves_each_untold_line_once_in_the_memory_listing(
+    recording_runner, postgres_histories, lines
+):
+    """Each line is kept once."""
+    recording_runner.lines = FailingFirstKeep(lines)
+    postgres_histories.may_write.clear()
+    await restarted_in_the_call(recording_runner)
+
+    await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
+    await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
+    postgres_histories.may_write.set()
+    await postgres_histories.until_written(lambda: len(postgres_histories.entries()) == 2)
+
+    (visit,) = await lines.kept_visits(None)
+    assert visit.lines == 2
