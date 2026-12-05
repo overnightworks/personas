@@ -354,6 +354,16 @@ def test_a_marker_that_cannot_be_created_ends_the_runner_with_its_exit_code_thou
     assert "missing-directory" in capsys.readouterr().err
 
 
+def test_a_loop_that_ends_is_a_defect_that_ends_the_entry_point(world, monkeypatch):
+    async def ends(*_: object) -> None:
+        return None
+
+    monkeypatch.setattr("personas.main.run_all", ends)
+
+    with pytest.raises(AssertionError, match="a loop ended"):
+        world.start()
+
+
 def test_a_sigterm_that_cancels_the_runner_ends_the_entry_point_without_raising(world):
     world.on_joined = lambda: None
 

@@ -142,9 +142,10 @@ async def run_with_sweep(config: Config, boundaries: SweepingBoundaries) -> NoRe
     if boundaries.schema is not None:
         await _schema_at_head(boundaries.schema, config, boundaries)
     async with asyncio.TaskGroup() as group:
+        group.create_task(run_all(config, boundaries, boundaries.ownership))
         if config.memory is not None and boundaries.swept is not None:
             group.create_task(sweep_memory(boundaries.swept, config.memory, boundaries.clock, boundaries.report))
-        await run_all(config, boundaries, boundaries.ownership)
+    raise AssertionError("a loop ended")
 
 
 async def _compose_and_run(config: Config, ready: ReadyMarker, compose: Compose) -> None:
