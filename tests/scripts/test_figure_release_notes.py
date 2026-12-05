@@ -76,9 +76,7 @@ def test_the_notes_open_with_a_heading(tmp_path):
 def test_the_shipped_figures_are_named_with_their_tracked_digests():
     root = SCRIPT.parents[1]
 
-    result = subprocess.run(  # noqa: S603 - the shipped script under test
-        [str(SCRIPT), VERSION], capture_output=True, text=True, check=False
-    )
+    result = subprocess.run([str(SCRIPT), VERSION], capture_output=True, text=True, check=False)
 
     tracked = {
         path.stem: hashlib.sha256(path.read_bytes()).hexdigest() for path in (root / "src/characters").glob("*.vrm")

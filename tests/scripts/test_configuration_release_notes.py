@@ -644,7 +644,7 @@ esac
 
 
 def git(tree: Path, *arguments: str) -> None:
-    subprocess.run(  # noqa: S603 - git on a repository this test made
+    subprocess.run(
         [
             "git",
             "-C",
@@ -656,7 +656,7 @@ def git(tree: Path, *arguments: str) -> None:
             "-c",
             "commit.gpgsign=false",
             *arguments,
-        ],  # noqa: S607 - git from PATH, as the script runs it
+        ],
         check=True,
         capture_output=True,
     )

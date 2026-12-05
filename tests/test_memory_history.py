@@ -231,7 +231,7 @@ async def test_a_takeover_resumes_the_turns_unless_a_release_that_keeps_none_ser
 async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none_of_it(histories, database, stored):
     mine = await histories.take_over(AGENT)
     await histories.write(AGENT, mine, appended(0, said(1, "kept")), NO_TURNS_KEPT)
-    run_sql(database, f"UPDATE history_entries SET entry = '{stored}'")  # noqa: S608 - a test-chosen value
+    run_sql(database, "UPDATE history_entries SET entry = :stored", {"stored": stored})
 
     with pytest.raises(StoreDefect) as defect:
         await histories.load(AGENT)
@@ -240,7 +240,7 @@ async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none
     assert defect.value.__cause__ is None
 
 
-ROW_COLUMNS = "ordinal, kind, app, place_kind, place_id, generation, own, speaker"
+ROW_COLUMNS = ("ordinal", "kind", "app", "place_kind", "place_id", "generation", "own", "speaker")
 
 
 async def test_every_told_entry_is_kept_with_its_ordinal_its_kind_the_room_it_was_taken_in_and_who_said_or_did_it(
@@ -254,7 +254,7 @@ async def test_every_told_entry_is_kept_with_its_ordinal_its_kind_the_room_it_wa
 
     await histories.write(AGENT, mine, recorded(5, *entries), NO_TURNS_KEPT)
 
-    assert kept_record(database, ROW_COLUMNS) == [
+    assert kept_record(database, *ROW_COLUMNS) == [
         (5, "line", APP, "call", "room-7", "morning", True, None),
         (6, "line", APP, "call", "room-7", "morning", False, "Bo"),
         (7, "view", APP, "table", "table-1", "morning", False, None),
@@ -270,7 +270,7 @@ async def test_a_call_a_release_before_the_room_took_is_kept_under_its_target_ap
 
     await histories.write(AGENT, mine, recorded(0, an_act(app="https://target.test/mcp")), NO_TURNS_KEPT)
 
-    assert kept_record(database, ROW_COLUMNS) == [(0, "act", "https://target.test/mcp", None, None, None, True, None)]
+    assert kept_record(database, *ROW_COLUMNS) == [(0, "act", "https://target.test/mcp", None, None, None, True, None)]
 
 
 async def test_the_record_holds_the_entry_as_json_with_a_call_s_arguments_and_result(histories, database):
@@ -295,7 +295,7 @@ async def test_what_the_cut_drops_from_his_history_stays_in_the_record_and_so_do
     await histories.write(AGENT, mine, recorded(2, said(2, "b"), said(3, "c"), left_out=3), NO_TURNS_KEPT)
 
     assert (await histories.load(AGENT)).first == 3
-    assert [(ordinal, kind) for ordinal, kind, *_ in kept_record(database, ROW_COLUMNS)] == [
+    assert [(ordinal, kind) for ordinal, kind, *_ in kept_record(database, *ROW_COLUMNS)] == [
         (0, "line"),
         (1, "view"),
         (2, "line"),
@@ -334,7 +334,7 @@ async def test_writing_an_entry_again_at_its_ordinal_changes_nothing_and_the_hel
     await histories.write(AGENT, mine, recorded(0, again), NO_TURNS_KEPT)
     await histories.write(AGENT, mine, recorded(0, first), NO_TURNS_KEPT)
 
-    ((stored, speaker),) = kept_record(database, "entry, speaker")
+    ((stored, speaker),) = kept_record(database, "entry", "speaker")
     assert (stored["text"], speaker) == ("as first written", "Bo")
 
 
@@ -369,7 +369,7 @@ async def test_text_no_text_column_takes_is_kept_with_a_replacement_so_the_write
 
     await histories.write(AGENT, mine, recorded(0, line), NO_TURNS_KEPT)
 
-    ((stored, speaker, place_id),) = kept_record(database, "entry, speaker, place_id")
+    ((stored, speaker, place_id),) = kept_record(database, "entry", "speaker", "place_id")
     assert (stored["text"], speaker, place_id) == ("a\ufffdb \ufffd", "Ada\ufffd", "r\ufffd")
 
 
@@ -413,7 +413,8 @@ async def test_entries_an_older_release_wrote_are_kept_when_a_load_hands_them_ov
         stored = json.dumps(stored_entry(said(ordinal, text)))
         run_sql(
             database,
-            f"INSERT INTO history_entries VALUES ('{AGENT}', {ordinal}, now(), '{stored}')",  # noqa: S608 - test-chosen values
+            "INSERT INTO history_entries VALUES (:client_id, :ordinal, now(), :stored)",
+            {"client_id": AGENT, "ordinal": ordinal, "stored": stored},
         )
     loaded = await histories.load(AGENT)
 

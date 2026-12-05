@@ -107,4 +107,5 @@ class AllAgentsOwned:
         async with asyncio.TaskGroup() as group:
             for each in client_ids:
                 group.create_task(serve_agent(await taken_over(self.histories, each)))
-        raise AssertionError("an agent ended")  # pragma: no cover
+            while True:
+                await asyncio.Event().wait()

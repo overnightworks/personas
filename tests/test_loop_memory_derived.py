@@ -31,7 +31,7 @@ ONE_HOUR_SECONDS = 3600.0
 
 def derived_of(database: DatabaseTarget, kind: str, app: str | None = None) -> list[object]:
     """The ``derived_from`` of each row of the record of one kind (of one app, if named), in the order kept."""
-    rows = kept_record(database, "kind, app, derived_from")
+    rows = kept_record(database, "kind", "app", "derived_from")
     return [derived for row_kind, row_app, derived in rows if row_kind == kind and app in (None, row_app)]
 
 

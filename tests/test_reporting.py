@@ -38,7 +38,7 @@ def written(capsys: pytest.CaptureFixture[str]) -> Callable[[StateChange], dict[
 
 
 def of(event: Event, code: str | None = None, **fields: object) -> StateChange:
-    return StateChange(event, AGENT, APP_URL, code, **fields)  # pyright: ignore[reportArgumentType]
+    return StateChange(event, AGENT, APP_URL, code, **fields)
 
 
 @pytest.mark.parametrize(

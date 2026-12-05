@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.member import PlaceEntry, PlaceRef, PlaceView, Spoken
 from agents.member_party import PartyKind
-from sqlalchemy import text
+from sqlalchemy import Text, cast, column, literal_column, text
 
 from personas.entries import (
     NO_TURNS_KEPT,
@@ -269,8 +269,8 @@ async def test_a_read_keeps_without_an_ordinal_only_the_lines_his_history_did_no
 
     await store.keep(replace(read, taken=frozenset({1, 3})))
 
-    assert kept_lines(database, "seq, text, ordinal") == [(2, "Said in a pause", None)]
-    assert kept_marks(database, "generation, seq") == [(VISIT, 3)]
+    assert kept_lines(database, "seq", "text", "ordinal") == [(2, "Said in a pause", None)]
+    assert kept_marks(database, "generation", "seq") == [(VISIT, 3)]
 
 
 async def test_an_untold_line_is_found_with_the_marks_the_window_gave_it(store):
@@ -298,7 +298,7 @@ async def test_a_place_with_no_mark_keeps_of_its_visit_only_the_lines_the_record
 
     await store.keep(a_read_in(a_visit(VISIT), line(1, "Told"), line(2, "Untold")))
 
-    assert kept_lines(database, "seq, ordinal") == [(1, 0), (2, None)]
+    assert kept_lines(database, "seq", "ordinal") == [(1, 0), (2, None)]
 
 
 async def test_an_untold_line_and_a_told_one_are_given_newest_first_in_one_search(store, histories):
@@ -375,9 +375,9 @@ async def test_a_place_with_no_mark_keeps_no_line_the_record_holds_past_its_firs
 
     await store.keep(a_read_in(a_visit(VISIT), *(line(seq, f"line {seq}") for seq in range(1, LINES_PER_KEEP + 6))))
 
-    seqs = [seq for seq, _ in kept_lines(database, "seq, ordinal")]
+    seqs = [seq for seq, _ in kept_lines(database, "seq", "ordinal")]
     assert sorted(seqs) == list(range(1, LINES_PER_KEEP + 6))
-    assert (told_past_the_first_batch, 0) in kept_lines(database, "seq, ordinal")
+    assert (told_past_the_first_batch, 0) in kept_lines(database, "seq", "ordinal")
 
 
 async def test_a_keep_that_fails_after_its_first_batch_keeps_that_batch_and_the_next_read_goes_on_from_the_mark(
@@ -403,13 +403,13 @@ async def test_a_keep_that_fails_after_its_first_batch_keeps_that_batch_and_the_
         await store.keep(a_read_in(a_visit(VISIT), *window))
 
     assert len(kept_lines(database, "seq")) == LINES_PER_KEEP
-    assert kept_marks(database, "generation, seq") == [(VISIT, LINES_PER_KEEP)]
+    assert kept_marks(database, "generation", "seq") == [(VISIT, LINES_PER_KEEP)]
 
     run_sql(database, "DROP TRIGGER refuse ON kept_entries")
     await store.keep(a_read_in(a_visit(VISIT), *window))
 
     assert [seq for (seq,) in kept_lines(database, "seq")] == list(range(1, LINES_PER_KEEP + 6))
-    assert kept_marks(database, "generation, seq") == [(VISIT, LINES_PER_KEEP + 5)]
+    assert kept_marks(database, "generation", "seq") == [(VISIT, LINES_PER_KEEP + 5)]
 
 
 async def test_concurrent_keeps_of_different_visits_of_one_place_over_several_batches_each_end_with_their_whole_window(
@@ -421,7 +421,7 @@ async def test_concurrent_keeps_of_different_visits_of_one_place_over_several_ba
     async with asyncio.timeout(20):
         await asyncio.gather(*(store.keep(a_read_in(a_visit(visit), *window)) for visit in visits))
 
-    assert Counter(generation for generation, _ in kept_lines(database, "generation, seq")) == {
+    assert Counter(generation for generation, _ in kept_lines(database, "generation", "seq")) == {
         visit: len(window) for visit in visits
     }
 
@@ -433,19 +433,19 @@ async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
 
     ids = people_by_subject(database, AGENT)
-    ((speaker, audience, present, origin),) = kept_lines(database, STAMP_COLUMNS)
+    ((speaker, audience, present, origin),) = kept_lines(database, *STAMP_COLUMNS)
 
     assert speaker == {"people_id": ids[ada], "kind": "person"}
     assert audience == [{"people_id": ids[ada], "kind": "person"}, {"people_id": ids[bo], "kind": "person"}]
     assert [each["people_id"] for each in present][:2] == [ids[ada], ids[bo]]
     assert origin == {"people_id": ids[bo], "kind": "agent"}
-    assert ada not in str(kept_lines(database, "lines::text")) + str(kept_lines(database, "text"))
+    assert ada not in str(kept_lines(database, cast(literal_column("lines"), Text))) + str(kept_lines(database, "text"))
 
 
 async def test_a_line_the_app_stamped_nothing_on_is_kept_with_no_stamp_and_names_no_person(store, database):
     await store.keep(a_read_in(a_visit(VISIT), line(1, "plain")))
 
-    assert kept_lines(database, STAMP_COLUMNS) == [(None, None, None, None)]
+    assert kept_lines(database, *STAMP_COLUMNS) == [(None, None, None, None)]
     assert kept_people(database, "id") == []
 
 
@@ -460,7 +460,7 @@ async def test_an_entry_the_record_takes_names_its_people_by_id_and_holds_no_acc
     await recorded(histories, stamped, seen, A_CALL, a_sentence_of("Said"))
 
     ids = people_by_subject(database, AGENT)
-    rows = kept_record(database, "kind, speaker_id, audience, present, origin")
+    rows = kept_record(database, "kind", "speaker_id", "audience", "present", "origin")
     by_kind = {kind: (speaker, audience, present, origin) for kind, speaker, audience, present, origin in rows}
     assert by_kind["line"][0] == {"people_id": ids[ada], "kind": "person"}
     assert by_kind["view"][1:3] == (
@@ -468,7 +468,7 @@ async def test_an_entry_the_record_takes_names_its_people_by_id_and_holds_no_acc
         [{"people_id": ids[bo], "kind": "person"}, {"people_id": ids[ada], "kind": "person"}],
     )
     assert by_kind["act"] == by_kind["speech"] == (None, None, None, None)
-    assert ada not in str(kept_record(database, "entry::text"))
+    assert ada not in str(kept_record(database, cast(column("entry"), Text)))
 
 
 async def test_erasing_one_agent_deletes_his_people_and_leaves_another_agents_and_every_mark(store, database):
@@ -498,7 +498,7 @@ async def test_erasing_every_agent_deletes_every_people_row_and_keeps_every_mark
 )
 async def test_an_erase_waits_for_a_keep_in_flight_and_deletes_the_person_it_added(store, database, erase):
     ada, bo = two_people()
-    run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608 - test-chosen values
+    run_sql(database, "INSERT INTO agent_owner (client_id, generation) VALUES (:client_id, 1)", {"client_id": AGENT})
     with uncommitted_behind_a_lock(database, "kept_entries", []) as commit:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
         await until_a_statement_waits(database)
@@ -530,7 +530,7 @@ async def test_a_new_visit_keeps_its_whole_window_and_the_mark_moves_to_it(store
     await store.keep(a_read_in(a_visit("another"), line(1, "one"), line(2, "two")))
 
     assert len(kept_lines(database, "text")) == 4
-    assert kept_marks(database, "generation, seq") == [("another", 2)]
+    assert kept_marks(database, "generation", "seq") == [("another", 2)]
 
 
 async def test_a_window_read_again_at_or_below_its_mark_keeps_nothing_and_leaves_the_mark(store, database):
@@ -538,24 +538,24 @@ async def test_a_window_read_again_at_or_below_its_mark_keeps_nothing_and_leaves
 
     await store.keep(a_read_in(a_visit(VISIT), line(1, "one"), line(2, "two")))
 
-    assert kept_marks(database, "generation, seq") == [(VISIT, 3)]
+    assert kept_marks(database, "generation", "seq") == [(VISIT, 3)]
     assert len(kept_lines(database, "text")) == 3
 
 
 async def test_a_keep_that_meets_a_mark_another_pod_moved_further_in_its_visit_leaves_the_mark_where_it_is(
     store, database
 ):
-    marked_at_five = (
-        "INSERT INTO read_marks (client_id, app, place_kind, place_id, generation, seq)"  # noqa: S608 - test-chosen values
-        f" VALUES ('{AGENT}', '{APP}', 'call', '{PLACE_ID}', '{VISIT}', 5)"
-    )
+    marked_at_five = text(
+        "INSERT INTO read_marks (client_id, app, place_kind, place_id, generation, seq)"
+        " VALUES (:client_id, :app, 'call', :place_id, :generation, 5)"
+    ).bindparams(client_id=AGENT, app=APP, place_id=PLACE_ID, generation=VISIT)
     with uncommitted(database, [marked_at_five]) as commit:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), *(line(seq, "x") for seq in range(1, 5)))))
         await until_a_statement_waits(database)
         commit()
     await keeping
 
-    assert kept_marks(database, "generation, seq") == [(VISIT, 5)]
+    assert kept_marks(database, "generation", "seq") == [(VISIT, 5)]
 
 
 async def test_a_keep_adds_the_people_of_its_window_in_account_order_whatever_order_the_app_names_them(store, database):
@@ -615,13 +615,15 @@ async def test_two_stores_keeping_one_place_at_once_over_rounds_abort_no_keep(da
 async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(store, database):
     """LOG-20."""
     ada, bo = two_people()
-    run_sql(database, f"INSERT INTO agent_owner (client_id, generation) VALUES ('{AGENT}', 1)")  # noqa: S608 - test-chosen values
-    renewal = f"UPDATE agent_owner SET generation = generation + 1 WHERE client_id = '{AGENT}'"  # noqa: S608 - test-chosen values
+    run_sql(database, "INSERT INTO agent_owner (client_id, generation) VALUES (:client_id, 1)", {"client_id": AGENT})
+    renewal = text("UPDATE agent_owner SET generation = generation + 1 WHERE client_id = :client_id").bindparams(
+        client_id=AGENT
+    )
     with uncommitted_session(database, ["LOCK TABLE kept_entries IN ACCESS EXCLUSIVE MODE"]) as holder:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
         await until_a_statement_waits(database)
         # The renewal waits for the keep's share lock on the owner row while the keep waits for the kept_entries table.
-        renewing = asyncio.create_task(asyncio.to_thread(holder.execute, text(renewal)))
+        renewing = asyncio.create_task(asyncio.to_thread(holder.execute, renewal))
         with pytest.raises(StoreUnavailable) as ended:
             await keeping
         await renewing
@@ -672,5 +674,7 @@ async def test_a_hit_is_given_with_the_id_of_the_row_that_holds_it(store, histor
     hits = await store.search(a_search("Morgen"))
 
     assert [hit.id for hit in hits] == [
-        row_id for (row_id, text) in kept_record(database, "id, entry->>'text'") if text == "Guten Morgen"
+        row_id
+        for (row_id, text) in kept_record(database, "id", column("entry").op("->>")("text"))
+        if text == "Guten Morgen"
     ]

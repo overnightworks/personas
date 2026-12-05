@@ -281,8 +281,9 @@ async def test_the_sweep_removes_an_old_record_row_that_has_no_ordinal_and_keeps
     for days_ago in (OLD_DAYS, YOUNG_DAYS):
         run_sql(
             database,
-            "INSERT INTO kept_entries (client_id, at, kind, app, own, entry)"  # noqa: S608 - test-chosen values
-            f" VALUES ('{AGENT}', '{(now - timedelta(days=days_ago)).isoformat()}', 'act', 'app', true, '{{}}')",  # noqa: S608 - test-chosen values
+            "INSERT INTO kept_entries (client_id, at, kind, app, own, entry)"
+            " VALUES (:client_id, :at, 'act', 'app', true, '{}')",
+            {"client_id": AGENT, "at": now - timedelta(days=days_ago)},
         )
     clock = sweeping(runner, store)
     runner.start()

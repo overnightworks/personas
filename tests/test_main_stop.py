@@ -73,7 +73,7 @@ def test_a_sigterm_ends_a_backing_off_runner_with_exit_code_0(tmp_path: Path, da
     files.use_database(database)
     files.text = files.text.replace(REALM_TOKEN_ENDPOINT, _refused_token_endpoint()) + FAST_OWNERSHIP_TABLE
     environment = {**os.environ, **files.write(), "PYTHONPATH": str(Path(personas.__file__).parent.parent)}
-    runner = subprocess.Popen(  # noqa: S603 - the interpreter running the tests
+    runner = subprocess.Popen(
         [sys.executable, "-c", ENTRY_POINT_CALL], env=environment, stdout=subprocess.PIPE, text=True
     )
     assert runner.stdout is not None

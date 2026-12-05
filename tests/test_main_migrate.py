@@ -76,11 +76,19 @@ def test_migrating_an_empty_database_creates_the_schema_and_migrating_again_chan
     files.use_database(target)
     migrate(files, monkeypatch)
     run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',1,now(),'f','g','h',false,false,false,false)")
-    after_the_first = (tables_of(target), revision_of(target), legacy_lines(target, "client_id, seq, first_read_at"))
+    after_the_first = (
+        tables_of(target),
+        revision_of(target),
+        legacy_lines(target, "client_id", "seq", "first_read_at"),
+    )
 
     migrate(files, monkeypatch)
 
-    after_the_second = (tables_of(target), revision_of(target), legacy_lines(target, "client_id, seq, first_read_at"))
+    after_the_second = (
+        tables_of(target),
+        revision_of(target),
+        legacy_lines(target, "client_id", "seq", "first_read_at"),
+    )
 
     tables, revision, _ = after_the_first
     assert {"alembic_version", "lines"} <= set(tables)
@@ -99,7 +107,7 @@ def test_migrating_a_database_at_the_first_revision_keeps_its_lines_and_reads_th
 
     migrate(files, monkeypatch)
 
-    assert legacy_lines(target, "client_id, spoken, cut") == [("a", True, False)]
+    assert legacy_lines(target, "client_id", "spoken", "cut") == [("a", True, False)]
 
 
 @pytest.mark.postgres
@@ -113,7 +121,7 @@ def test_migrating_a_database_at_the_second_revision_keeps_its_lines_and_reads_t
 
     migrate(files, monkeypatch)
 
-    assert legacy_lines(target, "client_id, cut, act") == [("a", True, False)]
+    assert legacy_lines(target, "client_id", "cut", "act") == [("a", True, False)]
     with pytest.raises(IntegrityError):
         run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',2,now(),'f','g','h',false,true,true,NULL)")
     with pytest.raises(IntegrityError):
@@ -140,8 +148,8 @@ def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp
 
     migrate(files, monkeypatch)
 
-    assert legacy_lines(target, f"client_id, {STAMP_COLUMNS}") == [("a", None, None, None, None)]
-    assert kept_record(target, f"ordinal, {STAMP_COLUMNS}") == [
+    assert legacy_lines(target, "client_id", *STAMP_COLUMNS) == [("a", None, None, None, None)]
+    assert kept_record(target, "ordinal", *STAMP_COLUMNS) == [
         (1, None, None, None, None),
         (None, None, None, None, None),
     ]
@@ -166,8 +174,9 @@ LINES_THE_RECORD_LACKS: Final = [
 ]
 HELD_SEQ: Final = 7
 LINE_COLUMNS: Final = (
-    "client_id, app, place_kind, place_id, generation, seq, first_read_at, speaker, kind, text, own, spoken, cut, act,"
-    f" {STAMP_COLUMNS}"
+    *("client_id", "app", "place_kind", "place_id", "generation", "seq", "first_read_at", "speaker", "kind", "text"),
+    *("own", "spoken", "cut", "act"),
+    *STAMP_COLUMNS,
 )
 
 
@@ -194,10 +203,10 @@ def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_recor
 
     migrate(files, monkeypatch)
 
-    copies = [row[:-1] for row in kept_lines(target, f"{LINE_COLUMNS}, ordinal") if row[-1] is None]
-    assert copies == [row for row in legacy_lines(target, LINE_COLUMNS) if row[5] != HELD_SEQ]
+    copies = [row[:-1] for row in kept_lines(target, *LINE_COLUMNS, "ordinal") if row[-1] is None]
+    assert copies == [row for row in legacy_lines(target, *LINE_COLUMNS) if row[5] != HELD_SEQ]
     copied = sorted(
-        (row for row in kept_record(target, "ordinal, entry, own, speaker") if row[0] is None),
+        (row for row in kept_record(target, "ordinal", "entry", "own", "speaker") if row[0] is None),
         key=lambda row: row[1]["seq"],
     )
     stored = [entry for _, entry, _, _ in copied]
@@ -241,7 +250,9 @@ def test_migrating_a_database_at_the_eighth_revision_keeps_its_rows_with_no_key_
 
     migrate(files, monkeypatch)
 
-    assert kept_record(target, "ordinal, owner_generation, untold_seq") == [(1, None, None)] + [(None, None, None)] * 2
+    assert (
+        kept_record(target, "ordinal", "owner_generation", "untold_seq") == [(1, None, None)] + [(None, None, None)] * 2
+    )
     decision = (
         "INSERT INTO kept_entries (client_id, at, kind, app, own, entry, owner_generation, untold_seq)"
         " VALUES ('a', now(), 'turn_state', 'b', true, '{}', 3, :seq)"
@@ -263,7 +274,7 @@ def test_migrating_a_database_at_the_ninth_revision_keeps_its_rows_with_the_peop
 
     migrate(files, monkeypatch)
 
-    assert kept_record(target, "ordinal, derived_from") == [(1, None), (None, None)]
+    assert kept_record(target, "ordinal", "derived_from") == [(1, None), (None, None)]
 
 
 @pytest.mark.postgres
