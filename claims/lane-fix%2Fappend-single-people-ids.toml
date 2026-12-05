@@ -1,0 +1,7 @@
+claim_id = "3853372d35e443b78340079e30067464"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "985888ef5bd1af7a3a3e04d36f191cbfeb10eece"
+branch = "fix/append-single-people-ids"
+scope = ["src/personas/memory.py", "tests/test_memory_record.py"]
+opened_commit = "69d8d93674bc944da8596f53a1faa85c3f09b58e"
