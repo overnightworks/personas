@@ -256,11 +256,11 @@ Tests marked `postgres` drive the stores and several pods against a throwaway Po
 the figures' regeneration check, the offline link check, and quality's shared gate (`quality / verdict`),
 whose `import-contract` rule holds the import direction to the layers contract under `[tool.importlinter]` in
 `pyproject.toml` and keeps the core (the pure decision modules and the mind) free of adapter imports through the
-contract `core-imports-no-adapter` there (it forbids the database and HTTP drivers `sqlalchemy`, `psycopg`, `httpx2`
-and `alembic`, `agents.mcp_client` and personas' own impure modules), keeps `config` free of the database drivers
-through the contract `config-reads-no-driver`, lets only the stores (`memory`, `record_words`) import `stored` through a `protected`
-contract, and keeps the model's backend behind the gate through four `protected`
-contracts there (`agents.backend.gateway`, `agents.agent_file`, `agents.config`, `agents.voice.reply`), each with its
+contract `core-imports-no-adapter` there (it forbids the drivers `sqlalchemy`, `psycopg`, `httpx2`, `alembic`
+and `uvicorn`, the module `agents.mcp_client` and personas' own impure modules), keeps `config` free of the
+database drivers through the contract `config-reads-no-driver`, lets only the stores (`memory`, `record_words`)
+import `stored` through a `protected` contract, and keeps the model's backend behind the gate through four
+`protected` contracts there (`agents.backend.gateway`, `agents.agent_file`, `agents.config`, `agents.voice.reply`), each with its
 allowed importers; the structure test `tests/test_model_gate.py` seals what no import contract sees, that only
 `present.py` builds a `Told` and only `model_gate.py` a `Turn`, a `TurnRequest`, a `HandTool` or a `ToolOutcome`; it
 finds constructors by call name, a tripwire for cooperative agents whose boundary is the import contracts; its
