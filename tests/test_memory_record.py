@@ -580,7 +580,8 @@ async def test_a_write_with_kept_and_untold_rows_resolves_their_people_together_
     ids = people_by_subject(database, AGENT)
     assert [ids[sub] for sub in (first, second, third, fourth)] == sorted(ids.values())
     by_kind = {
-        kind: (speaker, derived) for kind, speaker, derived in kept_record(database, "kind, speaker_id, derived_from")
+        kind: (speaker, derived)
+        for kind, speaker, derived in kept_record(database, "kind", "speaker_id", "derived_from")
     }
     assert by_kind == {
         "line": ({"people_id": ids[second], "kind": "person"}, None),
@@ -613,7 +614,7 @@ async def test_a_write_with_kept_and_untold_rows_locks_an_earlier_untold_person_
     await writing
 
     ids = people_by_subject(database, AGENT)
-    rows = kept_record(database, "ordinal, kind, speaker_id, derived_from")
+    rows = kept_record(database, "ordinal", "kind", "speaker_id", "derived_from")
     assert (0, "line", {"people_id": ids[late], "kind": "person"}, None) in rows
     assert (None, "lookup", None, [ids[early]]) in rows
 
