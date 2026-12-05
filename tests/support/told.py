@@ -23,7 +23,7 @@ def read_entry(told: list[object], frame: JsonObject | None = None) -> JsonObjec
     kind = EntryKind(told[0])
     fields = ENTRY_FIELDS[kind]
     facts: JsonObject = dict(zip(fields, told[1 : 1 + len(fields)], strict=True))
-    marks: JsonObject = told[1 + len(fields)] if len(told) > 1 + len(fields) else {}
+    marks = marks_of(told)
     read: JsonObject = {"entry": kind.value, "app": marks.get("app", frame["woke"]["app"] if frame else None)}
     if "at" in marks:
         read["at"] = marks["at"]

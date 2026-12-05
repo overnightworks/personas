@@ -25,6 +25,7 @@ from personas.entries import (
     TurnTold,
     Unanswered,
     ViewSeen,
+    Visit,
     Waiting,
     held_part,
     told_json,
@@ -66,6 +67,8 @@ from tests.support.told import read_entries, read_message
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+OTHER_APP = "https://other.test/mcp"
 
 
 def history_after(history: History, new: Iterable[Entry], size_bytes: int) -> History:
@@ -186,6 +189,22 @@ def test_a_view_turn_message_tells_its_admission_what_woke_him_and_every_entry_w
     assert told.count(told_json(view.state)) == 1
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param(ViewSeen(OTHER_APP, TABLE, a_view(3), LATER), id="a view"),
+        pytest.param(said(1, "Hallo", visit=Visit(OTHER_APP, TABLE, "g")), id="a line"),
+    ],
+)
+def test_an_entry_of_another_app_at_the_place_id_of_the_turn_names_its_app_and_place(entry):
+    """TURNS-143."""
+    turn = TurnTold(LATER, APP, TABLE, Waiting(3), aloud=False, through=1)
+
+    [(*_, marks)] = json.loads(told_turn(turn, (entry,)))["entries"]
+
+    assert (marks["app"], marks["place"]) == (OTHER_APP, {"kind": "table", "id": "table-1"})
+
+
 def test_a_time_is_told_in_utc_whatever_the_zone_it_is_held_in():
     """TURNS-10."""
     zone = timezone(timedelta(hours=2))
@@ -286,7 +305,7 @@ def test_a_view_that_differs_in_app_place_or_revision_from_every_held_one_is_app
         ViewSeen(APP, TABLE, a_view(3), LATER),
         ViewSeen(APP, TABLE, a_view(4), LATER),
         ViewSeen(APP, OTHER_TABLE, a_view(3), LATER),
-        ViewSeen("https://other.test/mcp", TABLE, a_view(3), LATER),
+        ViewSeen(OTHER_APP, TABLE, a_view(3), LATER),
     ]
 
     history = history_after(EMPTY_HISTORY, views, 10_000)

@@ -7,7 +7,6 @@ Within the pure chain it imports ``entries`` and ``decision`` and is imported by
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from enum import StrEnum
 from itertools import chain
@@ -539,7 +538,7 @@ def skill_text(body: str) -> str:
 def skill_round(entry: SkillRead) -> ToolRound:
     """The round that tells a skill the agent read: one ``read_skill`` call under the entry's call id, answered with
     what the model was shown."""
-    arguments = json.dumps({_SKILL_ARGUMENT: entry.name}, ensure_ascii=False)
+    arguments = told_json({_SKILL_ARGUMENT: entry.name})
     call = RoundCall(call_id=entry.call_id, tool=READ_SKILL_TOOL, arguments=arguments, result=skill_text(entry.body))
     return ToolRound(calls=(call,))
 
@@ -549,7 +548,7 @@ def load_round(entry: ToolsLoaded, deferred: Deferred) -> ToolRound:
     references to the tools its app still sends deferred in this turn, or, when it sends none, a text that loads
     nothing."""
     loads = tuple(name for name in entry.tools if name in deferred.get(entry.app, ()))
-    arguments = json.dumps({_SKILL_ARGUMENT: entry.skill}, ensure_ascii=False)
+    arguments = told_json({_SKILL_ARGUMENT: entry.skill})
     result = "" if loads else NOT_OFFERED_TEXT
     call = RoundCall(call_id=entry.call_id, tool=LOAD_TOOLS_TOOL, arguments=arguments, result=result, loads=loads)
     return ToolRound(calls=(call,))

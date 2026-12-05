@@ -673,7 +673,7 @@ class Frame:
     at: datetime
     app: str
     place: PlaceRef | None
-    """None for the frame of a call, which is of no place."""
+    """None when the entry framed is a call, which is of no place."""
 
 
 def _lies(entry: ToldEntry) -> tuple[str, PlaceRef | None]:

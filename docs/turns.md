@@ -81,11 +81,11 @@ none an instruction:
   one object of what only some have, left out when empty.
 - TURNS-140: A line, a table state and a spoken sentence are of an app and a place; a call is of the app it went to and
   of no place.
-- TURNS-143: In a message with `woke` an entry is of the app and place `woke` names and was taken at `at`, unless its
-  object names `app` with `place` (`app` alone for a call) or `ago`, the whole seconds before `at`.
 - TURNS-141: Where no `woke` stands (a message before a round, a held call's arrivals, a lookup's results) each entry's
   object names its `app`, its `at` and, unless it is a call, its `place`.
 - TURNS-142: Every document he is told is compact JSON in which U+0085, U+2028 and U+2029 stand as their `\u` escapes.
+- TURNS-143: In a message with `woke` an entry is of the app and place `woke` names and was taken at `at`, unless its
+  object names `app` with `place` (`app` alone for a call) or `ago`, the whole seconds before `at`.
 - TURNS-49: `woke` names its app and place. A line wake adds the `seqs` of the lines it is for, `missed` when older
   lines were missed, and whether his answer is heard aloud.
 - TURNS-50: A view wake adds the `revision` it is for, and `missed` only when lines were missed.
