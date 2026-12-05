@@ -1,0 +1,8 @@
+claim_id = "b6b4c6babeda436882c002962c4e37ac"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "7999555b8dd605653251e9f01252c9424967ef53"
+branch = "claude/issue-558-source-holds-no-s101-pragma-or-pyright-s"
+scope = ["src/personas/decision.py", "src/personas/failures.py", "src/personas/loop.py", "src/personas/main.py", "src/personas/mind.py", "src/personas/remembering.py", "src/personas/reporting.py", "src/personas/runner.py", "src/personas/speech.py", "src/personas/task_record.py", "src/personas/turn_states.py", "src/personas/voice.py", "src/personas/write_through.py", "tests"]
+opened_commit = "220d7e4dc910bffa215b3d8bcef5f07f181a28d5"
+whole_reason = "Typing away asserts changes signatures across the mind, loop, speech and shutdown paths, with their callers and tests."
