@@ -37,9 +37,10 @@ def derived_of(database: DatabaseTarget, kind: str, app: str | None = None) -> l
 
 
 async def kept_rows(histories, database: DatabaseTarget, kind: str, count: int, app: str | None = None) -> list[object]:
-    """The ``derived_from`` of the ``count`` rows of ``kind`` once they are in the record."""
+    """The ``derived_from`` of the first ``count`` rows of ``kind`` once they are in the record; a turn that goes on
+    keeping rows after them leaves these unchanged."""
     await histories.until_written(lambda: len(derived_of(database, kind, app)) >= count)
-    return derived_of(database, kind, app)
+    return derived_of(database, kind, app)[:count]
 
 
 async def history_entries(histories, database: DatabaseTarget, kind: str, app: str) -> list[dict[str, object]]:
