@@ -199,6 +199,9 @@ def configure_logging() -> None:
     logging.getLogger(MCP_CLIENT_LOGGER).addFilter(demote_a_closed_stream)
 
 
+type _KnownArguments = tuple[argparse.Namespace, list[str]]
+
+
 class _RefusingArgumentParser(argparse.ArgumentParser):
     """Refuses a wrong use with its usage and the exit code of every refused command, before anything is read."""
 
@@ -208,9 +211,7 @@ class _RefusingArgumentParser(argparse.ArgumentParser):
         raise SystemExit(CONFIGURATION_ERROR_EXIT_CODE)
 
     @overload
-    def parse_known_args(
-        self, args: Iterable[str] | None = None, namespace: None = None
-    ) -> tuple[argparse.Namespace, list[str]]: ...
+    def parse_known_args(self, args: Iterable[str] | None = None, namespace: None = None) -> _KnownArguments: ...
     @overload
     def parse_known_args[Parsed](self, args: Iterable[str] | None, namespace: Parsed) -> tuple[Parsed, list[str]]: ...
     @overload

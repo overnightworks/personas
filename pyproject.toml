@@ -143,9 +143,10 @@ exclude_lines = [
     "if __name__ == .__main__.",
 ]
 # A Protocol class declares a port; its method bodies are `...` and never run, and coverage.py excludes the whole
-# block that an excluded line introduces.
+# block that an excluded line introduces. An overload's body is `...` and never runs either.
 exclude_also = [
     'class .*\bProtocol\):',
+    '@overload',
 ]
 # scripts/figures has no __init__.py: without this a module nothing imports would be left out of the report.
 include_namespace_packages = true
