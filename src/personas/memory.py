@@ -92,7 +92,7 @@ from personas.tables import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Generator, Mapping
+    from collections.abc import AsyncGenerator, Callable, Generator, Mapping, Sequence
     from datetime import datetime
 
     from agents.member import PlaceEntry, PlaceWindow
@@ -571,13 +571,13 @@ class PostgresHistoryStore(_PostgresStore):
                 await self._append(connection, client_id, generation, delta)
 
     @staticmethod
-    async def _keep(connection: AsyncConnection, client_id: str, delta: HistoryDelta) -> None:
-        """Keeps the entries the delta hands over that the record lacks. An ordinal the record holds with another time
-        or kind is no entry written again, but one an erase by an older release left behind: it raises
-        ``OrdinalReusedError``, and the transaction takes nothing."""
+    async def _unheld_kept(connection: AsyncConnection, client_id: str, delta: HistoryDelta) -> list[RecordRow]:
+        """The entries the delta hands over that the record lacks. An ordinal the record holds with another time or kind
+        is no entry written again, but one an erase by an older release left behind: it raises ``OrdinalReusedError``,
+        and the transaction takes nothing."""
         rows = record_rows(delta.kept_first, delta.kept)
         if not rows:
-            return
+            return []
         held = select(KEPT_ENTRIES.c.ordinal, KEPT_ENTRIES.c.at, KEPT_ENTRIES.c.kind).where(
             KEPT_ENTRIES.c.client_id == client_id,
             KEPT_ENTRIES.c.ordinal.between(rows[0].ordinal, rows[-1].ordinal),
@@ -585,34 +585,44 @@ class PostgresHistoryStore(_PostgresStore):
         held_as = {ordinal: (at, kind) for ordinal, at, kind in await connection.execute(held)}
         if any(held_as.get(row.ordinal, (row.at, row.kind)) != (row.at, row.kind) for row in rows):
             raise OrdinalReusedError(STORE_DEFECT_CODE)
-        kept = [row for row in rows if row.ordinal not in held_as]
-        # The people of the whole batch are resolved before any row is inserted, so the locks are taken in one order.
-        ids = await people_ids(connection, client_id, chain.from_iterable(row.principals() for row in kept))
-        for batch in batched(kept, RECORD_ROWS_PER_STATEMENT, strict=False):
-            await connection.execute(
-                insert(KEPT_ENTRIES)
-                .values([_record_values(client_id, row, ids) for row in batch])
-                .on_conflict_do_nothing(index_elements=[KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.ordinal])
-            )
+        return [row for row in rows if row.ordinal not in held_as]
 
     @staticmethod
-    async def _keep_untold(connection: AsyncConnection, client_id: str, generation: int, delta: HistoryDelta) -> None:
-        """Keeps the decisions the delta hands over, each under the writer's generation and its position among the
-        ones its mind took, so one handed over again after a write whose answer was lost is kept once."""
-        key = [KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.owner_generation, KEPT_ENTRIES.c.untold_seq]
-        rows = untold_rows(delta.untold_first, delta.untold)
-        ids = await people_ids(connection, client_id, chain.from_iterable(row.principals() for row in rows))
+    async def _insert_record(
+        connection: AsyncConnection,
+        client_id: str,
+        rows: Sequence[RecordRow],
+        ids: Mapping[Principal, int],
+        owner_generation: int | None = None,
+    ) -> None:
+        """Inserts ``rows`` into the record in bounded batches, keeping each row once under its key.
+
+        Rows with an ``owner_generation`` are decisions no turn is told, keyed by generation and position; the others
+        are told entries, keyed by ordinal.
+        """
+        key = (
+            [KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.ordinal]
+            if owner_generation is None
+            else [KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.owner_generation, KEPT_ENTRIES.c.untold_seq]
+        )
         for batch in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
             await connection.execute(
                 insert(KEPT_ENTRIES)
-                .values([_record_values(client_id, row, ids, generation) for row in batch])
+                .values([_record_values(client_id, row, ids, owner_generation) for row in batch])
                 .on_conflict_do_nothing(index_elements=key)
             )
 
     @classmethod
     async def _append(cls, connection: AsyncConnection, client_id: str, generation: int, delta: HistoryDelta) -> None:
-        await cls._keep(connection, client_id, delta)
-        await cls._keep_untold(connection, client_id, generation, delta)
+        kept = await cls._unheld_kept(connection, client_id, delta)
+        untold = untold_rows(delta.untold_first, delta.untold)
+        # The people of both kept and untold rows are resolved together before any row is inserted, so the locks are
+        # taken in one order.
+        ids = await people_ids(
+            connection, client_id, chain.from_iterable(row.principals() for row in chain(kept, untold))
+        )
+        await cls._insert_record(connection, client_id, kept, ids)
+        await cls._insert_record(connection, client_id, untold, ids, generation)
         if delta.entries:
             await connection.execute(
                 insert(HISTORY_ENTRIES).values(_entry_rows(client_id, delta)).on_conflict_do_nothing()
