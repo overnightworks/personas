@@ -1,8 +1,0 @@
-claim_id = "18de9c1a2a2647ee860bb021485dba71"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "04e88f627fa1786d7aa466bde688ba4c3879c4e8"
-branch = "claude/issue-550-tests-hold-no-suppression-comment"
-scope = ["tests"]
-opened_commit = "99af54c82994715910306226a486dfc311eba85b"
-whole_reason = "One helper's SQL form changes with its call sites across the test tree."
