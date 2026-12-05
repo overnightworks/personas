@@ -13,7 +13,7 @@ from enum import StrEnum
 from itertools import chain
 from typing import TYPE_CHECKING, Final
 
-from agents.skills import Skill, SkillEntry
+from agents.skills import Skill, SkillEntry, SkillLoad
 from agents.tools import ToolDeclaration, ToolEffect
 from agents.turn import MAX_EVENT_BYTES, RoundCall, ToolRound, TurnMessage, TurnRole
 
@@ -604,7 +604,7 @@ def blocks_due(
     """The block a turn appends at the end of its request: for each skill, in the listing's order, of each app of
     ``offers`` in ``present``, its read when ``history`` holds none of that skill of that app, and the load of the
     tools it names that the app sends ``deferred`` and no load of that app in ``history`` names. A skill with neither
-    due is left out."""
+    due is left out, and so is a skill its app marks as loaded on request: the model reads it and loads its tools."""
     due: list[BlockDue] = []
     for offer in offers:
         if offer.app not in present:
@@ -617,6 +617,8 @@ def blocks_due(
             for name in entry.tools
         }
         for skill in offer.skills:
+            if skill.load is SkillLoad.ON_REQUEST:
+                continue
             tools = tools_to_load(skill, deferred.get(offer.app, ()), loaded)
             loaded.update(tools)
             if skill.name not in read or tools:
