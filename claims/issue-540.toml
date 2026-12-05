@@ -1,8 +1,0 @@
-claim_id = "4154b95e21d5429ea60db02d6cc29f5d"
-agent = "Claude c160dbb3-820a-461c-b404-320c10d8ea9b"
-role = "builder"
-base = "7875a93d0ba56e7033852b5b42a4ac4495a9df46"
-branch = "claude/issue-540-derived-from-the-gate"
-scope = ["docs", "quality/baseline.toml", "src/personas/entries.py", "src/personas/held_tools.py", "src/personas/holds.py", "src/personas/loop.py", "src/personas/memory.py", "src/personas/migrations/versions", "src/personas/mind.py", "src/personas/model_gate.py", "src/personas/people.py", "src/personas/present.py", "src/personas/remembering.py", "src/personas/sizing.py", "src/personas/skill_reads.py", "src/personas/speech.py", "src/personas/stored.py", "src/personas/tables.py", "src/personas/turn_states.py", "src/personas/turning.py", "src/personas/voice.py", "tests"]
-opened_commit = "c8b69f01c18b0cfb50f29aeafe223acd7867d2d4"
-whole_reason = "One value from the gate reaches every row a request yields and its one column; splitting it would leave rows without it."
