@@ -423,9 +423,7 @@ def turn_ending(*, cancelled: bool, error: BaseException | None, stop_code: str 
     if stop_code is not None:
         refused = stop_code in {each.value for each in RejectionCode}
         return EndedFor(Outcome.REFUSED if refused else Outcome.FAILED, stop_code)
-    if error is not None:
-        return EndedFor(Outcome.FAILED, error_reason(error))
-    return EndedFor(Outcome.FAILED, NO_FINAL_EVENT_REASON)
+    return EndedFor(Outcome.FAILED, NO_FINAL_EVENT_REASON if error is None else error_reason(error))
 
 
 def turn_end_state(ending: TurnEnding, last: StopOutcome | None) -> StopOutcome | None:
@@ -718,19 +716,16 @@ def act_outcome(ended: ToolOutcome | BaseException, *, cancelling: bool) -> ActO
 
 
 def sent_speech_outcome(ended: SpeakAnswer | SpeakRefusal | CallFailure) -> SpeechOutcome:
-    """The outcome of a sentence sent to ``speak`` whose request ended as its caller saw: the app's answer, else the
-    code of its failure."""
-    if isinstance(ended, SpeakAnswer | SpeakRefusal):
-        return ended
-    return unanswered_by(ended, cancelling=False)
+    """The outcome of a sentence sent to ``speak`` that ended as its caller saw: the app's answer, else its failure."""
+    return ended if isinstance(ended, SpeakAnswer | SpeakRefusal) else unanswered_by(ended, cancelling=False)
 
 
 def speech_outcome(ended: SpeakAnswer | SpeakRefusal | BaseException, *, cancelling: bool) -> SpeechOutcome | None:
     """The outcome of a sentence sent to ``speak`` from how its request ended and whether the turn's task is being
     cancelled. The app's answer, a refusal included, is an answer even while a cancel is pending; a request given up
     at the turn's deadline is unanswered with that code."""
-    if isinstance(ended, SpeakAnswer | SpeakRefusal) or (not cancelling and isinstance(ended, CallFailure)):
-        return sent_speech_outcome(ended)
+    if isinstance(ended, SpeakAnswer | SpeakRefusal):
+        return ended
     if not cancelling and isinstance(ended, TurnStopped) and ended.code is FailureCode.LIMIT_EXCEEDED:
         return Unanswered(ended.code.value)
     return _unanswered(ended, cancelling=cancelling)

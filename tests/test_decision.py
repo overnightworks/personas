@@ -693,9 +693,7 @@ def test_a_failure_logs_a_closed_reason_that_never_holds_a_value_the_app_chose(f
     [
         pytest.param({"answered": True}, Ended(Outcome.OK), id="an answer"),
         pytest.param({}, EndedFor(Outcome.FAILED, NO_FINAL_EVENT_REASON), id="events that end without a final event"),
-        pytest.param(
-            {"error": Unreachable("down")}, EndedFor(Outcome.FAILED, NETWORK_FAILURE_CODE), id="a failed call"
-        ),
+        pytest.param({"error": Unreachable("down")}, EndedFor(Outcome.FAILED, NETWORK_FAILURE_CODE), id="a failure"),
         pytest.param(
             {"error": BaseExceptionGroup("session", [Unreachable("down"), StatusFailure(502)])},
             EndedFor(Outcome.FAILED, NETWORK_FAILURE_CODE),
