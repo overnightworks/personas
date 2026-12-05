@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.member import PlaceRef, VoiceState
 
-from personas import memory
+from personas import record_columns
 from personas.entries import (
     NO_TURNS_KEPT,
     HistoryDelta,
@@ -386,7 +386,7 @@ async def test_a_call_s_arguments_are_kept_with_a_replacement_for_what_jsonb_ref
 
 
 async def test_a_delta_with_more_entries_than_one_statement_takes_is_kept_whole(histories, database):
-    count = memory.RECORD_ROWS_PER_STATEMENT + 1
+    count = record_columns.RECORD_ROWS_PER_STATEMENT + 1
     mine = await histories.take_over(AGENT)
 
     await histories.write(AGENT, mine, recorded(0, *(said(seq, "a") for seq in range(count))), NO_TURNS_KEPT)

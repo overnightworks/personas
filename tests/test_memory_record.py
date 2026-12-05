@@ -31,7 +31,7 @@ from personas.entries import (
     view_taken,
 )
 from personas.failures import STORE_CONFLICT_CODE, StoreDefect, StoreUnavailable
-from personas.memory import LINES_PER_KEEP, PostgresHistoryStore, PostgresLineStore, PostgresMemory
+from personas.memory import LINES_PER_KEEP, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.history import a_hold_decision, a_lookup, a_statement
@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from personas.config import DatabaseTarget
+    from personas.history_store import PostgresHistoryStore
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 

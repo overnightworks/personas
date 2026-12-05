@@ -14,7 +14,7 @@ from agents.member import STOP_SPEAKING_TOOL
 
 from personas.entries import HoldDecisionSent, LookupMade
 from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailable
-from personas.memory import PostgresHistoryStore
+from personas.history_store import PostgresHistoryStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from tests.support.app_driving import settled, shows, waits

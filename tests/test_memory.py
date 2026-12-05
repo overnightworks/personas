@@ -24,8 +24,14 @@ from personas.entries import (
     Visit,
     WindowRead,
 )
-from personas.failures import STORE_TIMEOUT_CODE, STORE_UNREACHABLE_CODE, StoreDefect, StoreUnavailable
-from personas.memory import PostgresLineStore, SchemaNotAtHeadError
+from personas.failures import (
+    STORE_TIMEOUT_CODE,
+    STORE_UNREACHABLE_CODE,
+    SchemaNotAtHeadError,
+    StoreDefect,
+    StoreUnavailable,
+)
+from personas.memory import PostgresLineStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from personas.sweep import Swept

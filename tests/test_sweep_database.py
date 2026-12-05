@@ -15,7 +15,7 @@ from agents.member import PlaceRef
 from personas.config import MemoryTarget
 from personas.entries import NO_TURNS_KEPT, HistoryDelta, WindowRead
 from personas.failures import STORE_TIMEOUT_CODE, STORE_UNREACHABLE_CODE, StoreDefect, StoreUnavailable, leaves_of
-from personas.memory import PostgresHistoryStore, PostgresLineStore
+from personas.memory import PostgresLineStore
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     from personas.config import DatabaseTarget
+    from personas.history_store import PostgresHistoryStore
     from personas.sweep import Swept
 
 

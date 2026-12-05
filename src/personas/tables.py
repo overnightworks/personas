@@ -1,6 +1,7 @@
 """The schema as the stores read and write it: one ``Table`` per table of the memory, which the migrations create.
 
-Only ``memory`` and ``people`` build statements over them; the pure core imports none of this.
+Only ``memory``, ``history_store``, ``record_columns`` and ``people`` build statements over them; the pure core imports
+none of this.
 """
 
 from __future__ import annotations

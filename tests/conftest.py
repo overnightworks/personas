@@ -63,7 +63,8 @@ if TYPE_CHECKING:
     from personas.app_session import SessionOpener
     from personas.config import DatabaseTarget
     from personas.decision import Refusal
-    from personas.memory import PostgresHistoryStore, PostgresLineStore
+    from personas.history_store import PostgresHistoryStore
+    from personas.memory import PostgresLineStore
     from personas.remembering import LineStore
     from personas.reporting import StateChange
     from personas.sweep import SweptStore
@@ -374,7 +375,7 @@ def postgres_template() -> Iterator[str]:
 @pytest.fixture
 async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[HistoriesInPostgres]:
     """The histories a runner test holds, which every write also reaches in the database."""
-    from personas.memory import PostgresHistoryStore
+    from personas.history_store import PostgresHistoryStore
     from tests.support.histories_in_postgres import HistoriesInPostgres
 
     postgres = PostgresHistoryStore(database)
@@ -413,7 +414,7 @@ def recording_runner(
 @pytest.fixture
 async def histories(database: DatabaseTarget) -> AsyncIterator[PostgresHistoryStore]:
     """The store of the histories and the record, of this test's database."""
-    from personas.memory import PostgresHistoryStore
+    from personas.history_store import PostgresHistoryStore
 
     store = PostgresHistoryStore(database)
     yield store

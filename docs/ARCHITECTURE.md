@@ -87,7 +87,9 @@ flowchart LR
 - **Decisions** (`entries` <- `recall` <- `speech` <- `outcomes` <- `decision` <- `present` <- `due`) are pure: no process, network or
   clock. `config.py` alone owns the TOML's fields and refusals. `stored.py` is pure too: it owns the form the stores keep
   entries, decisions, turns and the record's rows in, above `entries` and imported by the stores alone.
-- **The stores** (`memory.py`, its migrations in `src/personas/migrations`, `tables.py` for the schema they read,
+- **The stores** (`memory.py` for the lines and the erase, `history_store.py` for each agent's history and the
+  generation that fences it, `database.py` for the connection and `migrate`, `record_columns.py` for a record row's
+  columns, their migrations in `src/personas/migrations`, `tables.py` for the schema they read,
   `record_search.py` for the record lookup's SQL, `record_words.py` for the words of a row it matches and
   `people.py` for the one owner of the `people` table) are the history store, always, and the line store with
   `[memory]`; `sweep.py` removes old lines. Only `locks.py`, for ownership's advisory locks, holds SQL beside them.
@@ -259,7 +261,7 @@ regeneration check, the offline link check, and quality's shared gate (`quality 
 contract `core-imports-no-adapter` there (it forbids the drivers `sqlalchemy`, `psycopg`, `httpx2` and
 `alembic`, the server library `uvicorn`, the module `agents.mcp_client` and personas' own impure modules), keeps
 `config` loading no driver through the contract `config-reads-no-driver`, lets only the stores (`memory`,
-`record_words`) import `stored` through a `protected` contract, and keeps the model's backend behind the gate
+`history_store`, `record_columns`, `record_words`) import `stored` through a `protected` contract, holds the stores' direction (`memory` over `history_store` over `record_columns` and `database`) through the layers contract `stores-stand-on-one-base`, and keeps the model's backend behind the gate
 through four `protected` contracts there (`agents.backend.gateway`, `agents.agent_file`, `agents.config`,
 `agents.voice.reply`), each with its allowed importers; the structure test `tests/test_model_gate.py` seals what
 no import contract sees, that only `present.py` builds a `Told` and only `model_gate.py` a `Turn`, a

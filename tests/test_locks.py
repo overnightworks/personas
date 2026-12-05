@@ -10,8 +10,8 @@ import pytest
 from sqlalchemy import text
 
 from personas.config import OwnershipTimings
+from personas.database import MIGRATION_LOCK_KEY
 from personas.locks import PostgresAgentLocks
-from personas.memory import MIGRATION_LOCK_KEY
 from personas.ownership import LockConnectionLost
 from tests.support.hopin import LIMIT_SECONDS
 from tests.support.postgres import Forwarder, engine_of, lock_holders, terminate_backend

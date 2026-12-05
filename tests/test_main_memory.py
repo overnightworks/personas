@@ -25,8 +25,9 @@ from personas.entries import (
     WindowRead,
 )
 from personas.failures import STORE_DEFECT_CODE, STORE_UNREACHABLE_CODE, StaleGenerationError
+from personas.history_store import PostgresHistoryStore
 from personas.main import CONFIGURATION_ERROR_EXIT_CODE, STORE_ERROR_EXIT_CODE, main
-from personas.memory import PostgresHistoryStore, PostgresLineStore
+from personas.memory import PostgresLineStore
 from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_sentence, an_act
 from tests.support.postgres import a_line_of_the_lines_table, kept_lines, legacy_lines, run_sql

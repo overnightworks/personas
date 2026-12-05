@@ -20,10 +20,12 @@ from logline import configure
 from personas.app_session import open_app_session
 from personas.clock import SystemClock
 from personas.config import Config, ConfigError, load_config
+from personas.database import migrate
 from personas.failures import SchemaNotAtHeadError, StoreDefect, StoreUnavailable, leaves_of
+from personas.history_store import PostgresHistoryStore
 from personas.locks import PostgresAgentLocks
 from personas.loop import Boundaries
-from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory, migrate
+from personas.memory import PostgresLineStore, PostgresMemory
 from personas.model_gate import ModelGate
 from personas.ownership import LockedOwnership
 from personas.readiness import FileReadyMarker, ReadinessError, ReadyMarker
@@ -43,7 +45,8 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Iterable, Sequence
 
     from personas.config import DatabaseTarget
-    from personas.memory import KeptAgentHistory, KeptRecord, KeptVisit
+    from personas.history_store import KeptAgentHistory, KeptRecord
+    from personas.memory import KeptVisit
     from personas.ownership import Ownership
     from personas.sweep import SweptStore
 
