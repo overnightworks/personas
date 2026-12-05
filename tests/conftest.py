@@ -38,6 +38,7 @@ from tests.support.fakes import (
     app_target,
     credentials,
     grant,
+    memory_target,
     unstored_mind,
 )
 from tests.support.gateway import Gateway, RoundBackend
@@ -389,6 +390,24 @@ async def lines(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
     store = PostgresLineStore(database)
     yield store
     await store.close()
+
+
+@pytest.fixture
+def serves_parties() -> bool:
+    """Whether the app of ``recording_runner`` serves the parties of a line."""
+    return False
+
+
+@pytest.fixture
+def recording_runner(
+    runner: Harness, postgres_histories: HistoriesInPostgres, lines: PostgresLineStore, serves_parties: bool
+) -> Harness:
+    """The runner with his histories in Postgres and the record kept in the database, over an app that serves parties
+    when ``serves_parties`` says so."""
+    runner.histories = postgres_histories
+    runner.app.serves_parties = serves_parties
+    runner.remember_in(lines, memory_target())
+    return runner
 
 
 @pytest.fixture

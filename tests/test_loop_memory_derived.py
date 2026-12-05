@@ -13,7 +13,6 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 
 from personas.recall import RECALL_TOOL
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call
-from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, loading, reading, say
 from tests.support.history import url_of
 from tests.support.postgres import kept_history, kept_record, people_by_subject
@@ -73,12 +72,9 @@ def sorted_or_unknown(rows: list[object]) -> list[object]:
 
 
 @pytest.fixture
-def recording_runner(runner, postgres_histories, lines):
-    """The runner with his histories in Postgres, an app that serves parties and the record kept in the database."""
-    runner.histories = postgres_histories
-    runner.app.serves_parties = True
-    runner.remember_in(lines, memory_target())
-    return runner
+def serves_parties() -> bool:
+    """Every test of this module reads the record of an app that serves parties."""
+    return True
 
 
 async def test_a_call_made_after_a_stamped_line_is_kept_with_the_people_the_line_names(
