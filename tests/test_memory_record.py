@@ -568,6 +568,56 @@ async def test_a_keep_adds_the_people_of_its_window_in_account_order_whatever_or
     assert ids[early] < ids[late]
 
 
+async def test_a_write_with_kept_and_untold_rows_resolves_their_people_together_in_account_order(histories, database):
+    first, second, third, fourth = (f"{prefix}{secrets.token_hex(8)}" for prefix in ("aa", "bb", "cc", "dd"))
+    kept_line = replace(a_line_of(1, "stamped"), stamp=stamp_of(line(1, "stamped", by=party(second))))
+    kept_act = replace(A_CALL, derived_from=(party(fourth).principal,))
+    lookup = replace(a_lookup(app=APP, place=CALL_ROOM), derived_from=(party(first).principal, party(second).principal))
+    hold = replace(a_hold_decision(app=APP, place=CALL_ROOM), derived_from=(party(third).principal,))
+
+    await recorded(histories, kept_line, kept_act, decisions=(lookup, hold))
+
+    ids = people_by_subject(database, AGENT)
+    assert [ids[sub] for sub in (first, second, third, fourth)] == sorted(ids.values())
+    by_kind = {
+        kind: (speaker, derived) for kind, speaker, derived in kept_record(database, "kind, speaker_id, derived_from")
+    }
+    assert by_kind == {
+        "line": ({"people_id": ids[second], "kind": "person"}, None),
+        "act": (None, [ids[fourth]]),
+        "lookup": (None, [ids[first], ids[second]]),
+        "hold_decision": (None, [ids[third]]),
+    }
+
+
+async def test_a_write_with_kept_and_untold_rows_locks_an_earlier_untold_person_before_a_later_kept_one(
+    store, histories, database
+):
+    early, late = "aa" + secrets.token_hex(8), "zz" + secrets.token_hex(8)
+    await store.keep(
+        a_read_in(a_visit(VISIT), line(1, "earlier", by=party(early), audience=(party(early), party(late))))
+    )
+    generation = await histories.take_over(AGENT)
+    kept_line = replace(a_line_of(2, "later"), stamp=stamp_of(line(2, "later", by=party(late))))
+    lookup = replace(a_lookup(app=APP, place=CALL_ROOM), derived_from=(party(early).principal,))
+    delta = HistoryDelta(0, (kept_line,), 0, (), 0, kept_first=0, kept=(kept_line,), untold_first=0, untold=(lookup,))
+    lock_earliest = 'SELECT id FROM people ORDER BY iss COLLATE "C", sub COLLATE "C" LIMIT 1 FOR UPDATE'
+
+    with uncommitted_session(database, [lock_earliest]) as holder:
+        writing = asyncio.create_task(histories.write(AGENT, generation, delta, NO_TURNS_KEPT))
+        async with asyncio.timeout(10):
+            await until_a_statement_waits(database)
+        # If kept had locked ``late`` before untold asked for ``early``, locking ``late`` here would fail or deadlock.
+        holder.execute(text("SELECT id FROM people WHERE sub = :sub FOR UPDATE NOWAIT"), {"sub": late})
+        holder.commit()
+    await writing
+
+    ids = people_by_subject(database, AGENT)
+    rows = kept_record(database, "ordinal, kind, speaker_id, derived_from")
+    assert (0, "line", {"people_id": ids[late], "kind": "person"}, None) in rows
+    assert (None, "lookup", None, [ids[early]]) in rows
+
+
 async def test_two_stores_keeping_the_same_window_at_once_keep_each_line_once(database):
     first, second = PostgresLineStore(database), PostgresLineStore(database)
     read = a_read_in(a_visit(VISIT), *(line(seq, f"line {seq}") for seq in range(1, 6)))
