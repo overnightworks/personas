@@ -11,7 +11,7 @@ from agents.member_outcomes import Unreachable
 from agents.turn import FailureCode
 
 from personas.decision import is_defect
-from personas.failures import leaves_of, task_is_being_cancelled
+from personas.failures import known, leaves_of, task_is_being_cancelled
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable
@@ -105,8 +105,7 @@ class TaskRecord:
         as the cancellation's context. The task's own count is above 0 on a cancel by its loop, its group or the
         runner; it is 0 when only anyio's own scope cancellation ended its session.
         """
-        running = asyncio.current_task()
-        assert running is not None  # noqa: S101 - a task asks its own record
+        running = known(asyncio.current_task(), "a task asks its own record")
         return self.defect or unrequested_unless_cancelling(running)
 
 

@@ -15,7 +15,7 @@ import math
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal
 
 from agents.backend import TurnStopped
 from agents.floor import HoldEnding
@@ -390,11 +390,21 @@ def error_reason(error: BaseException) -> str:
 
 
 @dataclass(frozen=True)
-class TurnEnding:
-    """How a turn ended: its outcome, and the closed reason of one that did not end ``ok`` or cancelled."""
+class Ended:
+    """A turn that ended ``ok`` or cancelled."""
 
-    outcome: Outcome
-    reason: str | None = None
+    outcome: Literal[Outcome.OK, Outcome.CANCELLED]
+
+
+@dataclass(frozen=True)
+class EndedFor:
+    """A turn that ended refused or failed, with the closed reason of it."""
+
+    outcome: Literal[Outcome.REFUSED, Outcome.FAILED]
+    reason: str
+
+
+type TurnEnding = Ended | EndedFor
 
 
 def turn_ending(*, cancelled: bool, error: BaseException | None, stop_code: str | None, answered: bool) -> TurnEnding:
@@ -407,29 +417,29 @@ def turn_ending(*, cancelled: bool, error: BaseException | None, stop_code: str 
     without a final event and without an error is failed for it.
     """
     if answered:
-        return TurnEnding(Outcome.OK)
+        return Ended(Outcome.OK)
     if cancelled:
-        return TurnEnding(Outcome.CANCELLED)
+        return Ended(Outcome.CANCELLED)
     if stop_code is not None:
         refused = stop_code in {each.value for each in RejectionCode}
-        return TurnEnding(Outcome.REFUSED if refused else Outcome.FAILED, stop_code)
+        return EndedFor(Outcome.REFUSED if refused else Outcome.FAILED, stop_code)
     if error is not None:
-        return TurnEnding(Outcome.FAILED, error_reason(error))
-    return TurnEnding(Outcome.FAILED, NO_FINAL_EVENT_REASON)
+        return EndedFor(Outcome.FAILED, error_reason(error))
+    return EndedFor(Outcome.FAILED, NO_FINAL_EVENT_REASON)
 
 
 def turn_end_state(ending: TurnEnding, last: StopOutcome | None) -> StopOutcome | None:
     """What a seat states once a turn there ended: ``None``, his turns answer, after an answer; the outcome of the
     gateway's refusal after one; ``unavailable`` after any failure, a stop or not. A cancelled turn ends its thinking
     with ``last``, what the last turn end at that seat in this run stated, ``None`` when there was none."""
-    match ending.outcome:
-        case Outcome.OK:
+    match ending:
+        case Ended(Outcome.OK):
             return None
-        case Outcome.CANCELLED:
+        case Ended():
             return last
-        case Outcome.REFUSED:
-            return outcome_of_stop(RejectionCode(ending.reason))
-        case _:  # Outcome.FAILED, the last outcome
+        case EndedFor(Outcome.REFUSED, reason):
+            return outcome_of_stop(RejectionCode(reason))
+        case EndedFor():
             return StopOutcome.UNAVAILABLE
 
 
@@ -707,12 +717,20 @@ def act_outcome(ended: ToolOutcome | BaseException, *, cancelling: bool) -> ActO
     return _unanswered(ended, cancelling=cancelling)
 
 
+def sent_speech_outcome(ended: SpeakAnswer | SpeakRefusal | CallFailure) -> SpeechOutcome:
+    """The outcome of a sentence sent to ``speak`` whose request ended as its caller saw: the app's answer, else the
+    code of its failure."""
+    if isinstance(ended, SpeakAnswer | SpeakRefusal):
+        return ended
+    return unanswered_by(ended, cancelling=False)
+
+
 def speech_outcome(ended: SpeakAnswer | SpeakRefusal | BaseException, *, cancelling: bool) -> SpeechOutcome | None:
     """The outcome of a sentence sent to ``speak`` from how its request ended and whether the turn's task is being
     cancelled. The app's answer, a refusal included, is an answer even while a cancel is pending; a request given up
     at the turn's deadline is unanswered with that code."""
-    if isinstance(ended, SpeakAnswer | SpeakRefusal):
-        return ended
+    if isinstance(ended, SpeakAnswer | SpeakRefusal) or (not cancelling and isinstance(ended, CallFailure)):
+        return sent_speech_outcome(ended)
     if not cancelling and isinstance(ended, TurnStopped) and ended.code is FailureCode.LIMIT_EXCEEDED:
         return Unanswered(ended.code.value)
     return _unanswered(ended, cancelling=cancelling)

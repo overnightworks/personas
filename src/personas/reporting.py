@@ -16,7 +16,7 @@ from anyio import BrokenResourceError, ClosedResourceError
 from logline import Outcome, StepTimer
 from typing_extensions import TypedDict
 
-from personas.decision import error_reason
+from personas.decision import Ended, EndedFor, error_reason
 from personas.failures import failure_reason
 
 if TYPE_CHECKING:
@@ -253,24 +253,19 @@ class TurnTally:
                 output_tokens=self.usage.output_tokens,
                 model_request_count=self.usage.requests,
             )
-        match ending.outcome:
-            case Outcome.OK:
+        match ending:
+            case Ended(Outcome.OK):
                 self.timer.end()
-            case Outcome.REFUSED:
-                self.timer.refuse(_reason_of(ending))
+            case EndedFor(Outcome.REFUSED, reason):
+                self.timer.refuse(reason)
                 self.timer.end()
-            case Outcome.FAILED:
-                self.timer.fail(_reason_of(ending))
+            case EndedFor(reason=reason):
+                self.timer.fail(reason)
                 self.timer.end()
-            case _:  # Outcome.CANCELLED, the last outcome
+            case _:  # Ended(Outcome.CANCELLED), the last ending
                 if self.cut_for_spoken:
                     self.timer.add(cut=CUT_FOR_SPOKEN)
                 self.timer.end_cancelled()
-
-
-def _reason_of(ending: TurnEnding) -> str:
-    assert ending.reason is not None  # noqa: S101 - a refused or failed ending always names its reason
-    return ending.reason
 
 
 def start_turn_tally(client_id: str, app: str) -> TurnTally:

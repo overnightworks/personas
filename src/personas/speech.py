@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final, Literal, NamedTuple, cast
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 
 from agents.member import (
     ContinueSpeakingRefusal,
@@ -19,6 +19,7 @@ from agents.member_outcomes import Delivery
 from agents.member_speaking import words_of
 
 from personas.entries import NotDecided
+from personas.failures import known
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -106,8 +107,8 @@ NO_SPEECH: Final = SpeechRecord()
 
 
 def _revised(record: SpeechRecord, **changes: object) -> SpeechRecord:
-    """The record with the named fields changed; the cast states the type a static scanner reads as a bare dataclass."""
-    return cast("SpeechRecord", replace(record, **changes))  # pyright: ignore[reportUnnecessaryCast]
+    """The record with the named fields changed."""
+    return replace(record, **changes)
 
 
 _REFUSALS_ANSWERED: Final = {SpeakRefusal.HELD: Answered.HELD, SpeakRefusal.STOPPED: Answered.STOPPED}
@@ -160,23 +161,23 @@ def sentence_taken(record: SpeechRecord, now: float) -> tuple[SpeechRecord, Sent
     return replace(record, in_flight=Request(first), unsent=tuple(rest)), first, expired
 
 
-def speech_answered(record: SpeechRecord, answered: Answered) -> SpeechRecord:
-    """The open request ended. One answered as held goes back first among the unsent; any other refusal drops the
-    unsent ones."""
-    request = record.in_flight
-    assert request is not None  # noqa: S101 - an answer ends the request that was sent
+def speech_answered(record: SpeechRecord, answered: Answered) -> tuple[SpeechRecord, Request]:
+    """The open request ended, and the request it was. One answered as held goes back first among the unsent; any other
+    refusal drops the unsent ones."""
+    request = known(record.in_flight, "an answer ends the request that was sent")
     ended = _revised(record, in_flight=None)
     match answered:
         case Answered.HELD:
-            return _revised(ended, unsent=(request.sentence, *record.unsent), held_unread=True)
+            return _revised(ended, unsent=(request.sentence, *record.unsent), held_unread=True), request
         case Answered.STOPPED if request.cut:
-            return ended
+            return ended, request
         case Answered.STOPPED if request.line_bound is not None:
-            return _revised(ended, unsent=(replace(request.sentence, bound=request.line_bound), *record.unsent))
+            unsent = (replace(request.sentence, bound=request.line_bound), *record.unsent)
+            return _revised(ended, unsent=unsent), request
         case Answered.REFUSED | Answered.STOPPED:
-            return _revised(ended, unsent=())
+            return _revised(ended, unsent=()), request
         case _:
-            return ended
+            return ended, request
 
 
 def speech_unsaid(record: SpeechRecord) -> tuple[str, ...]:
@@ -357,10 +358,13 @@ def hold_untold(record: SpeechRecord) -> Held | None:
     return held if held is not None and held.telling is Telling.NOT_TOLD and hold_tellable(held) else None
 
 
-def hold_marked_told(record: SpeechRecord) -> SpeechRecord:
-    """A turn is told the hold that stands."""
-    assert record.hold is not None  # noqa: S101 - a turn is told only a hold that stands
-    return _revised(record, hold=replace(record.hold, telling=Telling.TELLING))
+def hold_told(record: SpeechRecord) -> tuple[SpeechRecord, Held | None]:
+    """The hold a turn is told, as ``hold_untold`` finds it, and the record with that hold marked as told; the record
+    as it was when no hold may be told."""
+    held = hold_untold(record)
+    if held is None:
+        return record, None
+    return _revised(record, hold=replace(held, telling=Telling.TELLING)), held
 
 
 def hold_turn_ended(record: SpeechRecord) -> SpeechRecord:

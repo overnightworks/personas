@@ -114,6 +114,14 @@ def raise_if_cancelled() -> None:
         raise asyncio.CancelledError
 
 
+def known[Value](value: Value | None, why: str) -> Value:
+    """The value that the program's own order guarantees; ``why`` names that order and is the message of the defect
+    raised when it does not hold."""
+    if value is None:
+        raise AssertionError(why)
+    return value
+
+
 def failure_code(failure: CallFailure) -> str:
     """The code a failure logs: the HTTP status of a server error, the code of an unusable answer, else a fixed word
     for the network."""

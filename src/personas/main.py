@@ -12,7 +12,7 @@ import signal
 import sys
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, NoReturn, Protocol
+from typing import TYPE_CHECKING, Final, NoReturn, Protocol, overload
 
 import httpx2
 from logline import configure
@@ -142,10 +142,9 @@ async def run_with_sweep(config: Config, boundaries: SweepingBoundaries) -> NoRe
     if boundaries.schema is not None:
         await _schema_at_head(boundaries.schema, config, boundaries)
     async with asyncio.TaskGroup() as group:
-        group.create_task(run_all(config, boundaries, boundaries.ownership))
         if config.memory is not None and boundaries.swept is not None:
             group.create_task(sweep_memory(boundaries.swept, config.memory, boundaries.clock, boundaries.report))
-    raise AssertionError("a loop ended")  # pragma: no cover
+        await run_all(config, boundaries, boundaries.ownership)
 
 
 async def _compose_and_run(config: Config, ready: ReadyMarker, compose: Compose) -> None:
@@ -208,10 +207,17 @@ class _RefusingArgumentParser(argparse.ArgumentParser):
         sys.stderr.write(f"{self.prog}: {message}\n")
         raise SystemExit(CONFIGURATION_ERROR_EXIT_CODE)
 
-    # Restating the base's three overloads, generic in the namespace, serves no caller: none here passes a namespace.
-    def parse_known_args(  # pyright: ignore[reportIncompatibleMethodOverride]
+    @overload
+    def parse_known_args(
         self, args: Iterable[str] | None = None, namespace: None = None
-    ) -> tuple[argparse.Namespace, list[str]]:
+    ) -> tuple[argparse.Namespace, list[str]]: ...
+    @overload
+    def parse_known_args[Parsed](self, args: Iterable[str] | None, namespace: Parsed) -> tuple[Parsed, list[str]]: ...
+    @overload
+    def parse_known_args[Parsed](self, *, namespace: Parsed) -> tuple[Parsed, list[str]]: ...
+    def parse_known_args[Parsed](
+        self, args: Iterable[str] | None = None, namespace: Parsed | None = None
+    ) -> tuple[argparse.Namespace | Parsed | None, list[str]]:
         """Refuses an argument it does not know itself, so the usage shown is that of the command it was given to;
         argparse would hand it up and refuse it with the outermost usage."""
         parsed, unknown = super().parse_known_args(args, namespace)

@@ -18,9 +18,9 @@ from agents.turn_events import FinalEvent, ToolCallEvent
 from agents.voice import StayedSilent
 from agents.voice.reply import ReplyReader
 
-from personas.decision import AppPlace, line_answer, speech_outcome
+from personas.decision import AppPlace, line_answer, sent_speech_outcome, speech_outcome
 from personas.entries import NotDecided, SaidAloud
-from personas.failures import failure_code, task_is_being_cancelled
+from personas.failures import failure_code, known, task_is_being_cancelled
 from personas.holds import (
     APP_FAILED_TEXT,
     CONTINUED_TEXT,
@@ -181,9 +181,9 @@ class Answering:
 
     async def instead_told(self, sentences: tuple[str, ...], derived_from: DerivedFrom) -> None:
         """The sentences answer the hold the turn was told instead; the hold is decided for the turn's calls."""
-        assert self._told is not None  # noqa: S101 - only a turn told a hold has text that answers it
-        ended = await self.instead(self._told, sentences, derived_from)
-        self._told.outcome = HoldEnding.DROPPED if ended is NotDecided.GONE else ended
+        told = known(self._told, "only a turn told a hold has text that answers it")
+        ended = await self.instead(told, sentences, derived_from)
+        told.outcome = HoldEnding.DROPPED if ended is NotDecided.GONE else ended
 
     async def instead(
         self, told: TurnHold, sentences: tuple[str, ...], derived_from: DerivedFrom
@@ -274,8 +274,7 @@ class Answering:
         answer = await self._speak(
             first, hold.id, style, hold.worded_changes, keeps_queue=ended_as is HoldEnding.SAID_THEN_CONTINUED
         )
-        outcome = speech_outcome(answer, cancelling=False)
-        assert outcome is not None  # noqa: S101 - a sent sentence always ends with an outcome
+        outcome = sent_speech_outcome(answer)
         self._mind.take(
             (
                 SaidAloud(

@@ -39,6 +39,8 @@ from personas.decision import (
     RESERVED_TOOLS,
     TURN_CANCELLED_CODE,
     Accept,
+    Ended,
+    EndedFor,
     Joined,
     Memory,
     Paused,
@@ -47,7 +49,6 @@ from personas.decision import (
     Restarted,
     Suspend,
     Token,
-    TurnEnding,
     act_outcome,
     active_view_places,
     active_window_places,
@@ -690,46 +691,46 @@ def test_a_failure_logs_a_closed_reason_that_never_holds_a_value_the_app_chose(f
 @pytest.mark.parametrize(
     ("ended", "ending"),
     [
-        pytest.param({"answered": True}, TurnEnding(Outcome.OK), id="an answer"),
-        pytest.param({}, TurnEnding(Outcome.FAILED, NO_FINAL_EVENT_REASON), id="events that end without a final event"),
+        pytest.param({"answered": True}, Ended(Outcome.OK), id="an answer"),
+        pytest.param({}, EndedFor(Outcome.FAILED, NO_FINAL_EVENT_REASON), id="events that end without a final event"),
         pytest.param(
-            {"error": Unreachable("down")}, TurnEnding(Outcome.FAILED, NETWORK_FAILURE_CODE), id="a failed call"
+            {"error": Unreachable("down")}, EndedFor(Outcome.FAILED, NETWORK_FAILURE_CODE), id="a failed call"
         ),
         pytest.param(
             {"error": BaseExceptionGroup("session", [Unreachable("down"), StatusFailure(502)])},
-            TurnEnding(Outcome.FAILED, NETWORK_FAILURE_CODE),
+            EndedFor(Outcome.FAILED, NETWORK_FAILURE_CODE),
             id="failed calls in a group",
         ),
-        pytest.param({"error": RuntimeError("bug")}, TurnEnding(Outcome.FAILED, DEFECT_REASON), id="a defect"),
+        pytest.param({"error": RuntimeError("bug")}, EndedFor(Outcome.FAILED, DEFECT_REASON), id="a defect"),
         pytest.param(
             {"error": ExceptionGroup("session", [Unreachable("down"), RuntimeError("bug")])},
-            TurnEnding(Outcome.FAILED, DEFECT_REASON),
+            EndedFor(Outcome.FAILED, DEFECT_REASON),
             id="a defect beside a failed call",
         ),
         pytest.param(
             {"stop_code": RejectionCode.BUDGET_SPENT.value},
-            TurnEnding(Outcome.REFUSED, RejectionCode.BUDGET_SPENT.value),
+            EndedFor(Outcome.REFUSED, RejectionCode.BUDGET_SPENT.value),
             id="a stop the gateway refused",
         ),
         pytest.param(
             {"stop_code": FailureCode.LIMIT_EXCEEDED.value},
-            TurnEnding(Outcome.FAILED, FailureCode.LIMIT_EXCEEDED.value),
+            EndedFor(Outcome.FAILED, FailureCode.LIMIT_EXCEEDED.value),
             id="a stop that failed",
         ),
         pytest.param(
             {"stop_code": RejectionCode.BUSY.value, "error": Unreachable("late answer")},
-            TurnEnding(Outcome.REFUSED, RejectionCode.BUSY.value),
+            EndedFor(Outcome.REFUSED, RejectionCode.BUSY.value),
             id="a reported stop beside the failure that left with it",
         ),
-        pytest.param({"cancelled": True}, TurnEnding(Outcome.CANCELLED), id="a cancellation"),
+        pytest.param({"cancelled": True}, Ended(Outcome.CANCELLED), id="a cancellation"),
         pytest.param(
             {"cancelled": True, "answered": True},
-            TurnEnding(Outcome.OK),
+            Ended(Outcome.OK),
             id="a cancellation in the teardown of an answered turn",
         ),
         pytest.param(
             {"error": RuntimeError("bug"), "answered": True},
-            TurnEnding(Outcome.OK),
+            Ended(Outcome.OK),
             id="an error in the teardown of an answered turn",
         ),
     ],

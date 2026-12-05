@@ -25,10 +25,10 @@ from personas.speech import (
     answered_as,
     hold_decided,
     hold_forgotten,
-    hold_marked_told,
     hold_read,
     hold_stated,
     hold_tellable,
+    hold_told,
     hold_turn_ended,
     hold_untold,
     sentence_taken,
@@ -126,14 +126,14 @@ def test_the_next_sentence_goes_out_unless_a_request_is_open_or_a_hold_stands_an
 def test_the_answer_to_the_open_request_decides_what_stays_unsent(answered, unsent, held_unread):
     record = SpeechRecord(in_flight=Request(ONE), unsent=(TWO,))
 
-    after = speech_answered(record, answered)
+    after, _ = speech_answered(record, answered)
 
     assert (after.in_flight, after.unsent, after.held_unread) == (None, unsent, held_unread)
 
 
 def test_a_stopped_the_app_answers_to_a_request_his_own_stop_or_answer_cut_leaves_the_unsent_sentences():
     cut, _ = speech_stopped(SpeechRecord(in_flight=Request(ONE)))
-    answered = speech_answered(replace(cut, unsent=(TWO,)), Answered.STOPPED)
+    answered, _ = speech_answered(replace(cut, unsent=(TWO,)), Answered.STOPPED)
 
     assert (answered.in_flight, answered.unsent) == (None, (TWO,))
 
@@ -298,7 +298,7 @@ def test_the_hold_a_window_states_stands_in_the_record_unless_it_is_the_one_deci
 
 
 def test_a_read_of_the_same_hold_keeps_what_a_turn_was_told_of_it():
-    told = hold_marked_told(_record_with(_held()))
+    told = hold_told(_record_with(_held()))[0]
 
     assert hold_read(told, _window(interrupted="h1", speech=ADA_SAYS), NOW).hold == _held(Telling.TELLING)
 
@@ -324,7 +324,7 @@ def test_a_place_that_left_forgets_the_hold_it_decided():
 
 
 def test_a_hold_the_turn_that_was_told_it_did_not_decide_stays_undecided_and_a_decided_one_stands_no_more():
-    told = hold_marked_told(_record_with(_held()))
+    told = hold_told(_record_with(_held()))[0]
 
     assert hold_turn_ended(told).hold == _held(Telling.UNDECIDED)
     assert hold_turn_ended(_record_with(_held())).hold == _held()
@@ -344,7 +344,7 @@ def test_his_short_line_gives_the_unsent_ones_the_deciding_bound_and_the_stopped
     assert said.unsent == (Sentence("Two.", 500.0, ALLOWED),)
     assert said.in_flight.cut_by_stop(SpeakRefusal.STOPPED)
 
-    stopped = speech_answered(said, Answered.STOPPED)
+    stopped, _ = speech_answered(said, Answered.STOPPED)
 
     assert stopped.unsent == (Sentence("One.", 500.0, ALLOWED), Sentence("Two.", 500.0, ALLOWED))
     assert stopped.in_flight is None

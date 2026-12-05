@@ -7,6 +7,7 @@ from functools import partial
 from typing import TYPE_CHECKING, NoReturn
 
 from personas.due import resumed_turns
+from personas.failures import known
 from personas.loop import AgentLoop
 from personas.mind import Mind
 from personas.present import present_of
@@ -36,8 +37,7 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
 
     async def serve_agent(owned: Owned) -> NoReturn:
         """Every loop of the agent, over the history he was taken over with, which is written through as it grows."""
-        agent_task = asyncio.current_task()
-        assert agent_task is not None  # noqa: S101 - an agent is served inside its own task
+        agent_task = known(asyncio.current_task(), "an agent is served inside its own task")
         clock = boundaries.clock
         resumed = resumed_turns(owned.history.turns, clock.now(), clock.wall())
         mind = Mind(
@@ -57,7 +57,8 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
                 for loop in loops:
                     group.create_task(_run_loop(loop, agent_task))
                 try:
-                    await asyncio.Event().wait()
+                    while True:
+                        await asyncio.Event().wait()
                 finally:
                     # The agent's cancel lands here before the group cancels his loops and turns, so a turn it cuts
                     # finds his mind stopping.
@@ -76,7 +77,5 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
                     await flush
                     # The statements decided more, which the write beside them could not see.
                     await write_through.flush_on_stop()
-        raise AssertionError("a loop ended")  # pragma: no cover
 
     await ownership.serve(list(agents), serve_agent, boundaries.ready.announce)
-    raise AssertionError("the ownership ended")  # pragma: no cover
