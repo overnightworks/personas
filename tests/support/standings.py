@@ -24,7 +24,6 @@ from tests.support.hopin_places import ISSUER
 
 AGENT_SUBJECT = "agent-subject"
 GENERATION = "generation-1"
-OTHER_GENERATION = "generation-2"
 PLACE = PlaceRef(kind="call", id="room-7")
 NO_PLACE = hold_place(None, None)
 

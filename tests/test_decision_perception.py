@@ -18,7 +18,9 @@ from personas.decision import (
     waking_line,
 )
 from personas.entries import Reading
-from tests.support.standings import GENERATION, OTHER_GENERATION, line, window_of
+from tests.support.standings import GENERATION, line, window_of
+
+OTHER_GENERATION = "generation-2"
 
 
 @pytest.mark.parametrize(
