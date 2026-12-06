@@ -257,7 +257,7 @@ marked `postgres` drive the stores and several pods against a throwaway Postgres
 all of them (`fail_under` in `pyproject.toml`). CI adds the image build with its start and stop, the figures'
 regeneration check, the offline link check, and quality's shared gate (`quality / verdict`), whose
 `import-contract` rule holds the import direction to the layers contract under `[tool.importlinter]` in
-`pyproject.toml` and keeps the core (the pure decision modules and the mind) free of adapter imports through the
+`pyproject.toml` and keeps the core free of adapter imports through the
 contract `core-imports-no-adapter` there (it forbids the drivers `sqlalchemy`, `psycopg`, `httpx2` and
 `alembic`, the server library `uvicorn`, the module `agents.mcp_client` and personas' own impure modules), keeps
 `config` loading no driver through the contract `config-reads-no-driver`, lets only the stores (`memory`,
