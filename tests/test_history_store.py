@@ -312,7 +312,7 @@ async def test_a_delta_that_hands_over_entries_the_history_has_no_more_keeps_the
     await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
 
     assert [ordinal for ordinal, *_ in kept_record(database, "ordinal")] == [2, 3]
-    assert await histories.load(AGENT) == KeptHistory(0, (), 0, ())
+    assert await histories.load(AGENT) == KeptHistory(4, (), 0, ())
 
 
 async def test_a_delta_that_hands_over_nothing_to_keep_leaves_the_record_as_it_is(histories, database):

@@ -418,13 +418,13 @@ async def test_a_skill_read_inside_the_period_stays_when_no_answered_turn_ends_w
         ((OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS), (2, 4)),
         ((OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS), (1, 3)),
         ((OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS), ()),
-        ((OLD_DAYS, OLD_DAYS), (2,)),
+        ((OLD_DAYS, YOUNG_DAYS), (2,)),
     ],
     ids=[
         "the cut falls on the end of an answered message",
         "the cut falls inside an answered message",
         "the cut falls inside the message in flight",
-        "every entry aged",
+        "the cut takes every entry, one of them inside the period, which the record holds",
     ],
 )
 async def test_a_history_swept_and_loaded_tells_the_messages_the_pod_that_aged_it_out_tells(
@@ -441,11 +441,28 @@ async def test_a_history_swept_and_loaded_tells_the_messages_the_pod_that_aged_i
     swept = await histories.load(AGENT)
 
     current = an_answered_turn(len(days_ago))
-    # The first message states whether older entries were dropped, which a store with no entry left cannot know.
-    assert (swept.entries, told("Mozart", present_of(swept), current, {}).messages[1:]) == (
+    assert (swept.entries, told("Mozart", present_of(swept), current, {}).messages) == (
         aged.history.entries,
-        told("Mozart", aged, current, {}).messages[1:],
+        told("Mozart", aged, current, {}).messages,
     )
+
+
+async def test_a_history_swept_empty_with_no_record_row_left_tells_its_first_message_without_the_dropped_entries(
+    runner, store, histories
+):
+    """The named gap of the age cut: with no entry and no record row left, the store cannot tell the pod that loads it
+    that entries were dropped, so its first message does not say so."""
+    now = runner.clock.wall()
+    await recorded_days_ago(histories, now, OLD_DAYS, OLD_DAYS, told_through=(2,))
+    aged = aged_out(present_of(await histories.load(AGENT)), swept_before(now, KEEP_DAYS))
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    swept = await histories.load(AGENT)
+
+    current = an_answered_turn(2)
+    assert told("Mozart", present_of(swept), current, {}).messages[1:] == told("Mozart", aged, current, {}).messages[1:]
 
 
 async def test_an_older_entry_behind_one_inside_the_period_leaves_no_hole_and_stays_until_its_prefix_ages(
@@ -480,6 +497,26 @@ async def test_a_history_whose_every_entry_aged_is_swept_empty_and_takes_the_nex
     assert (swept_empty.entries, swept_empty.told, record_left) == ((), (), [])
     resumed = await histories.load(AGENT)
     assert (resumed.first, texts_of(resumed)) == (2, ["afterwards"])
+
+
+async def test_a_history_swept_empty_over_a_record_row_inside_the_period_resumes_after_it_and_takes_the_next_entry(
+    runner, store, histories, database
+):
+    now = runner.clock.wall()
+    generation = await recorded_days_ago(histories, now, OLD_DAYS, YOUNG_DAYS, told_through=(2,))
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+    swept_empty = await histories.load(AGENT)
+
+    entry = a_sentence(text="afterwards", at=now)
+    await histories.write(
+        AGENT, generation, HistoryDelta(2, (entry,), 1, (), 0, kept_first=2, kept=(entry,)), NO_TURNS_KEPT
+    )
+
+    assert (swept_empty.first, swept_empty.entries) == (2, ())
+    assert ordinals_of_the_record(database) == [1, 2]
+    assert texts_of(await histories.load(AGENT)) == ["afterwards"]
 
 
 @pytest.mark.parametrize(

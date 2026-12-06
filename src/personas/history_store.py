@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from itertools import batched, chain
 from typing import TYPE_CHECKING, Final
 
-from sqlalchemy import delete, exists, func, literal, select, union_all, update
+from sqlalchemy import Text, delete, exists, func, literal, null, select, union_all, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 
 from personas.database import PostgresStore
@@ -47,6 +47,10 @@ if TYPE_CHECKING:
     from personas.stored import RecordRow
 
 _RENEWED_GENERATION: Final = AGENT_OWNER.c.generation + 1
+# The tables one statement of ``load`` reads.
+_ENTRY: Final = "entry"
+_TURN: Final = "turn"
+_RECORD: Final = "record"
 """An agent's next generation, which a takeover and an erase both set: every write under the one before is refused."""
 
 
@@ -205,28 +209,35 @@ class PostgresHistoryStore(PostgresStore):
 
     async def load(self, client_id: str) -> KeptHistory:
         """The agent's history and turns as one committed write left them; a stored value that is no entry, answered
-        turn or kept turns is a ``StoreDefectError``."""
-        # One statement reads both tables in one snapshot: two would let a write commit between them.
+        turn or kept turns is a ``StoreDefectError``. A history with no entry left resumes after the last entry the
+        record holds, so that its next entry never takes an ordinal the record holds."""
+        # One statement reads the three tables in one snapshot: separate ones would let a write commit between them.
         stored = union_all(
-            select(literal(False).label("is_turn"), HISTORY_ENTRIES.c.ordinal, HISTORY_ENTRIES.c.entry).where(
+            select(literal(_ENTRY, Text).label("source"), HISTORY_ENTRIES.c.ordinal, HISTORY_ENTRIES.c.entry).where(
                 HISTORY_ENTRIES.c.client_id == client_id
             ),
-            select(literal(True), ANSWERED_TURNS.c.ordinal, ANSWERED_TURNS.c.turn).where(
+            select(literal(_TURN, Text), ANSWERED_TURNS.c.ordinal, ANSWERED_TURNS.c.turn).where(
                 ANSWERED_TURNS.c.client_id == client_id
             ),
+            select(literal(_RECORD, Text), func.max(KEPT_ENTRIES.c.ordinal), null().cast(Text)).where(
+                KEPT_ENTRIES.c.client_id == client_id
+            ),
         ).subquery()
-        statement = select(stored).order_by(stored.c.is_turn, stored.c.ordinal)
+        statement = select(stored).order_by(stored.c.source, stored.c.ordinal)
         kept_turns = select(AGENT_TURNS.c.turns).where(AGENT_TURNS.c.client_id == client_id)
         async with self._bounded_transaction() as connection:
             rows = (await connection.execute(statement)).all()
             # The fence leaves no writer of his but this pod after its takeover, so a second statement reads what the
             # first did.
             turns = (await connection.execute(kept_turns)).scalar_one_or_none()
-        entry_rows = [(ordinal, value) for is_turn, ordinal, value in rows if not is_turn]
-        turn_rows = [(ordinal, value) for is_turn, ordinal, value in rows if is_turn]
+        entry_rows = [(ordinal, value) for source, ordinal, value in rows if source == _ENTRY]
+        turn_rows = [(ordinal, value) for source, ordinal, value in rows if source == _TURN]
+        record_end = max(
+            (ordinal + 1 for source, ordinal, _ in rows if source == _RECORD and ordinal is not None), default=0
+        )
         try:
             return KeptHistory(
-                entry_rows[0][0] if entry_rows else 0,
+                entry_rows[0][0] if entry_rows else record_end,
                 tuple(entry_from_stored(json.loads(value)) for _, value in entry_rows),
                 turn_rows[0][0] if turn_rows else 0,
                 tuple(turn_from_stored(json.loads(value)) for _, value in turn_rows),
