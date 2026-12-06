@@ -28,10 +28,10 @@ BOUND_SECONDS = 0.5
 
 
 async def test_a_line_heard_in_a_voice_place_is_kept_once_with_the_sentence_he_spoke_in_answer(
-    runner, lines, postgres_histories, database
+    runner, store, postgres_histories, database
 ):
     runner.histories = postgres_histories
-    runner.remember_in(lines)
+    runner.remember_in(store)
     runner.give_voice()
     runner.gateway = Gateway(completion(ANSWER), completion("[silent]"))
     await restarted_in_the_call(runner)
@@ -70,9 +70,9 @@ async def test_a_write_cut_as_a_timeout_lets_the_turn_speak_and_is_logged_once(r
 
 
 async def test_a_spoken_turn_with_a_memory_is_handed_the_lookup_first_declared_read_only_before_the_apps_tools(
-    runner, lines
+    runner, store
 ):
-    runner.remember_in(lines)
+    runner.remember_in(store)
     runner.give_voice()
     runner.gateway = Gateway(completion(ANSWER))
     await restarted_in_the_call(runner)
