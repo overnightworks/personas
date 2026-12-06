@@ -13,9 +13,9 @@ from tests.support.app_driving import said_and_taken, settled, shows
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
 from tests.support.gateway import BUDGET_SPENT, Gateway, says
-from tests.support.history import OTHER_CALL_ID, REMARK, SPEAKER, TABLE, at_table
+from tests.support.history import OTHER_CALL_ID, REMARK, SPEAKER, TABLE, serving
 from tests.support.hopin import a_traceparent, trace_id_of
-from tests.support.logs import written_by_the_runner
+from tests.support.logs import lines_named, written_by_the_runner
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.voice import a_voice_call, holding_sentence_ends
@@ -28,7 +28,7 @@ LOGLINE_KEYS = {"event", "level", "logger", "service", "ts", "version", "trace_i
 
 
 def fell_due(written) -> list[dict[str, object]]:
-    return [line for line in written_by_the_runner(written) if line["event"] == "turn.fell_due"]
+    return lines_named(written_by_the_runner(written), "turn.fell_due")
 
 
 def event_keys(line: dict[str, object]) -> set[str]:
@@ -45,7 +45,7 @@ async def test_a_line_that_makes_a_place_due_writes_one_event_in_the_trace_its_t
     await runner.reports.until_a_turn_ended()
 
     (line,) = fell_due(written)
-    (wait,) = [each for each in written_by_the_runner(written) if each["event"] == "turn_wait.ended"]
+    (wait,) = lines_named(written_by_the_runner(written), "turn_wait.ended")
     assert line["trace_id"] == wait["trace_id"] == trace_id_of(traceparent)
     assert event_keys(line) == FIELDS
     assert (line["occasion"], line["spoken"]) == ("line", False)
@@ -102,7 +102,7 @@ async def a_second_line_joins_the_place_that_is_due(runner, other):
     joins it. The places that fell due: the first app's call and the second app's."""
     runner.gateway = Gateway(completion("done"))
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
+    other.stand(SUBJECT, active(OTHER_CALL_ID), serving())
     await restarted_in_the_call(runner)
     await other.until_window_read(OTHER_CALL_ID)
     say_in_the_call(runner, REMARK)

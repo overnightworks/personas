@@ -156,8 +156,28 @@ show_missing = true
 # --- Vulture ---
 
 [tool.vulture]
-paths = ["src/personas", "scripts"]
-min_confidence = 80
+# tests are scanned as the callers of tests/support, whose unused helpers are reported at 60 % confidence.
+paths = ["src/personas", "scripts", "tests"]
+min_confidence = 60
+ignore_decorators = ["@pytest.fixture*", "@*validator*", "@_refusal*"]
+# Pydantic and TypedDict fields, the migrations' revision links, pytest's own hooks and the settings of uvicorn
+# objects are read by their libraries, not by a name in this code.
+ignore_names = [
+    "model_config",
+    "down_revision",
+    "pytestmark",
+    "pytest_plugins",
+    "restored_logging",
+    "app_id",
+    "LITELLM",
+    "ca_file",
+    "intro",
+    "mode",
+    "clips",
+    "timeout_graceful_shutdown",
+    "lifespan",
+    "should_exit",
+]
 
 # --- Import Linter ---
 

@@ -15,7 +15,6 @@ from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL, PlaceView
 from agents.tools import ToolEffect
 from agents.turn import FailureCode
-from mcp_types import ListToolsResult
 
 from personas.entries import LookupMade, LookupRefusal, ViewSeen
 from personas.failures import (
@@ -51,13 +50,14 @@ from tests.support.call import (
 )
 from tests.support.fakes import CANCELLED_TURN, failed_turn, memory_target
 from tests.support.gateway import Gateway, play, reads_and_loads_the_bounds_allow, say, says
-from tests.support.history import LATER, MORNING, TABLE, a_state, at_table, entry, said, url_of
-from tests.support.hopin import LIMIT_SECONDS, LIST_TOOLS, LISTEN, PLAY_TOOL, SAY_TOOL
+from tests.support.history import LATER, MORNING, TABLE, a_state, entry, said, serving, url_of
+from tests.support.hopin import LIST_TOOLS, LISTEN, PLAY_TOOL, SAY_TOOL
 from tests.support.logs import formatted, lines_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.store import ScriptedStore
-from tests.support.voice import HOLD_ID, SAID, a_voice_call, deciding
+from tests.support.voice import HOLD_ID, SAID, a_voice_call, deciding, ended_by
+from tests.support.wire import lists_nothing
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -93,7 +93,7 @@ async def test_a_store_that_is_down_is_reported_once_and_costs_no_answer_and_the
 async def test_the_window_of_a_view_place_is_handed_to_the_store_under_its_kind_and_id_with_the_act_marks(runner):
     store = ScriptedStore()
     stored_in(runner, store)
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     runner.app.speak(TABLE.id, "visitor", "Ada", "took a card", act=True)
     runner.app.show_view(TABLE.id, 1, a_state(), awaits_you=False)
     runner.start()
@@ -186,7 +186,7 @@ async def looking_at_a_table(runner, store: ScriptedStore, *replies, **memory_fi
     stored_in(runner, store, **memory_fields)
     runner.gateway = Gateway(*replies)
     await restarted_in_the_call(runner)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -194,16 +194,6 @@ async def looking_at_a_table(runner, store: ScriptedStore, *replies, **memory_fi
 async def lookups_kept(runner, count: int) -> list[tuple[str | None, tuple[int, ...], LookupRefusal | None]]:
     """The lookups handed to the record once ``count`` were: each with its text, the ids of its hits and its refusal."""
     return [(each.text, each.hits, each.refusal) for each in await runner.histories.until_untold(LookupMade, count)]
-
-
-async def lists_nothing(reply) -> None:
-    await reply.result(ListToolsResult(tools=[]))
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
 
 
 async def test_a_written_turn_with_a_memory_is_handed_the_lookup_first_declared_read_only_before_the_apps_tools(runner):
@@ -470,7 +460,7 @@ async def test_after_a_lookup_that_gave_him_a_line_a_call_to_another_apps_tool_g
     store.found = (said(1, "Said before"),)
     stored_in(runner, store)
     runner.gateway = Gateway(tool_round(recalling()), tool_round(play(played)), completion("done"))
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     await other.until_standing_read()
     await settled(other)

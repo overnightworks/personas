@@ -5,11 +5,10 @@ from __future__ import annotations
 import secrets
 
 import pytest
-from agents.member import DeclineInvitationReason, FigureRef, HttpsFileRef, PlaceRef, VoiceName
+from agents.member import DeclineInvitationReason, FigureRef, HttpsFileRef, VoiceName
 
 from personas.decision import Accept, Decline, accept_arguments, decline_arguments
-
-PLACE = PlaceRef(kind="call", id="room-7")
+from tests.support.standings import PLACE
 
 
 def _figure() -> FigureRef:

@@ -5,9 +5,16 @@ from __future__ import annotations
 import pytest
 from agents.member import STANDING_URI
 
-from personas.reporting import Event
 from tests.support.app_driving import settled
-from tests.support.call import ADDRESSED, ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.call import (
+    ADDRESSED,
+    ANSWER,
+    PERSON,
+    PLACE_ID,
+    addresses_once_joined,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.gateway import Gateway, says, says_after_a_hold
 from tests.support.hopin_places import WINDOW_LINES
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -127,13 +134,8 @@ async def test_a_vanished_window_costs_one_more_standing_read_and_restarts_the_p
 async def test_a_place_invited_again_when_its_window_vanished_is_joined_in_that_wake_and_read_from_seq_1(runner):
     """TURNS-3."""
 
-    def addressed_once_joined(change):
-        if change.event is Event.JOINED:
-            runner.app.stand(SUBJECT, active(PLACE_ID))
-            say_in_the_call(runner, ADDRESSED)
-
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
-    runner.on_report = addressed_once_joined
+    runner.on_report = addresses_once_joined(runner)
     await restarted_in_the_call(runner)
     lost_read = runner.app.hold_next_window_read()
     runner.app.vanished.add(PLACE_ID)

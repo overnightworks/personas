@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import secrets
 import traceback
 from dataclasses import replace
@@ -29,7 +28,6 @@ from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_cal
 from tests.support.fakes import SweepClock
 from tests.support.gateway import Gateway, says
 from tests.support.history import APP, LATER, TABLE, a_sentence
-from tests.support.hopin import LIMIT_SECONDS
 from tests.support.logs import formatted, lines_of
 from tests.support.postgres import (
     a_line_of_the_lines_table,
@@ -40,10 +38,9 @@ from tests.support.postgres import (
     table_locked,
 )
 from tests.support.standings import line, window_of
+from tests.support.voice import ended_by
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-
     from personas.config import DatabaseTarget
     from personas.history_store import PostgresHistoryStore
     from personas.sweep import Swept
@@ -91,19 +88,6 @@ def sweeping(runner, store: PostgresLineStore, **memory) -> SweepClock:
     runner.clock = SweepClock(SWEEP_SECONDS)
     runner.remember_in(store, MemoryTarget(keep_days=KEEP_DAYS, sweep_minutes=SWEEP_MINUTES, **memory))
     return runner.clock
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
-
-
-@pytest.fixture
-async def store(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
-    kept = PostgresLineStore(database)
-    yield kept
-    await kept.close()
 
 
 async def test_the_first_sweep_removes_the_line_first_read_longer_ago_than_the_keep_period_and_keeps_the_younger(

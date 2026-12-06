@@ -12,6 +12,7 @@ from personas.sweep import Swept, sweep_memory
 from tests.support.call import restarted_in_the_call
 from tests.support.fakes import FakeClock, Reports, SweepClock, memory_target
 from tests.support.hopin import LIMIT_SECONDS
+from tests.support.voice import ended_by
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -39,12 +40,6 @@ class ScriptedSweeps:
     async def until_inside(self) -> None:
         async with asyncio.timeout(LIMIT_SECONDS):
             await self._inside.wait()
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
 
 
 @pytest.mark.parametrize(

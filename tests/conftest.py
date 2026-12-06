@@ -385,13 +385,13 @@ async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[Historie
 
 
 @pytest.fixture
-async def lines(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
+async def store(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
     """The store of the lines, of this test's database."""
     from personas.memory import PostgresLineStore
 
-    store = PostgresLineStore(database)
-    yield store
-    await store.close()
+    kept = PostgresLineStore(database)
+    yield kept
+    await kept.close()
 
 
 @pytest.fixture
@@ -402,13 +402,13 @@ def serves_parties() -> bool:
 
 @pytest.fixture
 def recording_runner(
-    runner: Harness, postgres_histories: HistoriesInPostgres, lines: PostgresLineStore, serves_parties: bool
+    runner: Harness, postgres_histories: HistoriesInPostgres, store: PostgresLineStore, serves_parties: bool
 ) -> Harness:
     """The runner with his histories in Postgres and the record kept in the database, over an app that serves parties
     when ``serves_parties`` says so."""
     runner.histories = postgres_histories
     runner.app.serves_parties = serves_parties
-    runner.remember_in(lines, memory_target())
+    runner.remember_in(store, memory_target())
     return runner
 
 

@@ -10,12 +10,13 @@ from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal, SpeakRefused
 from agents.tools import ToolOutcome
 
+from personas.failures import leaves_of
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.configfiles import PERSONA_MAX_DURATION_SECONDS
 from tests.support.gateway import Gateway, say
-from tests.support.history import at_table
+from tests.support.history import serving
 from tests.support.hopin import CALL, LIMIT_SECONDS
 from tests.support.standings import AGENT_SUBJECT, active
 from tests.support.wire import hangs_once_entered
@@ -86,6 +87,11 @@ async def ended_by(task):
     return ended
 
 
+def leaf_names_of(ended) -> list[str]:
+    """The class names of the leaves of a failure the runner ended with, in alphabetical order."""
+    return sorted(type(leaf).__name__ for leaf in leaves_of(ended))
+
+
 async def a_voice_call(runner, *replies, max_duration_seconds=PERSONA_MAX_DURATION_SECONDS):
     """The runner restarted in a call of a speaking app, for an agent whose entry has a voice table."""
     runner.give_voice(max_duration_seconds)
@@ -111,7 +117,7 @@ async def in_a_voice_call_and_at_a_table(runner, *replies):
     app, and has read the call's window once."""
     runner.give_voice()
     runner.gateway = Gateway(*replies)
-    runner.app.stand(AGENT_SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(AGENT_SUBJECT, active(PLACE_ID), serving())
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
 

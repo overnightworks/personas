@@ -14,7 +14,7 @@ from alembic.config import Config as AlembicConfig
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from psycopg.errors import DeadlockDetected, SerializationFailure
-from sqlalchemy import URL, create_engine, text
+from sqlalchemy import URL, Connection, create_engine, text
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
@@ -23,6 +23,7 @@ from personas.failures import (
     STORE_DEFECT_CODE,
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
+    ReleaseBelowFloorError,
     SchemaNotAtHeadError,
     StoreDefectError,
     StoreUnavailableError,
@@ -74,18 +75,27 @@ def _head() -> str | None:
     return ScriptDirectory.from_config(_alembic_config()).get_current_head()
 
 
-def _newer_than_this_release(current: str | None) -> bool:
-    """Whether a newer release migrated the database: its revision is none of this release's scripts.
+def _newer_than_this_release(revision: str | None) -> bool:
+    """Whether a newer release made the revision, the database's or its release floor: it is none of this release's
+    scripts.
 
-    Releases that run side by side change the schema only by adding to it, so the older one still works on it.
+    Releases that run side by side change the schema only by adding to it, so the older one still works on a database
+    at a newer revision; a newer release floor is the newer release saying the older one must not run on it.
     """
     known = {each.revision for each in ScriptDirectory.from_config(_alembic_config()).walk_revisions()}
-    return current is not None and current not in known
+    return revision is not None and revision not in known
 
 
 def _not_at_head(current: str | None) -> SchemaNotAtHeadError:
     return SchemaNotAtHeadError(
         f"memory: the database is at revision {current or 'none'} but personas needs {_head()}; run personas migrate"
+    )
+
+
+def _below_floor(floor: str) -> ReleaseBelowFloorError:
+    return ReleaseBelowFloorError(
+        f"memory: the database's release floor is revision {floor} but this release's head is {_head()}; run a"
+        " release that has it"
     )
 
 
@@ -101,9 +111,16 @@ def _as_store_failure() -> Generator[None]:
         raise StoreDefectError(STORE_DEFECT_CODE) from None
 
 
+def _require_release_floor(connection: Connection) -> None:
+    floor = connection.execute(text("SELECT revision FROM release_floor")).scalar_one()
+    if _newer_than_this_release(floor):
+        raise _below_floor(floor)
+
+
 def migrate(target: DatabaseTarget) -> None:
     """Brings the database to head; concurrent runs wait for one another on a Postgres advisory lock. A database that a
-    newer release migrated is left as it is.
+    newer release migrated is left as it is. It raises ``ReleaseBelowFloorError`` when the database's release floor is a
+    revision this release lacks.
 
     It is synchronous and bounded by the driver's connect timeout alone.
     """
@@ -120,6 +137,7 @@ def migrate(target: DatabaseTarget) -> None:
                     config = _alembic_config()
                     config.attributes["connection"] = connection
                     command.upgrade(config, "head")
+                _require_release_floor(connection)
             finally:
                 connection.rollback()
                 connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK_KEY})
@@ -130,7 +148,8 @@ def migrate(target: DatabaseTarget) -> None:
 
 class PostgresStore:
     """A store in the database the configuration names, with no connection until its first statement, which checks
-    the schema is at its head; a schema that is not ends the runner. A pooled connection is not checked before its use:
+    the schema is at its head and the database's release floor is one of this release's revisions; a database that fails
+    either check ends the runner. A pooled connection is not checked before its use:
     a stale one fails its statement, and the pool takes another for the next. ``engine_factory`` makes the engine; a
     test hands it a driver of its own.
     """
@@ -170,7 +189,8 @@ class PostgresStore:
             raise
 
     async def require_head(self) -> None:
-        """Raises ``SchemaNotAtHeadError`` when the schema is behind this release's head, or
+        """Raises ``SchemaNotAtHeadError`` when the schema is behind this release's head, its subclass
+        ``ReleaseBelowFloorError`` when the release floor is a revision this release lacks, or
         ``StoreUnavailableError`` or ``StoreDefectError`` with a code when it cannot tell now."""
         async with self._bounded_transaction():
             # Opening the transaction checks the schema; the check is the whole work.
@@ -182,6 +202,7 @@ class PostgresStore:
         current = await connection.run_sync(lambda each: MigrationContext.configure(each).get_current_revision())
         if current != _head() and not _newer_than_this_release(current):
             raise _not_at_head(current)
+        await connection.run_sync(_require_release_floor)
         self._schema_checked = True
 
     async def close(self) -> None:

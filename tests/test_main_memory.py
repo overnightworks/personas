@@ -28,6 +28,7 @@ from personas.failures import STORE_DEFECT_CODE, STORE_UNREACHABLE_CODE, StaleGe
 from personas.history_store import PostgresHistoryStore
 from personas.main import CONFIGURATION_ERROR_EXIT_CODE, STORE_ERROR_EXIT_CODE, main
 from personas.memory import PostgresLineStore
+from tests.support.configfiles import configured_for
 from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_sentence, an_act
 from tests.support.postgres import a_line_of_the_lines_table, kept_lines, legacy_lines, run_sql
@@ -186,12 +187,6 @@ def taken_over(target: DatabaseTarget, client_id: str) -> int:
             await store.close()
 
     return asyncio.run(take_over())
-
-
-def configured_for(files: Files, target: DatabaseTarget, monkeypatch: pytest.MonkeyPatch) -> None:
-    files.text += files.memory_table()
-    files.use_database(target)
-    monkeypatch.setenv(CONFIG_ENVIRONMENT_VARIABLE, str(files.write()[CONFIG_ENVIRONMENT_VARIABLE]))
 
 
 def printed_tables(output: str) -> tuple[list[list[str]], list[list[str]], list[list[str]]]:

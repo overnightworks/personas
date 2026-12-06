@@ -112,6 +112,13 @@ class Files:
         return {CONFIG_ENVIRONMENT_VARIABLE: str(self.config_path)}
 
 
+def configured_for(files: Files, target: DatabaseTarget, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Points the process's configuration at ``target`` with a memory table."""
+    files.text += files.memory_table()
+    files.use_database(target)
+    monkeypatch.setenv(CONFIG_ENVIRONMENT_VARIABLE, str(files.write()[CONFIG_ENVIRONMENT_VARIABLE]))
+
+
 def never_composed(config: Config, marker: ReadyMarker) -> NoReturn:
     raise AssertionError("a refused configuration started the runner")
 

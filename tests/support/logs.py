@@ -32,7 +32,18 @@ def formatted(records: list[logging.LogRecord]) -> str:
 def lines_of(records: list[logging.LogRecord], event: str | None = None) -> list[dict[str, object]]:
     """The runner's lines among ``records`` as their JSON holds them, only those of ``event`` when it is given."""
     lines = [{"event": record.getMessage(), **fields_of(record)} for record in records if record.name == "personas"]
-    return lines if event is None else [line for line in lines if line["event"] == event]
+    return lines if event is None else lines_named(lines, event)
+
+
+def lines_named(lines: list[dict[str, object]], event: str) -> list[dict[str, object]]:
+    """The lines of ``event`` among ``lines`` already read from the records."""
+    return [line for line in lines if line["event"] == event]
+
+
+def the_turn_ended_line(caplog) -> dict[str, object]:
+    """The one `turn.ended` line of the call."""
+    (ended,) = lines_of(caplog.get_records("call"), "turn.ended")
+    return ended
 
 
 def written_by_the_runner(written: io.StringIO) -> list[dict[str, object]]:

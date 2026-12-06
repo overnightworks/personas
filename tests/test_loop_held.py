@@ -15,7 +15,6 @@ from agents.member import CONTINUE_SPEAKING_TOOL
 from agents.member_outcomes import status_code
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode, Principal, person_fingerprint
-from mcp_types import ListToolsResult
 
 from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS
 from personas.entries import ActDone
@@ -27,7 +26,7 @@ from tests.support.app_driving import said_and_taken, seated_in_the_call, settle
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, failed_turn
 from tests.support.gateway import ERROR_MARK, Gateway, play, reads_and_loads_the_bounds_allow, say, words
-from tests.support.history import REMARK, TABLE, act_entry, answered, at_table, entries_at, unanswered, url_of
+from tests.support.history import REMARK, TABLE, act_entry, answered, entries_at, serving, unanswered, url_of
 from tests.support.hopin import CALL, LIST_TOOLS, PLAY_TOOL, READ, SAY_TOOL
 from tests.support.hopin_places import ISSUER
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG, lists_only, songmaker_url
@@ -40,6 +39,7 @@ from tests.support.wire import (
     cuts,
     hangs,
     hangs_once_entered,
+    lists_nothing,
     refuses_with_a_server_error,
 )
 
@@ -59,10 +59,6 @@ def played_act(runner, text: str, outcome=None):
     return act_entry(url_of(runner, 1), PLAY_TOOL, {"place": TABLE.id, "text": text}, outcome or answered("said"))
 
 
-async def lists_nothing(reply):
-    await reply.result(ListToolsResult(tools=[]))
-
-
 def bound_requests_to(runner, app_url: str, seconds: float) -> None:
     runner.config = replace(
         runner.config,
@@ -77,7 +73,7 @@ async def a_call_turn_claimed_before_the_table_that_waits(runner, other, *replie
     takes the call line, with the table's view in the history. The first round of the table turn is released last."""
     runner.gateway = Gateway(completion("done"), *replies, completion("done"), completion("done"))
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     waits(other, 1)
     await runner.gateway.until_requested(1)
@@ -362,7 +358,7 @@ async def test_an_app_that_parks_is_listed_by_no_turn_until_it_is_read_again_and
     await runner.gateway.until_requested(1)
 
     other.script(READ, answers_with(HTTPStatus.SERVICE_UNAVAILABLE))
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await sleeps.until_began(1)
     say_in_the_call(runner, f"{ADDRESSED} Again.")
     await runner.gateway.until_requested(2)
@@ -391,7 +387,7 @@ async def test_a_place_that_becomes_active_after_a_turn_was_admitted_serves_the_
     await other.until_standing_read()
     say_in_the_call(runner, ADDRESSED)
     await runner.gateway.until_requested(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await settled(other)
     running.set()
     await runner.gateway.until_requested(2)
@@ -419,7 +415,7 @@ async def test_a_place_that_is_left_after_a_turn_was_admitted_refuses_the_calls_
     """TURNS-145, TURNS-146."""
     runner.gateway = Gateway(tool_round(play(words(1)[0])), completion("done"))
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     await other.until_standing_read()
     await settled(other)
@@ -520,7 +516,7 @@ async def test_every_agents_turn_holds_the_tools_of_every_configured_app_whereve
     runner.gateway = Gateway(completion("done"))
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.app.stand(second_subject, active(PLACE_ID))
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
     await other.until_standing_read()
@@ -546,7 +542,7 @@ async def test_a_call_of_a_table_turn_held_by_a_line_in_the_call_is_followed_by_
         tool_round(play(card)), tool_round(play(jack), say(written)), completion("done"), completion("done")
     )
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     waits(other, 1)
     await runner.gateway.until_requested(1)
@@ -589,7 +585,7 @@ async def test_a_held_app_whose_loop_parks_after_the_turn_began_refuses_its_call
     say_in_the_call(runner, ADDRESSED)
     await runner.gateway.until_requested(1)
     other.refuse_with = HTTPStatus.FORBIDDEN
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await sleeps.until_began(1)
     running.set()
     await runner.gateway.until_requested(2)
@@ -631,7 +627,7 @@ async def test_a_sentence_before_a_call_to_a_held_app_is_spoken_and_his_line_for
 ):
     holding_sentence_ends(runner)
     spoken, played = "Okay, der Bube.", words(1)[0]
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await a_voice_call(runner, tool_round(play(played), content=spoken), completion("done"))
     say_in_the_call(runner, ADDRESSED)
     await runner.app.spoken_count(1)
@@ -653,7 +649,7 @@ async def test_a_sentence_before_a_call_to_a_held_app_is_spoken_and_his_line_for
 async def test_a_table_turn_of_a_speaking_agent_is_not_spoken_and_writes_in_his_call(runner, other):
     written, unspoken = words(2)
     runner.give_voice()
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     runner.gateway = Gateway(tool_round(say(written), content=unspoken), completion("done"))
     await restarted_in_the_call(runner)
     waits(other, 1)

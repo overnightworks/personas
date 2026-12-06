@@ -61,20 +61,11 @@ from tests.support.postgres import (
 from tests.support.standings import line, party
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
     from datetime import datetime
 
-    from personas.config import DatabaseTarget
     from personas.history_store import PostgresHistoryStore
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
-
-
-@pytest.fixture
-async def store(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
-    kept = PostgresLineStore(database)
-    yield kept
-    await kept.close()
 
 
 CALL_ROOM = PlaceRef(kind="call", id=PLACE_ID)

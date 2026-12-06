@@ -108,17 +108,6 @@ def test_only_a_realm_refusal_or_an_app_401_or_403_says_the_agent_is_not_granted
     assert is_not_granted(failure) is not_granted
 
 
-def test_a_json_rpc_code_is_logged_as_the_word_and_the_signed_number():
-    assert jsonrpc_code(INVALID_PARAMS) == "jsonrpc_-32602"
-
-
-def test_a_secret_shows_nothing_of_itself():
-    value = secrets.token_hex(8)
-    secret = Secret(value)
-
-    assert value not in repr(secret) + str(secret) + repr(Token(secret, 1.0))
-
-
 def test_a_token_is_renewed_before_a_stream_the_app_bounds_could_end_on_an_expired_one():
     assert RENEW_BEFORE_EXPIRY_SECONDS > LISTEN_BOUND_SECONDS
 

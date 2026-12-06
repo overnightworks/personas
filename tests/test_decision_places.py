@@ -58,7 +58,6 @@ def test_a_turn_is_invalid_once_its_place_is_not_active_in_the_standing(standing
     assert turn_invalid(PLACE, standings) is invalid
 
 
-A_TABLE = PlaceRef(kind="table", id="table-1")
 OTHER_PLACE = PlaceRef(kind="call", id="room-8")
 
 
@@ -77,16 +76,16 @@ OTHER_PLACE = PlaceRef(kind="call", id="room-8")
         ({PLACE: Reading(GENERATION, 4)}, (), {}),
         ({OTHER_PLACE: Reading(GENERATION, 2)}, (active("room-7"),), {PLACE: Restarted()}),
         ({}, (active("room-7", serves_view=True),), {PLACE: Restarted()}),
-        ({}, (active("table-1", "table", serves_view=True),), {A_TABLE: Restarted()}),
+        ({}, (active("table-1", "table", serves_view=True),), {TABLE: Restarted()}),
         (
-            {A_TABLE: Reading(GENERATION, 4)},
+            {TABLE: Reading(GENERATION, 4)},
             (active("table-1", "table", serves_view=True),),
-            {A_TABLE: Reading(GENERATION, 4)},
+            {TABLE: Reading(GENERATION, 4)},
         ),
-        ({A_TABLE: Joined()}, (active("table-1", "table", serves_view=True),), {A_TABLE: Joined()}),
-        ({}, (paused("table-1", "table", serves_view=True),), {A_TABLE: Paused()}),
-        ({A_TABLE: Reading(GENERATION, 4)}, (active("table-1", "table"),), {}),
-        ({A_TABLE: Reading(GENERATION, 4)}, (invited("table-1", "inv-3", kind="table", serves_view=True),), {}),
+        ({TABLE: Joined()}, (active("table-1", "table", serves_view=True),), {TABLE: Joined()}),
+        ({}, (paused("table-1", "table", serves_view=True),), {TABLE: Paused()}),
+        ({TABLE: Reading(GENERATION, 4)}, (active("table-1", "table"),), {}),
+        ({TABLE: Reading(GENERATION, 4)}, (invited("table-1", "inv-3", kind="table", serves_view=True),), {}),
     ],
     ids=[
         "an active place this process did not join starts as restarted",
@@ -113,9 +112,7 @@ def test_the_standing_decides_which_checkpoints_exist(checkpoints, standings, ex
     assert sync_checkpoints(checkpoints, standings, ()) == expected
 
 
-@pytest.mark.parametrize(
-    ("kind", "place"), [("call", PLACE), ("table", A_TABLE)], ids=["a call place", "a table place"]
-)
+@pytest.mark.parametrize(("kind", "place"), [("call", PLACE), ("table", TABLE)], ids=["a call place", "a table place"])
 def test_a_place_that_serves_a_view_again_after_an_active_read_without_one_starts_as_restarted(kind, place):
     before = (Standing(place=place, state=StandingState.ACTIVE),)
     now = (Standing(place=place, state=StandingState.ACTIVE, serves_view=True),)
@@ -126,8 +123,8 @@ def test_a_place_that_serves_a_view_again_after_an_active_read_without_one_start
 @pytest.mark.parametrize(
     ("place", "now", "before"),
     [
-        (A_TABLE, (active("table-1", "table"),), (invited("table-1", "inv-3", kind="table"),)),
-        (A_TABLE, (active("table-1", "table", serves_view=True),), (active("table-1", "table"),)),
+        (TABLE, (active("table-1", "table"),), (invited("table-1", "inv-3", kind="table"),)),
+        (TABLE, (active("table-1", "table", serves_view=True),), (active("table-1", "table"),)),
         (
             PLACE,
             (active("room-7", serves_view=True),),
@@ -145,7 +142,7 @@ def test_the_join_of_an_accepted_place_lasts_until_its_window_is_read_whatever_t
 
 
 def test_a_join_ends_with_a_pause_of_a_place_of_another_kind_that_serves_no_view():
-    assert sync_checkpoints({A_TABLE: Joined()}, (paused("table-1", "table"),), ()) == {}
+    assert sync_checkpoints({TABLE: Joined()}, (paused("table-1", "table"),), ()) == {}
 
 
 def test_a_place_of_another_kind_that_serves_no_view_gets_no_checkpoint():

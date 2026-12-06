@@ -23,7 +23,7 @@ from personas.speech import DropReason, Held
 from personas.turn_bound import TurnBound
 from personas.voice import Answering, Sender, Speaking, Voicing
 from tests.support.fakes import FakeClock
-from tests.support.standings import NO_PLACE
+from tests.support.standings import NO_PLACE, PLACE
 
 if TYPE_CHECKING:
     from agents.floor import HoldEnding
@@ -32,7 +32,6 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 APP = "https://app.test/mcp"
 AGENT = "mozart"
-PLACE = PlaceRef(kind="call", id="room-7")
 AT = AppPlace(APP, PLACE)
 BOUND_SECONDS = 30
 READ_AT = datetime(2026, 11, 14, 9, 0, tzinfo=UTC)

@@ -247,17 +247,13 @@ class FakeSession(BareSession):
 
 
 class FakeReadyMarker:
-    """Notes how often the marker was asked for; the marker itself is a file the real adapter owns."""
-
-    def __init__(self) -> None:
-        self.cleared = 0
-        self.announced = 0
+    """Stands for the ready marker; the marker itself is a file the real adapter owns."""
 
     def clear(self) -> None:
-        self.cleared += 1
+        """Nothing to remove."""
 
     def announce(self) -> None:
-        self.announced += 1
+        """Nothing to write."""
 
 
 class Report(NamedTuple):

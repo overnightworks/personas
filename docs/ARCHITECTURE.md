@@ -165,6 +165,7 @@ release path is in [the release runbook](runbooks/release.md).
 | `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, and every line no turn was told, each with its app, place and visit, and a line's or view's party records by `people` id, and a call's, a sentence's, a lookup's and a hold decision's `derived_from` (a list of `people` ids, or null; a skill read's and a tool load's is in his history's JSON only, since no row keeps them), and every `set_turn_state` stated for him with its arguments and the app's refusal or failure code (`turn_state`), every `continue_speaking` and `stop_speaking` sent for him with its hold, line, style and the app's answer or failure code (`hold_decision`) and every lookup of his with its text and the ids of the rows its result showed, or its refusal (`lookup`), which no history holds and no turn is told, with no ordinal, under his generation and its position among those his mind took, so one handed over again is kept once; `recall` finds by words in it what his history no longer holds | a sweep past `keep_days` once his history no longer holds it, which the sweep sees to first, or `memory erase` |
 | `people`, with `[memory]` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | `memory erase` |
 | `read_marks`, with `[memory]` | for each place he read, its visit and the highest line seq kept of it | a new visit replaces it; it stays across `memory erase` and the sweep |
+| `release_floor` | the one row that names the oldest schema revision a release may still run against | a migration that makes an older release unsafe raises it; nothing lowers it |
 
 The mind writes through on every change, under his generation, so a write from a pod that lost him is
 refused. A restart or a takeover loads his history and turns, and his next turn is told what the holder
@@ -237,6 +238,11 @@ holds is told once. It writes nothing and uses no index of its own.
 [the runbook](runbooks/erase-memory.md).
 `personas migrate` is the only code that changes the schema, and a release only adds to it while two
 releases run.
+A store reads the floor in its first statement, after the revision check, and a release whose migrations lack the
+floor's revision refuses with `ReleaseBelowFloorError` instead of running on a schema it cannot keep safe: the runner
+and each command that reads the store, `migrate` included, end with its exit code and a line naming the floor and the release's head. A rollback below
+the floor therefore fails at start, and the pods of the newer release keep serving. A release from before the floor
+existed cannot read it.
 
 **Trust.** The model as the code and `AGENTS.md` state it today. The operator and his configuration are
 trusted. Secrets enter only as files the configuration names, are held in `secret.Secret`, and reach no
