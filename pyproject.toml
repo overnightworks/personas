@@ -160,23 +160,26 @@ show_missing = true
 paths = ["src/personas", "scripts", "tests"]
 min_confidence = 60
 ignore_decorators = ["@pytest.fixture*", "@*validator*", "@_refusal*"]
-# Pydantic and TypedDict fields, the migrations' revision links, pytest's own hooks and the settings of uvicorn
-# objects are read by their libraries, not by a name in this code.
+# Vulture matches a name anywhere in the scanned tree, so a whitelist module's `_.name` would hide a dead name
+# exactly as `ignore_names` does; a name stays here only when no code change makes its read visible to vulture.
 ignore_names = [
+    # pydantic reads the model's settings and the fields of its models and enums.
     "model_config",
-    "down_revision",
-    "pytestmark",
-    "pytest_plugins",
-    "restored_logging",
-    "app_id",
     "LITELLM",
     "ca_file",
     "intro",
     "mode",
     "clips",
-    "timeout_graceful_shutdown",
+    # alembic reads the revision link of every migration.
+    "down_revision",
+    # pytest reads the module marks and the plugin list of a module, and a test may request a fixture for its effect.
+    "pytestmark",
+    "pytest_plugins",
+    "restored_logging",
+    # a log line's field, read by its name in a subscript.
+    "app_id",
+    # uvicorn's server reads the lifespan its loopback test assigns.
     "lifespan",
-    "should_exit",
 ]
 
 # --- Import Linter ---
