@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from enum import StrEnum
 from itertools import batched, chain
 from typing import TYPE_CHECKING, Final
 
@@ -48,10 +49,14 @@ if TYPE_CHECKING:
 
 _RENEWED_GENERATION: Final = AGENT_OWNER.c.generation + 1
 """An agent's next generation, which a takeover and an erase both set: every write under the one before is refused."""
-# The tables one statement of ``load`` reads.
-_ENTRY: Final = "entry"
-_TURN: Final = "turn"
-_RECORD: Final = "record"
+
+
+class _Source(StrEnum):
+    """The table one row of the statement of ``load`` comes from."""
+
+    ENTRY = "entry"
+    TURN = "turn"
+    RECORD = "record"
 
 
 @dataclass(frozen=True)
@@ -213,13 +218,13 @@ class PostgresHistoryStore(PostgresStore):
         record holds, so that its next entry never takes an ordinal the record holds."""
         # One statement reads the three tables in one snapshot: separate ones would let a write commit between them.
         stored = union_all(
-            select(literal(_ENTRY, Text).label("source"), HISTORY_ENTRIES.c.ordinal, HISTORY_ENTRIES.c.entry).where(
-                HISTORY_ENTRIES.c.client_id == client_id
-            ),
-            select(literal(_TURN, Text), ANSWERED_TURNS.c.ordinal, ANSWERED_TURNS.c.turn).where(
+            select(
+                literal(_Source.ENTRY, Text).label("source"), HISTORY_ENTRIES.c.ordinal, HISTORY_ENTRIES.c.entry
+            ).where(HISTORY_ENTRIES.c.client_id == client_id),
+            select(literal(_Source.TURN, Text), ANSWERED_TURNS.c.ordinal, ANSWERED_TURNS.c.turn).where(
                 ANSWERED_TURNS.c.client_id == client_id
             ),
-            select(literal(_RECORD, Text), func.max(KEPT_ENTRIES.c.ordinal), null().cast(Text)).where(
+            select(literal(_Source.RECORD, Text), func.max(KEPT_ENTRIES.c.ordinal), null().cast(Text)).where(
                 KEPT_ENTRIES.c.client_id == client_id
             ),
         ).subquery()
@@ -230,11 +235,10 @@ class PostgresHistoryStore(PostgresStore):
             # The fence leaves no writer of his but this pod after its takeover, so a second statement reads what the
             # first did.
             turns = (await connection.execute(kept_turns)).scalar_one_or_none()
-        entry_rows = [(ordinal, value) for source, ordinal, value in rows if source == _ENTRY]
-        turn_rows = [(ordinal, value) for source, ordinal, value in rows if source == _TURN]
-        record_end = max(
-            (ordinal + 1 for source, ordinal, _ in rows if source == _RECORD and ordinal is not None), default=0
-        )
+        entry_rows = [(ordinal, value) for source, ordinal, value in rows if source == _Source.ENTRY]
+        turn_rows = [(ordinal, value) for source, ordinal, value in rows if source == _Source.TURN]
+        (record_last,) = (ordinal for source, ordinal, _ in rows if source == _Source.RECORD)
+        record_end = 0 if record_last is None else record_last + 1
         try:
             return KeptHistory(
                 entry_rows[0][0] if entry_rows else record_end,
