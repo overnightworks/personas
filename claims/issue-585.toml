@@ -3,6 +3,6 @@ agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
 role = "builder"
 base = "bc06780cb68c9804db25c4732189d903b02c175e"
 branch = "claude/issue-585-the-fixed-front-unjoined-listening-apps"
-scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "docs/log.md", "docs/turns.md", "quality/baseline.toml", "src/personas/decision.py", "src/personas/held_tools.py", "src/personas/loop.py", "src/personas/mind.py", "src/personas/present.py", "src/personas/reporting.py", "src/personas/skill_reads.py", "src/personas/tool_lists.py", "src/personas/turning.py", "tests"]
+scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "docs/log.md", "docs/turns.md", "quality/baseline.toml", "src/personas/admission.py", "src/personas/decision.py", "src/personas/held_tools.py", "src/personas/loop.py", "src/personas/mind.py", "src/personas/present.py", "src/personas/reporting.py", "src/personas/skill_reads.py", "src/personas/tool_lists.py", "src/personas/turning.py", "tests"]
 opened_commit = "c412f2027c9bc22b3e2fe769ba2422ec80e3de63"
 whole_reason = "One front change: listing, loading and relaying an unjoined app move together with the docs that state them and the tests that pin them."
