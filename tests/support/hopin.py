@@ -54,7 +54,7 @@ from tests.support.hopin_voice import CONTINUE_DECLARATION, SPEAK_DECLARATION, S
 from tests.support.loopback import serving
 from tests.support.pictures import base64_of
 from tests.support.standings import GENERATION, NO_PLACE
-from tests.support.wire import ConnectionCut, Handler, Reply, Rpc
+from tests.support.wire import ConnectionCutError, Handler, Reply, Rpc
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterator
@@ -615,7 +615,7 @@ class FakeApp(AppVoice):
         elif self.scripted[key]:
             try:
                 await self.scripted[key].pop(0)(reply)
-            except ConnectionCut:
+            except ConnectionCutError:
                 self.log.add(f"{method} cut")
                 raise
         elif self.shelf is not None and (served := self.shelf.answers(reply.rpc)) is not None:
