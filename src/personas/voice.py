@@ -20,7 +20,7 @@ from agents.voice.reply import ReplyReader
 
 from personas.decision import AppPlace
 from personas.entries import NotDecided, SaidAloud
-from personas.failures import failure_code, known, task_is_being_cancelled
+from personas.failures import known, task_is_being_cancelled
 from personas.holds import (
     APP_FAILED_TEXT,
     CONTINUED_TEXT,
@@ -34,13 +34,13 @@ from personas.holds import (
 )
 from personas.outcomes import line_answer, sent_speech_outcome, speech_outcome
 from personas.present import told_answer, told_refusal
-from personas.reporting import Event, failure_event
+from personas.reporting import Event, report_failed
 from personas.speech import Answered, DropReason, answered_as, bound_reached, hold_ended_as
 from personas.task_record import (
-    RelayFailed,
     TaskRecord,
     ending_loud_when_cancelled,
     ending_with_recorded_defect,
+    relaying,
 )
 
 if TYPE_CHECKING:
@@ -309,7 +309,7 @@ class Answering:
             self._release(rest, derived_from)
             return ended_as
         if isinstance(answer, CallFailure):
-            self._report(failure_event(self._app), failure_code(answer), self._app, answer)
+            report_failed(self._report, self._app, answer)
         else:
             self._report(Event.SPEAK_REFUSED, answer.value)
             if isinstance(not_decided := hold_ended_as(ended_as, answer), NotDecided):
@@ -327,7 +327,7 @@ class Answering:
     async def _speak(
         self, text: str, hold_id: str, style: str | None, told_changes: int | None, *, keeps_queue: bool
     ) -> SpeakAnswer | SpeakRefusal | CallFailure:
-        try:
+        with relaying():
             return await self._sessions.ask_elsewhere(
                 self._app,
                 lambda session: session.speak(
@@ -335,8 +335,6 @@ class Answering:
                 ),
                 self._record,
             )
-        except Exception as error:
-            raise RelayFailed(error) from None
 
 
 class Speaking:

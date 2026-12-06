@@ -18,7 +18,7 @@ from logline import StepTimer
 
 from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, turn_call_bound
 from personas.entries import ActDone, LookupMade, LookupRefusal, OwnMessage, Room, TurnTold, WentOn
-from personas.failures import failure_code, leaves_of, raise_if_cancelled, task_is_being_cancelled
+from personas.failures import leaves_of, raise_if_cancelled, task_is_being_cancelled
 from personas.held_tools import Calls, HeldTools, HoldBack, ToolLoads, TurnOffer
 from personas.holds import (
     APP_FAILED_TEXT,
@@ -62,7 +62,7 @@ from personas.recall import (
     search_text,
     text_refused_text,
 )
-from personas.reporting import LOG, LoopReport, TurnTally, agent_app_fields, failure_event, stepping
+from personas.reporting import LOG, LoopReport, Step, TurnTally, agent_app_fields, report_failed, stepping
 from personas.sizing import Sizing
 from personas.skill_reads import SkillReads
 from personas.speech import Telling
@@ -72,6 +72,7 @@ from personas.task_record import (
     ending_with_recorded_defect,
     failure_held_by,
     failures_leaving_with,
+    relaying,
 )
 from personas.tool_lists import Listed, ToolLists
 from personas.turn_bound import TurnBound
@@ -283,7 +284,7 @@ class Turning:
         async with self._listing_beside(session, admitted, record) as listing:
             await gate()
             with stepping(
-                StepTimer("turn_setup.ended", LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
+                StepTimer(Step.TURN_SETUP, LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
             ) as hand_off:
                 lists = await listing
                 turn = TurnTold(
@@ -557,10 +558,8 @@ class Turning:
         search = line_search(
             self._agent.client_id, self._app.mcp_url, place, admitted.history, text, lookup.result_bytes
         )
-        try:
+        with relaying():
             found = await self._remembering.search(memory, search)
-        except Exception as error:
-            raise RelayFailed(error) from None
         if found is None:
             return self._lookup_refused(
                 place, LookupRefusal.STORE_UNAVAILABLE, STORE_DID_NOT_ANSWER_TEXT, derived_from, text
@@ -735,7 +734,7 @@ class Turning:
         answer = await _sent(hold, asking())
         if isinstance(answer, CallFailure):
             calls.close()
-            self._report(failure_event(app), failure_code(answer), app, answer)
+            report_failed(self._report, app, answer)
             return told_refusal(APP_FAILED_TEXT)
         return answer
 
@@ -787,8 +786,5 @@ class Turning:
 async def _sent[Answer](hold: HoldBack, sending: Awaitable[Answer]) -> Answer:
     """What a call on its way to its app answers while the hold knows it is sent; a failure of it ends the turn as the
     loop's own."""
-    try:
-        with hold.sending():
-            return await sending
-    except Exception as error:
-        raise RelayFailed(error) from None
+    with relaying(), hold.sending():
+        return await sending

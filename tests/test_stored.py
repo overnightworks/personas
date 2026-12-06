@@ -36,8 +36,14 @@ from personas.entries import (
 )
 from personas.speech import Sentence, SpeechRecord
 from personas.stored import (
+    ARGUMENTS_PATH,
     KIND_OF_ENTRY,
     KIND_OF_UNTOLD,
+    OUTCOME_TEXT_PATH,
+    SEQ_PATH,
+    TEXT_PATH,
+    TOOL_PATH,
+    VIEW_STATE_PATH,
     entry_from_stored,
     record_rows,
     stored_entry,
@@ -64,6 +70,27 @@ from tests.support.history import (
     said,
 )
 from tests.support.standings import line, party, window_of
+
+
+@pytest.mark.parametrize(
+    ("entry", "path"),
+    [
+        (said(1, "spoken"), TEXT_PATH),
+        (a_sentence(), TEXT_PATH),
+        (a_view_taken_in(None), VIEW_STATE_PATH),
+        (an_act(), TOOL_PATH),
+        (an_act(), ARGUMENTS_PATH),
+        (an_act(outcome=Answered("seen", is_error=False)), OUTCOME_TEXT_PATH),
+        (said(1, "spoken"), SEQ_PATH),
+    ],
+    ids=["line text", "sentence text", "view state", "tool", "arguments", "outcome text", "line seq"],
+)
+def test_a_path_a_lookup_reads_names_a_field_the_stored_form_of_its_kind_writes(entry, path) -> None:
+    stored = stored_entry(entry)
+    for key in path:
+        assert isinstance(stored, dict)
+        assert key in stored
+        stored = stored[key]
 
 
 @pytest.mark.parametrize(

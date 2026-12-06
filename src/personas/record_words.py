@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
+from functools import reduce
 from typing import TYPE_CHECKING, Final
 
 from sqlalchemy import Text, case, func, literal, literal_column
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 
 from personas.entries import ActDone, KeptLine, SaidAloud, ViewSeen
-from personas.stored import KIND_OF_ENTRY
+from personas.stored import (
+    ARGUMENTS_PATH,
+    KIND_OF_ENTRY,
+    OUTCOME_TEXT_PATH,
+    TEXT_PATH,
+    TOOL_PATH,
+    VIEW_STATE_PATH,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy import ColumnElement
@@ -35,6 +43,11 @@ def _values_of(document: ColumnElement[object]) -> ColumnElement[object]:
     )
 
 
+def at_path(entry: ColumnElement[object], path: tuple[str, ...]) -> ColumnElement[object]:
+    """The value of the row's JSON at ``path``, one subscript per key."""
+    return reduce(lambda document, key: document[key], path, entry)
+
+
 def entry_words(kind: ColumnElement[str], entry: ColumnElement[object]) -> ColumnElement[object]:
     """The words of a record row, each in its kind's own text: a line's and a sentence's text, a view's state values,
     and a call's tool name, its arguments' values and its result's text. Never a key, a kind, an app or a place.
@@ -42,13 +55,13 @@ def entry_words(kind: ColumnElement[str], entry: ColumnElement[object]) -> Colum
     ``entry`` is the row's JSON column, whose subscripts are the JSON paths of the stored entries.
     """
     call = (
-        _words_of(entry["tool"].astext)
-        .op("||")(_values_of(entry["arguments"]))
-        .op("||")(_words_of(entry["outcome"]["text"].astext))
+        _words_of(at_path(entry, TOOL_PATH).astext)
+        .op("||")(_values_of(at_path(entry, ARGUMENTS_PATH)))
+        .op("||")(_words_of(at_path(entry, OUTCOME_TEXT_PATH).astext))
     )
     return case(
-        (kind.in_(_TEXT_KINDS), _words_of(entry["text"].astext)),
-        (kind == _VIEW_KIND, _values_of(entry["view"]["state"])),
+        (kind.in_(_TEXT_KINDS), _words_of(at_path(entry, TEXT_PATH).astext)),
+        (kind == _VIEW_KIND, _values_of(at_path(entry, VIEW_STATE_PATH))),
         (kind == _CALL_KIND, call),
         else_=_words_of(literal("")),
     )
