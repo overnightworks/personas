@@ -1,0 +1,8 @@
+claim_id = "53014aac08844cd49f1fb6ba5da0e3bf"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "0bb61003e5856d7dfcc64c1d119aca222b32b995"
+branch = "claude/issue-572-the-loop-s-renewal-and-cut-state-is-deci"
+scope = ["src/personas/decision.py", "src/personas/loop.py", "tests"]
+opened_commit = "209eba144190c70f26cf3901d9531bffc2bb4499"
+whole_reason = "Two pure deciders move from the loop into decision.py; their table tests go in a new module under tests."
