@@ -38,6 +38,7 @@ from personas.entries import (
     Visit,
     WentOn,
     entry_size,
+    entry_time,
     held_part,
     is_told,
     newest_that_fit,
@@ -52,6 +53,7 @@ from personas.entries import (
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
+    from datetime import datetime
 
     from agents.member import PartialSpeech, PlaceRef
     from agents.tools import ToolImage, ToolOutcome
@@ -107,6 +109,18 @@ def _stays_told(turn: TurnTold, left_out: int) -> bool:
     return turn.through > left_out
 
 
+def _without_prefix(present: Present, entries: tuple[Entry, ...], heard: int, cut: int) -> Present:
+    """The present whose history holds ``entries``, the entries of the present's history and any appended, from the
+    ordinal ``cut`` on, and whose turns are those with a message left to tell."""
+    history = present.history
+    told = tuple(each for each in present.told if _stays_told(each, cut))
+    return Present(
+        History(entries[cut - history.left_out :], cut, heard),
+        told,
+        present.told_left_out + len(present.told) - len(told),
+    )
+
+
 def appended_by(held: Collection[Entry], new: Iterable[Entry]) -> tuple[Entry, ...]:
     """The entries of ``new`` that taking them appends to the entries ``held``: a view revision they hold, or an earlier
     entry of ``new`` holds, adds nothing and an act is always added."""
@@ -129,10 +143,26 @@ def taken_into(present: Present, new: Iterable[Entry], history_bytes: int, keep_
     grown = History(entries, present.history.left_out, heard)
     if sum(map(entry_size, entries)) <= history_bytes:
         return Present(grown, present.told, present.told_left_out)
-    cut = _step_cut(grown, (each.through for each in present.told), keep_bytes)
-    history = History(entries[cut - grown.left_out :], cut, heard)
-    told = tuple(each for each in present.told if _stays_told(each, cut))
-    return Present(history, told, present.told_left_out + len(present.told) - len(told))
+    return _without_prefix(
+        present, entries, heard, _step_cut(grown, (each.through for each in present.told), keep_bytes)
+    )
+
+
+def aged_out(present: Present, cutoff: datetime | None) -> Present:
+    """The present without the entries that aged: the prefix of the history before its first entry first read, seen or
+    done at or after ``cutoff``, rounded up to the end of the answered message that holds the newest of them, or cut
+    inside the message still in flight; an entry behind a newer one stays until the prefix before it has aged. It is
+    the same present when nothing ages, or when there is no cutoff."""
+    history = present.history
+    if cutoff is None:
+        return present
+    aged = next((n for n, each in enumerate(history.entries) if entry_time(each) >= cutoff), len(history.entries))
+    if not aged:
+        return present
+    first_kept = history.left_out + aged
+    ends = (each.through for each in present.told if first_kept <= each.through <= history.taken)
+    cut = min(ends, default=first_kept)
+    return _without_prefix(present, history.entries, history.heard, cut)
 
 
 def answered_into(present: Present, turn: TurnTold) -> Present:

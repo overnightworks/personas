@@ -503,10 +503,10 @@ class History:
     """Every line one agent took in, every view revision he read, every call relayed for him and every sentence sent to
     a ``speak`` for him since the runner started, in the order they came, within the bound of the history.
 
-    ``left_out`` counts the entries that ever left it by the bound and ``heard`` the lines not his own that were ever
-    appended. ``entries`` are the entries ever appended with the ordinals ``left_out`` up to ``taken - 1``, without a
-    gap: ``taken_into`` is the only writer, appends only at the newest end and removes only a prefix. A change that
-    removes entries from elsewhere gives each entry its ordinal first.
+    ``left_out`` counts the entries that ever left it by the bound or by age and ``heard`` the lines not his own that
+    were ever appended. ``entries`` are the entries ever appended with the ordinals ``left_out`` up to ``taken - 1``,
+    without a gap: ``taken_into`` and ``aged_out`` are the only writers, the first appends only at the newest end and
+    both remove only a prefix. A change that removes entries from elsewhere gives each entry its ordinal first.
     """
 
     entries: tuple[Entry, ...] = field(repr=False)
