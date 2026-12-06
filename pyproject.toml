@@ -163,13 +163,8 @@ ignore_decorators = ["@pytest.fixture*", "@*validator*", "@_refusal*"]
 # Vulture matches a name anywhere in the scanned tree, so a whitelist module's `_.name` would hide a dead name
 # exactly as `ignore_names` does; a name stays here only when no code change makes its read visible to vulture.
 ignore_names = [
-    # pydantic reads the model's settings and the fields of its models and enums.
+    # pydantic reads the settings of a model.
     "model_config",
-    "LITELLM",
-    "ca_file",
-    "intro",
-    "mode",
-    "clips",
     # alembic reads the revision link of every migration.
     "down_revision",
     # pytest reads the module marks and the plugin list of a module.
