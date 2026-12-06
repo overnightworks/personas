@@ -172,9 +172,10 @@ ignore_names = [
     "clips",
     # alembic reads the revision link of every migration.
     "down_revision",
-    # pytest reads the module marks and the plugin list of a module, and a test may request a fixture for its effect.
+    # pytest reads the module marks and the plugin list of a module.
     "pytestmark",
     "pytest_plugins",
+    # a fixture requests it for its effect (a test uses the usefixtures mark), which usefixtures cannot do.
     "restored_logging",
     # a log line's field, read by its name in a subscript.
     "app_id",
