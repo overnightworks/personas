@@ -660,8 +660,9 @@ class AgentLoop:
                 self._mind.cut_for_spoken()
             case Cut.PLAIN:
                 self._mind.cut()
-            case Cut.NONE:
-                pass
+            case remaining:
+                # pyright narrows `remaining` to the one cut left, so a new cut fails the type check here.
+                _: Literal[Cut.NONE] = remaining
         self._mind.release()
 
     def _report_pause(self, seconds: float, code: str) -> None:
