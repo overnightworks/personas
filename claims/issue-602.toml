@@ -1,8 +1,0 @@
-claim_id = "fa06484ab2494cb8a2488c54498b6337"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "aafa6917d11d8bdd433f3dbd9d6fbd1981fb136c"
-branch = "claude/issue-602-vulture-names-placed"
-scope = ["pyproject.toml", "quality", "scripts", "tests", "tests/support"]
-opened_commit = "866b797ad0672fd3d3524f3835016090ca90e74b"
-whole_reason = "The whitelist's place is the builder's choice among the check's configuration, scripts and the test support."
