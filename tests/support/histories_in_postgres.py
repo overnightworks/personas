@@ -10,7 +10,7 @@ from tests.support.ownership import KeptHistories
 
 if TYPE_CHECKING:
     from personas.entries import HistoryDelta, KeptTurns
-    from personas.memory import PostgresHistoryStore
+    from personas.history_store import PostgresHistoryStore
 
 
 @dataclass

@@ -204,6 +204,9 @@ forbidden_modules = [
     "personas.app_session",
     "personas.tokens",
     "personas.memory",
+    "personas.database",
+    "personas.history_store",
+    "personas.record_columns",
     "personas.tables",
     "personas.people",
     "personas.locks",
@@ -241,7 +244,18 @@ id = "stores-own-the-stored-rows"
 name = "only the stores import the stored rows"
 type = "protected"
 protected_modules = ["personas.stored"]
-allowed_importers = ["personas.memory", "personas.record_words"]
+allowed_importers = [
+    "personas.memory",
+    "personas.history_store",
+    "personas.record_columns",
+    "personas.record_words",
+]
+
+[[tool.importlinter.contracts]]
+id = "stores-stand-on-one-base"
+name = "the stores share their base and the erase alone reaches the history store"
+type = "layers"
+layers = ["personas.memory", "personas.history_store", "personas.record_columns | personas.database"]
 
 [[tool.importlinter.contracts]]
 id = "gate-owns-the-gateway-backend"

@@ -19,8 +19,8 @@ from sqlalchemy import column, create_engine, select, table, text, update
 from sqlalchemy.engine import make_url
 
 from personas.config import DatabaseTarget
+from personas.database import MIGRATIONS_DIRECTORY, migrate
 from personas.entries import NO_TURNS_KEPT, KeptTurns
-from personas.memory import MIGRATIONS_DIRECTORY, migrate
 from personas.secret import Secret
 from personas.stored import turns_from_stored
 
