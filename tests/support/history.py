@@ -31,7 +31,7 @@ from personas.entries import (
 from personas.present import EMPTY_PRESENT, Present, taken_into
 from personas.recall import Hit, lookup_result
 from tests.support.logs import lines_of
-from tests.support.standings import active, invited
+from tests.support.standings import invited
 
 TABLE = PlaceRef(kind="table", id="table-1")
 OTHER_TABLE = PlaceRef(kind="table", id="table-2")
@@ -97,7 +97,7 @@ def url_of(runner, number: int) -> str:
 
 
 def at_table():
-    return active(TABLE.id, TABLE.kind, serves_view=True)
+    return serving()
 
 
 def entry(
