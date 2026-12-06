@@ -260,13 +260,7 @@ class AgentLoop:
 
     def _sender_at(self, turns: asyncio.TaskGroup, session: MemberSession, place: PlaceRef) -> None:
         if place not in self._senders:
-            args = (
-                session,
-                self._app.mcp_url,
-                place,
-                self._boundaries.clock,
-                self._renew_token,
-            )
+            args = (session, self._app.mcp_url, place, self._boundaries.clock, self._renew_token)
             sender = Sender(*args, self._report, self._report_dropped, self._mind)
             self._senders[place] = turns.create_task(sender.run())
 
