@@ -33,7 +33,7 @@ from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
 from tests.support.gateway import Gateway, says
-from tests.support.history import APP, LATER, TABLE, a_sentence
+from tests.support.history import APP, LATER, TABLE, a_sentence, a_skill_read
 from tests.support.logs import formatted, lines_of
 from tests.support.postgres import (
     a_line_of_the_lines_table,
@@ -370,7 +370,7 @@ async def test_a_pod_that_loads_a_history_swept_inside_an_answered_message_tells
 async def test_a_history_written_without_a_record_keeps_the_entries_inside_the_period_of_an_aged_message_for_the_record(
     runner, store, histories, database
 ):
-    """TURNS-150: only the entries whose record rows exist leave with the aged ones."""
+    """CONFIG-34, TURNS-150."""
     now = runner.clock.wall()
     generation = await recorded_days_ago(
         histories, now, OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 3), recorded=False
@@ -393,6 +393,59 @@ async def test_a_history_written_without_a_record_keeps_the_entries_inside_the_p
     await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
 
     assert ordinals_of_the_record(database) == [2, 3]
+
+
+async def test_a_skill_read_inside_the_period_stays_when_no_answered_turn_ends_with_the_aged_entry_before_it(
+    runner, store, histories
+):
+    """CONFIG-34, TURNS-150."""
+    now = runner.clock.wall()
+    young = now - timedelta(days=YOUNG_DAYS)
+    entries = (a_sentence(text="aged", at=now - timedelta(days=OLD_DAYS)), a_skill_read(at=young), a_sentence(at=young))
+    generation = await histories.take_over(AGENT)
+    await histories.write(AGENT, generation, HistoryDelta(0, entries, 0, (), 0), NO_TURNS_KEPT)
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    kept = await histories.load(AGENT)
+    assert (kept.first, kept.entries) == (1, entries[1:])
+
+
+@pytest.mark.parametrize(
+    ("days_ago", "told_through"),
+    [
+        ((OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS), (2, 4)),
+        ((OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS), (1, 3)),
+        ((OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS), ()),
+        ((OLD_DAYS, OLD_DAYS), (2,)),
+    ],
+    ids=[
+        "the cut falls on the end of an answered message",
+        "the cut falls inside an answered message",
+        "the cut falls inside the message in flight",
+        "every entry aged",
+    ],
+)
+async def test_a_history_swept_and_loaded_tells_the_messages_the_pod_that_aged_it_out_tells(
+    runner, store, histories, days_ago, told_through
+):
+    """CONFIG-34, TURNS-15, TURNS-150."""
+    now = runner.clock.wall()
+    await recorded_days_ago(histories, now, *days_ago, told_through=told_through)
+    aged = aged_out(present_of(await histories.load(AGENT)), swept_before(now, KEEP_DAYS))
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    swept = await histories.load(AGENT)
+
+    current = an_answered_turn(len(days_ago))
+    # The first message states whether older entries were dropped, which a store with no entry left cannot know.
+    assert (swept.entries, told("Mozart", present_of(swept), current, {}).messages[1:]) == (
+        aged.history.entries,
+        told("Mozart", aged, current, {}).messages[1:],
+    )
 
 
 async def test_an_older_entry_behind_one_inside_the_period_leaves_no_hole_and_stays_until_its_prefix_ages(

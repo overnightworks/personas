@@ -309,9 +309,10 @@ async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int
         HISTORY_ENTRIES.c.entry.cast(JSONB)[STORED_KIND_KEY].astext.not_in(UNRECORDED_KINDS),
     )
     ends = (await connection.execute(end)).scalar_one()
+    if ends is None:
+        return ordinal
     first_unrecorded = (await connection.execute(unrecorded)).scalar_one()
-    bounds = [bound for bound in (ends, first_unrecorded) if bound is not None]
-    return min(bounds, default=ordinal)
+    return ends if first_unrecorded is None else min(ends, first_unrecorded)
 
 
 async def history_aged(connection: AsyncConnection, first_read_before: datetime) -> tuple[int, int]:
