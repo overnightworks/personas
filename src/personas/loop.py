@@ -63,6 +63,7 @@ from personas.decision import (
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines, view_taken
 from personas.failures import failure_code, failure_reason, known, leaves_of, raise_if_cancelled
+from personas.recall import swept_before
 from personas.remembering import Recollection, Remembering
 from personas.reporting import (
     LOG,
@@ -495,6 +496,9 @@ class AgentLoop:
             self._wake_when_pause_over(turns, now)
             return
         at, due = claim
+        wall = self._boundaries.clock.wall()
+        if self._boundaries.memory is not None:
+            self._mind.aged_out(swept_before(wall, self._boundaries.memory.keep_days))
         claimed = self._mind.changes()
         occasion = due.occasion
         if isinstance(occasion, Waiting):
@@ -506,9 +510,7 @@ class AgentLoop:
         went_on = self._mind.went_on_to_tell(at)
         if aloud:
             self._sender_at(turns, session, at.place)
-        admitted = Admitted(
-            facts, at.place, occasion, self._mind.present, self._boundaries.clock.wall(), aloud, apps, held, went_on
-        )
+        admitted = Admitted(facts, at.place, occasion, self._mind.present, wall, aloud, apps, held, went_on)
         self._start_turn(turns, session, setup, at.place, admitted, due, claimed)
 
     def _wake_when_pause_over(self, turns: asyncio.TaskGroup, now: float) -> None:

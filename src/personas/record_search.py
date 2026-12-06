@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Numeric, and_, exists, func, or_, select
+from sqlalchemy import Numeric, and_, exists, func, or_, select, true
 from sqlalchemy import cast as sql_cast
 
 from personas.record_words import LINE_KIND, entry_seq, entry_words
@@ -42,7 +42,7 @@ def _held_as_told_line() -> ColumnElement[bool]:
 def recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Select[int, object]:
     """The id and JSON of the record's entries in the search's room that hold the words, newest first: those below the
     search's ordinal and the lines no turn was told that were first read before its time, unless a told row holds
-    the line."""
+    the line, and none older than the time the search names."""
     before_his_history = or_(
         KEPT_ENTRIES.c.ordinal < search.first_ordinal,
         and_(
@@ -52,6 +52,7 @@ def recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Selec
             ~_held_as_told_line(),
         ),
     )
+    not_swept = KEPT_ENTRIES.c.at >= search.not_older_than if search.not_older_than is not None else true()
     return (
         select(KEPT_ENTRIES.c.id, KEPT_ENTRIES.c.entry)
         .where(
@@ -60,6 +61,7 @@ def recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Selec
             KEPT_ENTRIES.c.place_kind == without_nul(search.place.kind),
             KEPT_ENTRIES.c.place_id == without_nul(search.place.id),
             before_his_history,
+            not_swept,
             or_(func.numnode(words) == 0, entry_words(KEPT_ENTRIES.c.kind, KEPT_ENTRIES.c.entry).bool_op("@@")(words)),
         )
         .order_by(KEPT_ENTRIES.c.at.desc(), KEPT_ENTRIES.c.ordinal.desc().nulls_last(), KEPT_ENTRIES.c.id.desc())

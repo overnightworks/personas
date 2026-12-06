@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Final, cast
 from pydantic import TypeAdapter
 
 from personas.entries import (
+    ROUND_ENTRIES,
     UNSTAMPED,
     ActDone,
     Entry,
@@ -56,6 +57,8 @@ _ENTRY_KINDS: Final = (
 _STORED_ENTRIES: Final = {kind: TypeAdapter(of_kind) for kind, of_kind in _ENTRY_KINDS}
 KIND_OF_ENTRY: Final = {of_kind: kind for kind, of_kind in _ENTRY_KINDS}
 """The stored kind of each type of entry."""
+UNRECORDED_KINDS: Final = tuple(KIND_OF_ENTRY[of_kind] for of_kind in ROUND_ENTRIES)
+"""The stored kinds of the entries that take an ordinal but no row of the record."""
 _ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
 _ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
 _UNTOLD_KINDS: Final = (

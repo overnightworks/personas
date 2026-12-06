@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import secrets
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 
 import pytest
@@ -114,6 +114,56 @@ def test_recording_drops_exactly_the_entries_a_taken_write_held_and_keeps_those_
     mind.recorded(first + len(held))
 
     assert mind.unrecorded() == (2, (three,))
+
+
+ONE_DAY_ON = READ_AT + timedelta(days=1)
+
+
+def fresh(seq: int) -> KeptLine:
+    return replace(said(CALL, seq, f"fresh {seq}"), first_read_at=READ_AT + timedelta(days=2))
+
+
+def test_the_age_cut_drops_the_aged_entries_from_his_history_and_from_what_waits_to_be_recorded_and_is_a_change():
+    mind = a_recording_mind()
+    mind.take((said(CALL, 1, "old"), said(CALL, 2, "older"), fresh(3)))
+    changes = mind.changes()
+
+    mind.aged_out(ONE_DAY_ON)
+
+    assert (mind.history.left_out, mind.history.entries, mind.unrecorded()) == (2, (fresh(3),), (2, (fresh(3),)))
+    assert mind.changes() == changes + 1
+
+
+def test_the_age_cut_of_a_history_with_nothing_aged_is_no_change():
+    mind = a_recording_mind()
+    mind.take((fresh(1),))
+    changes = mind.changes()
+
+    mind.aged_out(ONE_DAY_ON)
+    mind.aged_out(None)
+
+    assert (mind.history.left_out, mind.changes()) == (0, changes)
+
+
+def test_a_write_that_kept_entries_before_the_age_cut_moved_the_start_of_what_waits_leaves_what_waits_as_it_is():
+    mind = a_recording_mind()
+    mind.take((said(CALL, 1, "old"), said(CALL, 2, "older"), fresh(3)))
+    first, held = mind.unrecorded()
+    mind.aged_out(ONE_DAY_ON)
+
+    mind.recorded(first + len(held) - 1)
+
+    assert mind.unrecorded() == (2, (fresh(3),))
+
+
+def test_the_age_cut_keeps_waiting_for_the_record_the_entries_inside_the_period_of_an_aged_message():
+    mind = a_recording_mind()
+    mind.take((said(CALL, 1, "old"), said(CALL, 2, "older"), fresh(3), fresh(4)))
+    mind.answered(replace(A_TURN, through=3))
+
+    mind.aged_out(ONE_DAY_ON)
+
+    assert (mind.history.left_out, mind.unrecorded()) == (3, (2, (fresh(3), fresh(4))))
 
 
 def test_a_history_read_earlier_does_not_change_when_more_lines_are_taken():

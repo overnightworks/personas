@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import secrets
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
@@ -265,6 +267,25 @@ async def test_a_lookup_asks_for_the_turns_own_room_whatever_arguments_the_model
     assert search.text == "some words"
     assert search.first_read_before == runner.clock.wall()
     assert search.first_ordinal == 0
+
+
+@pytest.mark.parametrize(
+    ("keep_days", "oldest_found"),
+    [(2.0, timedelta(days=2)), (math.inf, None)],
+    ids=["a finite keep period", "an infinite one"],
+)
+async def test_a_lookup_asks_for_no_row_older_than_the_keep_period_before_the_turns_admission(
+    runner, keep_days, oldest_found
+):
+    """TURNS-17."""
+    store = ScriptedStore()
+    await looking_in_the_call(
+        runner, store, tool_round(recalling("some words")), completion("done"), keep_days=keep_days
+    )
+    await runner.gateway.until_requested(2)
+
+    (search,) = store.searches
+    assert search.not_older_than == (None if oldest_found is None else runner.clock.wall() - oldest_found)
 
 
 async def test_a_lookup_gives_the_model_its_scope_and_the_lines_found_in_the_historys_form_newest_first(runner):

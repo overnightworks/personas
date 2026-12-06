@@ -37,7 +37,15 @@ from personas.due import (
 )
 from personas.entries import Reading, SkillRead, ToolsLoaded
 from personas.failures import known
-from personas.present import EMPTY_PRESENT, answered_into, appended_by, round_call_id, taken_into
+from personas.present import (
+    EMPTY_PRESENT,
+    aged_out,
+    answered_into,
+    appended_by,
+    first_in_period,
+    round_call_id,
+    taken_into,
+)
 from personas.speech import (
     NO_SPEECH,
     Answered,
@@ -150,11 +158,28 @@ class Mind:
         entry his loaded history holds until a write keeps it, and none when he keeps no record."""
         return self._unrecorded_first, self._unrecorded
 
+    def aged_out(self, cutoff: datetime | None) -> None:
+        """The entries that aged before ``cutoff`` leave his history, and what waits to be recorded of them, so a write
+        never keeps a row the sweep deleted; an entry inside the period waits whatever message it shares with an aged
+        one, and nothing ages without a cutoff."""
+        if cutoff is None:
+            return
+        aged = aged_out(self._present, cutoff)
+        if aged.history.left_out == self._present.history.left_out:
+            return
+        self._unrecorded_through(first_in_period(self._present.history, cutoff))
+        self._present = aged
+        self._change()
+
     def recorded(self, through: int) -> None:
         """The record keeps every entry before the ordinal ``through`` now."""
+        self._unrecorded_through(through)
+
+    def _unrecorded_through(self, through: int) -> None:
+        """No entry before the ordinal ``through`` waits to be recorded; one that no longer waits stays gone."""
         if self._keeping_record:
-            self._unrecorded = self._unrecorded[through - self._unrecorded_first :]
-            self._unrecorded_first = through
+            self._unrecorded = self._unrecorded[max(through - self._unrecorded_first, 0) :]
+            self._unrecorded_first = max(through, self._unrecorded_first)
 
     def decided(self, decision: UntoldEntry) -> None:
         """He made a decision no turn is told: it waits for the record to keep it, and no history ever holds it. Without

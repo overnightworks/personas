@@ -37,15 +37,17 @@ class LineStore(Protocol):
 
 @dataclass(frozen=True)
 class Recollection:
-    """What a configuration with a memory gives a loop: the store and the bounds of a turn's lookup in it."""
+    """What a configuration with a memory gives a loop: the store, the bounds of a turn's lookup in it and the days it
+    keeps what it holds, which bound his history and his lookups as they bound the sweep."""
 
     store: LineStore
     lookup: LookupBounds
+    keep_days: float
 
     @classmethod
     def of(cls, store: LineStore, target: MemoryTarget) -> Recollection:
-        """The store under the lookup bounds of the configuration's memory table."""
-        return cls(store, LookupBounds(target.lookup_calls, target.lookup_bytes))
+        """The store under the lookup bounds and the keep period of the configuration's memory table."""
+        return cls(store, LookupBounds(target.lookup_calls, target.lookup_bytes), target.keep_days)
 
 
 class Remembering:

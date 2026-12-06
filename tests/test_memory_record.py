@@ -187,6 +187,19 @@ async def test_every_word_must_match_in_one_entry_and_no_word_gives_every_entry_
     assert await entries_found(store, a_search("red dog fox")) == ()
 
 
+async def test_a_search_finds_no_row_older_than_the_time_it_names_held_by_ordinal_or_as_a_line_no_turn_was_told(
+    store, histories
+):
+    """TURNS-17."""
+    await recorded(histories, a_sentence_of("red old", hours=1), a_sentence_of("red young", hours=50))
+    visit = a_visit("unheld")
+    await store.keep(a_read_in(visit, line(1, "red unheld old"), hours_after_start=2))
+    await store.keep(a_read_in(visit, line(1, "red unheld old"), line(2, "red unheld young"), hours_after_start=52))
+    search = a_search("red", first_read_before=WALL_START + timedelta(days=10), not_older_than=hours_in(24))
+
+    assert texts_found(await entries_found(store, search)) == ["red unheld young", "red young"]
+
+
 async def test_a_search_gives_only_the_entries_below_the_ordinal_his_history_begins_at_whatever_their_time(
     store, histories
 ):

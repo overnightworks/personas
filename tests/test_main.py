@@ -399,7 +399,7 @@ class SweepEndedBySigterm:
     async def erase_before(self, first_read_before) -> Swept:
         if self._in_a_sweep:
             await self._terminated()
-        return Swept(0, 0)
+        return Swept(0, 0, 0, 0)
 
     def now(self) -> float:
         return self.time.now()
