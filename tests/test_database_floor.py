@@ -3,15 +3,13 @@ floor its release lacks."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from personas.config import CONFIG_ENVIRONMENT_VARIABLE
 from personas.failures import ReleaseBelowFloorError
 from personas.history_store import PostgresHistoryStore
 from personas.main import STORE_ERROR_EXIT_CODE, main
+from tests.support.configfiles import configured_for
 from tests.support.postgres import (
     migrated_to,
     release_floor_of,
@@ -22,9 +20,6 @@ from tests.support.postgres import (
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
-if TYPE_CHECKING:
-    from personas.config import DatabaseTarget
-    from tests.support.configfiles import Files
 
 RUNNER: tuple[str, ...] = ()
 COMMANDS = {
@@ -34,16 +29,14 @@ COMMANDS = {
 }
 
 
-def configured_for(files: Files, target: DatabaseTarget, monkeypatch: pytest.MonkeyPatch) -> None:
-    files.text += files.memory_table()
-    files.use_database(target)
-    monkeypatch.setenv(CONFIG_ENVIRONMENT_VARIABLE, str(files.write()[CONFIG_ENVIRONMENT_VARIABLE]))
-
-
-@pytest.mark.parametrize("only_row", ["true", "false"], ids=["the same key", "the other key"])
+@pytest.mark.parametrize("only_row", [True, False], ids=["the same key", "the other key"])
 def test_the_release_floor_admits_no_second_row(database, only_row):
     with pytest.raises(IntegrityError):
-        run_sql(database, f"INSERT INTO release_floor (only_row, revision) VALUES ({only_row}, 'second')")
+        run_sql(
+            database,
+            "INSERT INTO release_floor (only_row, revision) VALUES (:only_row, 'second')",
+            {"only_row": only_row},
+        )
 
     assert release_floor_of(database)
 
