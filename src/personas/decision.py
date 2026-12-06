@@ -475,6 +475,16 @@ def renewal_after_turn(renewal: Renewal, *, cancelled: bool, error: BaseExceptio
     return Renewal(after_401, pending)
 
 
+def renewal_after_renew_reaction(renewal: Renewal) -> Renewal:
+    """The loop renews its token for a 401: a second one is no longer renewed."""
+    return replace(renewal, after_401=True)
+
+
+def renewal_after_suspension() -> Renewal:
+    """A suspension forgets every renewal."""
+    return Renewal()
+
+
 class Cut(StrEnum):
     """How the loop cuts the running claim of an ended turn."""
 
