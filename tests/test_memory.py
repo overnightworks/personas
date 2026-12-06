@@ -496,7 +496,7 @@ async def test_every_line_first_read_before_the_time_is_erased_of_every_agent_wh
 
     erased = await store.erase_before(cutoff)
 
-    assert erased == Swept(lines=0, entries=2)
+    assert erased == Swept(lines=0, entries=2, history=0, turns=0)
     assert kept_lines(database, "text") == [("Younger",), ("Exactly at the time",)]
 
 

@@ -199,16 +199,7 @@ class PostgresHistoryStore(PostgresStore):
             await connection.execute(
                 insert(ANSWERED_TURNS).values(_turn_rows(client_id, delta)).on_conflict_do_nothing()
             )
-        await connection.execute(
-            delete(HISTORY_ENTRIES).where(
-                HISTORY_ENTRIES.c.client_id == client_id, HISTORY_ENTRIES.c.ordinal < delta.left_out
-            )
-        )
-        await connection.execute(
-            delete(ANSWERED_TURNS).where(
-                ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through <= delta.left_out
-            )
-        )
+        await history_left(connection, client_id, delta.left_out)
 
     async def load(self, client_id: str) -> KeptHistory:
         """The agent's history and turns as one committed write left them; a stored value that is no entry, answered
@@ -285,6 +276,37 @@ class PostgresHistoryStore(PostgresStore):
         async with self._bounded_transaction() as connection:
             rows = (await connection.execute(statement)).all()
         return tuple(KeptRecord(*row) for row in rows)
+
+
+async def history_left(connection: AsyncConnection, client_id: str, before: int) -> tuple[int, int]:
+    """Deletes the agent's history entries before the ordinal ``before`` and the answered turns whose message ends at or
+    before it, and returns how many of each."""
+    entries = await connection.execute(
+        delete(HISTORY_ENTRIES).where(HISTORY_ENTRIES.c.client_id == client_id, HISTORY_ENTRIES.c.ordinal < before)
+    )
+    turns = await connection.execute(
+        delete(ANSWERED_TURNS).where(ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through <= before)
+    )
+    return entries.rowcount, turns.rowcount
+
+
+async def history_aged(connection: AsyncConnection, first_read_before: datetime) -> tuple[int, int]:
+    """Deletes from each agent's history the prefix of entries that ends before the first one first read, seen or done
+    at or after the time, with the answered turns it ended, and returns how many entries and turns left.
+
+    The prefix is cut by ordinal, never by ``at`` alone, so an entry out of time order behind a newer one stays and the
+    ordinals that stay have no gap; an agent whose every entry is older loses all of them.
+    """
+    first_ordinal = func.min(HISTORY_ENTRIES.c.ordinal)
+    first_inside = func.min(HISTORY_ENTRIES.c.ordinal).filter(HISTORY_ENTRIES.c.at >= first_read_before)
+    cut = func.coalesce(first_inside, func.max(HISTORY_ENTRIES.c.ordinal) + 1)
+    cuts = (
+        await connection.execute(
+            select(HISTORY_ENTRIES.c.client_id, cut).group_by(HISTORY_ENTRIES.c.client_id).having(cut > first_ordinal)
+        )
+    ).all()
+    left = [await history_left(connection, client_id, before) for client_id, before in cuts]
+    return sum(entries for entries, _ in left), sum(turns for _, turns in left)
 
 
 def renewed(owners: ColumnElement[bool]) -> Update:

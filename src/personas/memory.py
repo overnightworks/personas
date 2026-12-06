@@ -23,7 +23,7 @@ from sqlalchemy.dialects.postgresql import insert
 from personas.database import PostgresStore
 from personas.entries import ReadMark, Visit, WindowRead, lines_past
 from personas.failures import STORE_DEFECT_CODE, StoreDefect
-from personas.history_store import renewed, turns_carried
+from personas.history_store import history_aged, renewed, turns_carried
 from personas.people import people_deleted, people_ids
 from personas.recall import Hit
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
@@ -219,9 +219,10 @@ class PostgresLineStore(PostgresStore):
         )
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
-        """Deletes, in one transaction, every row of the lines table first read before the time, which only a release
-        before the fold still writes, and every entry of the record that entered before it and whose client and
-        ordinal his history holds no entry for, and returns how many of each."""
+        """Deletes, in one transaction, the prefix of each agent's history that was first read before the time with the
+        answered turns it ended, every row of the lines table first read before the time, which only a release before
+        the fold still writes, and every entry of the record that entered before it and whose client and ordinal his
+        history holds no entry for, and returns how many of each."""
         held_by_history = exists().where(
             HISTORY_ENTRIES.c.client_id == KEPT_ENTRIES.c.client_id,
             HISTORY_ENTRIES.c.ordinal == KEPT_ENTRIES.c.ordinal,
@@ -229,7 +230,11 @@ class PostgresLineStore(PostgresStore):
         lines = delete(LINES).where(LINES.c.first_read_at < first_read_before)
         entries = delete(KEPT_ENTRIES).where(KEPT_ENTRIES.c.at < first_read_before, ~held_by_history)
         async with self._bounded_transaction() as connection:
-            return Swept((await connection.execute(lines)).rowcount, (await connection.execute(entries)).rowcount)
+            # The history goes first, so that the record's entries it held are no longer held when they are deleted.
+            history, turns = await history_aged(connection, first_read_before)
+            return Swept(
+                (await connection.execute(lines)).rowcount, (await connection.execute(entries)).rowcount, history, turns
+            )
 
 
 class PostgresMemory(PostgresStore):

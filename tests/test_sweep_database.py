@@ -363,13 +363,14 @@ async def test_a_history_whose_every_entry_aged_is_swept_empty_and_takes_the_nex
     runner.start()
     await clock.until_waiting(1)
     swept_empty = await histories.load(AGENT)
+    record_left = ordinals_of_the_record(database)
 
     entry = a_sentence(text="afterwards", at=now)
     await histories.write(
         AGENT, generation, HistoryDelta(2, (entry,), 1, (), 0, kept_first=2, kept=(entry,)), NO_TURNS_KEPT
     )
 
-    assert (swept_empty.entries, swept_empty.told, ordinals_of_the_record(database)) == ((), (), [])
+    assert (swept_empty.entries, swept_empty.told, record_left) == ((), (), [])
     resumed = await histories.load(AGENT)
     assert (resumed.first, texts_of(resumed)) == (2, ["afterwards"])
 
