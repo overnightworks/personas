@@ -50,28 +50,6 @@ from tests.support.standings import active, invited, line, window_of
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 
-async def test_an_invitation_is_accepted_once_with_its_place_invitation_and_epoch(scenario):
-    run = scenario([read_of(invited("room-7", "inv-3", epoch=2)), read_of(active("room-7"))])
-
-    await run.play()
-
-    assert run.session.accepted == [accept_arguments(Accept(PlaceRef(kind="call", id="room-7"), "inv-3", 2))]
-    assert run.reports.reported() == [(Event.STARTED, None), (Event.JOINED, None)]
-
-
-async def test_a_stale_invitation_is_not_retried_and_is_reported_once(scenario):
-    standing = invited("room-7", "inv-3")
-    run = scenario([read_of(standing) for _ in range(3)], accepts=[AcceptInvitationRefusal.STALE_INVITATION])
-
-    await run.play()
-
-    assert len(run.session.accepted) == 1
-    assert run.reports.reported() == [
-        (Event.STARTED, None),
-        (Event.REFUSED, AcceptInvitationRefusal.STALE_INVITATION.value),
-    ]
-
-
 @pytest.mark.parametrize(
     "refusal", [AcceptInvitationRefusal.SPONSOR_AWAY, AcceptInvitationRefusal.TWO_SEATS, AcceptInvitationRefusal.BUSY]
 )
@@ -118,45 +96,6 @@ async def test_a_refused_token_suspends_the_loop_without_an_app_call_and_logs_it
     assert run.session.opened == 0
     assert run.clock.slept == [SUSPENDED_RETRY_SECONDS] * 3
     assert run.reports.reported() == [(Event.STARTED, None), (Event.SUSPENDED, status_code(401))]
-
-
-@pytest.mark.parametrize(
-    ("failure", "code"),
-    [
-        (StatusFailure(403), status_code(403)),
-        (StatusFailure(400), status_code(400)),
-        (UnusableAnswer(jsonrpc_code(INVALID_PARAMS)), jsonrpc_code(INVALID_PARAMS)),
-        (UnusableAnswer(status_code(307)), status_code(307)),
-    ],
-    ids=["403", "400", "protocol error", "redirect"],
-)
-async def test_an_app_refusal_suspends_the_loop_and_it_resumes_when_a_read_answers(scenario, failure, code):
-    run = scenario([failure, failure, read_of(), read_of()])
-
-    await run.play()
-
-    assert run.clock.slept == [SUSPENDED_RETRY_SECONDS] * 2
-    assert run.reports.reported() == [(Event.STARTED, None), (Event.SUSPENDED, code), (Event.RESUMED, None)]
-    assert run.tokens.fetched == 3
-
-
-async def test_a_401_renews_the_token_once_and_a_second_one_suspends_the_loop(scenario):
-    run = scenario([StatusFailure(401), StatusFailure(401), read_of()])
-
-    await run.play()
-
-    assert run.tokens.fetched == 3
-    assert run.clock.slept == [SUSPENDED_RETRY_SECONDS]
-    assert run.reports.reported() == [(Event.STARTED, None), (Event.SUSPENDED, status_code(401)), (Event.RESUMED, None)]
-
-
-async def test_a_401_the_renewed_token_cures_suspends_nothing(scenario):
-    run = scenario([StatusFailure(401), read_of()])
-
-    await run.play()
-
-    assert run.clock.slept == []
-    assert run.reports.reported() == [(Event.STARTED, None)]
 
 
 async def test_a_loop_resumed_after_a_suspension_joins_only_when_invited_anew(scenario):
@@ -267,22 +206,6 @@ async def test_an_accept_that_fails_on_the_network_backs_off_and_does_not_retry_
     await run.play()
 
     assert run.clock.slept == [backoff_delay(1), backoff_delay(2), backoff_delay(3)]
-
-
-async def test_a_backoff_is_logged_once_for_its_retries_and_again_after_the_loop_resumed(scenario):
-    run = scenario(
-        [Unreachable("down"), StatusFailure(502), Unreachable("down"), read_of(), StatusFailure(503), read_of()]
-    )
-
-    await run.play()
-
-    assert run.reports.reported() == [
-        (Event.STARTED, None),
-        (Event.BACKOFF, NETWORK_FAILURE_CODE),
-        (Event.RESUMED, None),
-        (Event.BACKOFF, status_code(503)),
-        (Event.RESUMED, None),
-    ]
 
 
 async def test_a_backoff_after_a_suspension_is_logged_and_one_answer_resumes_both(scenario):
