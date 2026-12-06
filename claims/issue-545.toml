@@ -3,6 +3,6 @@ agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
 role = "builder"
 base = "1f1e1dde7a5749b537af9b7215983e25dc837f5b"
 branch = "claude/issue-545-the-keep-period-bounds-every-row-plan-v3"
-scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "docs/log.md", "docs/turns.md", "src/personas/entries.py", "src/personas/history_store.py", "src/personas/loop.py", "src/personas/memory.py", "src/personas/mind.py", "src/personas/present.py", "src/personas/recall.py", "src/personas/record_search.py", "src/personas/remembering.py", "src/personas/reporting.py", "src/personas/runner.py", "src/personas/sweep.py", "src/personas/turning.py", "tests"]
+scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "docs/log.md", "docs/turns.md", "src/personas/config.py", "src/personas/entries.py", "src/personas/history_store.py", "src/personas/loop.py", "src/personas/memory.py", "src/personas/mind.py", "src/personas/present.py", "src/personas/recall.py", "src/personas/record_search.py", "src/personas/remembering.py", "src/personas/reporting.py", "src/personas/runner.py", "src/personas/stored.py", "src/personas/sweep.py", "src/personas/turning.py", "tests"]
 opened_commit = "62bc4ad2972a61b060d13a193574b6ccff244fd2"
 whole_reason = "One age bound joins the one history cut and the one sweep; the stores, the event and the docs that state the period move together."
