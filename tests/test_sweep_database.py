@@ -14,7 +14,13 @@ from agents.member import PlaceRef
 
 from personas.config import MemoryTarget
 from personas.entries import NO_TURNS_KEPT, HistoryDelta, WindowRead
-from personas.failures import STORE_TIMEOUT_CODE, STORE_UNREACHABLE_CODE, StoreDefect, StoreUnavailable, leaves_of
+from personas.failures import (
+    STORE_TIMEOUT_CODE,
+    STORE_UNREACHABLE_CODE,
+    StoreDefectError,
+    StoreUnavailableError,
+    leaves_of,
+)
 from personas.memory import PostgresLineStore
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -62,7 +68,7 @@ class UnreachableUntilMended(PostgresLineStore):
 
     async def erase_before(self, first_read_before) -> Swept:
         if not self.mended:
-            raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+            raise StoreUnavailableError(STORE_UNREACHABLE_CODE)
         return await super().erase_before(first_read_before)
 
 
@@ -195,7 +201,7 @@ async def test_a_database_error_at_a_sweep_that_is_no_outage_ends_the_runner_wit
 
     ended = await ended_by(runner.task)
 
-    assert [type(leaf) for leaf in leaves_of(ended)] == [StoreDefect]
+    assert [type(leaf) for leaf in leaves_of(ended)] == [StoreDefectError]
     assert database.password.reveal() not in "".join(traceback.format_exception(ended))
 
 

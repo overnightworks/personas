@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from personas.entries import KeptHistory, KeptLine
-from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailable
+from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailableError
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -25,7 +25,7 @@ class HistoriesDownOnce(KeptHistories):
     async def write(self, client_id, generation, delta, turns) -> None:
         if not self.failed and delta is not None and (delta.entries or delta.untold):
             self.failed = True
-            raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+            raise StoreUnavailableError(STORE_UNREACHABLE_CODE)
         await super().write(client_id, generation, delta, turns)
 
 

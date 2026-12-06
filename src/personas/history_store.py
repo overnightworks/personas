@@ -17,7 +17,7 @@ from personas.failures import (
     STORE_DEFECT_CODE,
     OrdinalReusedError,
     StaleGenerationError,
-    StoreDefect,
+    StoreDefectError,
 )
 from personas.people import people_ids
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
@@ -212,7 +212,7 @@ class PostgresHistoryStore(PostgresStore):
 
     async def load(self, client_id: str) -> KeptHistory:
         """The agent's history and turns as one committed write left them; a stored value that is no entry, answered
-        turn or kept turns is a ``StoreDefect``."""
+        turn or kept turns is a ``StoreDefectError``."""
         # One statement reads both tables in one snapshot: two would let a write commit between them.
         stored = union_all(
             select(literal(False).label("is_turn"), HISTORY_ENTRIES.c.ordinal, HISTORY_ENTRIES.c.entry).where(
@@ -240,7 +240,7 @@ class PostgresHistoryStore(PostgresStore):
                 NO_TURNS_KEPT if turns is None else turns_from_stored(json.loads(turns)),
             )
         except ValueError:
-            raise StoreDefect(STORE_DEFECT_CODE) from None
+            raise StoreDefectError(STORE_DEFECT_CODE) from None
 
     async def kept_histories(self, client_id: str | None) -> tuple[KeptAgentHistory, ...]:
         """Every agent's history, or that of one agent, ordered by agent; no entry's content."""

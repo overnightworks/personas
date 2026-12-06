@@ -18,8 +18,8 @@ from personas.failures import (
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
     StaleGenerationError,
-    StoreDefect,
-    StoreUnavailable,
+    StoreDefectError,
+    StoreUnavailableError,
 )
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
@@ -237,7 +237,7 @@ class DownStore:
     """A store that keeps nothing and cannot be read."""
 
     async def keep(self, read) -> None:
-        raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+        raise StoreUnavailableError(STORE_UNREACHABLE_CODE)
 
 
 @pytest.mark.parametrize(
@@ -276,7 +276,7 @@ class HistoriesDownForTheRemark(KeptHistories):
         holds_the_remark = any(isinstance(each, KeptLine) and each.text == REMARK for each in entries)
         if holds_the_remark and self.refusals_left:
             self.refusals_left -= 1
-            raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+            raise StoreUnavailableError(STORE_UNREACHABLE_CODE)
         await super().write(client_id, generation, delta, turns)
 
 
@@ -326,7 +326,7 @@ class HistoriesFailingOnTheStop(HistoriesHungOnTheRemark):
     """Histories whose first write that holds the remark hangs until it is cancelled, and whose every write after it
     fails with ``failure``, or hangs too without one: a store that does not answer while the pod stops."""
 
-    failure: Exception | None = field(default_factory=lambda: StoreUnavailable(STORE_TIMEOUT_CODE))
+    failure: Exception | None = field(default_factory=lambda: StoreUnavailableError(STORE_TIMEOUT_CODE))
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
         if self.hung.is_set():
@@ -339,8 +339,8 @@ class HistoriesFailingOnTheStop(HistoriesHungOnTheRemark):
 @pytest.mark.parametrize(
     ("failure", "codes"),
     [
-        (StoreUnavailable(STORE_TIMEOUT_CODE), [STORE_TIMEOUT_CODE]),
-        (StoreDefect(STORE_DEFECT_CODE), [STORE_DEFECT_CODE]),
+        (StoreUnavailableError(STORE_TIMEOUT_CODE), [STORE_TIMEOUT_CODE]),
+        (StoreDefectError(STORE_DEFECT_CODE), [STORE_DEFECT_CODE]),
         (None, [STORE_TIMEOUT_CODE]),
         (StaleGenerationError(), []),
     ],

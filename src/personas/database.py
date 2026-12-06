@@ -25,8 +25,8 @@ from personas.failures import (
     STORE_UNREACHABLE_CODE,
     ReleaseBelowFloorError,
     SchemaNotAtHeadError,
-    StoreDefect,
-    StoreUnavailable,
+    StoreDefectError,
+    StoreUnavailableError,
     task_is_being_cancelled,
 )
 
@@ -106,9 +106,9 @@ def _as_store_failure() -> Generator[None]:
         yield
     except (OperationalError, InterfaceError) as error:
         conflict = isinstance(error.orig, (DeadlockDetected, SerializationFailure))
-        raise StoreUnavailable(STORE_CONFLICT_CODE if conflict else STORE_UNREACHABLE_CODE) from None
+        raise StoreUnavailableError(STORE_CONFLICT_CODE if conflict else STORE_UNREACHABLE_CODE) from None
     except SQLAlchemyError:
-        raise StoreDefect(STORE_DEFECT_CODE) from None
+        raise StoreDefectError(STORE_DEFECT_CODE) from None
 
 
 def migrate(target: DatabaseTarget) -> None:
@@ -157,7 +157,8 @@ class PostgresStore:
 
     @asynccontextmanager
     async def _bounded_transaction(self) -> AsyncGenerator[AsyncConnection]:
-        """A transaction on a schema at its head, whose failure leaves as ``StoreUnavailable`` or ``StoreDefect``.
+        """A transaction on a schema at its head, whose failure leaves as ``StoreUnavailableError`` or
+        ``StoreDefectError``.
 
         ``write_seconds`` bounds taking a connection, connecting and the statement against a store that answers. A
         connection that goes dark in the middle of the statement is given up only after the driver's own cancel
@@ -170,8 +171,8 @@ class PostgresStore:
                         await self._require_head(connection)
                         yield connection
         except TimeoutError:
-            raise StoreUnavailable(STORE_TIMEOUT_CODE) from None
-        except StoreUnavailable:
+            raise StoreUnavailableError(STORE_TIMEOUT_CODE) from None
+        except StoreUnavailableError:
             # The driver answers a cancellation with its own cancel request and raises a break of the connection
             # during that wait instead of the cancellation; the time bound has taken back its own request by now.
             # A defect is no break of the connection: it leaves as itself, so that the turn records it.
@@ -181,8 +182,8 @@ class PostgresStore:
 
     async def require_head(self) -> None:
         """Raises ``SchemaNotAtHeadError`` when the schema is behind this release's head, its subclass
-        ``ReleaseBelowFloorError`` when the release floor is a revision this release lacks, or ``StoreUnavailable`` or
-        ``StoreDefect`` with a code when it cannot tell now."""
+        ``ReleaseBelowFloorError`` when the release floor is a revision this release lacks, or
+        ``StoreUnavailableError`` or ``StoreDefectError`` with a code when it cannot tell now."""
         async with self._bounded_transaction():
             # Opening the transaction checks the schema; the check is the whole work.
             pass

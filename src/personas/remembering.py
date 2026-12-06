@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
-from personas.failures import StoreUnavailable
+from personas.failures import StoreUnavailableError
 from personas.recall import LookupBounds
 from personas.reporting import StoreOutage
 
@@ -26,12 +26,12 @@ class LineStore(Protocol):
 
     async def keep(self, read: WindowRead) -> None:
         """Keeps the lines above the place's read-through mark that the read did not take into his history, with who
-        was there; raises ``StoreUnavailable`` when it cannot now."""
+        was there; raises ``StoreUnavailableError`` when it cannot now."""
         ...
 
     async def search(self, search: EntrySearch) -> tuple[Hit, ...]:
-        """The entries the search asks for, each with the id of its row, newest first; raises ``StoreUnavailable`` when
-        it cannot answer now."""
+        """The entries the search asks for, each with the id of its row, newest first; raises
+        ``StoreUnavailableError`` when it cannot answer now."""
         ...
 
 
@@ -78,7 +78,7 @@ class Remembering:
         read = replace(read, taken=read.taken | self._not_kept.get(visit, frozenset()))
         try:
             await self.memory.store.keep(read)
-        except StoreUnavailable as unavailable:
+        except StoreUnavailableError as unavailable:
             self._not_kept[visit] = read.taken
             self._outage.failed(unavailable.code)
         else:
@@ -93,7 +93,7 @@ class Remembering:
         """
         try:
             found = await memory.store.search(search)
-        except StoreUnavailable as unavailable:
+        except StoreUnavailableError as unavailable:
             self._outage.failed(unavailable.code)
             return None
         self._outage.answered()
