@@ -108,8 +108,8 @@ Decided by the head.
 Ruled by the operator.
 
 - CONFIG-33: Its presence keeps every line the agents read and every entry their history takes in the record,
-  sweeps both, ages out their history and gives every turn the lookup `recall`; removing it stops all four, and what
-  the record holds stays until `memory erase`.
+  sweeps both, ages out their history and gives every turn the lookup `recall`; removing it stops all four, and the
+  record stays until `memory erase`.
 
 What then happens to lines kept before is in [the architecture](ARCHITECTURE.md),
 Persistence.
