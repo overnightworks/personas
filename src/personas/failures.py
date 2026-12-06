@@ -90,6 +90,11 @@ class SchemaNotAtHeadError(Exception):
     """The database is not at the newest migration; the message names the field and the revisions, no secret."""
 
 
+class ReleaseBelowFloorError(SchemaNotAtHeadError):
+    """The database's release floor is a revision this release's migrations lack: running here could damage what a
+    newer release keeps; the message names the floor and this release's head, no secret."""
+
+
 def leaves_of(error: BaseException) -> Iterator[BaseException]:
     """The errors an exception group holds, however deep; any other error is its own leaf."""
     if isinstance(error, BaseExceptionGroup):

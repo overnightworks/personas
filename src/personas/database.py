@@ -23,6 +23,7 @@ from personas.failures import (
     STORE_DEFECT_CODE,
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
+    ReleaseBelowFloorError,
     SchemaNotAtHeadError,
     StoreDefect,
     StoreUnavailable,
@@ -74,18 +75,26 @@ def _head() -> str | None:
     return ScriptDirectory.from_config(_alembic_config()).get_current_head()
 
 
-def _newer_than_this_release(current: str | None) -> bool:
-    """Whether a newer release migrated the database: its revision is none of this release's scripts.
+def _newer_than_this_release(revision: str | None) -> bool:
+    """Whether a newer release made the revision, the database's or its release floor: it is none of this release's
+    scripts.
 
     Releases that run side by side change the schema only by adding to it, so the older one still works on it.
     """
     known = {each.revision for each in ScriptDirectory.from_config(_alembic_config()).walk_revisions()}
-    return current is not None and current not in known
+    return revision is not None and revision not in known
 
 
 def _not_at_head(current: str | None) -> SchemaNotAtHeadError:
     return SchemaNotAtHeadError(
         f"memory: the database is at revision {current or 'none'} but personas needs {_head()}; run personas migrate"
+    )
+
+
+def _below_floor(floor: str) -> ReleaseBelowFloorError:
+    return ReleaseBelowFloorError(
+        f"memory: the database's release floor is revision {floor} but this release's head is {_head()}; run a"
+        " release that has it"
     )
 
 
@@ -169,7 +178,8 @@ class PostgresStore:
             raise
 
     async def require_head(self) -> None:
-        """Raises ``SchemaNotAtHeadError`` when the schema is behind this release's head, or ``StoreUnavailable`` or
+        """Raises ``SchemaNotAtHeadError`` when the schema is behind this release's head, its subclass
+        ``ReleaseBelowFloorError`` when the release floor is a revision this release lacks, or ``StoreUnavailable`` or
         ``StoreDefect`` with a code when it cannot tell now."""
         async with self._bounded_transaction():
             # Opening the transaction checks the schema; the check is the whole work.
@@ -181,6 +191,9 @@ class PostgresStore:
         current = await connection.run_sync(lambda each: MigrationContext.configure(each).get_current_revision())
         if current != _head() and not _newer_than_this_release(current):
             raise _not_at_head(current)
+        floor = (await connection.execute(text("SELECT revision FROM release_floor"))).scalar_one()
+        if _newer_than_this_release(floor):
+            raise _below_floor(floor)
         self._schema_checked = True
 
     async def close(self) -> None:
