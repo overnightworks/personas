@@ -25,11 +25,11 @@ from personas.entries import (
     held_part,
     told_stop,
 )
-from personas.failures import failure_code, task_is_being_cancelled
+from personas.failures import task_is_being_cancelled
 from personas.model_gate import RoundBounds
 from personas.outcomes import hold_answer, unanswered_by
 from personas.present import AnswerTool, ToolAnswer, told, told_answer, told_refusal, words_over_him
-from personas.reporting import Event, failure_event
+from personas.reporting import Event, report_failed
 from personas.speech import (
     DropReason,
     Held,
@@ -39,7 +39,7 @@ from personas.speech import (
     hold_tellable,
     untold_words,
 )
-from personas.task_record import RelayFailed
+from personas.task_record import RelayFailed, relaying
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Generator
@@ -582,12 +582,10 @@ class HoldDeciding:
         self, record: TaskRecord, ask: Callable[[MemberSession], Awaitable[Answer]]
     ) -> Answer | CallFailure:
         """The app's answer in a session of its own, or the failure of the call, which is reported."""
-        try:
+        with relaying():
             answer = await self._sessions.ask_elsewhere(self._app, ask, record)
-        except Exception as error:
-            raise RelayFailed(error) from None
         if isinstance(answer, CallFailure):
-            self._report(failure_event(self._app), failure_code(answer), self._app, answer)
+            report_failed(self._report, self._app, answer)
         return answer
 
     async def end_hold(

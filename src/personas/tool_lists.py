@@ -16,7 +16,7 @@ from logline import StepTimer
 from personas.app_session import read_skills
 from personas.decision import is_not_granted
 from personas.failures import CallTimedOut, failure_code, within_call_time
-from personas.reporting import LOG, Event, agent_app_fields, failure_event, stepping
+from personas.reporting import LOG, Event, agent_app_fields, report_failed, stepping
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from personas.config import AgentCredentials, AppTarget
     from personas.mind import Mind
     from personas.present import AppSkill
+    from personas.reporting import LoopReport
     from personas.task_record import TaskRecord
     from personas.turn_sessions import TurnSessions
 
@@ -60,7 +61,7 @@ class ToolLists:
         mind: Mind,
         clock: Clock,
         renew_token: Callable[[], Awaitable[None]],
-        report: Callable[[Event, str | None, AppTarget | None, CallFailure | None], None],
+        report: LoopReport,
     ) -> None:
         self._agent = agent
         self._app = app
@@ -103,7 +104,7 @@ class ToolLists:
                 if self._mind.refused(app.mcp_url, self._clock.now()):
                     self._report(Event.SUSPENDED, failure_code(declared), app, declared)
             else:
-                self._report(failure_event(app), failure_code(declared), app, declared)
+                report_failed(self._report, app, declared)
             return NOT_LISTED
         if not app.listens and self._mind.granted(app.mcp_url):
             self._report(Event.RESUMED, None, app, None)
