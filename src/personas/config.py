@@ -1,42 +1,38 @@
 """The operator's configuration: one TOML file named by ``PERSONAS_CONFIG``.
 
-The file holds the realm's token endpoint, the ready file's path, the apps (an MCP URL and its scope) and the agents
-(a client id and the path of the file holding its client secret, and optionally the ``figure`` table, a ``url`` and
-a ``sha256``, that every accept of the agent carries, the ``room`` table of the same fields, the agent's own room, which
-every accept carries beside its figure, and the ``voice`` table, which turns the agent's spoken turns on
-and may name, in ``names``, an ordered list of the speech service's voices that every accept of the agent carries
-as it stands, first choice first). Which apps an agent may reach
-is the realm's group membership, never this file, and what an agent may do in an app is the app's, through the tools
-it offers and the role in the token. An app that sets ``max_tool_calls`` binds every tool it offers to its agents'
-turns, that many calls to it in one turn, and then the model gateway and each agent's persona file are required.
-An app with ``listens = false`` serves tools only: it starts no turn, and its tools reach the turns of the apps
-that listen. Every turn lists the tools of an app that listens, and a call reaches it only while the agent holds
-an active place there (TURNS-117, TURNS-145, TURNS-149). ``call_seconds`` bounds each request a turn of another app
-makes to an app, and the tool list and turn state
-requests of a turn at an app's own places. A tool name two apps offer goes to
-the first app in this file, and the runner's own names, ``speak``, the voice's tool, and ``recall``, the lookup, which
-every turn holds while ``[memory]`` is set, are never taken from an app.
-The top-level ``history_bytes`` bounds the history each agent keeps in memory of the lines he took in, the views he
-read and the calls relayed for him at any of his apps and tells every turn; past it the oldest messages leave in one
-step until what stays fits ``history_keep_bytes``, which is never above ``history_bytes``. The top-level
-``budget_pause_cap_seconds`` is the longest wait between his turns while the gateway refuses them for a spent budget.
-The required ``[database]`` table names the Postgres database the runner shares with its other pods: its host, port,
-database, user, the file holding the password and ``write_seconds``, the bound on one write or read. A pod serves an
-agent only while it holds that agent's advisory lock there, so two client ids whose locks share one key are
-refused. The optional ``[ownership]`` table sets how the pods
-share the agents: ``contend_seconds`` is how often a pod checks its locks and takes the free ones,
-``heartbeat_timeout_seconds`` how long one such check may take, ``cancel_margin_seconds`` the time a pod that lost
-its hold is given to stop its loops and ``grace_seconds`` how long a pod that took an agent waits before it
+The file holds the realm's token endpoint, the ready file's path, the apps (an MCP URL and its scope) and the agents (a
+client id and the path of the file holding its client secret, and optionally the ``figure`` table, a ``url`` and a
+``sha256``, that every accept of the agent carries, the ``room`` table of the same fields, the agent's own room, which
+every accept carries beside its figure, and the ``voice`` table, which turns the agent's spoken turns on and may name,
+in ``names``, an ordered list of the speech service's voices that every accept of the agent carries as it stands, first
+choice first). Which apps an agent may reach is the realm's group membership, never this file, and what an agent may do
+in an app is the app's, through the tools it offers and the role in the token. An app that sets ``max_tool_calls``
+binds every tool it offers to its agents' turns, that many calls to it in one turn, and then the model gateway and each
+agent's persona file are required. An app with ``listens = false`` serves tools only: it starts no turn, and its tools
+reach the turns of the apps that listen. Every turn lists the tools of an app that listens, and a call reaches it only
+while the agent holds an active place there (TURNS-117, TURNS-145, TURNS-149). ``call_seconds`` bounds each request a
+turn of another app makes to an app, and the tool list and turn state requests of a turn at an app's own places. A tool
+name two apps offer goes to the first app in this file, and the runner's own names, ``speak``, the voice's tool, and
+``recall``, the lookup, which every turn holds while ``[memory]`` is set, are never taken from an app. The top-level
+``history_bytes`` bounds the history each agent keeps in memory of the lines he took in, the views he read and the
+calls relayed for him at any of his apps and tells every turn; past it the oldest messages leave in one step until what
+stays fits ``history_keep_bytes``, which is never above ``history_bytes``. The top-level ``budget_pause_cap_seconds``
+is the longest wait between his turns while the gateway refuses them for a spent budget. The required ``[database]``
+table names the Postgres database the runner shares with its other pods: its host, port, database, user, the file
+holding the password and ``write_seconds``, the bound on one write or read. A pod serves an agent only while it holds
+that agent's advisory lock there, so two client ids whose locks share one key are refused. The optional ``[ownership]``
+table sets how the pods share the agents: ``contend_seconds`` is how often a pod checks its locks and takes the free
+ones, ``heartbeat_timeout_seconds`` how long one such check may take, ``cancel_margin_seconds`` the time a pod that
+lost its hold is given to stop its loops and ``grace_seconds`` how long a pod that took an agent waits before it
 starts; the grace is above the first three together, so that the pod that lost the agent has stopped by then.
-``stop_seconds`` is how long after a SIGTERM the runner may take to stop before it ends at once; it is above the
-cancel margin, so that it never cuts the write a stopping agent's margin allows.
-The optional ``[memory]`` table keeps every entry of the record in that database: how long an entry stays once his
-history no longer holds it (``keep_days``) and how often older ones are swept (``sweep_minutes``); ``inf`` keeps every
-entry or sweeps once, at the start. A turn may look up what was said in its place before its history
-(``lookup_calls``, the lookups one turn makes, and ``lookup_bytes``, the bytes of one result and the longest text a
-lookup accepts); both are integers, the calls above 0 and the bytes at least what a result without a line takes, and
-neither turns the lookup off.
-Every value is validated at start and an error names the field or path, never a secret.
+``stop_seconds`` is how long after a SIGTERM the runner may take to stop before it ends at once; it is above the cancel
+margin, so that it never cuts the write a stopping agent's margin allows. The optional ``[memory]`` table keeps every
+entry of the record in that database: how long an entry stays once his history no longer holds it (``keep_days``) and
+how often older ones are swept (``sweep_minutes``); ``inf`` keeps every entry or sweeps once, at the start. A turn may
+look up what was said in its place before its history (``lookup_calls``, the lookups one turn makes, and
+``lookup_bytes``, the bytes of one result and the longest text a lookup accepts); both are integers, the calls above 0
+and the bytes at least what a result without a line takes, and neither turns the lookup off. Every value is validated
+at start and an error names the field or path, never a secret.
 """
 
 from __future__ import annotations
