@@ -95,7 +95,7 @@ async def test_read_skill_answers_a_skill_of_a_listening_app_where_he_holds_no_p
     runner, other
 ):
     """TURNS-19, TURNS-126, TURNS-128."""
-    skill, body = secrets.token_hex(4), secrets.token_hex(6)
+    skill, body = "table", secrets.token_hex(6)
     other.shelf = Shelf({skill: a_skill_file(skill, tools=None, body=body)})
     runner.gateway = Gateway(tool_round(reading(skill)), completion("done"))
     await restarted_in_the_call(runner)
