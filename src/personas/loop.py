@@ -20,10 +20,12 @@ from personas.decision import (
     NO_TURNS_CODE,
     SUSPENDED_RETRY_SECONDS,
     AppPlace,
+    Cut,
     Decline,
     Joined,
     Memory,
     Reaction,
+    Renewal,
     Suspend,
     Token,
     accept_arguments,
@@ -35,6 +37,7 @@ from personas.decision import (
     after_refusal,
     backoff_delay,
     backoff_states_unavailable,
+    cut_after_turn,
     decisive_failure,
     decline_arguments,
     declines_for,
@@ -45,8 +48,11 @@ from personas.decision import (
     lends_tools,
     perceive,
     reaction_to,
+    renewal_after_pass,
+    renewal_after_renew_reaction,
+    renewal_after_suspension,
+    renewal_after_turn,
     renewal_due,
-    renews_after,
     revisions_after_turn,
     sync_turned_revisions,
     turn_ending,
@@ -190,8 +196,7 @@ class AgentLoop:
         self._token = NO_TOKEN
         self._memory = Memory()
         self._failures = 0
-        self._renewed_after_401 = False
-        self._turn_renewal_pending = False
+        self._renewal = Renewal()
         self._suspension: str | None = None
         self._backing_off = False
         self._standings: tuple[Standing, ...] = ()
@@ -211,7 +216,7 @@ class AgentLoop:
             try:
                 await self._serve()
             except Exception as error:
-                failure = decisive_failure(tuple(leaves_of(error)), already_renewed=self._renewed_after_401)
+                failure = decisive_failure(tuple(leaves_of(error)), already_renewed=self._renewal.after_401)
                 if failure is None:
                     raise
                 await self._react(failure)
@@ -362,9 +367,7 @@ class AgentLoop:
         """A full pass of standing, accepts and windows went through: the failure counter starts over, and a
         suspension or backoff has ended."""
         self._failures = 0
-        if not self._turn_renewal_pending:
-            # A turn's own 401 renewal keeps its count until the redone turn ends: it may fail on that 401 again.
-            self._renewed_after_401 = False
+        self._renewal = renewal_after_pass(self._renewal)
         if self._suspension is not None or self._backing_off:
             self._suspension = None
             self._backing_off = False
@@ -645,24 +648,26 @@ class AgentLoop:
         error = None if cancelled else task.exception()
         tally = turn.tally
         ending = turn_ending(cancelled=cancelled, error=error, stop_code=tally.stop_code, answered=tally.answered)
-        if error is None and not cancelled:
-            self._renewed_after_401 = False
-        self._turn_renewal_pending = error is not None and renews_after(
-            tuple(leaves_of(error)), already_renewed=self._renewed_after_401
-        )
-        if self._turn_renewal_pending:
+        self._renewal = renewal_after_turn(self._renewal, cancelled=cancelled, error=error)
+        if self._renewal.turn_pending:
             self._mind.cut_for_renewal()
-        tally.cut_for_spoken = turn.yielded and cancelled and not tally.answered
+        cut = cut_after_turn(
+            yielded=turn.yielded, cancelled=cancelled, answered=tally.answered, cancel_requested=turn.cancel_requested
+        )
+        tally.cut_for_spoken = cut is Cut.SPOKEN
         tally.end(ending)
         self._turned_revisions = revisions_after_turn(
             self._turned_revisions, turn.place, turn.revision, turn.record.tools_notices_read, session.tools_notices()
         )
         self._turn_states.turn_ended(turn.place, ending)
         self._mind.hold_turn_ended(AppPlace(self._app.mcp_url, turn.place))
-        if tally.cut_for_spoken:
-            self._mind.cut_for_spoken()
-        elif cancelled and not tally.answered and not turn.cancel_requested:
-            self._mind.cut()
+        match cut:
+            case Cut.SPOKEN:
+                self._mind.cut_for_spoken()
+            case Cut.PLAIN:
+                self._mind.cut()
+            case Cut.NONE:
+                pass
         self._mind.release()
 
     def _report_pause(self, seconds: float, code: str) -> None:
@@ -684,9 +689,9 @@ class AgentLoop:
         self._boundaries.report(StateChange(Event.TOOLS_LEFT_OUT, self._agent.client_id, app.mcp_url, tool_count=count))
 
     async def _react(self, failure: CallFailure) -> None:
-        match reaction_to(failure, already_renewed=self._renewed_after_401):
+        match reaction_to(failure, already_renewed=self._renewal.after_401):
             case Reaction.RENEW:
-                self._renewed_after_401 = True
+                self._renewal = renewal_after_renew_reaction(self._renewal)
                 self._token = NO_TOKEN
             case Suspend(code=code):
                 await self._suspend(code, failure)
@@ -701,8 +706,7 @@ class AgentLoop:
             self._suspension = code
             self._report(Event.SUSPENDED, code, None, failure)
         self._backing_off = False
-        self._renewed_after_401 = False
-        self._turn_renewal_pending = False
+        self._renewal = renewal_after_suspension()
         self._token = NO_TOKEN
         await self._wait_parked(SUSPENDED_RETRY_SECONDS, stopped_taking_turns=True)
 
