@@ -21,7 +21,7 @@ from agents.tools import ToolOutcome
 
 from personas.holds import DECISION_CALLS, GONE_TEXT
 from personas.reporting import Event
-from tests.support.app_driving import settled
+from tests.support.app_driving import settled, window_read_after
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
 from tests.support.voice import (
     FIRST,
@@ -125,10 +125,6 @@ async def played_out(runner, beside_parked_run: bool) -> list[str]:
     else:
         await play_out(runner, 2)
     return sentences_heard(runner, beside_parked_run)
-
-
-async def window_read_after(runner, reads: int = 1) -> None:
-    await runner.app.until_window_read(PLACE_ID, runner.app.window_reads(PLACE_ID) + reads)
 
 
 async def test_a_decision_told_fewer_changes_than_the_app_counted_is_decided_again_until_one_plays(runner):

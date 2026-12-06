@@ -59,7 +59,7 @@ from tests.support.openers import (
 from tests.support.skills import HOPIN, Shelf, a_skill_file
 from tests.support.standings import AGENT_SUBJECT, active, invited
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.wire import answers_invalid_params, refuses_the_token
+from tests.support.wire import answers_invalid_params, cuts, refuses_the_token
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -445,11 +445,7 @@ async def test_a_5xx_backs_off_with_the_method_and_the_answer_that_failed(runner
 
 
 async def test_a_broken_connection_on_a_read_backs_off_and_is_logged_once_until_a_read_answers(runner):
-    async def breaks_the_connection(reply):
-        await reply.open_stream()
-        reply.cut()
-
-    runner.app.script(READ, breaks_the_connection, breaks_the_connection)
+    runner.app.script(READ, cuts, cuts)
     runner.start()
     await runner.reports.until(Event.RESUMED)
 

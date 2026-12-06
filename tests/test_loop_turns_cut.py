@@ -12,7 +12,7 @@ from tests.support.history import (
     OTHER_CALL_ID,
     REMARK,
     TABLE,
-    at_table,
+    serving,
     turn_order,
     url_of,
     wait_reasons,
@@ -68,7 +68,7 @@ async def test_a_line_heard_at_a_voice_call_cuts_his_table_turn_at_another_app_a
     runner.give_voice()
     runner.gateway = Gateway(completion(ANSWER), completion("table again"))
     runner.gateway.hold_request(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     waits(other, 1)
     await runner.gateway.until_requested(1)
@@ -191,7 +191,7 @@ async def test_a_due_spoken_place_is_claimed_before_a_written_place_that_became_
     await runner.app.until_window_read(OTHER_CALL_ID)
     say_in_the_call(runner, REMARK, spoken=True)
     await runner.gateway.until_requested(1)
-    runner.app.stand(SUBJECT, active(PLACE_ID), active(OTHER_CALL_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), active(OTHER_CALL_ID), serving())
     waits(runner.app, 1)
     await settled(runner.app)
     await said_and_taken(runner.app, OTHER_CALL_ID, "Anyone there?")

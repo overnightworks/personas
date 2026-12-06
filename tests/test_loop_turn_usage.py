@@ -12,8 +12,8 @@ from agents.turn import TOOL_IMAGE_MEDIA_TYPE
 from tests.support.app_driving import said_and_taken, settled
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway, reading, say, words
-from tests.support.history import OTHER_TABLE, REMARK, at_table
-from tests.support.logs import lines_of
+from tests.support.history import OTHER_TABLE, REMARK, serving
+from tests.support.logs import lines_of, the_turn_ended_line
 from tests.support.pictures import a_picture, base64_of
 from tests.support.skills import SONGMAKER, skilled
 from tests.support.standings import AGENT_SUBJECT, active
@@ -34,12 +34,6 @@ def counted(prompt: int, cached: int, written: int, completed: int) -> dict[str,
 _SIZE_FIELDS = ("tools_bytes", "told_bytes", "results_bytes", "images_bytes")
 _NEW_FIELD = "told_new_bytes"
 _COUNT_FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_tokens", "output_tokens", "model_request_count")
-
-
-def the_turn_ended_line(caplog) -> dict[str, object]:
-    """The one `turn.ended` line."""
-    (ended,) = lines_of(caplog.get_records("call"), "turn.ended")
-    return ended
 
 
 @pytest.mark.parametrize(
@@ -206,7 +200,7 @@ async def test_a_block_counts_once_in_the_next_answered_turns_new_bytes(runner, 
     await after_the_block_turn(runner, *(completion(str(each)) for each in range(4)))
     (first,) = await turns_answered(runner, caplog, 2, 2)
     reads = other.standing_reads()
-    other.stand(AGENT_SUBJECT, at_table(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True))
+    other.stand(AGENT_SUBJECT, serving(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True))
     await other.until_standing_read(reads + 1)
 
     middle, third = await turns_answered(runner, caplog, 3, 4)

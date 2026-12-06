@@ -103,10 +103,6 @@ def entries_at(runner, kind: type, number: int):
     ]
 
 
-def at_table():
-    return serving()
-
-
 def entry(
     app_url: str,
     place_id: str,

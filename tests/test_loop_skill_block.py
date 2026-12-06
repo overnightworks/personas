@@ -25,7 +25,7 @@ from tests.support.app_driving import said_and_taken, seated_in_the_call, settle
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
 from tests.support.gateway import BUDGET_SPENT, ERROR_MARK, Gateway, loading, play, reading, referenced
-from tests.support.history import OTHER_TABLE, TABLE, at_table, bounded_history, entries_at, told_line_bytes, url_of
+from tests.support.history import OTHER_TABLE, TABLE, bounded_history, entries_at, serving, told_line_bytes, url_of
 from tests.support.hopin import PLAY_TOOL, SAY_TOOL, SKILLS_GET
 from tests.support.logs import lines_of
 from tests.support.skills import HOPIN, Shelf, a_skill_file
@@ -97,7 +97,7 @@ async def after_a_first_turn(runner, other=None, *replies) -> None:
     await a_turn(runner, 1)
     await runner.reports.until_a_turn_completed()
     if other is not None:
-        await stood_at(other, at_table())
+        await stood_at(other, serving())
 
 
 async def test_a_turn_after_a_join_sends_the_same_front_and_ends_with_the_apps_read_and_load_rounds(runner, other):
@@ -137,12 +137,12 @@ async def test_the_turn_after_a_block_appends_none_and_tells_it_at_its_place(run
     ("standings", "appended"),
     [
         pytest.param(
-            [[at_table(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True)]],
+            [[serving(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True)]],
             [2],
             id="two joins before a turn",
         ),
         pytest.param(
-            [[at_table()], [at_table(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True)]],
+            [[serving()], [serving(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True)]],
             [2, 0],
             id="a join after the block",
         ),
@@ -186,7 +186,7 @@ async def test_a_leave_keeps_the_loads_bytes_and_a_rejoin_appends_no_block_and_n
     await stood_at(other)
     await a_turn(runner, 3)
     await runner.reports.until_a_turn_completed(count=3)
-    await stood_at(other, at_table())
+    await stood_at(other, serving())
 
     await a_turn(runner, 4)
 
