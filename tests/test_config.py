@@ -9,12 +9,12 @@ import pytest
 
 from personas.config import (
     CONFIG_ENVIRONMENT_VARIABLE,
+    DEFAULT_BUDGET_PAUSE_CAP_SECONDS,
     DEFAULT_CALL_SECONDS,
     ConfigError,
     Voice,
     load_config,
 )
-from personas.decision import DEFAULT_BUDGET_PAUSE_CAP_SECONDS
 from tests.support.configfiles import MAX_TOOL_CALLS, PERSONA_NAME, fails_at_start
 from tests.support.realm import API_GROUP
 

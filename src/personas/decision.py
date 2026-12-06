@@ -98,8 +98,6 @@ NO_TURNS_CODE: Final = "no_turns"
 """The reason an invitation is left out: the loop has no way to take turns at the place."""
 BACKOFF_BASE_SECONDS: Final = 1.0
 BACKOFF_CAP_SECONDS: Final = 30.0
-DEFAULT_BUDGET_PAUSE_CAP_SECONDS: Final = 300.0
-"""The longest wait after a turn the gateway refused for a spent budget, unless the file sets another."""
 SUSPENDED_RETRY_SECONDS: Final = 30.0
 """How often a suspended loop, and a tools-only app the realm refused, ask the realm and then the app again."""
 TURN_ROLE: Final[AgentRole] = "user"

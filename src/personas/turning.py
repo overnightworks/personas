@@ -147,13 +147,11 @@ class Turning:
     ) -> None:
         self._agent = agent
         self._app = app
-        self._apps = tuple((each, each.max_tool_calls) for each in apps if each.max_tool_calls is not None)
-        self._app_at = {each.mcp_url: each for each, _ in self._apps}
+        self._apps = tuple(each for each in apps if each.binds_tools)
+        self._app_at = {each.mcp_url: each for each in self._apps}
         self._sessions = TurnSessions(agent, tokens, open_session)
         self._skills = SkillReads(agent, app, self._app_at, self._sessions, mind, clock, renew_token, report)
-        self._lists = ToolLists(
-            agent, app, tuple(each for each, _ in self._apps), self._sessions, mind, clock, renew_token, report
-        )
+        self._lists = ToolLists(agent, app, self._apps, self._sessions, mind, clock, renew_token, report)
         self._mind = mind
         self._clock = clock
         self._renew_token = renew_token
@@ -202,7 +200,7 @@ class Turning:
             self._aloud_at = None
             self._at_safe_point = None
             if admitted.aloud and not tally.answered:
-                at = self._at(admitted.place)
+                at = self._app.at(admitted.place)
                 self._report_dropped(self._mind.drop_reason_at_end(), self._mind.unsent_dropped(at))
 
     @asynccontextmanager
@@ -223,9 +221,6 @@ class Turning:
             await asyncio.wait((listing,))
             if not listing.cancelled() and isinstance(error := listing.exception(), Exception):
                 record.note(error)
-
-    def _at(self, place: PlaceRef) -> AppPlace:
-        return AppPlace(self._app.mcp_url, place)
 
     async def _judge_turn(
         self,
@@ -273,7 +268,7 @@ class Turning:
         now = self._clock.now()
         seconds = self._mind.unanswered(budget_spent=code is RejectionCode.BUDGET_SPENT, now=now)
         self._report_pause(seconds, code.value)
-        self._mind.due_again(self._at(admitted.place), admitted.occasion, now + seconds)
+        self._mind.due_again(self._app.at(admitted.place), admitted.occasion, now + seconds)
 
     async def _run_turn(
         self,
@@ -299,7 +294,7 @@ class Turning:
                     aloud=admitted.aloud,
                     through=admitted.history.taken,
                 )
-                offered = TurnOffer.of((app for app, _ in self._apps), lists, self._tools_left_out)
+                offered = TurnOffer.of(self._apps, lists, self._tools_left_out)
                 own: list[OwnMessage] = [*await self._skills.block(session, admitted, offered, record)]
                 if admitted.went_on:
                     own.append(WentOn())
@@ -353,7 +348,7 @@ class Turning:
             admitted.history,
             inbox,
             deciding,
-            went_on_to_tell=partial(self._mind.went_on_to_tell, self._at(admitted.place)),
+            went_on_to_tell=partial(self._mind.went_on_to_tell, self._app.at(admitted.place)),
         )
         held = self._hold_tools(session, record, admitted, bound, offered, told, hold, answering)
         call = self._call_of(admitted, held, offered.skills)
@@ -423,7 +418,7 @@ class Turning:
         The spoken turn at the place hears it; with none there, a hold that may be told makes the place due, and a hold
         whose turn ended without deciding it is stopped with its id, the loop's session taking the call, and the unsent
         sentences at the place drop. Whether the hold made the place due."""
-        at = self._at(place)
+        at = self._app.at(place)
         held = self._mind.hold_read(at, window, self._clock.now())
         if self._holds.heard_at(place, window) or held is None or self._aloud_at == place:
             return False
@@ -462,8 +457,8 @@ class Turning:
                 AnswerTool(RECALL_DECLARATION, partial(self._look, memory, Calls(lookup.calls), admitted, hold))
             )
             bounds.append(lookup.calls)
-        app_calls = {app.mcp_url: Calls(max_calls) for app, max_calls in self._apps}
-        at = self._at(admitted.place)
+        app_calls = {app.mcp_url: Calls(app.max_tool_calls or 0) for app in self._apps}
+        at = self._app.at(admitted.place)
         reading = partial(self._read_skill, skills, app_calls, session, Calls(READ_SKILL_CALLS), hold, record)
         loads = ToolLoads(
             skills, deferred, set(loaded_by(told.messages)), Calls(LOAD_TOOLS_CALLS), hold, self._enter_load
@@ -507,7 +502,7 @@ class Turning:
         """What the spoken turn hears of a hold: the one that stands in the record, told at the turn's start or not."""
         if admitted.held is not None:
             return HoldInbox(admitted.held, told=True)
-        return HoldInbox(self._mind.hold_standing(self._at(admitted.place)))
+        return HoldInbox(self._mind.hold_standing(self._app.at(admitted.place)))
 
     def _hand_tools(
         self,
