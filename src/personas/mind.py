@@ -151,8 +151,8 @@ class Mind:
         return self._unrecorded_first, self._unrecorded
 
     def aged_out(self, cutoff: datetime | None) -> None:
-        """The entries that aged before ``cutoff`` leave his history and what waits to be recorded, so a write never keeps
-        a row the sweep deleted; nothing ages without a cutoff."""
+        """The entries that aged before ``cutoff`` leave his history and what waits to be recorded, so a write never
+        keeps a row the sweep deleted; nothing ages without a cutoff."""
         aged = aged_out(self._present, cutoff)
         if aged.history.left_out == self._present.history.left_out:
             return
