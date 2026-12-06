@@ -1,8 +1,0 @@
-claim_id = "c8ed99a690274fb3b5481c2d048b3525"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "c027306543019a2825fdfe6c64d21d5b073767b8"
-branch = "claude/issue-570-tests-test-decision-py-is-split-by-quest"
-scope = ["quality/baseline.toml", "tests"]
-opened_commit = "142b276fbedf21ee8f1652a5290b4048995b7731"
-whole_reason = "One test module splits into several new modules under tests, plus the one baseline entry it frees."
