@@ -100,10 +100,16 @@ def test_the_description_and_the_scope_of_the_lookup_name_every_kind_of_entry_it
 def test_a_search_is_for_this_agents_place_and_before_the_first_entry_his_history_still_holds(first, its_time):
     history = replace(history_holding((first, said(2, "newer"))), left_out=7)
 
-    search = line_search(CLIENT, APP, TABLE, history, "a few words", 8192, CUTOFF)
+    search = line_search(CLIENT, APP, TABLE, history, "a few words", 8192, LATER, CUTOFF)
 
     assert (search.client_id, search.app, search.place, search.text) == (CLIENT, APP, TABLE, "a few words")
     assert (search.first_ordinal, search.first_read_before, search.not_older_than) == (7, its_time, CUTOFF)
+
+
+def test_a_search_for_a_history_the_age_cut_left_empty_reads_the_lines_first_read_before_the_admission():
+    search = line_search(CLIENT, APP, TABLE, replace(history_holding(()), left_out=7), "words", 8192, LATER, CUTOFF)
+
+    assert (search.first_ordinal, search.first_read_before) == (7, LATER)
 
 
 def _empty_entries() -> list[ToldEntry]:
@@ -119,7 +125,7 @@ def _empty_entries() -> list[ToldEntry]:
 def test_a_search_asks_for_one_row_more_than_the_smallest_entries_that_fit_so_that_no_fitting_entry_is_missed(
     result_bytes,
 ):
-    search = line_search(CLIENT, APP, TABLE, history_holding((said(1, "x"),)), "", result_bytes, None)
+    search = line_search(CLIENT, APP, TABLE, history_holding((said(1, "x"),)), "", result_bytes, LATER, None)
     smallest = min(_empty_entries(), key=lambda each: told_bytes(told_entry(each)))
 
     kept = json.loads(result_of_lookup([smallest] * search.rows, result_bytes).text)["entries"]
@@ -129,7 +135,7 @@ def test_a_search_asks_for_one_row_more_than_the_smallest_entries_that_fit_so_th
 
 @pytest.mark.parametrize("empty", _empty_entries(), ids=["a line", "a view", "a call", "a sentence"])
 def test_a_search_never_asks_for_fewer_rows_than_the_entries_of_any_kind_that_fit_the_result(empty):
-    search = line_search(CLIENT, APP, TABLE, history_holding((said(1, "x"),)), "", 1000, None)
+    search = line_search(CLIENT, APP, TABLE, history_holding((said(1, "x"),)), "", 1000, LATER, None)
 
     kept = json.loads(result_of_lookup([empty] * search.rows, 1000).text)["entries"]
 

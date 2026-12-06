@@ -124,6 +124,7 @@ def line_search(
     history: History,
     text: str,
     result_bytes: int,
+    admitted_at: datetime,
     not_older_than: datetime | None,
 ) -> EntrySearch:
     """The room is the turn's own: this agent's, in the admission's app and place, whatever the model asked.
@@ -131,8 +132,8 @@ def line_search(
     ``result_bytes`` is at least ``SMALLEST_RESULT_BYTES``, which the configuration enforces.
 
     Only what the history does not tell is given: the record's entries below the first ordinal the admitted history
-    still holds, and its lines no turn was told that were first read before that entry. An admitted history always
-    holds the entry that woke the turn. No row older than ``not_older_than`` is given: the sweep deletes it.
+    still holds, and its lines no turn was told that were first read before that entry, or before ``admitted_at`` when
+    the age cut left the history empty. No row older than ``not_older_than`` is given: the sweep deletes it.
     """
     return EntrySearch(
         client_id,
@@ -140,7 +141,7 @@ def line_search(
         place,
         text,
         history.left_out,
-        entry_time(history.entries[0]),
+        entry_time(history.entries[0]) if history.entries else admitted_at,
         _search_rows(result_bytes),
         not_older_than,
     )

@@ -572,6 +572,7 @@ class Turning:
             admitted.history,
             text,
             lookup.result_bytes,
+            admitted.at,
             swept_before(admitted.at, memory.keep_days),
         )
         with relaying():
