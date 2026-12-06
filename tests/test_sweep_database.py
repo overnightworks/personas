@@ -6,13 +6,12 @@ import asyncio
 import secrets
 import traceback
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef
 
-from personas import history_store
 from personas.config import (
     DEFAULT_BUDGET_PAUSE_CAP_SECONDS,
     DEFAULT_HISTORY_BYTES,
@@ -529,31 +528,22 @@ async def test_the_owners_next_write_after_a_sweep_resurrects_no_entry_and_loses
 
 
 async def test_an_owner_write_cutting_at_a_message_boundary_during_a_sweep_leaves_the_whole_in_period_message(
-    store, histories, database, monkeypatch
+    runner, store, histories, database
 ):
     """TURNS-15, TURNS-150."""
-    now = datetime.now(UTC)
+    now = runner.clock.wall()
     generation = await recorded_days_ago(
         histories, now, OLD_DAYS, OLD_DAYS, 35, YOUNG_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(3, 5, 6)
     )
     entry = a_sentence(text="afterwards", at=now)
     owner_write = HistoryDelta(6, (entry,), 3, (), 3, kept_first=6, kept=(entry,))
-    writing: list[asyncio.Task[None]] = []
-    cut_rounded = history_store.cut_rounded
 
-    async def with_the_owner_writing_first(connection, client_id, ordinal):
-        """The owner writes once the sweep has read the agent's cut, as far as the sweep lets him."""
-        if not writing:
-            writing.append(asyncio.create_task(histories.write(AGENT, generation, owner_write, NO_TURNS_KEPT)))
-            waiting = asyncio.create_task(until_a_statement_waits(database))
-            await asyncio.wait({writing[0], waiting}, return_when=asyncio.FIRST_COMPLETED)
-            waiting.cancel()
-        return await cut_rounded(connection, client_id, ordinal)
-
-    monkeypatch.setattr(history_store, "cut_rounded", with_the_owner_writing_first)
-
-    await store.erase_before(swept_before(now, KEEP_DAYS))
-    await writing[0]
+    with table_locked(database, "agent_turns"):
+        writing = asyncio.create_task(histories.write(AGENT, generation, owner_write, NO_TURNS_KEPT))
+        await until_a_statement_waits(database)
+        the_sweep = asyncio.create_task(store.erase_before(swept_before(now, KEEP_DAYS)))
+        await until_a_statement_waits(database, 2)
+    await asyncio.gather(writing, the_sweep)
 
     kept = await histories.load(AGENT)
     assert (kept.first, texts_of(kept)) == (3, [f"sentence {YOUNG_DAYS}"] * 3 + ["afterwards"])

@@ -307,7 +307,7 @@ async def history_left(connection: AsyncConnection, client_id: str, before: int)
     return entries.rowcount, turns.rowcount
 
 
-async def cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int) -> int:
+async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int) -> int:
     """The ordinal at which the agent's answered message that holds the entry before ``ordinal`` ends, or ``ordinal``
     itself when no answered turn ends at or after it, but no later than the first entry from ``ordinal`` on that the
     record holds no row for, so that no entry waiting for the record leaves with the aged ones."""
@@ -359,7 +359,7 @@ async def history_aged(connection: AsyncConnection, first_read_before: datetime)
     )
     cuts = (await connection.execute(aged_cuts.where(HISTORY_ENTRIES.c.client_id.in_(aged)))).all()
     left = [
-        await history_left(connection, client_id, await cut_rounded(connection, client_id, before))
+        await history_left(connection, client_id, await _cut_rounded(connection, client_id, before))
         for client_id, before in cuts
     ]
     return sum(entries for entries, _ in left), sum(turns for _, turns in left)
