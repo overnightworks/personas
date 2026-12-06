@@ -687,7 +687,7 @@ def holds_a_place(standings: tuple[Standing, ...]) -> bool:
     return any(standing.state is StandingState.ACTIVE for standing in standings)
 
 
-def lends_tools(binds_tools: bool, standings: tuple[Standing, ...]) -> bool:
+def counts_placed(binds_tools: bool, standings: tuple[Standing, ...]) -> bool:
     """Whether an app counts as placed, which decides its block at the end of a request and, through ``holds_place``, a
     call's reach: it binds tools and he holds a place there."""
     return binds_tools and holds_a_place(standings)

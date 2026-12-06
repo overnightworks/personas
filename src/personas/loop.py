@@ -37,6 +37,7 @@ from personas.decision import (
     after_refusal,
     backoff_delay,
     backoff_states_unavailable,
+    counts_placed,
     cut_after_turn,
     decisive_failure,
     decline_arguments,
@@ -45,7 +46,6 @@ from personas.decision import (
     is_defect,
     is_voice_app,
     left_out_for,
-    lends_tools,
     perceive,
     reaction_to,
     renewal_after_pass,
@@ -326,7 +326,7 @@ class AgentLoop:
         self._missed_at_views &= set(active_view_places(standing.standings))
         self._turn_states.sync_seats(standing.standings)
         self._mind.left(left_standing(self._app.mcp_url, standing.standings))
-        self._mind.stand_at(self._app.mcp_url, holds=lends_tools(self._app.binds_tools, standing.standings))
+        self._mind.stand_at(self._app.mcp_url, holds=counts_placed(self._app.binds_tools, standing.standings))
         self._mind.hold_places(self._app.mcp_url, active_places(standing.standings))
         self._cancel_turn_if_its_place_left(standing.standings)
         await self._accept_invitations(session, standing.standings)
@@ -753,8 +753,8 @@ class AgentLoop:
             self._report(Event.TURN_STATE_FAILED, failure_reason(failure), None, failure)
 
     def _park(self) -> None:
-        """A parked app holds up no place of his other apps, none of its places counts as held and it lends no tools to
-        their turns: its due places are dropped and its place unrecorded; it reads them again after. Listings for
+        """A parked app holds up no place of his other apps, none of its places counts as held and it counts as placed for
+        none of their turns: its due places are dropped and its place unrecorded; it reads them again after. Listings for
         other apps' turns skip it meanwhile."""
         self._mind.set_parked(self._app.mcp_url, parked=True)
         self._mind.undue(lambda at: at.app == self._app.mcp_url)
