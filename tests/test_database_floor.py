@@ -10,6 +10,7 @@ from personas.history_store import PostgresHistoryStore
 from personas.main import STORE_ERROR_EXIT_CODE, main
 from tests.support.configfiles import configured_for
 from tests.support.postgres import (
+    at_an_unknown_revision,
     migrated_to,
     release_floor_of,
     revision_of,
@@ -20,12 +21,12 @@ from tests.support.postgres import (
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
 
-RUNNER: tuple[str, ...] = ()
 COMMANDS = {
-    "the runner": RUNNER,
-    "migrate": ("migrate",),
-    "memory list": ("memory", "list"),
-    "memory erase": ("memory", "erase", "--all"),
+    "the runner": ((), False),
+    "migrate at its head": (("migrate",), False),
+    "migrate at a revision it does not know": (("migrate",), True),
+    "memory list": (("memory", "list"), False),
+    "memory erase": (("memory", "erase", "--all"), False),
 }
 
 
@@ -60,11 +61,14 @@ async def test_a_store_on_a_database_whose_floor_its_release_has_works(database,
     assert generation
 
 
-@pytest.mark.parametrize("arguments", COMMANDS.values(), ids=COMMANDS.keys())
+@pytest.mark.parametrize(("arguments", "unknown_revision"), COMMANDS.values(), ids=COMMANDS.keys())
 def test_the_runner_and_each_command_that_reads_the_store_stop_with_its_code_naming_both_revisions(
-    files, database, monkeypatch, capsys, restored_logging, arguments
+    files, database, monkeypatch, capsys, restored_logging, arguments, unknown_revision
 ):
+    head = str(revision_of(database))
     floor = with_a_release_floor(database)
+    if unknown_revision:
+        at_an_unknown_revision(database)
     configured_for(files, database, monkeypatch)
 
     with pytest.raises(SystemExit) as stopped:
@@ -75,5 +79,5 @@ def test_the_runner_and_each_command_that_reads_the_store_stop_with_its_code_nam
     error = capsys.readouterr().err
     assert error.startswith("personas: memory:")
     assert floor in error
-    assert str(revision_of(database)) in error
+    assert head in error
     assert database.password.reveal() not in error
