@@ -463,7 +463,7 @@ class Renewal:
 def renewal_after_pass(renewal: Renewal) -> Renewal:
     """A full pass went through. A turn's own 401 renewal keeps its count until the redone turn ends: it may fail on
     that 401 again."""
-    return renewal if renewal.turn_pending else replace(renewal, after_401=False)
+    return renewal if renewal.turn_pending else Renewal()
 
 
 def renewal_after_turn(renewal: Renewal, *, cancelled: bool, error: BaseException | None) -> Renewal:
@@ -477,7 +477,7 @@ def renewal_after_turn(renewal: Renewal, *, cancelled: bool, error: BaseExceptio
 
 def renewal_after_renew_reaction(renewal: Renewal) -> Renewal:
     """The loop renews its token for a 401: a second one is no longer renewed."""
-    return replace(renewal, after_401=True)
+    return Renewal(after_401=True, turn_pending=renewal.turn_pending)
 
 
 def renewal_after_suspension() -> Renewal:
