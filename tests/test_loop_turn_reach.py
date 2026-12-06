@@ -173,7 +173,7 @@ async def test_a_tools_only_app_that_answers_its_listing_with_a_400_is_reported_
     assert "the front" not in formatted(caplog.get_records("call"))
 
 
-async def test_a_tools_only_app_that_lists_one_of_its_two_bound_tools_lends_that_one_and_is_no_failure(
+async def test_a_tools_only_app_that_lists_one_of_its_two_bound_tools_offers_that_one_and_is_no_failure(
     runner, songmaker
 ):
     async def lists_one_of_the_two(reply):

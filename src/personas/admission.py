@@ -21,7 +21,8 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class Admitted:
     """A turn decided on, with the facts it was decided from: the token's, what woke it, what its agent had taken in,
-    the wall time it was admitted at, whether its text is spoken and the other apps whose tools it holds."""
+    the wall time it was admitted at, whether its text is spoken and the apps where he held a place at admission, which
+    alone get a block at the end of the request."""
 
     facts: TokenFacts
     place: PlaceRef

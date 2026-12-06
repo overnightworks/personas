@@ -29,6 +29,7 @@ from personas.memory import PostgresLineStore, PostgresMemory
 from personas.model_gate import ModelGate
 from personas.ownership import LockedOwnership
 from personas.readiness import FileReadyMarker, ReadinessError, ReadyMarker
+from personas.remembering import Recollection
 from personas.reporting import (
     MCP_CLIENT_LOGGER,
     Event,
@@ -84,14 +85,15 @@ class SweepingBoundaries(Boundaries):
 
 
 @asynccontextmanager
-async def _line_store(config: Config) -> AsyncGenerator[PostgresLineStore | None]:
-    """The store the configuration names, opened on its first write; without a memory table there is none."""
+async def _line_store(config: Config) -> AsyncGenerator[tuple[Recollection, PostgresLineStore] | None]:
+    """The store the configuration names, opened on its first write, with the recollection over it; without a memory
+    table there is none."""
     if config.memory is None:
         yield None
         return
     store = PostgresLineStore(config.database)
     try:
-        yield store
+        yield Recollection.of(store, config.memory), store
     finally:
         await store.close()
 
@@ -104,7 +106,7 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
     try:
         async with (
             httpx2.AsyncClient() as token_client,
-            _line_store(config) as lines,
+            _line_store(config) as kept,
         ):
             yield SweepingBoundaries(
                 tokens=HttpTokenSource(config.token_endpoint, token_client),
@@ -113,9 +115,9 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
                 report=log_state_change,
                 ready=ready,
                 gate=None if config.gateway is None else ModelGate.at(config.gateway),
-                lines=lines,
+                memory=None if kept is None else kept[0],
                 ownership=LockedOwnership(locks, histories, clock, config.ownership, log_state_change),
-                swept=lines,
+                swept=None if kept is None else kept[1],
                 schema=histories,
             )
     finally:

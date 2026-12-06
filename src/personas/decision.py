@@ -98,8 +98,6 @@ NO_TURNS_CODE: Final = "no_turns"
 """The reason an invitation is left out: the loop has no way to take turns at the place."""
 BACKOFF_BASE_SECONDS: Final = 1.0
 BACKOFF_CAP_SECONDS: Final = 30.0
-DEFAULT_BUDGET_PAUSE_CAP_SECONDS: Final = 300.0
-"""The longest wait after a turn the gateway refused for a spent budget, unless the file sets another."""
 SUSPENDED_RETRY_SECONDS: Final = 30.0
 """How often a suspended loop, and a tools-only app the realm refused, ask the realm and then the app again."""
 TURN_ROLE: Final[AgentRole] = "user"
@@ -451,6 +449,59 @@ def renews_after(leaves: Sequence[BaseException], *, already_renewed: bool) -> b
     return failure is not None and reaction_to(failure, already_renewed=already_renewed) is Reaction.RENEW
 
 
+@dataclass(frozen=True)
+class Renewal:
+    """What the loop remembers of its token renewals: ``after_401`` says the token was renewed for a 401 and no pass
+    or turn has ended without one since; ``turn_pending`` says the turn that just ended renews it again."""
+
+    after_401: bool = False
+    turn_pending: bool = False
+
+
+def renewal_after_pass(renewal: Renewal) -> Renewal:
+    """A full pass went through. A turn's own 401 renewal keeps its count until the redone turn ends: it may fail on
+    that 401 again."""
+    return renewal if renewal.turn_pending else Renewal()
+
+
+def renewal_after_turn(renewal: Renewal, *, cancelled: bool, error: BaseException | None) -> Renewal:
+    """A turn ended. One that went through ends the count; one whose error's leaves renew the token marks the renewal
+    pending."""
+    ended_ok = error is None and not cancelled
+    after_401 = False if ended_ok else renewal.after_401
+    pending = error is not None and renews_after(tuple(leaves_of(error)), already_renewed=after_401)
+    return Renewal(after_401, pending)
+
+
+def renewal_after_renew_reaction(renewal: Renewal) -> Renewal:
+    """The loop renews its token for a 401: a second one is no longer renewed."""
+    return Renewal(after_401=True, turn_pending=renewal.turn_pending)
+
+
+def renewal_after_suspension() -> Renewal:
+    """A suspension forgets every renewal."""
+    return Renewal()
+
+
+class Cut(StrEnum):
+    """How the loop cuts the running claim of an ended turn."""
+
+    SPOKEN = "spoken"
+    PLAIN = "plain"
+    NONE = "none"
+
+
+def cut_after_turn(*, yielded: bool, cancelled: bool, answered: bool, cancel_requested: bool) -> Cut:
+    """The cut of a turn that ended: one the loop yielded for a spoken place cuts for it; any other cancelled turn that
+    left its line unanswered cuts plainly unless its cancellation was asked for."""
+    if cancelled and not answered:
+        if yielded:
+            return Cut.SPOKEN
+        if not cancel_requested:
+            return Cut.PLAIN
+    return Cut.NONE
+
+
 def refusal_retry_at(now: float) -> float:
     """When an app the realm refused an agent is asked again, from the ``now`` of the refusal."""
     return now + SUSPENDED_RETRY_SECONDS
@@ -636,14 +687,21 @@ def holds_a_place(standings: tuple[Standing, ...]) -> bool:
     return any(standing.state is StandingState.ACTIVE for standing in standings)
 
 
-def lends_tools(binds_tools: bool, standings: tuple[Standing, ...]) -> bool:
-    """Whether the tools of an app are held by other apps' turns: it binds tools and he holds a place there."""
+def counts_placed(binds_tools: bool, standings: tuple[Standing, ...]) -> bool:
+    """Whether an app counts as placed, which decides its block at the end of a request and, through ``holds_place``, a
+    call's reach: it binds tools and he holds a place there."""
     return binds_tools and holds_a_place(standings)
 
 
 def held_apps(own: str, placed: frozenset[str]) -> frozenset[str]:
-    """The apps a turn at ``own`` also holds the tools of: every other app where he holds an active place."""
+    """The apps a turn at ``own`` ends its request with a block for: every other app where he holds an active place."""
     return placed - {own}
+
+
+def app_reached(*, own: bool, listens: bool, holds_place: bool) -> bool:
+    """Whether a call may reach an app from a turn: the turn's own app, a tools-only app and a listening app where he
+    holds an active place count; a listening app where he holds none does not."""
+    return own or not listens or holds_place
 
 
 def turn_invalid(place: PlaceRef, standings: tuple[Standing, ...]) -> bool:

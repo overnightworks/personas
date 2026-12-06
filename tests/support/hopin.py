@@ -261,7 +261,7 @@ class FakeApp(AppVoice):
             offered_tools=self._offer if self.announces_tools else None,
         )
 
-    async def _offer(self, principal: Principal) -> set[str]:
+    async def _offer(self, caller: Caller) -> set[str]:
         """Every declared tool but the withheld ones; a listing waits while the offer is held."""
         offered = {tool.declaration.name for tool in self._tools()} - self.withheld_tools
         held, self.held_offer = self.held_offer, None
@@ -347,10 +347,10 @@ class FakeApp(AppVoice):
         """Each of the next requests of this method is answered by one handler, in order."""
         self.scripted[method].extend(handlers)
 
-    async def current(self, principal: Principal) -> list[str]:
+    async def current(self, caller: Caller) -> list[str]:
         if not self.lists_standing:
             return []
-        held = self.standings.get(principal.sub, [])
+        held = self.standings.get(caller.principal.sub, [])
         return [
             STANDING_URI,
             *(uri for each in held for uri in self._uris_of(each)),
@@ -362,10 +362,11 @@ class FakeApp(AppVoice):
         window = place_window_uri(standing.place)
         return [place_view_uri(standing.place), window] if standing.serves_view else [window]
 
-    async def read(self, principal: Principal, uri: str) -> MemberStanding | PlaceWindow | PlaceView | None:
+    async def read(self, caller: Caller, uri: str) -> MemberStanding | PlaceWindow | PlaceView | None:
         self.reads[uri] = self.reads.get(uri, 0) + 1
         self.read_added.set()
         self.read_order.append(uri)
+        principal = caller.principal
         viewed = place_ref_from_view_uri(uri)
         if viewed is not None:
             return self._view(principal, viewed)
@@ -446,9 +447,9 @@ class FakeApp(AppVoice):
         if (held := self.held_say) is not None:
             self.held_say = None
             await held.wait()
-        self.said.append((request.principal.sub, place_id, text))
+        self.said.append((request.caller.principal.sub, place_id, text))
         self.said_added.set()
-        self.speak(place_id, request.principal.sub, ACCEPTED_NAME, text)
+        self.speak(place_id, request.caller.principal.sub, ACCEPTED_NAME, text)
         if self.says_move_the_view and place_id in self.views:
             moved = self.views[place_id]
             self.show_view(place_id, moved.revision + 1, {"hand": secrets.token_hex(8)}, awaits_you=False)
@@ -522,7 +523,7 @@ class FakeApp(AppVoice):
         if self.turn_state_outcomes:
             return self.turn_state_outcomes.pop(0)
         statement = SetTurnStateArguments.model_validate(arguments)
-        subject = request.principal.sub
+        subject = request.caller.principal.sub
         if not any(
             each.place == statement.place and each.state is not StandingState.INVITED
             for each in self.standings.get(subject, [])
@@ -538,7 +539,7 @@ class FakeApp(AppVoice):
     async def _accept(self, request: PersonRequest, arguments: JsonObject) -> ToolOutcome:
         taken = AcceptInvitationArguments.model_validate_json(json.dumps(arguments))
         self.accepted.append(taken)
-        self.accepted_on_the_wire.append((request.principal.sub, arguments))
+        self.accepted_on_the_wire.append((request.caller.principal.sub, arguments))
         if self.accept_outcomes:
             return self.accept_outcomes.pop(0)
         self.join(taken.place.id)

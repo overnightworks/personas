@@ -13,9 +13,9 @@ from agents.turn import is_within_event_bound
 from logline import StepTimer
 
 from personas.decision import is_not_granted
-from personas.failures import failure_code, within_call_time
+from personas.failures import within_call_time
 from personas.present import blocks_due, skill_text
-from personas.reporting import LOG, Event, agent_app_fields, failure_event, stepping
+from personas.reporting import LOG, Event, agent_app_fields, report_failed, stepping
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
@@ -156,6 +156,6 @@ class SkillReads:
         else:
             answer = await self.elsewhere(app, skill.uri, record)
             if isinstance(answer, CallFailure):
-                self._report(failure_event(app), failure_code(answer), app, answer)
+                report_failed(self._report, app, answer)
                 return None
         return self.skill_of(app, answer)

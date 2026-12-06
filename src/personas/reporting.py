@@ -17,7 +17,7 @@ from logline import Outcome, StepTimer
 from typing_extensions import TypedDict
 
 from personas.decision import Ended, EndedFor, error_reason
-from personas.failures import failure_reason
+from personas.failures import failure_code, failure_reason
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -108,7 +108,7 @@ class StateChange:
 type Reporter = Callable[[StateChange], None]
 
 
-def failure_event(app: AppTarget) -> Event:
+def _failure_event(app: AppTarget) -> Event:
     """The event of a call to ``app`` that failed: the held app's or a tools-only app's."""
     return Event.HELD_APP_FAILED if app.listens else Event.TOOLS_ONLY_APP_FAILED
 
@@ -125,6 +125,11 @@ class LoopReport(Protocol):
         *,
         hold_id: str | None = None,
     ) -> None: ...
+
+
+def report_failed(report: LoopReport, app: AppTarget, failure: CallFailure) -> None:
+    """Reports a call to ``app`` that failed, as the held app's or a tools-only app's failure."""
+    report(_failure_event(app), failure_code(failure), app, failure)
 
 
 _WRITE_OF: Final[dict[Event, Callable[[dict[str, str | int | float]], None]]] = {

@@ -8,7 +8,6 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime  # noqa: TC003 - pydantic resolves the fields' types at run time
 from typing import TYPE_CHECKING, Final, cast
 
-from agents.member import PlaceRef  # noqa: TC002 - pydantic resolves the fields' types at run time
 from pydantic import TypeAdapter
 
 from personas.entries import (
@@ -38,7 +37,7 @@ from personas.entries import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from agents.member import PlaceEntry
+    from agents.member import PlaceEntry, PlaceRef
     from agents.turn import JsonObject, Principal
 
     from personas.entries import DerivedFrom, ToldEntry, WindowRead
@@ -65,6 +64,15 @@ _UNTOLD_KINDS: Final = (
     ("lookup", LookupMade),
 )
 KIND_OF_UNTOLD: Final = {of_kind: kind for kind, of_kind in _UNTOLD_KINDS}
+
+
+TEXT_PATH: Final = ("text",)
+"""The keys of the text of a stored line and of a stored sentence."""
+VIEW_STATE_PATH: Final = ("view", "state")
+TOOL_PATH: Final = ("tool",)
+ARGUMENTS_PATH: Final = ("arguments",)
+OUTCOME_TEXT_PATH: Final = ("outcome", "text")
+SEQ_PATH: Final = ("seq",)
 _STORED_TURN: Final = TypeAdapter(TurnTold)
 _STORED_TURNS: Final = TypeAdapter(KeptTurns)
 

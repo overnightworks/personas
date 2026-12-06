@@ -16,9 +16,11 @@ from personas.entries import HoldDecisionSent, LookupMade
 from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailable
 from personas.history_store import PostgresHistoryStore
 from personas.recall import RECALL_TOOL
+from personas.remembering import Recollection
 from personas.reporting import Event
 from tests.support.app_driving import settled, shows, waits
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
+from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, at_table, bounded_history, url_of
 from tests.support.logs import formatted
@@ -286,7 +288,7 @@ async def test_a_keep_that_fails_once_leaves_each_untold_line_once_in_the_memory
     recording_runner, postgres_histories, lines
 ):
     """Each line is kept once."""
-    recording_runner.lines = FailingFirstKeep(lines)
+    recording_runner.memory = Recollection.of(FailingFirstKeep(lines), memory_target())
     postgres_histories.may_write.clear()
     await restarted_in_the_call(recording_runner)
 
