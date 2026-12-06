@@ -208,6 +208,23 @@ async def test_an_accept_that_fails_on_the_network_backs_off_and_does_not_retry_
     assert run.clock.slept == [backoff_delay(1), backoff_delay(2), backoff_delay(3)]
 
 
+async def test_a_backoff_is_logged_once_for_its_retries_and_again_after_the_loop_resumed(scenario):
+    run = scenario(
+        [Unreachable("down"), StatusFailure(502), Unreachable("down"), read_of(), StatusFailure(503), read_of()]
+    )
+
+    await run.play()
+
+    assert run.reports.reported() == [
+        (Event.STARTED, None),
+        (Event.BACKOFF, NETWORK_FAILURE_CODE),
+        (Event.RESUMED, None),
+        (Event.BACKOFF, status_code(503)),
+        (Event.RESUMED, None),
+    ]
+
+
+
 async def test_a_backoff_after_a_suspension_is_logged_and_one_answer_resumes_both(scenario):
     run = scenario([StatusFailure(403), Unreachable("down"), read_of()])
 
