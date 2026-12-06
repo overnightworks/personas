@@ -1,8 +1,0 @@
-claim_id = "8d3804e6c43449e68f2ce9b81c3ba58d"
-agent = "antigravity-e7a98c23"
-role = "builder"
-base = "273cf18a0d25bca8e8b27e29ebef421eefd28ae1"
-branch = "antigravity-e7a98c23/issue-606-quality-v0-34-and-config"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "quality/config.toml"]
-opened_commit = "527fbbb40678f7cbb3d380523588de97527c0ce6"
-whole_reason = "All 5 quality workflow pins move together to v0.34.0 alongside removing the 2 spent gate.loosened entries."
