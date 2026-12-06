@@ -1,0 +1,8 @@
+claim_id = "f47fbb857e65423bbcd7648716fc6833"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "b853030e805448323dcbf6bda2e549071874dbcd"
+branch = "claude/issue-599-test-helpers-live-once"
+scope = ["pyproject.toml", "quality/baseline.toml", "tests"]
+opened_commit = "a2a48fc910e667982b2f1f2936014144ed9a932f"
+whole_reason = "Shared test helpers move once into tests/support and every copy across the test modules goes with them."
