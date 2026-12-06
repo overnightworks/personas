@@ -1,0 +1,8 @@
+claim_id = "46354d2314c04e2f8b1d46672c7128c9"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "eeed9d2f69ad1998101bc140b442453419f502e6"
+branch = "claude/issue-594-skill-names-are-strings"
+scope = ["tests"]
+opened_commit = "df42e9a6ed642ff6101aa4b688cc91d5adf83367"
+whole_reason = "The skill-naming test values live in several test modules and one support builder."
