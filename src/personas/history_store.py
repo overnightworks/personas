@@ -47,11 +47,11 @@ if TYPE_CHECKING:
     from personas.stored import RecordRow
 
 _RENEWED_GENERATION: Final = AGENT_OWNER.c.generation + 1
+"""An agent's next generation, which a takeover and an erase both set: every write under the one before is refused."""
 # The tables one statement of ``load`` reads.
 _ENTRY: Final = "entry"
 _TURN: Final = "turn"
 _RECORD: Final = "record"
-"""An agent's next generation, which a takeover and an erase both set: every write under the one before is refused."""
 
 
 @dataclass(frozen=True)

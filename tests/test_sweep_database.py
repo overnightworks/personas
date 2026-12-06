@@ -447,11 +447,11 @@ async def test_a_history_swept_and_loaded_tells_the_messages_the_pod_that_aged_i
     )
 
 
-async def test_a_history_swept_empty_with_no_record_row_left_tells_its_first_message_without_the_dropped_entries(
+async def test_a_history_swept_empty_with_no_record_row_left_tells_after_its_first_message_what_the_aged_pod_tells(
     runner, store, histories
 ):
     """The named gap of the age cut: with no entry and no record row left, the store cannot tell the pod that loads it
-    that entries were dropped, so its first message does not say so."""
+    that entries were dropped, so its first message does not say so; the rest of what it tells is the aged pod's."""
     now = runner.clock.wall()
     await recorded_days_ago(histories, now, OLD_DAYS, OLD_DAYS, told_through=(2,))
     aged = aged_out(present_of(await histories.load(AGENT)), swept_before(now, KEEP_DAYS))
