@@ -1,14 +1,2 @@
 [gate]
 mandatory_jobs = ["Documents", "Lint and test", "Image", "Figures"]
-
-[[gate.loosened]]
-what = "import-linter changes include_external_packages"
-item = "#290"
-date = 2026-11-26
-reason = "the core contract forbids uvicorn, which import-linter checks only with include_external_packages at its root"
-
-[[gate.loosened]]
-what = "import contract \"only the stores import the stored rows\" changes allowed_importers"
-item = "#567"
-date = 2026-12-06
-reason = "the history store and the record columns hold what memory.py held and read the stored rows, so they join the importers that did"
