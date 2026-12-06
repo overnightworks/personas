@@ -61,9 +61,8 @@ Ruled by the operator.
 Every turn, written, aloud or at a view, is sent the same front: the persona followed by the reply rules in
 the system text, then one line for each skill of every app the turn lists, which is every configured app whether he
 holds a place there or not, and the runner's own tools, `read_skill`, `load_tools`, `continue_speaking` and
-`stop_speaking` among them, then every tool of those apps sent deferred, so a join or a leave rewrites none of it. A
-line is the skill's name and its description
-as the app declared them; an app that declares no skills extension has one implicit skill, whose description names
+`stop_speaking` among them, with every tool of those apps sent deferred, so a join or a leave rewrites none of it. A
+line is the skill's name and its description as the app declared them; an app that declares no skills extension has one implicit skill, whose description names
 the app by its derived name. A name two apps' skills share goes to the first in the configuration's order. The rest
 is user messages and the rounds of the skills he read and the tools he loaded, those the runner appended among them,
 none an instruction:
@@ -118,20 +117,18 @@ Ruled by the operator.
 
 - TURNS-18: A turn holds every tool its own app listed after its last tools notice on the loop's open stream, or at the
   turn's start when that stream carries no notice. The own app counts as present whatever his standing there.
-- TURNS-117: A turn also holds the tools of every other configured app, those of the tools-only apps among them,
-  declared in the configuration's order, whether he holds an active place there or not. An app counts as present
-  for a call when it is the turn's own, when it is tools-only, or when it listens and he holds an active place there
-  now.
+- TURNS-117: A turn also holds the tools of every other configured app, whether he holds an active place there or not,
+  declared in the configuration's order.
 - TURNS-118: A tool that a skill of its own app names is sent deferred: the model is shown it once a load in his history
   or in the turn names it. Every other tool is shown.
-- TURNS-132: A call to a tool sent deferred is served as before, except at a listening app where he holds no active
-  place now: the call is refused with an error result after it counts against the app's bound, before any session
-  or request, and enters no history. A join or a leave in mid-turn counts at the next call. A tools-only app's
-  tools stay callable whenever the realm grants it.
+- TURNS-132: A call to a tool sent deferred is served as before.
+- TURNS-145: A call reaches the turn's own app, a tools-only app and a listening app where he holds an active place now,
+  and no other; a join or a leave in mid-turn counts at the next call.
+- TURNS-146: A call to a listening app where he holds no active place is refused with an error result after it counts
+  against the app's bound, before any session or request, and enters no history.
 - TURNS-119: An app without the skills extension has one implicit skill naming all its tools.
 - TURNS-120: At the end of each turn's request the runner appends a block for each app where he holds an active place, in
-  the configuration's order, from that app's own listing; an app where he holds none has no block, though its
-  skills' lines and deferred tools stay in the front.
+  the configuration's order, from that app's own listing; an app where he holds none has no block.
 - TURNS-121: A block holds, for each skill of its app that is not marked as loaded on request, in the listing's order, a
   `read_skill` round with the skill's text when his history holds no read of that skill of that app.
 - TURNS-122: Then it holds a `load_tools` round naming the skill's tools that the app sends deferred and that no load
@@ -139,28 +136,26 @@ Ruled by the operator.
 - TURNS-123: A skill whose tools are loaded already, or that names none, gets its read round alone, and a skill whose read
   his history holds gets its load round alone, so a tool a notice added loads at his next turn.
 - TURNS-124: His first turn after a join appends that app's block once, and a second place or a second join at an app
-  whose block his history holds appends none. A leave leaves the block's rounds as they were: the app's tools stay
-  listed and deferred.
+  whose block his history holds appends none. A leave keeps the block's rounds as they were.
 - TURNS-144: A skill its app marks as loaded on request gets no round in a block: its tools stay deferred until
   `load_tools` loads them, and `read_skill` reads it on request. A skill without the mark is appended as above.
 - TURNS-125: A name two apps offer goes to the first; `accept_invitation`, `speak`, `recall`, `read_skill`,
   `load_tools`, `continue_speaking`, `stop_speaking` and `set_turn_state` are the runner's own and never taken from an
   app.
 - TURNS-126: `read_skill(skill)` is held in every turn and answers the text of a skill whose line the turn holds; it
-  loads nothing.
+  loads nothing. A read acts on nothing, so every listed app allows it.
 - TURNS-127: `load_tools(skill)` is held in every turn and loads the tools of a skill whose line the turn holds that its
-  app sends deferred and no round has loaded yet, answering references to them for the next round. For a skill of a
-  listening app where he holds no active place now it loads nothing and answers an error that says so.
-- TURNS-128: `load_tools` sends no request, and neither does `read_skill` for an implicit skill; a declared skill's
-  read is a call to its app (TURNS-19). Neither is held back by what arrived, and `read_skill` is allowed for every
-  listed app: a read acts on nothing.
+  app sends deferred and no round has loaded yet, answering references to them for the next round.
+- TURNS-147: `load_tools` for a skill of a listening app where he holds no active place now loads nothing and answers
+  an error that says so.
+- TURNS-128: `load_tools` sends no request, and neither does `read_skill` of an implicit skill; neither is held back.
+  A read of a declared skill is a call to its app (TURNS-19).
 - TURNS-129: `continue_speaking` and `stop_speaking` are held in every turn, written or aloud, so a switch between them
   leaves the front as it was.
 - TURNS-130: Called in a turn that is not aloud, `continue_speaking` and `stop_speaking` do nothing, and the model is
   told they act only in a spoken turn.
 - TURNS-131: No request asks the gateway for `parallel_tool_calls`.
-- TURNS-19: Every other configured app is listed, tools and skills, in a session of its own beside the turn's other
-  listings, whether he holds a place there or not; a spoken turn waits on them side by side. The turn's own app's list is kept on the loop's session for the stream and listed again after a tools notice, a
+- TURNS-19: The turn's own app's list is kept on the loop's session for the stream and listed again after a tools notice, a
   new stream or a stream's end. The turn's relayed calls and `speak` go on the loop's session of that app, under the
   token the loop holds; a hold's decision and every call to another app go in a session of their own under a
   token for that app's scope. A call to another app that fails gives the model an error result and that app
@@ -355,9 +350,12 @@ Ruled by the operator.
 Ruled by the operator.
 
 - TURNS-42: Which apps an agent reaches is the realm's group membership. When the realm or an app refuses him, that loop
-  is suspended and resumes when the refusal ends, without a restart; no turn lists a listening app while its loop
-  waits out a refusal or a backoff, so that loop alone reports it; a tools-only app that refuses him is
+  is suspended and resumes when the refusal ends, without a restart; a tools-only app that refuses him is
   left out of his turns and asked again every 30 seconds.
+- TURNS-148: No listing lists a listening app while its loop waits out a refusal or a backoff; that loop alone reports
+  the refusal. A refused listing of a listening app is reported as a failed call only.
+- TURNS-149: Every other configured app is listed, tools and skills, in a session of its own beside the turn's other
+  listings, whether he holds a place there or not; a spoken turn waits on them side by side.
 
 ## Turn state
 

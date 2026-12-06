@@ -101,7 +101,7 @@ async def after_a_first_turn(runner, other=None, *replies) -> None:
 
 
 async def test_a_turn_after_a_join_sends_the_same_front_and_ends_with_the_apps_read_and_load_rounds(runner, other):
-    """TURNS-15, TURNS-18, TURNS-120, TURNS-124."""
+    """TURNS-15, TURNS-18, TURNS-120, TURNS-124, TURNS-149."""
     await after_a_first_turn(runner, other)
 
     await a_turn(runner, 2)

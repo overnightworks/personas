@@ -375,7 +375,7 @@ async def test_an_app_that_parks_is_listed_by_no_turn_until_it_is_read_again_and
 async def test_a_place_that_becomes_active_after_a_turn_was_admitted_serves_the_calls_of_that_turn_from_then_on(
     runner, other
 ):
-    """TURNS-132."""
+    """TURNS-145."""
     played = words(1)[0]
     runner.gateway = Gateway(tool_round(play(played)), completion("done"))
     running = runner.gateway.hold_request(1)
@@ -394,7 +394,7 @@ async def test_a_place_that_becomes_active_after_a_turn_was_admitted_serves_the_
 
 
 async def test_a_call_to_an_app_where_he_holds_no_place_is_refused_unsent_and_enters_no_history(runner, other):
-    """TURNS-132."""
+    """TURNS-145, TURNS-146."""
     runner.gateway = Gateway(tool_round(play(words(1)[0])), completion("done"))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
@@ -409,7 +409,7 @@ async def test_a_call_to_an_app_where_he_holds_no_place_is_refused_unsent_and_en
 async def test_a_place_that_is_left_after_a_turn_was_admitted_refuses_the_calls_of_that_turn_from_then_on(
     runner, other
 ):
-    """TURNS-132."""
+    """TURNS-145, TURNS-146."""
     runner.gateway = Gateway(tool_round(play(words(1)[0])), completion("done"))
     running = runner.gateway.hold_request(1)
     other.stand(SUBJECT, at_table())
@@ -432,7 +432,7 @@ async def test_a_place_that_is_left_after_a_turn_was_admitted_refuses_the_calls_
 async def test_a_refused_listing_of_an_app_where_he_holds_no_place_is_reported_failed_alone_and_asked_again_next_turn(
     runner, other
 ):
-    """TURNS-42, LOG-7, LOG-19."""
+    """TURNS-148, LOG-19."""
     other.script(LIST_TOOLS, answers_with(HTTPStatus.FORBIDDEN))
     runner.gateway = Gateway(completion("done"), completion("done"))
     await restarted_in_the_call(runner)
@@ -450,7 +450,7 @@ async def test_a_refused_listing_of_an_app_where_he_holds_no_place_is_reported_f
 async def test_an_app_where_he_holds_no_place_that_hangs_in_its_listing_holds_the_turn_for_one_call_time_only(
     runner, other
 ):
-    """TURNS-19."""
+    """TURNS-149."""
     bound_requests_to(runner, url_of(runner, 1), 0.3)
     other.script(LIST_TOOLS, hangs)
     runner.gateway = Gateway(completion("done"))
@@ -532,7 +532,7 @@ async def test_a_line_in_the_call_while_the_table_already_had_its_turn_lets_the_
 async def test_a_held_app_whose_loop_parks_after_the_turn_began_refuses_its_calls_unsent_and_is_lacking_next_turn(
     runner, other
 ):
-    """TURNS-42, TURNS-132."""
+    """TURNS-42, TURNS-146, TURNS-148."""
     sleeps = HeldSleeps(runner)
     played = words(1)[0]
     await seated_in_the_call(
