@@ -349,6 +349,14 @@ class Reports:
         """The kept-entry count of each sweep that finished."""
         return [change.entries for change in self.changes if change.event is Event.SWEPT]
 
+    def history_removed(self) -> list[int | None]:
+        """The history-entry count of each sweep that finished."""
+        return [change.history for change in self.changes if change.event is Event.SWEPT]
+
+    def turns_removed(self) -> list[int | None]:
+        """The answered-turn count of each sweep that finished."""
+        return [change.turns for change in self.changes if change.event is Event.SWEPT]
+
     @property
     def is_empty(self) -> bool:
         return not self.changes

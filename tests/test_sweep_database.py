@@ -13,14 +13,14 @@ import pytest
 from agents.member import PlaceRef
 
 from personas.config import MemoryTarget
-from personas.entries import NO_TURNS_KEPT, HistoryDelta, WindowRead
+from personas.entries import NO_TURNS_KEPT, HistoryDelta, KeptHistory, SaidAloud, TurnTold, Waiting, WindowRead
 from personas.failures import STORE_TIMEOUT_CODE, STORE_UNREACHABLE_CODE, StoreDefect, StoreUnavailable, leaves_of
 from personas.memory import PostgresLineStore
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
 from tests.support.gateway import Gateway, says
-from tests.support.history import a_sentence
+from tests.support.history import APP, LATER, TABLE, a_sentence
 from tests.support.hopin import LIMIT_SECONDS
 from tests.support.logs import formatted, lines_of
 from tests.support.postgres import (
@@ -231,12 +231,29 @@ async def test_no_line_text_speaker_or_password_reaches_a_log_line_of_a_sweep(ru
 AGENT = "agent-mozart"
 
 
-async def recorded_days_ago(histories: PostgresHistoryStore, now, *days_ago: float, left_out: int = 0) -> None:
-    """The record takes one sentence per age, each as old as given, while his history drops the first ``left_out``."""
+def an_answered_turn(through: int) -> TurnTold:
+    return TurnTold(LATER, APP, TABLE, Waiting(1), aloud=False, through=through)
+
+
+async def recorded_days_ago(
+    histories: PostgresHistoryStore, now, *days_ago: float, left_out: int = 0, told_through: tuple[int, ...] = ()
+) -> int:
+    """The record takes one sentence per age, each as old as given, and his history the answered turns that ended at
+    these ordinals, while it drops the first ``left_out`` entries; returns the generation that wrote them."""
     entries = tuple(a_sentence(text=f"sentence {age}", at=now - timedelta(days=age)) for age in days_ago)
+    told = tuple(an_answered_turn(through) for through in told_through)
     generation = await histories.take_over(AGENT)
-    delta = HistoryDelta(0, entries, 0, (), left_out, kept_first=0, kept=entries)
+    delta = HistoryDelta(0, entries, 0, told, left_out, kept_first=0, kept=entries)
     await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
+    return generation
+
+
+def ordinals_of_the_record(database) -> list[int]:
+    return [ordinal for ordinal, *_ in kept_record(database, "ordinal")]
+
+
+def texts_of(kept: KeptHistory) -> list[str]:
+    return [entry.text for entry in kept.entries if isinstance(entry, SaidAloud)]
 
 
 async def test_the_sweep_removes_a_record_row_older_than_the_keep_period_his_history_no_longer_holds_and_counts_it(
@@ -248,19 +265,9 @@ async def test_the_sweep_removes_a_record_row_older_than_the_keep_period_his_his
     runner.start()
     await clock.until_waiting(1)
 
-    assert [ordinal for ordinal, *_ in kept_record(database, "ordinal")] == [1, 2]
+    assert [ordinal for ordinal, *_ in kept_record(database, "ordinal")] == [2]
     assert runner.reports.lines_removed() == [0]
-    assert runner.reports.entries_removed() == [1]
-
-
-async def test_the_sweep_never_removes_an_entry_his_history_still_holds_however_old(runner, store, histories, database):
-    await recorded_days_ago(histories, runner.clock.wall(), OLD_DAYS, OLD_DAYS)
-    clock = sweeping(runner, store)
-    runner.start()
-    await clock.until_waiting(1)
-
-    assert [ordinal for ordinal, *_ in kept_record(database, "ordinal")] == [0, 1]
-    assert runner.reports.of_the_sweep() == []
+    assert runner.reports.entries_removed() == [2]
 
 
 async def test_the_sweep_removes_a_row_just_past_the_period_with_an_empty_history_and_keeps_one_at_the_period(
@@ -305,3 +312,89 @@ async def test_a_sweep_that_removes_lines_and_entries_counts_each(runner, store,
 
     assert (runner.reports.lines_removed(), runner.reports.entries_removed()) == ([1], [2])
     assert kept_lines(database, "text") == []
+
+
+async def test_the_sweep_cuts_his_history_before_the_first_entry_inside_the_period_with_its_turns_and_counts_each_store(
+    runner, store, histories, database
+):
+    """CONFIG-34, TURNS-16, LOG-21."""
+    await recorded_days_ago(
+        histories, runner.clock.wall(), OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 2, 4)
+    )
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    kept = await histories.load(AGENT)
+    assert (kept.first, texts_of(kept), kept.first_told, [each.through for each in kept.told]) == (
+        2,
+        [f"sentence {YOUNG_DAYS}"] * 2,
+        2,
+        [4],
+    )
+    assert ordinals_of_the_record(database) == [2, 3]
+    assert (
+        runner.reports.lines_removed(),
+        runner.reports.entries_removed(),
+        runner.reports.history_removed(),
+        runner.reports.turns_removed(),
+    ) == ([0], [2], [2], [2])
+
+
+async def test_an_older_entry_behind_one_inside_the_period_leaves_no_hole_and_stays_until_its_prefix_ages(
+    runner, store, histories, database
+):
+    await recorded_days_ago(histories, runner.clock.wall(), OLD_DAYS, YOUNG_DAYS, OLD_DAYS, YOUNG_DAYS)
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    kept = await histories.load(AGENT)
+    assert (kept.first, texts_of(kept)) == (1, [f"sentence {days}" for days in (YOUNG_DAYS, OLD_DAYS, YOUNG_DAYS)])
+    assert ordinals_of_the_record(database) == [1, 2, 3]
+
+
+async def test_a_history_whose_every_entry_aged_is_swept_empty_and_takes_the_next_entry_where_the_owner_left_off(
+    runner, store, histories, database
+):
+    now = runner.clock.wall()
+    generation = await recorded_days_ago(histories, now, OLD_DAYS, OLD_DAYS, told_through=(2,))
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+    swept_empty = await histories.load(AGENT)
+
+    entry = a_sentence(text="afterwards", at=now)
+    await histories.write(
+        AGENT, generation, HistoryDelta(2, (entry,), 1, (), 0, kept_first=2, kept=(entry,)), NO_TURNS_KEPT
+    )
+
+    assert (swept_empty.entries, swept_empty.told, ordinals_of_the_record(database)) == ((), (), [])
+    resumed = await histories.load(AGENT)
+    assert (resumed.first, texts_of(resumed)) == (2, ["afterwards"])
+
+
+@pytest.mark.parametrize(
+    ("owner_left_out", "first_after", "texts_after"),
+    [(0, 2, [f"sentence {YOUNG_DAYS}", "afterwards"]), (3, 3, ["afterwards"])],
+    ids=[
+        "his mind cut less than the sweep: the sweep's cut stands",
+        "his mind cut more: his write closes the difference",
+    ],
+)
+async def test_the_owners_next_write_after_a_sweep_resurrects_no_entry_and_loses_none(
+    runner, store, histories, database, owner_left_out, first_after, texts_after
+):
+    now = runner.clock.wall()
+    generation = await recorded_days_ago(histories, now, OLD_DAYS, OLD_DAYS, YOUNG_DAYS)
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    entry = a_sentence(text="afterwards", at=now)
+    delta = HistoryDelta(3, (entry,), 0, (), owner_left_out, kept_first=3, kept=(entry,))
+    await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
+
+    kept = await histories.load(AGENT)
+    assert (kept.first, texts_of(kept)) == (first_after, texts_after)
+    assert ordinals_of_the_record(database) == [2, 3]
