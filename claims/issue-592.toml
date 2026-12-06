@@ -1,7 +1,0 @@
-claim_id = "0013a50e8d1642a58c5565f0e1ec1fe9"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "0ee97a9f0fa887697ae02e76e93532820afc567b"
-branch = "claude/issue-592-every-module-listed-core-or-adapter"
-scope = ["AGENTS.md", "docs/ARCHITECTURE.md", "pyproject.toml"]
-opened_commit = "17a929d15daf74ce15880d1fba399a1132260052"
