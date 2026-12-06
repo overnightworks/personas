@@ -49,8 +49,6 @@ from personas.decision import (
     perceive,
     reaction_to,
     renewal_after_pass,
-    renewal_after_renew_reaction,
-    renewal_after_suspension,
     renewal_after_turn,
     renewal_due,
     revisions_after_turn,
@@ -661,13 +659,10 @@ class AgentLoop:
         )
         self._turn_states.turn_ended(turn.place, ending)
         self._mind.hold_turn_ended(AppPlace(self._app.mcp_url, turn.place))
-        match cut:
-            case Cut.SPOKEN:
-                self._mind.cut_for_spoken()
-            case Cut.PLAIN:
-                self._mind.cut()
-            case Cut.NONE:
-                pass
+        if cut is Cut.SPOKEN:
+            self._mind.cut_for_spoken()
+        elif cut is Cut.PLAIN:
+            self._mind.cut()
         self._mind.release()
 
     def _report_pause(self, seconds: float, code: str) -> None:
@@ -691,7 +686,7 @@ class AgentLoop:
     async def _react(self, failure: CallFailure) -> None:
         match reaction_to(failure, already_renewed=self._renewal.after_401):
             case Reaction.RENEW:
-                self._renewal = renewal_after_renew_reaction(self._renewal)
+                self._renewal = replace(self._renewal, after_401=True)
                 self._token = NO_TOKEN
             case Suspend(code=code):
                 await self._suspend(code, failure)
@@ -706,7 +701,7 @@ class AgentLoop:
             self._suspension = code
             self._report(Event.SUSPENDED, code, None, failure)
         self._backing_off = False
-        self._renewal = renewal_after_suspension()
+        self._renewal = Renewal()
         self._token = NO_TOKEN
         await self._wait_parked(SUSPENDED_RETRY_SECONDS, stopped_taking_turns=True)
 

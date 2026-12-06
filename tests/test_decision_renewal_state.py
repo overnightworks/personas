@@ -8,8 +8,6 @@ from personas.decision import (
     Renewal,
     cut_after_turn,
     renewal_after_pass,
-    renewal_after_renew_reaction,
-    renewal_after_suspension,
     renewal_after_turn,
 )
 
@@ -35,6 +33,7 @@ def test_a_served_pass_ends_the_count_unless_a_turn_renews(before, after):
     [
         (RENEWED, False, None, Renewal()),
         (RENEWED, True, None, RENEWED),
+        (RENEWED_AND_PENDING, True, None, RENEWED),
         (Renewal(), False, StatusFailure(401), Renewal(after_401=False, turn_pending=True)),
         (RENEWED, False, StatusFailure(401), RENEWED),
         (RENEWED_AND_PENDING, False, None, Renewal()),
@@ -45,6 +44,7 @@ def test_a_served_pass_ends_the_count_unless_a_turn_renews(before, after):
     ids=[
         "a turn that went through ends the count",
         "a cancelled turn keeps the count",
+        "a cancelled turn clears a pending renewal",
         "a first 401 marks the renewal pending",
         "a second 401 is not renewed",
         "a turn that went through clears a pending renewal",
@@ -55,25 +55,6 @@ def test_a_served_pass_ends_the_count_unless_a_turn_renews(before, after):
 )
 def test_an_ended_turn_sets_the_renewal_from_its_error(before, cancelled, error, after):
     assert renewal_after_turn(before, cancelled=cancelled, error=error) == after
-
-
-def test_a_cancelled_turn_clears_a_pending_renewal():
-    ended = renewal_after_turn(RENEWED_AND_PENDING, cancelled=True, error=None)
-
-    assert ended == RENEWED
-
-
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [(Renewal(), RENEWED), (Renewal(turn_pending=True), RENEWED_AND_PENDING)],
-    ids=["a renewal is counted", "the pending turn renewal stays"],
-)
-def test_a_renew_reaction_counts_the_renewal(before, after):
-    assert renewal_after_renew_reaction(before) == after
-
-
-def test_a_suspension_forgets_every_renewal():
-    assert renewal_after_suspension() == Renewal()
 
 
 @pytest.mark.parametrize(
