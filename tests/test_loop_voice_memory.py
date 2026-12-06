@@ -28,11 +28,10 @@ BOUND_SECONDS = 0.5
 
 
 async def test_a_line_heard_in_a_voice_place_is_kept_once_with_the_sentence_he_spoke_in_answer(
-    runner, postgres_histories, database
+    runner, lines, postgres_histories, database
 ):
     runner.histories = postgres_histories
-    store = PostgresLineStore(database)
-    runner.remember_in(store)
+    runner.remember_in(lines)
     runner.give_voice()
     runner.gateway = Gateway(completion(ANSWER), completion("[silent]"))
     await restarted_in_the_call(runner)
@@ -46,7 +45,6 @@ async def test_a_line_heard_in_a_voice_place_is_kept_once_with_the_sentence_he_s
     say_in_the_call(runner, "Nothing for him in this one.")
     await runner.histories.until_written(lambda: len(kept_lines(database, "seq")) == len(expected_lines))
     await settled(runner.app)
-    await store.close()
 
     assert kept_lines(database, "seq", "text", "own", "spoken") == expected_lines
 
@@ -72,16 +70,14 @@ async def test_a_write_cut_as_a_timeout_lets_the_turn_speak_and_is_logged_once(r
 
 
 async def test_a_spoken_turn_with_a_memory_is_handed_the_lookup_first_declared_read_only_before_the_apps_tools(
-    runner, database
+    runner, lines
 ):
-    store = PostgresLineStore(database)
-    runner.remember_in(store)
+    runner.remember_in(lines)
     runner.give_voice()
     runner.gateway = Gateway(completion(ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.app.spoken_count(1)
-    await store.close()
 
     (handed,) = runner.handed
     assert runner.gateway.offered_tools(speaking=True) == [
