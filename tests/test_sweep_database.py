@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import traceback
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef
 
+from personas import history_store
 from personas.config import (
     DEFAULT_BUDGET_PAUSE_CAP_SECONDS,
     DEFAULT_HISTORY_BYTES,
@@ -42,6 +44,7 @@ from tests.support.postgres import (
     legacy_lines,
     run_sql,
     table_locked,
+    until_a_statement_waits,
 )
 from tests.support.standings import line, window_of
 from tests.support.voice import ended_by
@@ -523,6 +526,37 @@ async def test_the_owners_next_write_after_a_sweep_resurrects_no_entry_and_loses
     kept = await histories.load(AGENT)
     assert (kept.first, texts_of(kept)) == (first_after, texts_after)
     assert ordinals_of_the_record(database) == [2, 3]
+
+
+async def test_an_owner_write_cutting_at_a_message_boundary_during_a_sweep_leaves_the_whole_in_period_message(
+    store, histories, database, monkeypatch
+):
+    """TURNS-15, TURNS-150."""
+    now = datetime.now(UTC)
+    generation = await recorded_days_ago(
+        histories, now, OLD_DAYS, OLD_DAYS, 35, YOUNG_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(3, 5, 6)
+    )
+    entry = a_sentence(text="afterwards", at=now)
+    owner_write = HistoryDelta(6, (entry,), 3, (), 3, kept_first=6, kept=(entry,))
+    writing: list[asyncio.Task[None]] = []
+    cut_rounded = history_store.cut_rounded
+
+    async def with_the_owner_writing_first(connection, client_id, ordinal):
+        """The owner writes once the sweep has read the agent's cut, as far as the sweep lets him."""
+        if not writing:
+            writing.append(asyncio.create_task(histories.write(AGENT, generation, owner_write, NO_TURNS_KEPT)))
+            waiting = asyncio.create_task(until_a_statement_waits(database))
+            await asyncio.wait({writing[0], waiting}, return_when=asyncio.FIRST_COMPLETED)
+            waiting.cancel()
+        return await cut_rounded(connection, client_id, ordinal)
+
+    monkeypatch.setattr(history_store, "cut_rounded", with_the_owner_writing_first)
+
+    await store.erase_before(swept_before(now, KEEP_DAYS))
+    await writing[0]
+
+    kept = await histories.load(AGENT)
+    assert (kept.first, texts_of(kept)) == (3, [f"sentence {YOUNG_DAYS}"] * 3 + ["afterwards"])
 
 
 async def test_a_second_sweep_of_a_history_already_cut_deletes_and_reports_nothing(runner, store, histories, database):
