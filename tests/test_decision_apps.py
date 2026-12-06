@@ -1,4 +1,4 @@
-"""Which apps a turn holds, lends tools of and speaks to."""
+"""Which apps a turn holds, counts as placed and speaks to."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ from personas.decision import (
     Restarted,
     app_reached,
     call_within_bound,
+    counts_placed,
     held_apps,
     holds_a_place,
     is_voice_app,
-    lends_tools,
     offered_declarations,
     speaks_aloud,
     turn_call_bound,
@@ -44,7 +44,7 @@ def test_he_holds_a_place_at_an_app_while_any_of_his_standings_there_is_active(s
 
 
 @pytest.mark.parametrize(
-    ("binds_tools", "standings", "lends"),
+    ("binds_tools", "standings", "placed"),
     [
         (True, (active("room-1"),), True),
         (False, (active("room-1"),), False),
@@ -53,8 +53,8 @@ def test_he_holds_a_place_at_an_app_while_any_of_his_standings_there_is_active(s
     ],
     ids=["binds tools and holds a place", "binds no tools", "holds no place", "neither"],
 )
-def test_an_app_lends_its_tools_only_while_it_binds_tools_and_he_holds_a_place_there(binds_tools, standings, lends):
-    assert lends_tools(binds_tools, standings) is lends
+def test_an_app_counts_as_placed_only_while_it_binds_tools_and_he_holds_a_place_there(binds_tools, standings, placed):
+    assert counts_placed(binds_tools, standings) is placed
 
 
 def test_the_apps_a_turn_holds_are_those_he_holds_a_place_at_other_than_its_own():
