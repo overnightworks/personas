@@ -4,7 +4,7 @@ import math
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, create_model
 
 
 class Entry(BaseModel):
@@ -33,15 +33,14 @@ class AppAfter(Entry):
     mcp_url: str
 
 
-class Gateway(Entry):
+class Gateway(create_model("Certified", __base__=Entry, ca_file=(str | None, None))):
     origin: str
-    ca_file: str | None = None
 
 
 class Database(Entry):
     host: str
     port: int
-    backend: Backend
+    backend: Literal[Backend.LITELLM]
     gateway: Gateway
     write_seconds: float = 2.0
     listens: bool = True
@@ -166,12 +165,8 @@ class NotedClip(Entry):
     note: str
 
 
-class WithClipOrName(BaseModel):
-    intro: Clip | str = ""
-
-
-class WithNotedClipOrName(BaseModel):
-    intro: NotedClip | str = ""
+WithClipOrName = create_model("WithClipOrName", intro=(Clip | str, ""))
+WithNotedClipOrName = create_model("WithNotedClipOrName", intro=(NotedClip | str, ""))
 
 
 class StringVoices(Entry):
@@ -246,9 +241,8 @@ class AgentWithLookup(Entry):
     memory: MemoryWithLookup | None = None
 
 
-class MemoryWithMode(Entry):
+class MemoryWithMode(create_model("Moded", __base__=Entry, mode=(str, "x"))):
     keep_days: float = 30.0
-    mode: str = "x"
 
 
 class WithModedMemory(BaseModel):
@@ -296,9 +290,7 @@ class WithAgentVoice(BaseModel):
     agents: list[AgentWithVoice]
 
 
-class VoiceBehindGateway(Entry):
-    origin: str
-    ca_file: str | None = None
+class VoiceBehindGateway(Gateway):
     gateway: Gateway
 
 
@@ -312,12 +304,8 @@ class WithAgentVoiceBehindGateway(BaseModel):
     agents: list[AgentWithVoiceBehindGateway]
 
 
-class WithNoClips(BaseModel):
-    clips: list[Clip] = []
-
-
-class WithOneClip(BaseModel):
-    clips: list[Clip] = [Clip(url="https://clip.test")]
+WithNoClips = create_model("WithNoClips", clips=(list[Clip], []))
+WithOneClip = create_model("WithOneClip", clips=(list[Clip], [Clip(url="https://clip.test")]))
 
 
 class OwnershipOnly(BaseModel):
