@@ -224,7 +224,6 @@ async def test_a_backoff_is_logged_once_for_its_retries_and_again_after_the_loop
     ]
 
 
-
 async def test_a_backoff_after_a_suspension_is_logged_and_one_answer_resumes_both(scenario):
     run = scenario([StatusFailure(403), Unreachable("down"), read_of()])
 
