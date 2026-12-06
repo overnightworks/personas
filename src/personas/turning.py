@@ -58,6 +58,7 @@ from personas.recall import (
     line_search,
     lookup_result,
     search_text,
+    swept_before,
     text_refused_text,
 )
 from personas.reporting import LOG, LoopReport, TurnTally, agent_app_fields, report_failed, stepping
@@ -565,7 +566,13 @@ class Turning:
         if text is None:
             return self._lookup_refused(place, LookupRefusal.TEXT, text_refused_text(lookup.result_bytes), derived_from)
         search = line_search(
-            self._agent.client_id, self._app.mcp_url, place, admitted.history, text, lookup.result_bytes
+            self._agent.client_id,
+            self._app.mcp_url,
+            place,
+            admitted.history,
+            text,
+            lookup.result_bytes,
+            swept_before(admitted.at, memory.keep_days),
         )
         with relaying():
             found = await self._remembering.search(memory, search)

@@ -41,6 +41,7 @@ def a_search(
     place: PlaceRef | None = None,
     first_ordinal: int = LATE_ORDINAL,
     first_read_before: datetime | None = None,
+    not_older_than: datetime | None = None,
     rows: int = 50,
     client_id: str = AGENT,
     app: str = APP,
@@ -53,6 +54,7 @@ def a_search(
         first_ordinal,
         first_read_before or WALL_START + timedelta(days=1),
         rows,
+        not_older_than,
     )
 
 
