@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from personas.database import PostgresStore
 from personas.entries import ReadMark, Visit, WindowRead, lines_past
-from personas.failures import STORE_DEFECT_CODE, StoreDefect
+from personas.failures import STORE_DEFECT_CODE, StoreDefectError
 from personas.history_store import renewed, turns_carried
 from personas.people import people_deleted, people_ids
 from personas.recall import Hit
@@ -138,9 +138,10 @@ class PostgresLineStore(PostgresStore):
 
     async def keep(self, read: WindowRead) -> None:
         """Keeps the window's lines above its place's read-through mark that no history took as rows of the record
-        without an ordinal and moves the mark past all of them, or raises ``StoreUnavailable`` or ``StoreDefect`` with
-        a code. The lines go ``LINES_PER_KEEP`` at a time, each batch in its own transaction that moves the mark, so a
-        failed keep keeps the batches before it, and a batch leaves out the lines the record holds."""
+        without an ordinal and moves the mark past all of them, or raises ``StoreUnavailableError`` or
+        ``StoreDefectError`` with a code. The lines go ``LINES_PER_KEEP`` at a time, each batch in its own transaction
+        that moves the mark, so a failed keep keeps the batches before it, and a batch leaves out the lines the record
+        holds."""
         place = {
             "client_id": read.client_id,
             "app": read.app,
@@ -183,7 +184,8 @@ class PostgresLineStore(PostgresStore):
         at most the rows asked for: those of the record below the ordinal, of every kind, and its lines no turn was
         told that were first read before the time. A text without a word matches every entry.
 
-        It raises as a write does: ``StoreUnavailable`` or ``StoreDefect`` with a code, never the text searched for.
+        It raises as a write does: ``StoreUnavailableError`` or ``StoreDefectError`` with a code, never the text
+        searched for.
         """
         words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(without_nul(search.text), Text))
         async with self._bounded_transaction() as connection:
@@ -191,7 +193,7 @@ class PostgresLineStore(PostgresStore):
         try:
             return tuple(Hit(row_id, cast("ToldEntry", entry_from_stored(each))) for row_id, each in stored)
         except ValueError:
-            raise StoreDefect(STORE_DEFECT_CODE) from None
+            raise StoreDefectError(STORE_DEFECT_CODE) from None
 
     async def kept_visits(self, client_id: str | None) -> tuple[KeptVisit, ...]:
         """Every agent's visits, or those of one agent, ordered by agent and first read; no line's content."""

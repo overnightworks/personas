@@ -21,7 +21,7 @@ from personas.app_session import open_app_session
 from personas.clock import SystemClock
 from personas.config import Config, ConfigError, load_config
 from personas.database import migrate
-from personas.failures import SchemaNotAtHeadError, StoreDefect, StoreUnavailable, leaves_of
+from personas.failures import SchemaNotAtHeadError, StoreDefectError, StoreUnavailableError, leaves_of
 from personas.history_store import PostgresHistoryStore
 from personas.locks import PostgresAgentLocks
 from personas.loop import Boundaries
@@ -70,7 +70,8 @@ RECORD_COLUMNS: Final = ("agent", "kind", "kept_entries", "first_at", "last_at")
 
 class SchemaChecked(Protocol):
     async def require_head(self) -> None:
-        """Raises ``SchemaNotAtHeadError`` when the schema is behind; ``StoreUnavailable`` when it cannot tell now."""
+        """Raises ``SchemaNotAtHeadError`` when the schema is behind; ``StoreUnavailableError`` when it cannot tell
+        now."""
         ...
 
 
@@ -133,7 +134,7 @@ async def _schema_at_head(schema: SchemaChecked, config: Config, boundaries: Swe
     while True:
         try:
             await schema.require_head()
-        except StoreUnavailable as unavailable:
+        except StoreUnavailableError as unavailable:
             outage.failed(unavailable.code)
         else:
             outage.answered()
@@ -294,7 +295,7 @@ def _stopping_on_store_failure() -> Generator[None]:
     """A failure of the store ends the command with its code or its revisions, and no traceback."""
     try:
         yield
-    except (StoreUnavailable, StoreDefect) as error:
+    except (StoreUnavailableError, StoreDefectError) as error:
         sys.stderr.write(f"personas: memory: {error}\n")
         raise SystemExit(STORE_ERROR_EXIT_CODE) from None
     except SchemaNotAtHeadError as error:

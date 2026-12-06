@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Final, NoReturn
 
 from personas.decision import backoff_delay
 from personas.due import kept_turns, pause_deadline
-from personas.failures import STORE_TIMEOUT_CODE, StaleGenerationError, StoreDefect, StoreUnavailable, known
+from personas.failures import STORE_TIMEOUT_CODE, StaleGenerationError, StoreDefectError, StoreUnavailableError, known
 from personas.present import history_delta
 from personas.reporting import StateChange, StoreOutage
 
@@ -57,7 +57,7 @@ class WriteThrough:
             changed.clear()
             try:
                 await self.flush()
-            except StoreUnavailable as unavailable:
+            except StoreUnavailableError as unavailable:
                 self._outage.failed(unavailable.code)
                 failures += 1
                 changed.set()
@@ -116,9 +116,9 @@ class WriteThrough:
                 await self.flush()
         except TimeoutError:
             self._outage.failed(STORE_TIMEOUT_CODE)
-        except StoreUnavailable as unavailable:
+        except StoreUnavailableError as unavailable:
             self._outage.failed(unavailable.code)
-        except StoreDefect as defect:
+        except StoreDefectError as defect:
             self._outage.failed(str(defect))
         except StaleGenerationError:
             return

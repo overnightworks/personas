@@ -13,7 +13,7 @@ from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import STOP_SPEAKING_TOOL
 
 from personas.entries import HoldDecisionSent, LookupMade
-from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailable
+from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailableError
 from personas.history_store import PostgresHistoryStore
 from personas.recall import RECALL_TOOL
 from personas.remembering import Recollection
@@ -277,7 +277,7 @@ class FailingFirstKeep:
     async def keep(self, read: WindowRead) -> None:
         if not self.failed:
             self.failed = True
-            raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+            raise StoreUnavailableError(STORE_UNREACHABLE_CODE)
         await self._store.keep(read)
 
     async def search(self, search: EntrySearch) -> tuple[Hit, ...]:

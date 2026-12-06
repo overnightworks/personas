@@ -21,7 +21,7 @@ from logline import current_traceparent, unit_trace
 
 from personas.app_session import open_app_session
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE, MemoryTarget, load_config
-from personas.failures import STORE_UNREACHABLE_CODE, SchemaNotAtHeadError, StoreUnavailable, leaves_of
+from personas.failures import STORE_UNREACHABLE_CODE, SchemaNotAtHeadError, StoreUnavailableError, leaves_of
 from personas.main import (
     CONFIGURATION_ERROR_EXIT_CODE,
     READINESS_ERROR_EXIT_CODE,
@@ -271,7 +271,7 @@ class AnswersOnItsThirdAsk:
     async def require_head(self) -> None:
         self.asked += 1
         if self.asked <= 2:
-            raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+            raise StoreUnavailableError(STORE_UNREACHABLE_CODE)
 
 
 def test_a_runner_whose_database_cannot_be_reached_reports_it_once_and_starts_once_the_schema_answers(world):

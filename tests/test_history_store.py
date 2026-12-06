@@ -26,7 +26,7 @@ from personas.entries import (
     TurnTold,
     ViewSeen,
 )
-from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreDefect
+from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreDefectError
 from personas.memory import PostgresMemory
 from personas.stored import stored_entry
 from tests.support.history import (
@@ -233,7 +233,7 @@ async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none
     await histories.write(AGENT, mine, appended(0, said(1, "kept")), NO_TURNS_KEPT)
     run_sql(database, "UPDATE history_entries SET entry = :stored", {"stored": stored})
 
-    with pytest.raises(StoreDefect) as defect:
+    with pytest.raises(StoreDefectError) as defect:
         await histories.load(AGENT)
 
     assert "held" not in str(defect.value)
