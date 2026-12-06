@@ -233,11 +233,29 @@ def run_sql(
         engine.dispose()
 
 
+def _an_unknown_revision() -> str:
+    return "".join(secrets.choice(string.ascii_lowercase) for _ in range(12))
+
+
 def at_an_unknown_revision(target: DatabaseTarget) -> str:
     """Sets the database to a revision the migration scripts do not know and returns it."""
-    unknown = "".join(secrets.choice(string.ascii_lowercase) for _ in range(12))
+    unknown = _an_unknown_revision()
     run_sql(target, update(table("alembic_version", column("version_num"))).values(version_num=unknown))
     return unknown
+
+
+def release_floor_of(target: DatabaseTarget) -> str:
+    """The revision the database's release floor holds."""
+    (floor,) = _rows_of(target, _selected(["revision"], table("release_floor")))[0]
+    return str(floor)
+
+
+def with_a_release_floor(target: DatabaseTarget, floor: str | None = None) -> str:
+    """Sets the release floor to ``floor``, a revision the migration scripts do not know when none is named, and
+    returns it."""
+    raised = floor or _an_unknown_revision()
+    run_sql(target, update(table("release_floor", column("revision"))).values(revision=raised))
+    return raised
 
 
 def waiting_statements(target: DatabaseTarget) -> int:

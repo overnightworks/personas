@@ -61,7 +61,9 @@ release changes the runner, its characters, their figures and their rooms togeth
    `https://github.com/overnightworks/personas/releases/download/`).
 
 Rollback: none here; a pushed image and its tag stay, and the deployment in overnightworks/platform
-chooses which release runs.
+chooses which release runs. A release below the database's release floor fails at start with the store's exit
+code and a line naming the floor and its own head, so the old pods keep serving; roll back to a release at or
+above the floor.
 
 ## Escalate
 
