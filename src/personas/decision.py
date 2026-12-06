@@ -451,6 +451,59 @@ def renews_after(leaves: Sequence[BaseException], *, already_renewed: bool) -> b
     return failure is not None and reaction_to(failure, already_renewed=already_renewed) is Reaction.RENEW
 
 
+@dataclass(frozen=True)
+class Renewal:
+    """What the loop remembers of its token renewals: ``after_401`` says the token was renewed for a 401 and no pass
+    or turn has ended without one since; ``turn_pending`` says the turn that just ended renews it again."""
+
+    after_401: bool = False
+    turn_pending: bool = False
+
+
+def renewal_after_pass(renewal: Renewal) -> Renewal:
+    """A full pass went through. A turn's own 401 renewal keeps its count until the redone turn ends: it may fail on
+    that 401 again."""
+    return renewal if renewal.turn_pending else Renewal()
+
+
+def renewal_after_turn(renewal: Renewal, *, cancelled: bool, error: BaseException | None) -> Renewal:
+    """A turn ended. One that went through ends the count; one whose error's leaves renew the token marks the renewal
+    pending."""
+    ended_ok = error is None and not cancelled
+    after_401 = False if ended_ok else renewal.after_401
+    pending = error is not None and renews_after(tuple(leaves_of(error)), already_renewed=after_401)
+    return Renewal(after_401, pending)
+
+
+def renewal_after_renew_reaction(renewal: Renewal) -> Renewal:
+    """The loop renews its token for a 401: a second one is no longer renewed."""
+    return Renewal(after_401=True, turn_pending=renewal.turn_pending)
+
+
+def renewal_after_suspension() -> Renewal:
+    """A suspension forgets every renewal."""
+    return Renewal()
+
+
+class Cut(StrEnum):
+    """How the loop cuts the running claim of an ended turn."""
+
+    SPOKEN = "spoken"
+    PLAIN = "plain"
+    NONE = "none"
+
+
+def cut_after_turn(*, yielded: bool, cancelled: bool, answered: bool, cancel_requested: bool) -> Cut:
+    """The cut of a turn that ended: one the loop yielded for a spoken place cuts for it; any other cancelled turn that
+    left its line unanswered cuts plainly unless its cancellation was asked for."""
+    if cancelled and not answered:
+        if yielded:
+            return Cut.SPOKEN
+        if not cancel_requested:
+            return Cut.PLAIN
+    return Cut.NONE
+
+
 def refusal_retry_at(now: float) -> float:
     """When an app the realm refused an agent is asked again, from the ``now`` of the refusal."""
     return now + SUSPENDED_RETRY_SECONDS
