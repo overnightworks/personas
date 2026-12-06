@@ -30,11 +30,18 @@ from tests.support.gateway import ERROR_MARK, Gateway, play, reads_and_loads_the
 from tests.support.history import REMARK, TABLE, act_entry, answered, at_table, entries_at, unanswered, url_of
 from tests.support.hopin import CALL, LIST_TOOLS, PLAY_TOOL, READ, SAY_TOOL
 from tests.support.hopin_places import ISSUER
-from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG
+from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG, lists_only, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.voice import HeldSleeps, a_voice_call, deciding, holding_sentence_ends
-from tests.support.wire import answers_with, cuts, hangs, hangs_once_entered, refuses_with_a_server_error
+from tests.support.wire import (
+    answers_once_met,
+    answers_with,
+    cuts,
+    hangs,
+    hangs_once_entered,
+    refuses_with_a_server_error,
+)
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -469,7 +476,25 @@ async def test_a_refused_listing_of_a_listening_app_is_reported_failed_alone_and
     ]
 
 
-async def test_an_app_where_he_holds_no_place_that_hangs_in_its_listing_holds_the_turn_for_one_call_time_only(
+async def test_a_turn_waits_on_the_listings_of_an_app_with_no_place_and_a_tools_only_app_side_by_side(
+    runner, other, songmaker
+):
+    """TURNS-149."""
+    in_other, in_songmaker = asyncio.Event(), asyncio.Event()
+    bound_requests_to(runner, url_of(runner, 1), 1)
+    bound_requests_to(runner, songmaker_url(runner), 1)
+    other.script(LIST_TOOLS, answers_once_met(in_other, in_songmaker, lists_nothing))
+    songmaker.script(LIST_TOOLS, answers_once_met(in_songmaker, in_other, lists_only(CREATE_SONG)))
+    runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.gateway.until_requested(1)
+
+    assert runner.gateway.offered_tools() == [SAY_TOOL, CREATE_SONG]
+    assert runner.reports.reported(apps=True, started=False) == []
+
+
+async def test_an_app_with_no_place_that_hangs_in_its_listing_is_reported_failed_and_left_out_of_the_turn(
     runner, other
 ):
     """TURNS-149."""
