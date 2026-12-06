@@ -336,7 +336,7 @@ def _told_in_turn(turn: TurnTold, entries: Iterable[Entry], deferred: Deferred) 
     told: list[TurnMessage | ToolRound] = []
     before: list[Entry] = []
     for entry in entries:
-        if isinstance(entry, SkillRead | ToolsLoaded):
+        if not is_told(entry):
             if before:
                 told.append(_told_entries(before))
                 before = []
