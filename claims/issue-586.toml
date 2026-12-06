@@ -1,0 +1,8 @@
+claim_id = "eb3786114e41401ba6dc12b374393e29"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "bc06780cb68c9804db25c4732189d903b02c175e"
+branch = "claude/issue-586-raise-the-agents-pin"
+scope = ["pyproject.toml", "tests", "uv.lock"]
+opened_commit = "17edb2ec5f2df14ed7a9178b4b29cf20eefafd32"
+whole_reason = "One pin move: the lock, the pin and every test fake the new wire changes move together."
