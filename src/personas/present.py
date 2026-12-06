@@ -148,6 +148,14 @@ def taken_into(present: Present, new: Iterable[Entry], history_bytes: int, keep_
     )
 
 
+def first_in_period(history: History, cutoff: datetime) -> int:
+    """The ordinal of the first entry of ``history`` first read, seen or done at or after ``cutoff``, or the ordinal
+    after the last when every entry aged."""
+    return history.left_out + next(
+        (n for n, each in enumerate(history.entries) if entry_time(each) >= cutoff), len(history.entries)
+    )
+
+
 def aged_out(present: Present, cutoff: datetime | None) -> Present:
     """The present without the entries that aged: the prefix of the history before its first entry first read, seen or
     done at or after ``cutoff``, rounded up to the end of the answered message that holds the newest of them, or cut
@@ -156,10 +164,9 @@ def aged_out(present: Present, cutoff: datetime | None) -> Present:
     history = present.history
     if cutoff is None:
         return present
-    aged = next((n for n, each in enumerate(history.entries) if entry_time(each) >= cutoff), len(history.entries))
-    if not aged:
+    first_kept = first_in_period(history, cutoff)
+    if first_kept == history.left_out:
         return present
-    first_kept = history.left_out + aged
     ends = (each.through for each in present.told if first_kept <= each.through <= history.taken)
     cut = min(ends, default=first_kept)
     return _without_prefix(present, history.entries, history.heard, cut)

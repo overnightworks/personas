@@ -156,6 +156,16 @@ def test_a_write_that_kept_entries_before_the_age_cut_moved_the_start_of_what_wa
     assert mind.unrecorded() == (2, (fresh(3),))
 
 
+def test_the_age_cut_keeps_waiting_for_the_record_the_entries_inside_the_period_of_an_aged_message():
+    mind = a_recording_mind()
+    mind.take((said(CALL, 1, "old"), said(CALL, 2, "older"), fresh(3), fresh(4)))
+    mind.answered(replace(A_TURN, through=3))
+
+    mind.aged_out(ONE_DAY_ON)
+
+    assert (mind.history.left_out, mind.unrecorded()) == (3, (2, (fresh(3), fresh(4))))
+
+
 def test_a_history_read_earlier_does_not_change_when_more_lines_are_taken():
     mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
     mind.take((said(CALL, 1, "first"),))
