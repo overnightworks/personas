@@ -56,10 +56,12 @@ flowchart LR
   hold that stands there with what was said over him and whether a turn was told it, and
   the id of the hold decided last. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record
   outlives the turn.
-- **A turn** (`turning.py`) runs on its loop's session at its own app, lists the tools of its apps (the place's own
+- **A turn** (`turning.py`) runs on its loop's session at its own app, lists the tools of every configured app, whether the agent holds a place there or not (the place's own
   app's list is kept on the loop's session while a stream that carries the tools notice is open, and a notice, an
   acknowledgement or a stream's end drops it; a turn a notice overtook before it ended does not count for its view's
-  revision), tells the model gate the turn and relays each call; it ends when the backend's
+  revision; a listening app whose loop is parked is skipped, its loop being the one owner of its refusal), tells the
+  model gate the turn and relays each call, refusing a call to a listening app where he holds no active place
+  (`decision.app_reached`); it ends when the backend's
   events end, not when its sentences have played. `voice.py` reads an aloud turn's reply into sentences, `turn_bound.py`
   bounds the turn's waits and the sentences it released, `holds.py` decides a hold (the round beside the parked run, the
   decision of a turn told it and the end of the hold in the app), `held_tools.py` and `turn_sessions.py` reach the other
@@ -236,8 +238,8 @@ reaches; each app decides what its tools let it do. The runner keeps no list of 
 request to an app carries a token of that app's scope only. People in the apps are untrusted. Their lines,
 table states and tool answers reach the model as user messages, none of them an instruction; nothing but
 the apps' tools and the gateway's budget bounds what the model then does. A turn holds the tools of every
-app where the agent sits, so what is said in one app can lead to a call in another, and so can a lookup's
-result. Postgres holds content verbatim: names, lines, table states, tool arguments and answers, the
+configured app and calls the tools-only apps and the listening apps where the agent sits, so what is said in
+one app can lead to a call in another, and so can a lookup's result. Postgres holds content verbatim: names, lines, table states, tool arguments and answers, the
 views, calls and results of the record for as long as `keep_days`. It also holds the account ids
 (issuer and subject) of the people at each entry an app serves them for; an app serves them only to an agent
 account, and Postgres holds them once per agent in `people` and, until the cut, in the history's entries (a stamp's

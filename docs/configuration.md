@@ -38,8 +38,9 @@ Decided by the head.
 | CONFIG-10 | `listens` | boolean | true | `false` serves tools only: no loop runs, its tools join the turns of the other apps deferred, shown to the model once `load_tools` loads them; needs `max_tool_calls` |
 | CONFIG-11 | `call_seconds` | number above 0 | 30 | bounds each request a turn of another app makes to it, and the tool list and turn state requests of a turn at its own places; keep it below the persona's `maxDurationSeconds` |
 
-- CONFIG-12: At least one app listens. Apps are declared to a turn in the file's order, so list the apps whose places
-  come and go last. An app with `max_tool_calls` requires `[gateway]` and a `persona_file` for every agent.
+- CONFIG-12: At least one app listens. Apps are declared to a turn in the file's order, and the order decides every name
+  two apps' tools share, unjoined apps included, so list the apps whose tools should win a collision first. An app
+  with `max_tool_calls` requires `[gateway]` and a `persona_file` for every agent.
 
 ## `[[agents]]`
 

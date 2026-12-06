@@ -1,6 +1,6 @@
 """What a turn lists of the apps it may hold tools and skills from: the place's own app within its call time and each
-other app the admission names or the realm grants, with the reports of a listing that failed, suspended or resumed an
-app."""
+other configured app, joined or not, that is not parked or held back, with the reports of a listing that failed, or
+that suspended or resumed a tools-only app."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from agents.mcp_client import MemberSession
     from agents.tools import ToolDeclaration
 
-    from personas.admission import Admitted
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
     from personas.mind import Mind
@@ -72,14 +71,14 @@ class ToolLists:
         self._renew_token = renew_token
         self._report = report
 
-    async def listed(self, session: MemberSession, admitted: Admitted, record: TaskRecord) -> tuple[Listed, ...]:
+    async def listed(self, session: MemberSession, record: TaskRecord) -> tuple[Listed, ...]:
         """What each configured app lists for the turn, in the configuration's order: its declarations, or ``None``
         when the turn holds none of its, and its skills. The apps are listed side by side, so their reports come in any
         order; the place's own app is listed whether the configuration names it or not."""
         async with asyncio.TaskGroup() as group:
             own = group.create_task(self._list_own(session, record))
             elsewhere = {
-                app.mcp_url: group.create_task(self._listed_elsewhere(app, admitted, record))
+                app.mcp_url: group.create_task(self._listed_elsewhere(app, record))
                 for app in self._apps
                 if app.mcp_url != self._app.mcp_url
             }
@@ -87,14 +86,19 @@ class ToolLists:
             own.result() if app.mcp_url == self._app.mcp_url else elsewhere[app.mcp_url].result() for app in self._apps
         )
 
-    async def _listed_elsewhere(self, app: AppTarget, admitted: Admitted, record: TaskRecord) -> Listed:
-        """What another app lists for the turn: nothing for a listening app the admission does not name, a tools-only
-        app the realm holds back, or an app whose listing failed."""
-        if app.listens and app.mcp_url not in admitted.apps:
-            return NOT_LISTED
-        if not app.listens and self._mind.holds_back(app.mcp_url, self._clock.now()):
+    async def _listed_elsewhere(self, app: AppTarget, record: TaskRecord) -> Listed:
+        """What another app lists for the turn, whether he holds a place there or not: nothing for a listening app
+        whose loop is parked, a tools-only app the realm holds back, or an app whose listing failed."""
+        if self._held_back(app):
             return NOT_LISTED
         return await self._list_elsewhere(app, record)
+
+    def _held_back(self, app: AppTarget) -> bool:
+        """A listening app's loop owns its refusal, so its listing waits while the loop is parked; a tools-only app has
+        no loop, so the mind holds it back until its retry is due."""
+        if app.listens:
+            return self._mind.is_parked(app.mcp_url)
+        return self._mind.holds_back(app.mcp_url, self._clock.now())
 
     async def _list_elsewhere(self, app: AppTarget, record: TaskRecord) -> Listed:
         """What another app lists, or nothing after the report of its failed listing."""

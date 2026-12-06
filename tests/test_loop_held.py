@@ -18,13 +18,15 @@ from agents.turn import FailureCode, Principal, person_fingerprint
 from mcp_types import ListToolsResult
 
 from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS
+from personas.entries import ActDone
 from personas.failures import NETWORK_FAILURE_CODE
+from personas.held_tools import NO_ACTIVE_PLACE_TEXT
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled, shows, waits
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, failed_turn
-from tests.support.gateway import Gateway, play, reads_and_loads_the_bounds_allow, say, words
+from tests.support.gateway import ERROR_MARK, Gateway, play, reads_and_loads_the_bounds_allow, say, words
 from tests.support.history import REMARK, TABLE, act_entry, answered, at_table, unanswered, url_of
 from tests.support.hopin import CALL, LIST_TOOLS, PLAY_TOOL, READ, SAY_TOOL
 from tests.support.hopin_places import ISSUER
@@ -139,13 +141,15 @@ async def test_a_call_turn_declares_the_tools_of_the_apps_he_holds_a_place_at_in
     assert runner.gateway.offered_tools() == [SAY_TOOL, PLAY_TOOL, CREATE_SONG, GENERATE_SONG]
 
 
-async def test_a_call_turn_declares_no_tool_of_an_app_where_he_holds_no_place(runner, other):
+async def test_a_call_turn_declares_the_tools_of_an_app_where_he_holds_no_place_deferred(runner, other):
+    """TURNS-117."""
     runner.gateway = Gateway(completion("done"))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
     await runner.gateway.until_requested(1)
 
-    assert runner.gateway.offered_tools() == [SAY_TOOL]
+    assert runner.gateway.offered_tools() == [SAY_TOOL, PLAY_TOOL]
+    assert runner.gateway.deferred_tools(1) == [SAY_TOOL, PLAY_TOOL]
 
 
 async def test_a_call_turn_and_a_table_turn_that_hold_the_same_apps_declare_the_same_tools_in_the_same_order(
@@ -339,7 +343,10 @@ async def test_a_turn_whose_place_leaves_while_a_held_apps_call_is_in_flight_end
     assert runner.gateway.turns("view")[0].told("act") == [played_act(runner, played, unanswered(TURN_CANCELLED_CODE))]
 
 
-async def test_a_place_that_left_or_an_app_that_parks_lends_no_tools_until_it_is_read_again(runner, other):
+async def test_an_app_that_parks_is_listed_by_no_turn_until_it_is_read_again_and_a_place_that_left_changes_no_tool(
+    runner, other
+):
+    """TURNS-42, TURNS-117."""
     sleeps = HeldSleeps(runner)
     await seated_in_the_call(runner, other, completion("done"))
     other.stand(SUBJECT)
@@ -359,14 +366,18 @@ async def test_a_place_that_left_or_an_app_that_parks_lends_no_tools_until_it_is
     await runner.gateway.until_requested(3)
 
     assert [runner.gateway.offered_tools(number) for number in (1, 2, 3)] == [
-        [SAY_TOOL],
+        [SAY_TOOL, PLAY_TOOL],
         [SAY_TOOL],
         [SAY_TOOL, PLAY_TOOL],
     ]
 
 
-async def test_a_place_that_becomes_active_after_a_turn_was_admitted_is_held_by_the_next_turn_only(runner, other):
-    runner.gateway = Gateway(completion("done"))
+async def test_a_place_that_becomes_active_after_a_turn_was_admitted_serves_the_calls_of_that_turn_from_then_on(
+    runner, other
+):
+    """TURNS-132."""
+    played = words(1)[0]
+    runner.gateway = Gateway(tool_round(play(played)), completion("done"))
     running = runner.gateway.hold_request(1)
     await restarted_in_the_call(runner)
     other.stand(SUBJECT)
@@ -376,13 +387,94 @@ async def test_a_place_that_becomes_active_after_a_turn_was_admitted_is_held_by_
     other.stand(SUBJECT, at_table())
     await settled(other)
     running.set()
-    say_in_the_call(runner, f"{ADDRESSED} Again.")
     await runner.gateway.until_requested(2)
 
+    assert other.calls == [PLAY_TOOL]
+    assert not runner.gateway.tool_results(2)[0].startswith("Error")
+
+
+def acts_at(runner, number: int) -> list[ActDone]:
+    """The acts the history holds at the app that stands at this place in the configuration."""
+    return [
+        each for each in runner.histories.entries() if isinstance(each, ActDone) and each.app == url_of(runner, number)
+    ]
+
+
+async def test_a_call_to_an_app_where_he_holds_no_place_is_refused_unsent_and_enters_no_history(runner, other):
+    """TURNS-132."""
+    runner.gateway = Gateway(tool_round(play(words(1)[0])), completion("done"))
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.gateway.until_requested(2)
+    await runner.reports.until_a_turn_completed()
+
+    assert runner.gateway.tool_results(2) == [f"{ERROR_MARK}{NO_ACTIVE_PLACE_TEXT}"]
+    assert other.calls == []
+    assert acts_at(runner, 1) == []
+
+
+async def test_a_place_that_is_left_after_a_turn_was_admitted_refuses_the_calls_of_that_turn_from_then_on(
+    runner, other
+):
+    """TURNS-132."""
+    runner.gateway = Gateway(tool_round(play(words(1)[0])), completion("done"))
+    running = runner.gateway.hold_request(1)
+    other.stand(SUBJECT, at_table())
+    await restarted_in_the_call(runner)
+    await other.until_standing_read()
+    await settled(other)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.gateway.until_requested(1)
+    other.stand(SUBJECT)
+    await settled(other)
+    running.set()
+    await runner.gateway.until_requested(2)
+    await runner.reports.until_a_turn_completed()
+
+    assert runner.gateway.tool_results(2) == [f"{ERROR_MARK}{NO_ACTIVE_PLACE_TEXT}"]
+    assert other.calls == []
+    assert acts_at(runner, 1) == []
+
+
+async def test_a_refused_listing_of_an_app_where_he_holds_no_place_is_reported_failed_alone_and_asked_again_next_turn(
+    runner, other
+):
+    """TURNS-42, LOG-7, LOG-19."""
+    other.script(LIST_TOOLS, answers_with(HTTPStatus.FORBIDDEN))
+    runner.gateway = Gateway(completion("done"), completion("done"))
+    await restarted_in_the_call(runner)
+    for number in (1, 2):
+        say_in_the_call(runner, f"{ADDRESSED} {number}")
+        await runner.gateway.until_requested(number)
+        await runner.reports.until_a_turn_completed(count=number)
+
     assert [runner.gateway.offered_tools(number) for number in (1, 2)] == [[SAY_TOOL], [SAY_TOOL, PLAY_TOOL]]
+    assert runner.reports.reported(apps=True, started=False) == [
+        (Event.HELD_APP_FAILED, status_code(HTTPStatus.FORBIDDEN), url_of(runner, 1))
+    ]
 
 
-async def test_each_agents_turn_holds_the_tools_of_the_apps_where_that_agent_holds_a_place(runner, other):
+async def test_an_app_where_he_holds_no_place_that_hangs_in_its_listing_holds_the_turn_for_one_call_time_only(
+    runner, other
+):
+    """TURNS-19."""
+    bound_requests_to(runner, url_of(runner, 1), 0.3)
+    other.script(LIST_TOOLS, hangs)
+    runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.gateway.until_requested(1)
+
+    assert runner.gateway.offered_tools() == [SAY_TOOL]
+    assert runner.reports.reported(apps=True, started=False) == [
+        (Event.HELD_APP_FAILED, NETWORK_FAILURE_CODE, url_of(runner, 1))
+    ]
+
+
+async def test_every_agents_turn_holds_the_tools_of_every_configured_app_wherever_that_agent_holds_a_place(
+    runner, other
+):
+    """TURNS-117."""
     second_subject = "agent-subject-2"
     runner.add_agent("agent-bach", second_subject, "Bach")
     runner.gateway = Gateway(completion("done"))
@@ -402,7 +494,7 @@ async def test_each_agents_turn_holds_the_tools_of_the_apps_where_that_agent_hol
         offered.setdefault(runner.gateway.user_of(number), runner.gateway.offered_tools(number))
     assert offered == {
         person_fingerprint(Principal(iss=ISSUER, sub=SUBJECT)): [SAY_TOOL, PLAY_TOOL],
-        person_fingerprint(Principal(iss=ISSUER, sub=second_subject)): [SAY_TOOL],
+        person_fingerprint(Principal(iss=ISSUER, sub=second_subject)): [SAY_TOOL, PLAY_TOOL],
     }
 
 
@@ -444,9 +536,10 @@ async def test_a_line_in_the_call_while_the_table_already_had_its_turn_lets_the_
     assert other.said == [(SUBJECT, TABLE.id, played)]
 
 
-async def test_a_held_app_that_refuses_after_the_turn_began_is_an_error_takes_no_more_calls_and_is_lacking_next_turn(
+async def test_a_held_app_whose_loop_parks_after_the_turn_began_refuses_its_calls_unsent_and_is_lacking_next_turn(
     runner, other
 ):
+    """TURNS-42, TURNS-132."""
     sleeps = HeldSleeps(runner)
     played = words(1)[0]
     await seated_in_the_call(
@@ -460,20 +553,18 @@ async def test_a_held_app_that_refuses_after_the_turn_began_is_an_error_takes_no
     await sleeps.until_began(1)
     running.set()
     await runner.gateway.until_requested(2)
-    requests_after_the_refusal = len(other.log.entries)
+    listings_after_the_refusal = other.log.count(LIST_TOOLS)
     await runner.gateway.until_requested(3)
     say_in_the_call(runner, f"{ADDRESSED} Again.")
     await runner.gateway.until_requested(4)
 
-    assert len(other.log.entries) == requests_after_the_refusal
+    assert other.log.count(LIST_TOOLS) == listings_after_the_refusal
     assert all(each.startswith("Error") for each in runner.gateway.tool_results(3))
     # The suspended loop's statement of his seat there, refused alike, is logged beside these in no fixed order.
     assert [
         each for each in runner.reports.reported(apps=True, started=False) if each.event is not Event.TURN_STATE_FAILED
-    ] == [
-        (Event.SUSPENDED, status_code(HTTPStatus.FORBIDDEN), url_of(runner, 1)),
-        (Event.HELD_APP_FAILED, status_code(HTTPStatus.FORBIDDEN), url_of(runner, 1)),
-    ]
+    ] == [(Event.SUSPENDED, status_code(HTTPStatus.FORBIDDEN), url_of(runner, 1))]
+    assert other.calls == []
     assert runner.gateway.offered_tools(4) == [SAY_TOOL]
 
 

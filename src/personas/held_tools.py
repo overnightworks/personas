@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 
 LOADS_SPENT_TEXT: Final = "no more tools can be loaded in this turn"
 NOTHING_WAITS_TEXT: Final = "no tool of this skill waits to be loaded"
+NO_ACTIVE_PLACE_TEXT: Final = "you hold no active place at this app now"
 
 
 @dataclass
@@ -131,14 +132,16 @@ class TurnOffer:
 @dataclass
 class ToolLoads:
     """The loads of a turn: the skills it lists, the tools each app sends deferred and the ones already loaded, whether
-    a round he was told or an earlier load of the turn loaded them, against the bound of its loads. ``enter`` keeps a
-    load in his history, with the skill's app and name."""
+    a round he was told or an earlier load of the turn loaded them, against the bound of its loads. ``reached`` says
+    whether a call may reach an app by its URL. ``enter`` keeps a load in his history, with the skill's app and
+    name."""
 
     skills: Mapping[str, ListedSkill]
     deferred: Deferred
     loaded: set[str]
     calls: Calls
     hold: HoldBack
+    reached: Callable[[str], bool]
     enter: Callable[[str, str, tuple[str, ...], DerivedFrom], None]
 
     async def load(  # NOSONAR(S7503) async handler
@@ -146,8 +149,8 @@ class ToolLoads:
     ) -> ToolAnswer:
         """Loads the tools of a skill this turn listed that its app sends deferred and that nothing loaded yet, and
         enters the load into his history. It sends no request and is never held back by what arrived, only by a hold he
-        has not decided. A name no line holds and a call past the bound answer an error; a skill with nothing waiting
-        answers so, and enters nothing."""
+        has not decided. A name no line holds, a call past the bound and a skill of an app no call may reach answer an
+        error; a skill with nothing waiting answers so, and enters nothing."""
         if self.hold.deciding_first:
             return told_refusal(DECIDING_FIRST_TEXT)
         if not self.calls.take():
@@ -155,6 +158,8 @@ class ToolLoads:
         listed = listed_skill_named(self.skills, arguments)
         if listed is None:
             return told_refusal(NO_SUCH_SKILL_TEXT)
+        if not self.reached(listed.app):
+            return told_refusal(NO_ACTIVE_PLACE_TEXT)
         tools = tools_to_load(listed.skill, self.deferred.get(listed.app, ()), self.loaded)
         if not tools:
             return told_answer(NOTHING_WAITS_TEXT)

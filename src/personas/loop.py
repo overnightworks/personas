@@ -363,6 +363,7 @@ class AgentLoop:
         if self._suspension is not None or self._backing_off:
             self._suspension = None
             self._backing_off = False
+            self._mind.set_parked(self._app.mcp_url, parked=False)
             self._report(Event.RESUMED)
 
     async def _accept_invitations(self, session: MemberSession, standings: tuple[Standing, ...]) -> None:
@@ -753,7 +754,9 @@ class AgentLoop:
 
     def _park(self) -> None:
         """A parked app holds up no place of his other apps, none of its places counts as held and it lends no tools to
-        their turns: its due places are dropped and its place unrecorded; it reads them again after."""
+        their turns: its due places are dropped and its place unrecorded; it reads them again after. Listings for
+        other apps' turns skip it meanwhile."""
+        self._mind.set_parked(self._app.mcp_url, parked=True)
         self._mind.undue(lambda at: at.app == self._app.mcp_url)
         self._mind.stand_at(self._app.mcp_url, holds=False)
         self._mind.hold_places(self._app.mcp_url, frozenset())

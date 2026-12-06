@@ -118,6 +118,7 @@ class Mind:
         self._voice_apps = frozenset[str]()
         self._checkpoints = resumed.checkpoints
         self._placed = frozenset[str]()
+        self._parked = frozenset[str]()
         self._active: dict[str, frozenset[PlaceRef]] = {}
         self._claimed: dict[str, frozenset[PlaceRef]] = {}
         self._not_granted: dict[str, float] = {}
@@ -456,6 +457,19 @@ class Mind:
     def stand_at(self, app: str, *, holds: bool) -> None:
         """Records whether he holds an active place at ``app``, as its loop last read his standing."""
         self._placed = self._placed | {app} if holds else self._placed - {app}
+
+    def holds_place(self, app: str) -> bool:
+        """Whether he holds an active place at ``app``, as its loop last read his standing."""
+        return app in self._placed
+
+    def set_parked(self, app: str, *, parked: bool) -> None:
+        """Records whether the loop of ``app`` is parked: it backs off or waits out a refusal, and the listings skip
+        the app meanwhile."""
+        self._parked = self._parked | {app} if parked else self._parked - {app}
+
+    def is_parked(self, app: str) -> bool:
+        """Whether the loop of ``app`` is parked."""
+        return app in self._parked
 
     def held_apps(self, own: str) -> frozenset[str]:
         """The apps, other than ``own``, where he holds an active place."""

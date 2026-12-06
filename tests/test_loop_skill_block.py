@@ -19,7 +19,7 @@ from agents.turn import MAX_EVENT_BYTES
 from personas.decision import BACKOFF_BASE_SECONDS, LOAD_TOOLS_CALLS, LOAD_TOOLS_TOOL, READ_SKILL_CALLS, READ_SKILL_TOOL
 from personas.entries import SkillRead, ToolsLoaded
 from personas.failures import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
-from personas.present import EMPTY_SKILL_TEXT, NOT_OFFERED_TEXT, ROUND_CALL_PREFIX
+from personas.present import EMPTY_SKILL_TEXT, ROUND_CALL_PREFIX
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted, restarted_in_the_call, say_in_the_call
@@ -106,19 +106,17 @@ async def after_a_first_turn(runner, other=None, *replies) -> None:
         await stood_at(other, at_table())
 
 
-async def test_a_turn_after_a_join_ends_with_the_apps_read_and_load_rounds_and_tells_earlier_messages_byte_for_byte(
-    runner, other
-):
-    """TURNS-15, TURNS-120, TURNS-124."""
+async def test_a_turn_after_a_join_sends_the_same_front_and_ends_with_the_apps_read_and_load_rounds(runner, other):
+    """TURNS-15, TURNS-18, TURNS-120, TURNS-124."""
     await after_a_first_turn(runner, other)
 
     await a_turn(runner, 2)
 
     first, second = (runner.gateway.body_of(number)["messages"] for number in (1, 2))
-    assert second[1 : len(first)] == first[1:]
-    joined = [name for name in runner.gateway.deferred_tools(2) if name not in runner.gateway.deferred_tools(1)]
-    assert joined == [PLAY_TOOL]
-    assert told(runner.gateway.appended_rounds(2)) == block_of(runner, 1, tools=joined)
+    assert second[: len(first)] == first
+    assert runner.gateway.offered_tools(2) == runner.gateway.offered_tools(1)
+    assert runner.gateway.deferred_tools(2) == runner.gateway.deferred_tools(1) == [SAY_TOOL, PLAY_TOOL]
+    assert told(runner.gateway.appended_rounds(2)) == block_of(runner, 1, tools=[PLAY_TOOL])
     ids = [assistant["tool_calls"][0]["id"] for assistant, _ in runner.gateway.appended_rounds(2)]
     assert all(each.startswith(ROUND_CALL_PREFIX) for each in ids)
     (read,) = entries_of(runner, SkillRead, 1)
@@ -171,9 +169,22 @@ async def test_a_second_place_at_an_app_whose_block_his_history_holds_appends_no
     assert len(entries_of(runner, SkillRead, 1)) == 1
 
 
-async def test_a_rejoin_at_an_app_whose_block_his_history_holds_appends_none_and_its_load_names_the_tools_again(
-    runner, other
-):
+async def test_a_leave_keeps_the_front_and_the_bytes_of_the_rounds_an_earlier_turn_told(runner, other):
+    """TURNS-15, TURNS-124."""
+    await after_a_first_turn(runner, other)
+    await a_turn(runner, 2)
+    await runner.reports.until_a_turn_completed(count=2)
+    await stood_at(other)
+
+    await a_turn(runner, 3)
+
+    second, third = (runner.gateway.body_of(number) for number in (2, 3))
+    assert third["messages"][: len(second["messages"])] == second["messages"]
+    assert third["tools"] == second["tools"]
+    assert runner.gateway.deferred_tools(3) == runner.gateway.deferred_tools(2) == [SAY_TOOL, PLAY_TOOL]
+
+
+async def test_a_leave_keeps_the_loads_bytes_and_a_rejoin_appends_no_block_and_names_the_tools_again(runner, other):
     """TURNS-124."""
     await after_a_first_turn(runner, other)
     await a_turn(runner, 2)
@@ -186,7 +197,7 @@ async def test_a_rejoin_at_an_app_whose_block_his_history_holds_appends_none_and
     await a_turn(runner, 4)
 
     loads_of_other = [each for each in told(runner.gateway.tool_rounds(3)) if each[0] == LOAD_TOOLS_TOOL][1]
-    assert loads_of_other[2] == NOT_OFFERED_TEXT
+    assert loads_of_other[2] == [PLAY_TOOL]
     assert [runner.gateway.appended_rounds(number) for number in (3, 4)] == [[], []]
     assert [each for each in told(runner.gateway.tool_rounds(4)) if each[0] == LOAD_TOOLS_TOOL][1][2] == [PLAY_TOOL]
 
@@ -309,7 +320,7 @@ async def test_a_block_the_cut_dropped_after_he_left_its_app_is_not_appended_aga
         number: [each[2] for each in told(runner.gateway.tool_rounds(number)) if each[0] == LOAD_TOOLS_TOOL]
         for number in (2, 3, 5)
     }
-    assert loads == {2: [[SAY_TOOL], [PLAY_TOOL]], 3: [NOT_OFFERED_TEXT, [SAY_TOOL]], 5: [[SAY_TOOL]]}
+    assert loads == {2: [[SAY_TOOL], [PLAY_TOOL]], 3: [[PLAY_TOOL], [SAY_TOOL]], 5: [[SAY_TOOL]]}
     assert told(runner.gateway.appended_rounds(5)) == block_of(runner, 0, tools=[SAY_TOOL])
 
 

@@ -697,6 +697,12 @@ def held_apps(own: str, placed: frozenset[str]) -> frozenset[str]:
     return placed - {own}
 
 
+def app_reached(*, own: bool, listens: bool, holds_place: bool) -> bool:
+    """Whether a call may reach an app from a turn: the turn's own app, a tools-only app and a listening app where he
+    holds an active place count; a listening app where he holds none does not."""
+    return own or not listens or holds_place
+
+
 def turn_invalid(place: PlaceRef, standings: tuple[Standing, ...]) -> bool:
     """A turn ends with its place: it is invalid once the place is gone, invited again or paused."""
     return not any(standing.place == place and standing.state is StandingState.ACTIVE for standing in standings)
