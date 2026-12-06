@@ -429,6 +429,24 @@ async def test_a_place_that_is_left_after_a_turn_was_admitted_refuses_the_calls_
     assert entries_at(runner, ActDone, 1) == []
 
 
+async def test_a_refused_call_to_an_app_where_he_holds_no_place_counts_against_its_bound_so_the_call_past_it_errs(
+    runner, other
+):
+    """TURNS-22, TURNS-146."""
+    bound = runner.config.apps[1].max_tool_calls
+    runner.gateway = Gateway(tool_round(*(play(words(1)[0]) for _ in range(bound + 1))), completion("done"))
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.gateway.until_requested(2)
+
+    refusal = f"{ERROR_MARK}{NO_ACTIVE_PLACE_TEXT}"
+    *refused, past_the_bound = runner.gateway.tool_results(2)
+    assert refused == [refusal] * bound
+    assert past_the_bound.startswith(ERROR_MARK)
+    assert past_the_bound != refusal
+    assert other.calls == []
+
+
 @pytest.mark.parametrize("seated", [False, True], ids=["no place at the app", "a place at the app"])
 async def test_a_refused_listing_of_a_listening_app_is_reported_failed_alone_and_asked_again_next_turn(
     runner, other, seated
