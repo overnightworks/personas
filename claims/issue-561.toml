@@ -1,8 +1,0 @@
-claim_id = "70e3cda831cd4a868a0e824638689858"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "491dd9f882dac68df8a2bdbb5a2157692f922e82"
-branch = "claude/issue-561-remembering-holds-its-store-and-lookup-a"
-scope = ["src/personas/loop.py", "src/personas/remembering.py", "src/personas/runner.py", "tests"]
-opened_commit = "c29a08bd17a5dffbe60127ae0f3dc0bbd4be11a3"
-whole_reason = "One pair of fields, their two constructors and the tests that build them."
