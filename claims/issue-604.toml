@@ -1,0 +1,8 @@
+claim_id = "e6dbab0ef2304cc4a4ca6454fc6b5d26"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "4ed31ae81791d3140d87da95ac8391e43c427d21"
+branch = "claude/issue-604-test-schemas-seen-by-vulture"
+scope = ["pyproject.toml", "tests/scripts"]
+opened_commit = "0e57df29eec518e25385bf2637b5d5a501d901fa"
+whole_reason = "The test schemas and their checks live together under tests/scripts."
