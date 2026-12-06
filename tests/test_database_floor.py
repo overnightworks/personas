@@ -23,6 +23,7 @@ pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 RUNNER: tuple[str, ...] = ()
 COMMANDS = {
     "the runner": RUNNER,
+    "migrate": ("migrate",),
     "memory list": ("memory", "list"),
     "memory erase": ("memory", "erase", "--all"),
 }

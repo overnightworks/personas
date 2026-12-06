@@ -70,8 +70,8 @@ RECORD_COLUMNS: Final = ("agent", "kind", "kept_entries", "first_at", "last_at")
 
 class SchemaChecked(Protocol):
     async def require_head(self) -> None:
-        """Raises ``SchemaNotAtHeadError`` when the schema is behind; ``StoreUnavailableError`` when it cannot tell
-        now."""
+        """Raises ``SchemaNotAtHeadError`` when the schema is behind, its subclass ``ReleaseBelowFloorError`` when the
+        release floor is a revision this release lacks; ``StoreUnavailableError`` when it cannot tell now."""
         ...
 
 

@@ -235,7 +235,7 @@ holds is told once. It writes nothing and uses no index of its own.
 releases run.
 A store reads the floor in its first statement, after the revision check, and a release whose migrations lack the
 floor's revision refuses with `ReleaseBelowFloorError` instead of running on a schema it cannot keep safe: the runner
-and each command that reads the store end with its exit code and a line naming the floor and the release's head. A rollback below
+and each command that reads the store, `migrate` included, end with its exit code and a line naming the floor and the release's head. A rollback below
 the floor therefore fails at start, and the pods of the newer release keep serving. A release from before the floor
 existed cannot read it.
 

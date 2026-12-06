@@ -62,7 +62,6 @@ async def within_call_time(call_seconds: float) -> AsyncGenerator[CallTime]:
         raise CallTimedOut("the app did not answer in time") from None
 
 
-# Named for the state of the store, as Unreachable is; a suffix would repeat it.
 class StoreUnavailableError(Exception):
     """The store could not keep a window or be read now; ``code`` says why and the loop goes on without memory."""
 
@@ -71,7 +70,6 @@ class StoreUnavailableError(Exception):
         self.code = code
 
 
-# Named for its kind; a suffix would repeat it.
 class StoreDefectError(Exception):
     """A database error that is no outage; the message holds a code and no parameter, row or secret."""
 

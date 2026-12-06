@@ -113,7 +113,8 @@ def _as_store_failure() -> Generator[None]:
 
 def migrate(target: DatabaseTarget) -> None:
     """Brings the database to head; concurrent runs wait for one another on a Postgres advisory lock. A database that a
-    newer release migrated is left as it is.
+    newer release migrated is left as it is. It raises ``ReleaseBelowFloorError`` when the database's release floor is a
+    revision this release lacks.
 
     It is synchronous and bounded by the driver's connect timeout alone.
     """
@@ -130,6 +131,9 @@ def migrate(target: DatabaseTarget) -> None:
                     config = _alembic_config()
                     config.attributes["connection"] = connection
                     command.upgrade(config, "head")
+                floor = connection.execute(text("SELECT revision FROM release_floor")).scalar_one()
+                if _newer_than_this_release(floor):
+                    raise _below_floor(floor)
             finally:
                 connection.rollback()
                 connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK_KEY})
