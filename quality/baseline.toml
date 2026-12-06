@@ -12,13 +12,3 @@ upgrade = [["src/personas/migrations/versions/0003_act.py", "upgrade"]]
 "FakeApp.until_called" = [["tests/support/voice.py", "HeldSleeps.until_began"]]
 
 [test_twins]
-"tests/support/voice.py" = { helpers = 2 }
-"tests/test_loop_hold.py" = { helpers = 1 }
-"tests/test_loop_lifecycle.py" = { helpers = 1 }
-"tests/test_loop_reading.py" = { helpers = 1 }
-"tests/test_loop_turn.py" = { helpers = 1 }
-"tests/test_loop_voice.py" = { helpers = 1 }
-"tests/test_loop_voice_decide.py" = { helpers = 1 }
-"tests/test_loop_voice_hold.py" = { helpers = 1 }
-"tests/test_memory_record.py" = { helpers = 1 }
-"tests/test_sweep_database.py" = { helpers = 1 }
