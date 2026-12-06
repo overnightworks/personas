@@ -1,7 +1,0 @@
-claim_id = "5979add66de84c3aab9be3411cce4d04"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "0d45b178c8e958f2d1258a36def7d1e01fcdac32"
-branch = "claude/issue-580-a-line-store-write-that-fails-soft-leave"
-scope = ["src/personas/memory.py", "tests/test_loop_voice_memory.py"]
-opened_commit = "a88166d4172e6503cc739cf2053e39474eb04925"
