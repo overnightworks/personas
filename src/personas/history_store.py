@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from itertools import batched, chain
 from typing import TYPE_CHECKING, Final
 
-from sqlalchemy import delete, func, literal, select, union_all, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import delete, exists, func, literal, select, union_all, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 
 from personas.database import PostgresStore
 from personas.entries import NO_TURNS_KEPT, KeptHistory, entry_time
@@ -22,6 +22,8 @@ from personas.failures import (
 from personas.people import people_ids
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
 from personas.stored import (
+    STORED_KIND_KEY,
+    UNRECORDED_KINDS,
     entry_from_stored,
     record_rows,
     stored_entry,
@@ -290,21 +292,34 @@ async def history_left(connection: AsyncConnection, client_id: str, before: int)
     return entries.rowcount, turns.rowcount
 
 
-async def _message_end(connection: AsyncConnection, client_id: str, ordinal: int) -> int:
+async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int) -> int:
     """The ordinal at which the agent's answered message that holds the entry before ``ordinal`` ends, or ``ordinal``
-    itself when no answered turn ends at or after it."""
+    itself when no answered turn ends at or after it, but no later than the first entry from ``ordinal`` on that the
+    record holds no row for, so that no entry waiting for the record leaves with the aged ones."""
     end = select(func.min(ANSWERED_TURNS.c.through)).where(
         ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through >= ordinal
     )
-    found = (await connection.execute(end)).scalar_one()
-    return ordinal if found is None else found
+    recorded = exists().where(
+        KEPT_ENTRIES.c.client_id == HISTORY_ENTRIES.c.client_id, KEPT_ENTRIES.c.ordinal == HISTORY_ENTRIES.c.ordinal
+    )
+    unrecorded = select(func.min(HISTORY_ENTRIES.c.ordinal)).where(
+        HISTORY_ENTRIES.c.client_id == client_id,
+        HISTORY_ENTRIES.c.ordinal >= ordinal,
+        ~recorded,
+        HISTORY_ENTRIES.c.entry.cast(JSONB)[STORED_KIND_KEY].astext.not_in(UNRECORDED_KINDS),
+    )
+    ends = (await connection.execute(end)).scalar_one()
+    first_unrecorded = (await connection.execute(unrecorded)).scalar_one()
+    bounds = [bound for bound in (ends, first_unrecorded) if bound is not None]
+    return min(bounds, default=ordinal)
 
 
 async def history_aged(connection: AsyncConnection, first_read_before: datetime) -> tuple[int, int]:
     """Deletes from each agent's history the prefix of entries that ends before the first one first read, seen or done
     at or after the time, rounded up to the end of the answered message that holds the newest entry before it, with the
     answered turns it ended, and returns how many entries and turns left. A pod that loads the history then tells the
-    messages the pod that cut it by age told.
+    messages the pod that cut it by age told; the cut stops short of an entry the record holds no row for, which the
+    next owner keeps in the record first.
 
     The prefix is cut by ordinal, never by ``at`` alone, so an entry out of time order behind a newer one stays and the
     ordinals that stay have no gap; an agent whose every entry is older loses all of them.
@@ -318,7 +333,7 @@ async def history_aged(connection: AsyncConnection, first_read_before: datetime)
         )
     ).all()
     left = [
-        await history_left(connection, client_id, await _message_end(connection, client_id, before))
+        await history_left(connection, client_id, await _cut_rounded(connection, client_id, before))
         for client_id, before in cuts
     ]
     return sum(entries for entries, _ in left), sum(turns for _, turns in left)

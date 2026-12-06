@@ -180,8 +180,9 @@ and answer; how the cut shrinks the history to `history_keep_bytes` is in
 the entries older than the period from his history, by whole messages, when it loads the history and at each turn's
 admission, and from what waits to be recorded, so no write keeps a row the sweep deleted. The sweep deletes, in one
 transaction, each agent's stored history up to the end of the answered message that holds its newest aged entry, as
-an ordinal prefix, and the answered turns it ended, then the record rows his history no longer holds, so a pod that
-loads the history after the sweep tells the messages the pod that cut it told; a lookup admits no row older than the period. A kept line holds its text verbatim, its speaker and
+an ordinal prefix, but never past an entry the record holds no row for (a history written without `[memory]`), which
+the next owner keeps in the record first, and the answered turns it ended, then the record rows his history no longer
+holds, so a pod that loads the history after the sweep tells the messages the pod that cut it told; a lookup admits no row older than the period. A kept line holds its text verbatim, its speaker and
 its first-read time, from which the sweep counts `keep_days`. A line his history took is in the record at its
 ordinal, written with his history; a line no history took, as one said while his place was paused or read past a
 restart, is kept by the read itself, as a row of the record with no ordinal, and `recall` gives it only before his

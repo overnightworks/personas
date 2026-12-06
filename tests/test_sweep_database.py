@@ -11,7 +11,12 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.member import PlaceRef
 
-from personas.config import MemoryTarget
+from personas.config import (
+    DEFAULT_BUDGET_PAUSE_CAP_SECONDS,
+    DEFAULT_HISTORY_BYTES,
+    DEFAULT_HISTORY_KEEP_BYTES,
+    MemoryTarget,
+)
 from personas.entries import NO_TURNS_KEPT, HistoryDelta, KeptHistory, SaidAloud, TurnTold, Waiting, WindowRead
 from personas.failures import (
     STORE_TIMEOUT_CODE,
@@ -21,7 +26,8 @@ from personas.failures import (
     leaves_of,
 )
 from personas.memory import PostgresLineStore
-from personas.present import aged_out, present_of, told
+from personas.mind import Mind
+from personas.present import aged_out, history_delta, present_of, told
 from personas.recall import swept_before
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -228,14 +234,20 @@ def an_answered_turn(through: int) -> TurnTold:
 
 
 async def recorded_days_ago(
-    histories: PostgresHistoryStore, now, *days_ago: float, left_out: int = 0, told_through: tuple[int, ...] = ()
+    histories: PostgresHistoryStore,
+    now,
+    *days_ago: float,
+    left_out: int = 0,
+    told_through: tuple[int, ...] = (),
+    recorded: bool = True,
 ) -> int:
-    """The record takes one sentence per age, each as old as given, and his history the answered turns that ended at
-    these ordinals, while it drops the first ``left_out`` entries; returns the generation that wrote them."""
+    """The record takes one sentence per age, each as old as given, unless ``recorded`` is false, and his history the
+    answered turns that ended at these ordinals, while it drops the first ``left_out`` entries; returns the generation
+    that wrote them."""
     entries = tuple(a_sentence(text=f"sentence {age}", at=now - timedelta(days=age)) for age in days_ago)
     told = tuple(an_answered_turn(through) for through in told_through)
     generation = await histories.take_over(AGENT)
-    delta = HistoryDelta(0, entries, 0, told, left_out, kept_first=0, kept=entries)
+    delta = HistoryDelta(0, entries, 0, told, left_out, kept_first=0, kept=entries if recorded else ())
     await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
     return generation
 
@@ -353,6 +365,34 @@ async def test_a_pod_that_loads_a_history_swept_inside_an_answered_message_tells
     restarted = present_of(await histories.load(AGENT))
 
     assert messages_told_after(restarted, now) == messages_told_after(uninterrupted, now)
+
+
+async def test_a_history_written_without_a_record_keeps_the_entries_inside_the_period_of_an_aged_message_for_the_record(
+    runner, store, histories, database
+):
+    """TURNS-150: only the entries whose record rows exist leave with the aged ones."""
+    now = runner.clock.wall()
+    generation = await recorded_days_ago(
+        histories, now, OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 3), recorded=False
+    )
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    loaded = await histories.load(AGENT)
+    mind = Mind(
+        DEFAULT_HISTORY_BYTES,
+        DEFAULT_HISTORY_KEEP_BYTES,
+        DEFAULT_BUDGET_PAUSE_CAP_SECONDS,
+        present_of(loaded),
+        keeping_record=True,
+    )
+    mind.aged_out(swept_before(now, KEEP_DAYS))
+    kept_first, kept = mind.unrecorded()
+    delta = history_delta(present_of(loaded), mind.present, kept_first, kept)
+    await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
+
+    assert ordinals_of_the_record(database) == [2, 3]
 
 
 async def test_an_older_entry_behind_one_inside_the_period_leaves_no_hole_and_stays_until_its_prefix_ages(

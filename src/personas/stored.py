@@ -56,6 +56,8 @@ _ENTRY_KINDS: Final = (
 _STORED_ENTRIES: Final = {kind: TypeAdapter(of_kind) for kind, of_kind in _ENTRY_KINDS}
 KIND_OF_ENTRY: Final = {of_kind: kind for kind, of_kind in _ENTRY_KINDS}
 """The stored kind of each type of entry."""
+UNRECORDED_KINDS: Final = (KIND_OF_ENTRY[SkillRead], KIND_OF_ENTRY[ToolsLoaded])
+"""The stored kinds of the entries that take an ordinal but no row of the record."""
 _ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
 _ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
 _UNTOLD_KINDS: Final = (
