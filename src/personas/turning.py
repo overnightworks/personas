@@ -16,10 +16,10 @@ from agents.turn import RejectionCode
 from agents.turn_events import FinalEvent, ToolCallEvent
 from logline import StepTimer
 
-from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, turn_call_bound
+from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, app_reached, turn_call_bound
 from personas.entries import ActDone, LookupMade, LookupRefusal, OwnMessage, Room, TurnTold, WentOn
 from personas.failures import leaves_of, raise_if_cancelled, task_is_being_cancelled
-from personas.held_tools import Calls, HeldTools, HoldBack, ToolLoads, TurnOffer
+from personas.held_tools import NO_ACTIVE_PLACE_TEXT, Calls, HeldTools, HoldBack, ToolLoads, TurnOffer
 from personas.holds import (
     APP_FAILED_TEXT,
     DECIDING_FIRST_TEXT,
@@ -43,7 +43,6 @@ from personas.present import (
     ListedSkill,
     ToolAnswer,
     answer_of,
-    held_told,
     listed_skill_named,
     loaded_by,
     looked_up,
@@ -51,7 +50,6 @@ from personas.present import (
     told,
     told_answer,
     told_refusal,
-    words_over_him,
 )
 from personas.recall import (
     LOOKUPS_SPENT_TEXT,
@@ -119,8 +117,8 @@ async def _final_event_of(events: AsyncIterator[TurnEvent], tally: TurnTally) ->
 
 class Turning:
     """Runs the turns of one agent in one app, each over the loop's session, holding the tools of every app in the
-    configuration's order: the app's own, those of the apps in ``admitted.apps`` and those of the tools-only apps,
-    after the lookup when ``[memory]`` is set.
+    configuration's order, joined or not, except an app its loop parks or mind holds back, after the lookup when
+    ``[memory]`` is set.
 
     It holds no state across turns beyond what it records into the agent's mind: each relayed call that passed its
     app's bound, once its request ended, and each tools-only app the realm refuses the agent, which no turn holds
@@ -206,7 +204,7 @@ class Turning:
 
     @asynccontextmanager
     async def _listing_beside(
-        self, session: MemberSession, admitted: Admitted, record: TaskRecord
+        self, session: MemberSession, record: TaskRecord
     ) -> AsyncGenerator[asyncio.Task[tuple[Listed, ...]]]:
         """Lists the tools and skills of the apps in a task beside the block, which awaits it where it needs them.
 
@@ -214,7 +212,7 @@ class Turning:
         and its failure ends the turn after the thinking. A turn that ends before it awaited the listing cancels it,
         and a defect the listing met joins the turn's record.
         """
-        listing = asyncio.create_task(self._lists.listed(session, admitted, record))
+        listing = asyncio.create_task(self._lists.listed(session, record))
         try:
             yield listing
         finally:
@@ -281,7 +279,7 @@ class Turning:
         tally: TurnTally,
         gate: Callable[[], Awaitable[None]],
     ) -> None:
-        async with self._listing_beside(session, admitted, record) as listing:
+        async with self._listing_beside(session, record) as listing:
             await gate()
             with stepping(
                 StepTimer("turn_setup.ended", LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
@@ -462,7 +460,13 @@ class Turning:
         at = self._app.at(admitted.place)
         reading = partial(self._read_skill, skills, app_calls, session, Calls(READ_SKILL_CALLS), hold, record)
         loads = ToolLoads(
-            skills, deferred, set(loaded_by(told.messages)), Calls(LOAD_TOOLS_CALLS), hold, self._enter_load
+            skills,
+            deferred,
+            set(loaded_by(told.messages)),
+            Calls(LOAD_TOOLS_CALLS),
+            hold,
+            self._reached,
+            self._enter_load,
         )
         tools.extend((AnswerTool(READ_SKILL_DECLARATION, reading), AnswerTool(LOAD_TOOLS_DECLARATION, loads.load)))
         bounds.extend((READ_SKILL_CALLS, LOAD_TOOLS_CALLS))
@@ -495,6 +499,11 @@ class Turning:
             ]
         apart = partial(self._answered_apart, APART_TEXT if admitted.aloud else WRITTEN_TURN_TEXT)
         return [AnswerTool(each, apart) for each in DECISION_DECLARATIONS]
+
+    def _reached(self, app: str) -> bool:
+        """Whether a call of the turn may reach ``app`` now, from his standing as its loop last read it."""
+        own, listens = app == self._app.mcp_url, self._app_at[app].listens
+        return app_reached(own=own, listens=listens, holds_place=self._mind.holds_place(app))
 
     def _enter_load(self, app: str, skill: str, tools: tuple[str, ...], derived_from: DerivedFrom) -> None:
         self._mind.tools_loaded(app, skill, tools, self._clock.wall(), derived_from)
@@ -647,17 +656,6 @@ class Turning:
     ) -> ToolAnswer:
         return told_refusal(text)
 
-    def _held(self, hold: HoldBack) -> ToolAnswer | None:
-        """The result of a call that is not sent, or ``None`` when the call goes on."""
-        if hold.deciding_first:
-            return told_refusal(DECIDING_FIRST_TEXT)
-        arrived = hold.holding(self._mind.history)
-        if arrived is not None:
-            return held_told(arrived)
-        if words := hold.said_over_him():
-            return words_over_him(words)
-        return None
-
     async def _relay(
         self,
         session: MemberSession,
@@ -669,7 +667,7 @@ class Turning:
         arguments: JsonObject,
         derived_from: DerivedFrom,
     ) -> ToolAnswer:
-        if (held := self._held(hold)) is not None:
+        if (held := hold.not_sent(self._mind.history)) is not None:
             return held
         if not calls.take():
             return told_refusal(_CALL_BOUND_TEXT)
@@ -695,10 +693,12 @@ class Turning:
         arguments: JsonObject,
         derived_from: DerivedFrom,
     ) -> ToolAnswer:
-        if (held := self._held(hold)) is not None:
+        if (held := hold.not_sent(self._mind.history)) is not None:
             return held
         if not calls.take():
             return told_refusal(_CALL_BOUND_TEXT)
+        if not self._reached(app.mcp_url):
+            return told_refusal(NO_ACTIVE_PLACE_TEXT)
         answer = await self._asked_elsewhere(
             app, calls, hold, partial(self._relayed_elsewhere, app, at, name, arguments, derived_from, record)
         )

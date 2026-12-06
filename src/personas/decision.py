@@ -688,13 +688,20 @@ def holds_a_place(standings: tuple[Standing, ...]) -> bool:
 
 
 def lends_tools(binds_tools: bool, standings: tuple[Standing, ...]) -> bool:
-    """Whether the tools of an app are held by other apps' turns: it binds tools and he holds a place there."""
+    """Whether an app counts as placed, which decides its block at the end of a request and, through ``holds_place``, a
+    call's reach: it binds tools and he holds a place there."""
     return binds_tools and holds_a_place(standings)
 
 
 def held_apps(own: str, placed: frozenset[str]) -> frozenset[str]:
-    """The apps a turn at ``own`` also holds the tools of: every other app where he holds an active place."""
+    """The apps a turn at ``own`` ends its request with a block for: every other app where he holds an active place."""
     return placed - {own}
+
+
+def app_reached(*, own: bool, listens: bool, holds_place: bool) -> bool:
+    """Whether a call may reach an app from a turn: the turn's own app, a tools-only app and a listening app where he
+    holds an active place count; a listening app where he holds none does not."""
+    return own or not listens or holds_place
 
 
 def turn_invalid(place: PlaceRef, standings: tuple[Standing, ...]) -> bool:

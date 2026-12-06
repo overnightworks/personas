@@ -14,6 +14,7 @@ from personas.decision import (
     Joined,
     Paused,
     Restarted,
+    app_reached,
     call_within_bound,
     held_apps,
     holds_a_place,
@@ -62,6 +63,28 @@ def test_the_apps_a_turn_holds_are_those_he_holds_a_place_at_other_than_its_own(
     assert held_apps("https://a.test/mcp", placed) == {"https://b.test/mcp", "https://c.test/mcp"}
     assert held_apps("https://d.test/mcp", placed) == placed
     assert held_apps("https://a.test/mcp", frozenset({"https://a.test/mcp"})) == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("own", "listens", "holds_place", "reached"),
+    [
+        (True, True, False, True),
+        (False, False, False, True),
+        (False, True, True, True),
+        (False, True, False, False),
+    ],
+    ids=[
+        "the turn's own app",
+        "a tools-only app",
+        "a listening app he holds a place at",
+        "a listening app he holds none at",
+    ],
+)
+def test_a_call_reaches_the_turns_own_app_a_tools_only_app_and_a_listening_app_where_he_holds_a_place(
+    own, listens, holds_place, reached
+):
+    """TURNS-18, TURNS-145."""
+    assert app_reached(own=own, listens=listens, holds_place=holds_place) is reached
 
 
 @pytest.mark.parametrize(
