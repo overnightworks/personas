@@ -295,9 +295,14 @@ type UntoldEntry = TurnStateStated | HoldDecisionSent | LookupMade
 its owner's generation and its position among the ones his mind took."""
 
 
+ROUND_ENTRIES: Final = (SkillRead, ToolsLoaded)
+"""The types of the entries a turn's round tells, never its message; they take an ordinal in his history but no row of
+the record."""
+
+
 def is_told(entry: Entry) -> TypeIs[ToldEntry]:
     """Whether a turn's message tells the entry; a skill and a load are told by their round, never by a message."""
-    return not isinstance(entry, SkillRead | ToolsLoaded)
+    return not isinstance(entry, ROUND_ENTRIES)
 
 
 def is_his_own(entry: ToldEntry) -> bool:
