@@ -47,7 +47,7 @@ class RoundBackend:
         return self
 
     async def __aexit__(
-        self, _error_type: type[BaseException] | None, _error: BaseException | None, _trace: TracebackType | None
+        self, _error_type: type[BaseException] | None, error: BaseException | None, _trace: TracebackType | None
     ) -> None:
         await self._inner.aclose()
         self.closed.set()
