@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from personas.failures import StoreUnavailable
+from personas.failures import StoreUnavailableError
 from personas.recall import SECONDS_PER_MINUTE, swept_before
 from personas.reporting import Event, StateChange, StoreOutage
 
@@ -32,7 +32,7 @@ class SweptStore(Protocol):
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
         """Deletes every row of the lines table first read before the time and every entry of the record that entered
-        before it and that no history holds, and returns how many; ``StoreUnavailable`` when it cannot now."""
+        before it and that no history holds, and returns how many; ``StoreUnavailableError`` when it cannot now."""
         ...
 
 
@@ -43,7 +43,7 @@ async def sweep_memory(store: SweptStore, memory: MemoryTarget, clock: Clock, re
     while (cutoff := swept_before(clock.wall(), memory.keep_days)) is not None:
         try:
             removed = await store.erase_before(cutoff)
-        except StoreUnavailable as unavailable:
+        except StoreUnavailableError as unavailable:
             outage.failed(unavailable.code)
         else:
             outage.answered()

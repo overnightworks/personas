@@ -31,7 +31,7 @@ JSON = "application/json"
 EVENT_STREAM = "text/event-stream"
 
 
-class ConnectionCut(Exception):  # noqa: N818 - raised in the app to make the server drop the connection
+class ConnectionCutError(Exception):
     """Ends the answer without its end, so the client sees a lost connection."""
 
 
@@ -125,7 +125,7 @@ class Reply:
         await self.end()
 
     def cut(self) -> None:
-        raise ConnectionCut
+        raise ConnectionCutError
 
     @property
     def _meta(self) -> dict[str, Any]:

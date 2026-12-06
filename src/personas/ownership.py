@@ -22,7 +22,7 @@ from personas.failures import (
     STORE_UNREACHABLE_CODE,
     OrdinalReusedError,
     StaleGenerationError,
-    StoreUnavailable,
+    StoreUnavailableError,
 )
 from personas.reporting import Event, StateChange, StoreOutage
 
@@ -116,7 +116,7 @@ class _Serving:
     stop: _Stop
 
 
-class LockConnectionLost(Exception):  # noqa: N818 - named for the state of the connection
+class LockConnectionLostError(Exception):
     """The lock connection ended or did not answer in time: the locks it held are gone or no longer known to be held."""
 
 
@@ -126,7 +126,7 @@ class AgentLocks(Protocol):
     async def hold(self, client_ids: Sequence[str]) -> frozenset[str]:
         """One bounded round: confirms the locks held, takes each free one and returns the agents held now.
 
-        ``LockConnectionLost`` when the connection broke or did not answer in time; the next round opens a new one.
+        ``LockConnectionLostError`` when the connection broke or did not answer in time; the next round opens a new one.
         """
         ...
 
@@ -177,7 +177,7 @@ class LockedOwnership:
                     started = self._clock.now()
                     try:
                         held = await self._locks.hold(client_ids)
-                    except LockConnectionLost:
+                    except LockConnectionLostError:
                         outage.failed(STORE_UNREACHABLE_CODE)
                         held = frozenset[str]()
                     else:
@@ -204,7 +204,7 @@ class LockedOwnership:
             await self._clock.sleep(self._timings.grace_seconds)
             try:
                 owned = await taken_over(self._histories, client_id)
-            except StoreUnavailable as outage:
+            except StoreUnavailableError as outage:
                 self._report(StateChange(Event.LOST, client_id, None, outage.code))
                 return
             try:

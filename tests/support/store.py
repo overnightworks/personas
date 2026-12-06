@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from personas.entries import ToldEntry, WindowRead
-    from personas.failures import StoreUnavailable
+    from personas.failures import StoreUnavailableError
     from personas.recall import EntrySearch, Hit
     from personas.sweep import Swept
 
@@ -25,7 +25,7 @@ class ScriptedStore:
 
     def __init__(self) -> None:
         self.kept: list[WindowRead] = []
-        self.failure: StoreUnavailable | None = None
+        self.failure: StoreUnavailableError | None = None
         self.searches: list[EntrySearch] = []
         self.found: tuple[ToldEntry, ...] = ()
         self.search_failure: Exception | None = None

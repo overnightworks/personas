@@ -63,7 +63,7 @@ async def within_call_time(call_seconds: float) -> AsyncGenerator[CallTime]:
 
 
 # Named for the state of the store, as Unreachable is; a suffix would repeat it.
-class StoreUnavailable(Exception):  # noqa: N818
+class StoreUnavailableError(Exception):
     """The store could not keep a window or be read now; ``code`` says why and the loop goes on without memory."""
 
     def __init__(self, code: str) -> None:
@@ -72,11 +72,11 @@ class StoreUnavailable(Exception):  # noqa: N818
 
 
 # Named for its kind; a suffix would repeat it.
-class StoreDefect(Exception):  # noqa: N818
+class StoreDefectError(Exception):
     """A database error that is no outage; the message holds a code and no parameter, row or secret."""
 
 
-class OrdinalReusedError(StoreDefect):
+class OrdinalReusedError(StoreDefectError):
     """The record of an agent holds another entry at an ordinal that a write hands over, as an erase by an older release
     leaves it: the write took nothing and the agent stops on this pod, until an erase removes the record."""
 
