@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from personas.entries import KeptHistory, Lines, TurnTold
-from personas.present import EMPTY_PRESENT, Present, aged_out, answered_into, present_of, taken_into, told
+from personas.entries import Lines, TurnTold
+from personas.present import EMPTY_PRESENT, Present, aged_out, answered_into, taken_into
 from tests.support.history import APP, LATER, MORNING, ROOMY_BYTES, said
 
 if TYPE_CHECKING:
@@ -109,16 +109,6 @@ def test_a_turn_in_flight_across_the_cut_is_told_what_stays_of_its_span_and_one_
 
     assert (len(through_three.told), through_three.answered) == (1, 1)
     assert (len(through_two.told), through_two.answered) == (0, 0)
-
-
-def test_a_present_resumed_from_the_cut_history_tells_the_next_turn_the_same_messages_byte_for_byte():
-    """TURNS-15, TURNS-150."""
-    present = present_of_times([AGED, AGED, FRESH, FRESH], answered_through=(1, 3))
-    cut = aged_out(present, CUTOFF)
-    kept = KeptHistory(cut.history.left_out, cut.history.entries, cut.told_left_out, cut.told)
-    next_turn = turn_through(4)
-
-    assert told("Mozart", present_of(kept), next_turn, {}).messages == told("Mozart", cut, next_turn, {}).messages
 
 
 def test_the_age_cut_keeps_the_count_of_the_lines_heard_and_counts_the_entries_that_left():

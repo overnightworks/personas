@@ -22,6 +22,8 @@ from personas.failures import (
     leaves_of,
 )
 from personas.memory import PostgresLineStore
+from personas.present import aged_out, present_of, told
+from personas.recall import swept_before
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
@@ -258,6 +260,12 @@ def ordinals_of_the_record(database) -> list[int]:
     return [ordinal for ordinal, *_ in kept_record(database, "ordinal")]
 
 
+def messages_told_after(present, now):
+    """The messages the next turn tells from ``present`` once the entries older than the period left it."""
+    aged = aged_out(present, swept_before(now, KEEP_DAYS))
+    return told("Mozart", aged, an_answered_turn(4), {}).messages
+
+
 def texts_of(kept: KeptHistory) -> list[str]:
     return [entry.text for entry in kept.entries if isinstance(entry, SaidAloud)]
 
@@ -345,6 +353,22 @@ async def test_the_sweep_cuts_his_history_before_the_first_entry_inside_the_peri
         runner.reports.history_removed(),
         runner.reports.turns_removed(),
     ) == ([0], [2], [2], [2])
+
+
+async def test_a_pod_that_loads_a_history_swept_inside_an_answered_message_tells_what_the_uninterrupted_pod_tells(
+    runner, store, histories
+):
+    """TURNS-15, TURNS-150."""
+    now = runner.clock.wall()
+    await recorded_days_ago(histories, now, OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 3))
+    uninterrupted = present_of(await histories.load(AGENT))
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    restarted = present_of(await histories.load(AGENT))
+
+    assert messages_told_after(restarted, now) == messages_told_after(uninterrupted, now)
 
 
 async def test_an_older_entry_behind_one_inside_the_period_leaves_no_hole_and_stays_until_its_prefix_ages(

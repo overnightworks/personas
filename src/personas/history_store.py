@@ -290,9 +290,21 @@ async def history_left(connection: AsyncConnection, client_id: str, before: int)
     return entries.rowcount, turns.rowcount
 
 
+async def _message_end(connection: AsyncConnection, client_id: str, ordinal: int) -> int:
+    """The ordinal at which the agent's answered message that holds the entry before ``ordinal`` ends, or ``ordinal``
+    itself when no answered turn ends at or after it."""
+    end = select(func.min(ANSWERED_TURNS.c.through)).where(
+        ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through >= ordinal
+    )
+    found = (await connection.execute(end)).scalar_one()
+    return ordinal if found is None else found
+
+
 async def history_aged(connection: AsyncConnection, first_read_before: datetime) -> tuple[int, int]:
     """Deletes from each agent's history the prefix of entries that ends before the first one first read, seen or done
-    at or after the time, with the answered turns it ended, and returns how many entries and turns left.
+    at or after the time, rounded up to the end of the answered message that holds the newest entry before it, with the
+    answered turns it ended, and returns how many entries and turns left. A pod that loads the history then tells the
+    messages the pod that cut it by age told.
 
     The prefix is cut by ordinal, never by ``at`` alone, so an entry out of time order behind a newer one stays and the
     ordinals that stay have no gap; an agent whose every entry is older loses all of them.
@@ -305,7 +317,10 @@ async def history_aged(connection: AsyncConnection, first_read_before: datetime)
             select(HISTORY_ENTRIES.c.client_id, cut).group_by(HISTORY_ENTRIES.c.client_id).having(cut > first_ordinal)
         )
     ).all()
-    left = [await history_left(connection, client_id, before) for client_id, before in cuts]
+    left = [
+        await history_left(connection, client_id, await _message_end(connection, client_id, before))
+        for client_id, before in cuts
+    ]
     return sum(entries for entries, _ in left), sum(turns for _, turns in left)
 
 
