@@ -194,6 +194,11 @@ source_modules = [
     "personas.entries",
     "personas.stored",
     "personas.mind",
+    "personas.failures",
+    "personas.secret",
+    "personas.lock_keys",
+    "personas.sizing",
+    "personas.task_record",
 ]
 forbidden_modules = [
     "personas.app_session",
@@ -216,6 +221,9 @@ forbidden_modules = [
     "personas.ownership",
     "personas.loop",
     "personas.turning",
+    "personas.reporting",
+    "personas.remembering",
+    "personas.config",
     "sqlalchemy",
     "psycopg",
     "httpx2",
