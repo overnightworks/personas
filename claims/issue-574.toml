@@ -1,0 +1,7 @@
+claim_id = "cd7ae64f7728405284a6cde9ae2039ab"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "066ad688ebbc0626e08b809e8d0e5301dbb85406"
+branch = "claude/issue-574-test-loop-py-keeps-only-what-the-scenari"
+scope = ["quality/baseline.toml", "tests/test_loop.py"]
+opened_commit = "21f100b701531495997cf247a2b6d643d5e7bc2e"
