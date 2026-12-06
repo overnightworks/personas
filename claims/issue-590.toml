@@ -1,8 +1,0 @@
-claim_id = "50e61ac8958c40f3b468ecfbf611b8f5"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "0fa29acfde33f9dd1028ae460822077f571b774e"
-branch = "claude/issue-590-names-follow-the-fixed-front"
-scope = ["docs/turns.md", "src/personas/config.py", "src/personas/decision.py", "src/personas/loop.py", "tests/test_decision_apps.py"]
-opened_commit = "334b2d06fc75365967a647320b2e379e80b19c97"
-whole_reason = "One renamed decider with its caller and test, plus two stale sentences the same landing made untrue."
