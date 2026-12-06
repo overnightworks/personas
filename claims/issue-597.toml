@@ -3,6 +3,6 @@ agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
 role = "builder"
 base = "1f1e1dde7a5749b537af9b7215983e25dc837f5b"
 branch = "claude/issue-597-release-floor"
-scope = ["docs/ARCHITECTURE.md", "docs/runbooks/release.md", "src/personas/database.py", "src/personas/failures.py", "src/personas/main.py", "src/personas/migrations", "tests"]
+scope = ["README.md", "docs/ARCHITECTURE.md", "docs/runbooks/release.md", "src/personas/database.py", "src/personas/failures.py", "src/personas/main.py", "src/personas/migrations", "tests"]
 opened_commit = "67f511a744347e4a277ff4767aaf120bf455da28"
 whole_reason = "The floor's table, its check in the store base and its docs are one fact; tests span several modules."
