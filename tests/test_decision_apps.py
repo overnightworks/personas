@@ -83,6 +83,7 @@ def test_the_apps_a_turn_holds_are_those_he_holds_a_place_at_other_than_its_own(
 def test_a_call_reaches_the_turns_own_app_a_tools_only_app_and_a_listening_app_where_he_holds_a_place(
     own, listens, holds_place, reached
 ):
+    """TURNS-18, TURNS-145."""
     assert app_reached(own=own, listens=listens, holds_place=holds_place) is reached
 
 

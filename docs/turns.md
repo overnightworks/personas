@@ -121,7 +121,7 @@ Ruled by the operator.
   declared in the configuration's order.
 - TURNS-118: A tool that a skill of its own app names is sent deferred: the model is shown it once a load in his history
   or in the turn names it. Every other tool is shown.
-- TURNS-132: A call to a tool sent deferred is served as before.
+- TURNS-132: A call to a tool sent deferred is served as a call to a shown tool is (TURNS-145).
 - TURNS-145: A call reaches the turn's own app, a tools-only app and a listening app where he holds an active place now,
   and no other; a join or a leave in mid-turn counts at the next call.
 - TURNS-146: A call to a listening app where he holds no active place is refused with an error result after it counts

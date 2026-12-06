@@ -117,8 +117,8 @@ async def _final_event_of(events: AsyncIterator[TurnEvent], tally: TurnTally) ->
 
 class Turning:
     """Runs the turns of one agent in one app, each over the loop's session, holding the tools of every app in the
-    configuration's order: the app's own, those of the apps in ``admitted.apps`` and those of the tools-only apps,
-    after the lookup when ``[memory]`` is set.
+    configuration's order, joined or not, except an app its loop parks or mind holds back, after the lookup when
+    ``[memory]`` is set.
 
     It holds no state across turns beyond what it records into the agent's mind: each relayed call that passed its
     app's bound, once its request ended, and each tools-only app the realm refuses the agent, which no turn holds

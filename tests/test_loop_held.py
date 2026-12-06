@@ -346,7 +346,7 @@ async def test_a_turn_whose_place_leaves_while_a_held_apps_call_is_in_flight_end
 async def test_an_app_that_parks_is_listed_by_no_turn_until_it_is_read_again_and_a_place_that_left_changes_no_tool(
     runner, other
 ):
-    """TURNS-42, TURNS-117."""
+    """TURNS-42, TURNS-117, TURNS-148."""
     sleeps = HeldSleeps(runner)
     await seated_in_the_call(runner, other, completion("done"))
     other.stand(SUBJECT)
