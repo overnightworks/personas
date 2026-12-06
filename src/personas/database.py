@@ -79,7 +79,8 @@ def _newer_than_this_release(revision: str | None) -> bool:
     """Whether a newer release made the revision, the database's or its release floor: it is none of this release's
     scripts.
 
-    Releases that run side by side change the schema only by adding to it, so the older one still works on it.
+    Releases that run side by side change the schema only by adding to it, so the older one still works on a database
+    at a newer revision; a newer release floor is the newer release saying the older one must not run on it.
     """
     known = {each.revision for each in ScriptDirectory.from_config(_alembic_config()).walk_revisions()}
     return revision is not None and revision not in known
@@ -139,7 +140,8 @@ def migrate(target: DatabaseTarget) -> None:
 
 class PostgresStore:
     """A store in the database the configuration names, with no connection until its first statement, which checks
-    the schema is at its head; a schema that is not ends the runner. A pooled connection is not checked before its use:
+    the schema is at its head and the database's release floor is one of this release's revisions; a database that fails
+    either check ends the runner. A pooled connection is not checked before its use:
     a stale one fails its statement, and the pool takes another for the next. ``engine_factory`` makes the engine; a
     test hands it a driver of its own.
     """

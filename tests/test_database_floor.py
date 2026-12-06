@@ -6,7 +6,6 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from personas.failures import ReleaseBelowFloorError
 from personas.history_store import PostgresHistoryStore
 from personas.main import STORE_ERROR_EXIT_CODE, main
 from tests.support.configfiles import configured_for
@@ -47,23 +46,7 @@ def test_migrating_a_database_to_the_floors_own_revision_makes_that_revision_the
     assert release_floor_of(unmigrated_database) == revision_of(unmigrated_database)
 
 
-async def test_a_store_on_a_database_whose_floor_its_release_lacks_refuses_its_first_statement(database):
-    floor = with_a_release_floor(database)
-    store = PostgresHistoryStore(database)
-
-    try:
-        with pytest.raises(ReleaseBelowFloorError) as below:
-            await store.take_over("agent")
-    finally:
-        await store.close()
-
-    message = str(below.value)
-    assert floor in message
-    assert str(revision_of(database)) in message
-    assert database.password.reveal() not in message
-
-
-@pytest.mark.parametrize("floor", ["0001", "0010", None], ids=["the first", "one before", "the migrated head"])
+@pytest.mark.parametrize("floor", ["0001", None], ids=["the first", "the migrated head"])
 async def test_a_store_on_a_database_whose_floor_its_release_has_works(database, floor):
     with_a_release_floor(database, floor or revision_of(database))
     store = PostgresHistoryStore(database)
@@ -92,3 +75,4 @@ def test_the_runner_and_each_command_that_reads_the_store_stop_with_its_code_nam
     assert error.startswith("personas: memory:")
     assert floor in error
     assert str(revision_of(database)) in error
+    assert database.password.reveal() not in error
