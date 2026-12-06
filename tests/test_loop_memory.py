@@ -24,8 +24,8 @@ from personas.failures import (
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
     SchemaNotAtHeadError,
-    StoreDefect,
-    StoreUnavailable,
+    StoreDefectError,
+    StoreUnavailableError,
     leaves_of,
 )
 from personas.recall import (
@@ -69,7 +69,7 @@ reaches it."""
 
 async def test_a_store_that_is_down_is_reported_once_and_costs_no_answer_and_the_lines_are_kept_when_it_is_back(runner):
     store = ScriptedStore()
-    store.failure = StoreUnavailable(STORE_UNREACHABLE_CODE)
+    store.failure = StoreUnavailableError(STORE_UNREACHABLE_CODE)
     stored_in(runner, store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
@@ -107,7 +107,7 @@ async def test_the_window_of_a_view_place_is_handed_to_the_store_under_its_kind_
 async def test_a_write_that_ends_in_a_timeout_is_reported_by_its_code_and_the_turn_it_held_up_follows(runner):
     store = ScriptedStore()
     store.release = asyncio.Event()
-    store.failure = StoreUnavailable(STORE_TIMEOUT_CODE)
+    store.failure = StoreUnavailableError(STORE_TIMEOUT_CODE)
     stored_in(runner, store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
@@ -400,7 +400,7 @@ async def test_a_text_that_is_missing_no_string_or_too_long_is_an_error_result_a
 async def test_a_store_that_cannot_answer_gives_an_error_result_and_store_failed_once_and_his_answer_goes_out(runner):
     """TURNS-41, LOG-20."""
     store = ScriptedStore()
-    store.search_failure = StoreUnavailable(STORE_UNREACHABLE_CODE)
+    store.search_failure = StoreUnavailableError(STORE_UNREACHABLE_CODE)
     await looking_in_the_call(
         runner, store, tool_round(recalling(), recalling()), tool_round(say(ANSWER)), completion("done")
     )
@@ -414,7 +414,9 @@ async def test_a_store_that_cannot_answer_gives_an_error_result_and_store_failed
 
 
 @pytest.mark.parametrize(
-    "failure", [StoreDefect(STORE_DEFECT_CODE), SchemaNotAtHeadError("memory: behind")], ids=["a defect", "a schema"]
+    "failure",
+    [StoreDefectError(STORE_DEFECT_CODE), SchemaNotAtHeadError("memory: behind")],
+    ids=["a defect", "a schema"],
 )
 @pytest.mark.parametrize("place_leaves", [False, True], ids=["place stays", "place leaves meanwhile"])
 async def test_a_defect_or_a_schema_behind_its_head_met_in_a_lookup_ends_the_runner_with_it_and_no_answer_is_sent(
@@ -485,7 +487,7 @@ async def test_after_a_lookup_that_gave_him_a_line_a_call_to_another_apps_tool_g
     [
         ((said(1, "Said " + secrets.token_hex(6)),), None, []),
         ((), None, []),
-        ((), StoreUnavailable(STORE_UNREACHABLE_CODE), [(Event.STORE_FAILED, STORE_UNREACHABLE_CODE)]),
+        ((), StoreUnavailableError(STORE_UNREACHABLE_CODE), [(Event.STORE_FAILED, STORE_UNREACHABLE_CODE)]),
     ],
     ids=["found a line", "found nothing", "the read failed"],
 )
@@ -580,7 +582,7 @@ async def test_a_lookup_past_lookup_calls_is_kept_as_spent_after_the_ones_that_w
 async def test_a_lookup_the_store_could_not_answer_is_kept_with_its_text_and_the_refusal(runner):
     """TURNS-137."""
     store = ScriptedStore()
-    store.search_failure = StoreUnavailable(STORE_UNREACHABLE_CODE)
+    store.search_failure = StoreUnavailableError(STORE_UNREACHABLE_CODE)
     await looking_in_the_call(runner, store, tool_round(recalling("lost")), completion("done"))
 
     assert await lookups_kept(runner, 1) == [("lost", (), LookupRefusal.STORE_UNAVAILABLE)]

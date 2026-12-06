@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Final
 import psycopg
 
 from personas.lock_keys import key_of
-from personas.ownership import LockConnectionLost
+from personas.ownership import LockConnectionLostError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -50,16 +50,16 @@ class PostgresAgentLocks:
 
     async def hold(self, client_ids: Sequence[str]) -> frozenset[str]:
         if any(not each.done() for each in self._abandoned):
-            raise LockConnectionLost
+            raise LockConnectionLostError
         by_key = {key_of(each): each for each in client_ids}
         round_ = asyncio.create_task(self._round(by_key))
         try:
             await asyncio.wait({round_}, timeout=self._timeout)
             if not round_.done():
-                raise LockConnectionLost
+                raise LockConnectionLostError
             held = round_.result()
         except psycopg.OperationalError, psycopg.InterfaceError:
-            raise LockConnectionLost from None
+            raise LockConnectionLostError from None
         finally:
             if not round_.done():
                 self._abandon(round_)

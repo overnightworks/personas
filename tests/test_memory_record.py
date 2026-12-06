@@ -30,7 +30,7 @@ from personas.entries import (
     stamp_of,
     view_taken,
 )
-from personas.failures import STORE_CONFLICT_CODE, StoreDefect, StoreUnavailable
+from personas.failures import STORE_CONFLICT_CODE, StoreDefectError, StoreUnavailableError
 from personas.memory import LINES_PER_KEEP, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
@@ -328,7 +328,7 @@ async def test_a_record_row_that_is_no_entry_is_a_store_defect_that_holds_none_o
     await recorded(histories, a_sentence_of("Guten Morgen"))
     run_sql(database, """UPDATE kept_entries SET entry = '{"entry": "speech", "text": "Guten Morgen", "app": 1}'""")
 
-    with pytest.raises(StoreDefect) as defect:
+    with pytest.raises(StoreDefectError) as defect:
         await entries_found(store, a_search("Morgen"))
 
     assert "Morgen" not in str(defect.value)
@@ -413,7 +413,7 @@ async def test_a_keep_that_fails_after_its_first_batch_keeps_that_batch_and_the_
         "CREATE TRIGGER refuse BEFORE INSERT ON kept_entries FOR EACH ROW EXECUTE FUNCTION refuse_a_line()",
     )
 
-    with pytest.raises(StoreDefect):
+    with pytest.raises(StoreDefectError):
         await store.keep(a_read_in(a_visit(VISIT), *window))
 
     assert len(kept_lines(database, "seq")) == LINES_PER_KEEP
@@ -689,7 +689,7 @@ async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(sto
         await until_a_statement_waits(database)
         # The renewal waits for the keep's share lock on the owner row while the keep waits for the kept_entries table.
         renewing = asyncio.create_task(asyncio.to_thread(holder.execute, renewal))
-        with pytest.raises(StoreUnavailable) as ended:
+        with pytest.raises(StoreUnavailableError) as ended:
             await keeping
         await renewing
 
@@ -711,7 +711,7 @@ async def test_a_keep_the_database_ends_with_a_serialization_failure_leaves_as_a
     ada, bo = two_people()
     reading = a_read_in(a_visit(VISIT), a_circle_of(ada, bo))
 
-    with pytest.raises(StoreUnavailable) as ended:
+    with pytest.raises(StoreUnavailableError) as ended:
         await store.keep(reading)
 
     assert ended.value.code == STORE_CONFLICT_CODE

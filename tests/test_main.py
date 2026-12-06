@@ -21,7 +21,7 @@ from logline import current_traceparent, unit_trace
 
 from personas.app_session import open_app_session
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE, MemoryTarget, load_config
-from personas.failures import STORE_UNREACHABLE_CODE, SchemaNotAtHeadError, StoreUnavailable, leaves_of
+from personas.failures import STORE_UNREACHABLE_CODE, SchemaNotAtHeadError, StoreUnavailableError, leaves_of
 from personas.main import (
     CONFIGURATION_ERROR_EXIT_CODE,
     READINESS_ERROR_EXIT_CODE,
@@ -142,12 +142,12 @@ def test_an_uncaught_exception_after_the_entry_point_configures_is_one_json_cras
     assert written.err == ""
 
 
-class Stop(Exception):  # noqa: N818 - a test's way to end a runner whose loops never end
+class StopError(Exception):
     """Raised by the report once an agent joined, which is after its first read answered."""
 
 
 class StopsAfterTheAnswer:
-    """The gateway backend, which raises ``Stop`` once the turn has its final answer."""
+    """The gateway backend, which raises ``StopError`` once the turn has its final answer."""
 
     def __init__(self, inner: GatewayBackend) -> None:
         self._inner = inner
@@ -162,7 +162,7 @@ class StopsAfterTheAnswer:
         async for event in self._inner.run(request, person):
             yield event
             if isinstance(event, FinalEvent):
-                raise Stop
+                raise StopError
 
 
 class NotingTheMarker:
@@ -198,7 +198,7 @@ class World:
 
     @staticmethod
     def _stop() -> None:
-        raise Stop
+        raise StopError
 
     def _report(self, change: StateChange) -> None:
         log_state_change(change)
@@ -271,7 +271,7 @@ class AnswersOnItsThirdAsk:
     async def require_head(self) -> None:
         self.asked += 1
         if self.asked <= 2:
-            raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+            raise StoreUnavailableError(STORE_UNREACHABLE_CODE)
 
 
 def test_a_runner_whose_database_cannot_be_reached_reports_it_once_and_starts_once_the_schema_answers(world):
@@ -492,7 +492,7 @@ def test_an_addressed_line_gets_one_say_through_the_entry_point_and_nothing_secr
     with pytest.raises(ExceptionGroup) as ended:
         world.start()
 
-    assert [type(leaf) for leaf in leaves_of(ended.value)] == [Stop]
+    assert [type(leaf) for leaf in leaves_of(ended.value)] == [StopError]
     assert world.app.said == [(AGENT_SUBJECT, "room-7", answer)]
     logged = capsys.readouterr().out
     assert "loop.started" in [json.loads(line)["event"] for line in logged.splitlines()]
@@ -596,7 +596,7 @@ class WarnsAfterTheSchemaCheck:
     async def require_head(self) -> None:
         await self._inner.require_head()
         logging.getLogger("alembic.runtime.migration").warning("migration.warned")
-        raise Stop
+        raise StopError
 
 
 @pytest.mark.postgres
@@ -614,7 +614,7 @@ def test_a_runner_with_a_memory_writes_no_info_line_of_alembic_and_its_warning_s
             assert boundaries.schema is not None
             yield replace(boundaries, schema=WarnsAfterTheSchemaCheck(boundaries.schema))
 
-    with pytest.raises(Stop):
+    with pytest.raises(StopError):
         main(real_with_a_warning)
 
     alembic_lines = [

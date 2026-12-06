@@ -28,8 +28,8 @@ from personas.failures import (
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
     SchemaNotAtHeadError,
-    StoreDefect,
-    StoreUnavailable,
+    StoreDefectError,
+    StoreUnavailableError,
 )
 from personas.memory import PostgresLineStore
 from personas.recall import RECALL_TOOL
@@ -236,7 +236,7 @@ async def test_a_write_waiting_on_a_lock_ends_within_its_bound_releases_its_stat
             started = time.monotonic()
             during_the_lock = a_read(line(2, "During the lock"))
             async with asyncio.timeout(LIMIT_SECONDS):
-                with pytest.raises(StoreUnavailable) as cut:
+                with pytest.raises(StoreUnavailableError) as cut:
                     await bounded.keep(during_the_lock)
             elapsed = time.monotonic() - started
             still_waiting = waiting_statements(database)
@@ -301,7 +301,7 @@ async def test_a_store_that_cannot_be_reached_is_unavailable_by_its_code(databas
 
     nowhere_to_go = a_read(line(1, "Nowhere to go"))
 
-    with pytest.raises(StoreUnavailable) as unreachable:
+    with pytest.raises(StoreUnavailableError) as unreachable:
         await store.keep(nowhere_to_go)
     await store.close()
 
@@ -353,7 +353,7 @@ async def test_a_database_error_that_is_no_outage_raises_a_code_that_holds_no_li
 
     secret_read = a_read(PlaceEntry(seq=2, kind="message", name=secret_speaker, text=secret_line, own=False))
 
-    with pytest.raises(StoreDefect) as defect:
+    with pytest.raises(StoreDefectError) as defect:
         await store.keep(secret_read)
 
     shown = "".join(traceback.format_exception(defect.value))
@@ -624,7 +624,7 @@ async def test_a_search_met_by_a_database_error_that_is_no_outage_raises_a_defec
     secret_words = "words-" + secrets.token_hex(8)
     search = a_search(secret_words)
 
-    with pytest.raises(StoreDefect) as defect:
+    with pytest.raises(StoreDefectError) as defect:
         await entries_found(store, search)
 
     shown = "".join(traceback.format_exception(defect.value))
@@ -664,7 +664,7 @@ async def test_a_search_met_by_a_defect_while_its_task_is_being_cancelled_raises
     finally:
         await store.close()
 
-    assert isinstance(ended, StoreDefect)
+    assert isinstance(ended, StoreDefectError)
 
 
 async def test_a_search_waiting_on_a_lock_ends_within_the_write_bound_as_a_timeout(store, database):
@@ -675,7 +675,7 @@ async def test_a_search_waiting_on_a_lock_ends_within_the_write_bound_as_a_timeo
         with table_locked(database, "kept_entries"):
             started = time.monotonic()
             async with asyncio.timeout(LIMIT_SECONDS):
-                with pytest.raises(StoreUnavailable) as cut:
+                with pytest.raises(StoreUnavailableError) as cut:
                     await bounded.search(searching_during_the_lock)
             elapsed = time.monotonic() - started
             still_waiting = waiting_statements(database)

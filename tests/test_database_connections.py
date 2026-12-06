@@ -12,7 +12,7 @@ import pytest
 from agents.member import PlaceRef
 
 from personas.entries import WindowRead
-from personas.failures import STORE_TIMEOUT_CODE, StoreUnavailable
+from personas.failures import STORE_TIMEOUT_CODE, StoreUnavailableError
 from personas.memory import PostgresLineStore
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
@@ -84,7 +84,7 @@ async def test_a_write_whose_connection_goes_dark_is_given_up_only_after_the_dri
             forwarder.go_dark()
             started = time.monotonic()
             async with asyncio.timeout(DARK_LIMIT_SECONDS):
-                with pytest.raises(StoreUnavailable) as given_up:
+                with pytest.raises(StoreUnavailableError) as given_up:
                     await store.keep(in_the_dark)
             elapsed = time.monotonic() - started
         finally:
