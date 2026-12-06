@@ -145,8 +145,9 @@ def _exit_raising(code: int) -> NoReturn:
     raise SystemExit(code)
 
 
+@pytest.mark.usefixtures("restored_logging")
 def test_a_stop_that_outlasts_its_deadline_is_logged_once_and_ends_the_entry_point_with_its_exit_code(
-    files: Files, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], restored_logging: None
+    files: Files, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
     """CONFIG-32, LOG-25."""
     files.text += _ownership_table(TIMINGS)

@@ -68,8 +68,9 @@ if TYPE_CHECKING:
     from tests.support.configfiles import Files
 
 
+@pytest.mark.usefixtures("restored_logging")
 def test_every_line_the_entry_point_configures_is_one_json_object_of_the_runner_on_stdout(
-    restored_logging, capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str],
 ):
     """LOG-1."""
     configure_logging()
@@ -88,8 +89,9 @@ def test_every_line_the_entry_point_configures_is_one_json_object_of_the_runner_
         pytest.param(ValueError("not json"), "error", id="a real parse failure"),
     ],
 )
+@pytest.mark.usefixtures("restored_logging")
 def test_the_mcp_clients_error_for_a_closed_stream_is_written_at_info_and_any_other_stays_at_error(
-    restored_logging, capsys: pytest.CaptureFixture[str], error, level
+    capsys: pytest.CaptureFixture[str], error, level
 ):
     """LOG-1."""
     configure_logging()
@@ -103,8 +105,9 @@ def test_the_mcp_clients_error_for_a_closed_stream_is_written_at_info_and_any_ot
 
 
 @pytest.mark.parametrize("arguments", [[], ["migrate"], ["memory", "list"]], ids=["runner", "migrate", "memory"])
+@pytest.mark.usefixtures("restored_logging")
 def test_a_log_level_logline_refuses_is_one_plain_line_on_stderr_and_the_configuration_exit_code_of_every_command(
-    files, restored_logging, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], arguments
+    files, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], arguments
 ):
     """LOG-1."""
     monkeypatch.setenv(CONFIG_ENVIRONMENT_VARIABLE, str(files.write()[CONFIG_ENVIRONMENT_VARIABLE]))
@@ -119,8 +122,9 @@ def test_a_log_level_logline_refuses_is_one_plain_line_on_stderr_and_the_configu
     assert error.count("\n") == 1
 
 
+@pytest.mark.usefixtures("restored_logging")
 def test_an_uncaught_exception_after_the_entry_point_configures_is_one_json_crash_line_on_stdout(
-    restored_logging, capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str],
 ):
     """LOG-1."""
     configure_logging()
@@ -441,7 +445,8 @@ def test_the_real_boundaries_hand_the_loops_the_marker_they_were_given(files):
     assert asyncio.run(boundaries_ready()) is marker
 
 
-def test_the_real_boundaries_send_the_current_trace_to_the_realm_and_none_outside_one(files, restored_logging):
+@pytest.mark.usefixtures("restored_logging")
+def test_the_real_boundaries_send_the_current_trace_to_the_realm_and_none_outside_one(files):
     files.write()
     seen: list[str | None] = []
 
@@ -478,8 +483,9 @@ def test_the_real_boundaries_send_the_current_trace_to_the_realm_and_none_outsid
     assert [seen[0], seen[1] and trace_id_of(seen[1])] == [None, trace_id_of(inside)]
 
 
+@pytest.mark.usefixtures("restored_logging")
 def test_an_addressed_line_gets_one_say_through_the_entry_point_and_nothing_secret_or_said_reaches_the_log(
-    world, restored_logging, capsys
+    world, capsys
 ):
     answer = world.files.persona_prompt
 
@@ -563,8 +569,9 @@ class MarkerThatMustStayAbsent:
 
 @pytest.mark.postgres
 @pytest.mark.parametrize("has_memory", [True, False], ids=["memory table", "no memory table"])
+@pytest.mark.usefixtures("restored_logging")
 def test_a_runner_whose_database_is_behind_its_head_stops_before_it_writes_its_ready_marker(
-    files, database, monkeypatch, capsys, has_memory, restored_logging
+    files, database, monkeypatch, capsys, has_memory
 ):
     from tests.support.postgres import run_sql
 
@@ -600,8 +607,9 @@ class WarnsAfterTheSchemaCheck:
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_a_runner_with_a_memory_writes_no_info_line_of_alembic_and_its_warning_still_reaches_stdout(
-    files, database, monkeypatch, restored_logging, capsys
+    files, database, monkeypatch, capsys
 ):
     """LOG-1."""
     files.text += files.memory_table()

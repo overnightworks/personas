@@ -124,7 +124,8 @@ async def test_each_fetch_writes_one_token_request_line_with_its_outcome_and_a_c
     assert all(isinstance(line["duration_ms"], float) for line in (refused, granted))
 
 
-async def test_the_request_to_the_realm_carries_the_current_trace_and_none_outside_one(restored_logging):
+@pytest.mark.usefixtures("restored_logging")
+async def test_the_request_to_the_realm_carries_the_current_trace_and_none_outside_one():
     seen: list[str | None] = []
 
     def record(request: httpx2.Request) -> httpx2.Response:

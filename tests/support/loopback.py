@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import signal
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
@@ -29,8 +30,8 @@ async def serving(app: ASGI3Application) -> AsyncIterator[str]:
         interface="asgi3",
         log_config=None,
         access_log=False,
+        timeout_graceful_shutdown=SHUTDOWN_SECONDS,
     )
-    config.timeout_graceful_shutdown = SHUTDOWN_SECONDS
     config.load()
     server = uvicorn.Server(config)
     server.lifespan = config.lifespan_class(config)
@@ -40,7 +41,7 @@ async def serving(app: ASGI3Application) -> AsyncIterator[str]:
         port = server.servers[0].sockets[0].getsockname()[1]
         yield f"http://127.0.0.1:{port}"
     finally:
-        server.should_exit = True
+        server.handle_exit(signal.SIGTERM, None)
         await main_loop
         await server.shutdown()
 
