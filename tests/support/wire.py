@@ -174,12 +174,10 @@ def answers_once_met(entered: asyncio.Event, awaited: asyncio.Event, then: Handl
 def answers_once_released(entered: asyncio.Event, released: asyncio.Event, text: str) -> Handler:
     """A request that waits, once entered, until ``released`` is set and then answers as a tool that ran."""
 
-    async def answer(reply: Reply) -> None:
-        entered.set()
-        await released.wait()
+    async def ran(reply: Reply) -> None:
         await reply.raw_result({"content": [{"type": "text", "text": text}], "isError": False})
 
-    return answer
+    return answers_once_met(entered, released, ran)
 
 
 def lost_on_demand(said: asyncio.Event, lost: asyncio.Event, place_window: str) -> Handler:
