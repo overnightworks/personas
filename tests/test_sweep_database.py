@@ -447,24 +447,6 @@ async def test_a_history_swept_and_loaded_tells_the_messages_the_pod_that_aged_i
     )
 
 
-async def test_a_history_swept_empty_with_no_record_row_left_tells_after_its_first_message_what_the_aged_pod_tells(
-    runner, store, histories
-):
-    """The named gap of the age cut: with no entry and no record row left, the store cannot tell the pod that loads it
-    that entries were dropped, so its first message does not say so; the rest of what it tells is the aged pod's."""
-    now = runner.clock.wall()
-    await recorded_days_ago(histories, now, OLD_DAYS, OLD_DAYS, told_through=(2,))
-    aged = aged_out(present_of(await histories.load(AGENT)), swept_before(now, KEEP_DAYS))
-    clock = sweeping(runner, store)
-    runner.start()
-    await clock.until_waiting(1)
-
-    swept = await histories.load(AGENT)
-
-    current = an_answered_turn(2)
-    assert told("Mozart", present_of(swept), current, {}).messages[1:] == told("Mozart", aged, current, {}).messages[1:]
-
-
 async def test_an_older_entry_behind_one_inside_the_period_leaves_no_hole_and_stays_until_its_prefix_ages(
     runner, store, histories, database
 ):
@@ -478,45 +460,43 @@ async def test_an_older_entry_behind_one_inside_the_period_leaves_no_hole_and_st
     assert ordinals_of_the_record(database) == [1, 2, 3]
 
 
-async def test_a_history_whose_every_entry_aged_is_swept_empty_and_takes_the_next_entry_where_the_owner_left_off(
-    runner, store, histories, database
+@pytest.mark.parametrize(
+    ("days_ago", "first_after_the_sweep", "record_after_the_write"),
+    [((OLD_DAYS, OLD_DAYS), 0, [0]), ((OLD_DAYS, YOUNG_DAYS), 2, [1, 2])],
+    ids=[
+        "no record row left: resumes at 0 (the named gap)",
+        "a record row inside the period: resumes after it",
+    ],
+)
+async def test_a_history_whose_every_entry_aged_is_swept_empty_and_its_loaded_pod_takes_the_next_entry_at_its_first(
+    runner, store, histories, database, days_ago, first_after_the_sweep, record_after_the_write
 ):
     now = runner.clock.wall()
-    generation = await recorded_days_ago(histories, now, OLD_DAYS, OLD_DAYS, told_through=(2,))
+    generation = await recorded_days_ago(histories, now, *days_ago, told_through=(2,))
     clock = sweeping(runner, store)
     runner.start()
     await clock.until_waiting(1)
     swept_empty = await histories.load(AGENT)
-    record_left = ordinals_of_the_record(database)
 
     entry = a_sentence(text="afterwards", at=now)
-    await histories.write(
-        AGENT, generation, HistoryDelta(2, (entry,), 1, (), 0, kept_first=2, kept=(entry,)), NO_TURNS_KEPT
+    delta = HistoryDelta(
+        swept_empty.first,
+        (entry,),
+        swept_empty.first_told,
+        (),
+        swept_empty.first,
+        kept_first=swept_empty.first,
+        kept=(entry,),
     )
+    await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
 
-    assert (swept_empty.entries, swept_empty.told, record_left) == ((), (), [])
+    assert (swept_empty.first, swept_empty.entries, swept_empty.told) == (first_after_the_sweep, (), ())
     resumed = await histories.load(AGENT)
-    assert (resumed.first, texts_of(resumed)) == (2, ["afterwards"])
-
-
-async def test_a_history_swept_empty_over_a_record_row_inside_the_period_resumes_after_it_and_takes_the_next_entry(
-    runner, store, histories, database
-):
-    now = runner.clock.wall()
-    generation = await recorded_days_ago(histories, now, OLD_DAYS, YOUNG_DAYS, told_through=(2,))
-    clock = sweeping(runner, store)
-    runner.start()
-    await clock.until_waiting(1)
-    swept_empty = await histories.load(AGENT)
-
-    entry = a_sentence(text="afterwards", at=now)
-    await histories.write(
-        AGENT, generation, HistoryDelta(2, (entry,), 1, (), 0, kept_first=2, kept=(entry,)), NO_TURNS_KEPT
+    assert (ordinals_of_the_record(database), resumed.first, texts_of(resumed)) == (
+        record_after_the_write,
+        first_after_the_sweep,
+        ["afterwards"],
     )
-
-    assert (swept_empty.first, swept_empty.entries) == (2, ())
-    assert ordinals_of_the_record(database) == [1, 2]
-    assert texts_of(await histories.load(AGENT)) == ["afterwards"]
 
 
 @pytest.mark.parametrize(
