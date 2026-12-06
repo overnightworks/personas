@@ -206,7 +206,8 @@ def _looked_up(shown: Sequence[tuple[Hit, dict[str, object]]], *, older_dropped:
 
 
 def swept_before(now: datetime, keep_days: float) -> datetime | None:
-    """The time before which a line first read is swept at ``now``, or nothing when the period reaches any line."""
+    """The time before which what an agent kept is swept, and his history cut, at ``now``, or nothing when the period
+    reaches any entry."""
     earliest = datetime.min.replace(tzinfo=now.tzinfo)
     seconds = keep_days * SECONDS_PER_DAY
     if seconds >= (now - earliest).total_seconds():
