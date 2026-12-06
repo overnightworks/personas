@@ -457,7 +457,7 @@ class Turning:
                 AnswerTool(RECALL_DECLARATION, partial(self._look, memory, Calls(lookup.calls), admitted, hold))
             )
             bounds.append(lookup.calls)
-        app_calls = {app.mcp_url: Calls(app.max_tool_calls or 0) for app in self._apps}
+        app_calls = {app.mcp_url: Calls(limit) for app in self._apps if (limit := app.max_tool_calls) is not None}
         at = self._app.at(admitted.place)
         reading = partial(self._read_skill, skills, app_calls, session, Calls(READ_SKILL_CALLS), hold, record)
         loads = ToolLoads(

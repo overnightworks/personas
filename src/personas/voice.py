@@ -149,7 +149,7 @@ class Answering:
         self._mind = loop.mind
         self._report_dropped = loop.report_dropped
         self._place = place
-        self._at = AppPlace(loop.app.mcp_url, place)
+        self._at = loop.app.at(place)
         self._record = record
         self._tally = tally
         self._bound = bound
