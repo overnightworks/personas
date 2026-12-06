@@ -15,7 +15,7 @@ from personas.config import MemoryTarget
 from personas.entries import KeptHistory
 from tests.support.app_driving import said_and_taken, waits
 from tests.support.call import PLACE_ID, restarted_in_the_call
-from tests.support.history import at_table, histories, said
+from tests.support.history import histories, said, serving
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.store import ScriptedStore
@@ -61,7 +61,7 @@ def remembering_for_a_period(runner) -> None:
 
 async def first_view_turn(runner) -> tuple[list[str], bool]:
     """The texts of the lines the first view turn is told, and whether its history says an older entry left."""
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
     (history,) = histories(runner)
