@@ -27,12 +27,12 @@ lost its hold is given to stop its loops and ``grace_seconds`` how long a pod th
 starts; the grace is above the first three together, so that the pod that lost the agent has stopped by then.
 ``stop_seconds`` is how long after a SIGTERM the runner may take to stop before it ends at once; it is above the cancel
 margin, so that it never cuts the write a stopping agent's margin allows. The optional ``[memory]`` table keeps every
-entry of the record in that database: how long an entry stays once his history no longer holds it (``keep_days``) and
-how often older ones are swept (``sweep_minutes``); ``inf`` keeps every entry or sweeps once, at the start. A turn may
-look up what was said in its place before its history (``lookup_calls``, the lookups one turn makes, and
-``lookup_bytes``, the bytes of one result and the longest text a lookup accepts); both are integers, the calls above 0
-and the bytes at least what a result without a line takes, and neither turns the lookup off. Every value is validated
-at start and an error names the field or path, never a secret.
+entry of the record in that database: how long an entry of the record or of his history stays after its time
+(``keep_days``) and how often older ones are swept (``sweep_minutes``); ``inf`` keeps every entry or sweeps once, at
+the start. A turn may look up what was said in its place before its history (``lookup_calls``, the lookups one turn
+makes, and ``lookup_bytes``, the bytes of one result and the longest text a lookup accepts); both are integers, the
+calls above 0 and the bytes at least what a result without a line takes, and neither turns the lookup off. Every value
+is validated at start and an error names the field or path, never a secret.
 """
 
 from __future__ import annotations
