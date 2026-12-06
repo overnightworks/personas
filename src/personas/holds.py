@@ -445,9 +445,6 @@ class HoldDeciding:
         self._report_dropped = report_dropped
         self._listening: tuple[PlaceRef, HoldInbox] | None = None
 
-    def _at(self, place: PlaceRef) -> AppPlace:
-        return AppPlace(self._app.mcp_url, place)
-
     @contextmanager
     def listening(self, place: PlaceRef, inbox: HoldInbox) -> Generator[None]:
         """The spoken turn at ``place`` hears what its window says of him, until the block ends."""
@@ -468,7 +465,7 @@ class HoldDeciding:
         return self._listening[1] if self._listening is not None and self._listening[0] == place else None
 
     def hold_decided(self, place: PlaceRef, held: Held, outcome: HoldEnding) -> None:
-        self._mind.hold_decided(self._at(place), held.key)
+        self._mind.hold_decided(self._app.at(place), held.key)
         if (inbox := self._inbox_at(place)) is not None:
             inbox.decided(held.key)
         self._report(Event.HOLD_DECIDED, outcome.value, None, None, hold_id=held.id)
@@ -491,7 +488,7 @@ class HoldDeciding:
             turn.at, turn.app, turn.place, turn.occasion, aloud=turn.aloud, through=self._mind.history.taken
         )
         own: list[OwnMessage] = []
-        if self._mind.went_on_to_tell(self._at(admitted.place)):
+        if self._mind.went_on_to_tell(self._app.at(admitted.place)):
             own.append(WentOn())
         own.append(
             self.standing_of(
@@ -513,7 +510,7 @@ class HoldDeciding:
             raise
         except TurnStopped:
             pass
-        if not answered_instead and self._mind.hold_decided_key(self._at(admitted.place)) != hold.key:
+        if not answered_instead and self._mind.hold_decided_key(self._app.at(admitted.place)) != hold.key:
             ended = await self.end_hold(admitted.place, voiced.record, turn_hold.held, HoldEnding.DROPPED, voiced.bound)
             if not isinstance(ended, NotDecided):
                 await self._cut_parked_run(voiced, hearing)
@@ -533,7 +530,7 @@ class HoldDeciding:
         """A call of the round: only his two decisions reach the app, for the hold he was told."""
         if name not in (CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL):
             return told_refusal(DECIDING_FIRST_TEXT)
-        at = self._at(voiced.admitted.place)
+        at = self._app.at(voiced.admitted.place)
         if self._mind.hold_decided_key(at) == told.held.key:
             return told_refusal(DECIDED_TEXT)
         outcome = decision_ending(name, arguments)
@@ -570,7 +567,7 @@ class HoldDeciding:
     def stop_speech(self, place: PlaceRef, reason: DropReason = DropReason.STOPPED) -> tuple[str, ...]:
         """The unsent sentences at the place drop; the sentences not said yet, which a request in flight may still
         answer."""
-        unsaid, dropped = self._mind.speech_stopped(self._at(place))
+        unsaid, dropped = self._mind.speech_stopped(self._app.at(place))
         self._report_dropped(reason, dropped)
         return unsaid
 
@@ -612,7 +609,7 @@ class HoldDeciding:
         drops the unsent sentences once the app took it; until then the sender sends nothing and what waited stays. An
         app that serves no ``finish`` takes nothing, and the hold stands.
         """
-        at = self._at(place)
+        at = self._app.at(place)
         drops = outcome is not HoldEnding.CONTINUED
         told_changes = None if outcome is HoldEnding.DROPPED else hold.worded_changes
         if not drops:
@@ -648,7 +645,7 @@ class HoldDeciding:
         """The telling of the hold: what was said over him, the place the app states for it, his unsaid sentences and
         the call of his that waits. The words told are noted, so that a line of theirs that repeats them says nothing
         new."""
-        at = self._at(place)
+        at = self._app.at(place)
         self._mind.talk_told(at, held.speech)
         unsaid = tuple(self._mind.speech_unsaid(at))
         return HoldStanding(held.id, held.place, unsaid, tuple(map(held_part, held.speech)), waiting)
@@ -665,7 +662,7 @@ class HoldDeciding:
             return told_answer(GONE_TEXT)
         said = untold_words(stated.speech, told.held.speech)
         told.held = stated
-        self._mind.talk_told(self._at(place), stated.speech)
+        self._mind.talk_told(self._app.at(place), stated.speech)
         if (inbox := self._inbox_at(place)) is not None:
             inbox.told = stated.speech
         return words_over_him(said)
@@ -686,7 +683,7 @@ class HoldDeciding:
         keep = partial(
             keep_decision, self._mind, self._clock, self._app.mcp_url, place, held.id, HoldEnding.DROPPED, None
         )
-        with dropping(self._mind, self._at(place), None):
+        with dropping(self._mind, self._app.at(place), None):
             with unanswered_kept(keep):
                 answer = await session.stop_speaking(place, held.id)
             ended = hold_ended_as(HoldEnding.DROPPED, answer)
@@ -720,7 +717,7 @@ class HoldDeciding:
         if not deciding.take_decision():
             return told_refusal(DECISIONS_BOUND_TEXT)
         deciding.outcome = outcome
-        unsaid = self._mind.speech_unsaid(self._at(place))
+        unsaid = self._mind.speech_unsaid(self._app.at(place))
         ended = await self.end_hold(place, record, deciding.held, outcome, bound, derived_from)
         if ended is None:
             deciding.outcome = None

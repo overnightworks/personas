@@ -62,7 +62,7 @@ from pydantic import (
     model_validator,
 )
 
-from personas.decision import BACKOFF_BASE_SECONDS, DEFAULT_BUDGET_PAUSE_CAP_SECONDS, TURN_ROLE
+from personas.decision import BACKOFF_BASE_SECONDS, TURN_ROLE, AppPlace
 from personas.lock_keys import key_of
 from personas.recall import SMALLEST_RESULT_BYTES
 from personas.secret import Secret
@@ -70,11 +70,14 @@ from personas.secret import Secret
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
 
+    from agents.member import PlaceRef
     from pydantic.config import JsonDict
     from pydantic_core import ErrorDetails
 
 CONFIG_ENVIRONMENT_VARIABLE: Final = "PERSONAS_CONFIG"
 DEFAULT_CALL_SECONDS: Final = 30.0
+DEFAULT_BUDGET_PAUSE_CAP_SECONDS: Final = 300.0
+"""The longest wait after a turn the gateway refused for a spent budget, unless the file sets another."""
 DEFAULT_WRITE_SECONDS: Final = 2.0
 DEFAULT_HISTORY_BYTES: Final = 49152
 DEFAULT_HISTORY_KEEP_BYTES: Final = 32768
@@ -93,6 +96,10 @@ class ConfigError(Exception):
     """The configuration is missing or malformed; the message names the field or path."""
 
 
+def _binds_tools(max_tool_calls: int | None) -> bool:
+    return max_tool_calls is not None
+
+
 @dataclass(frozen=True)
 class AppTarget:
     mcp_url: str
@@ -100,6 +107,13 @@ class AppTarget:
     max_tool_calls: int | None = None
     listens: bool = True
     call_seconds: float = DEFAULT_CALL_SECONDS
+
+    @property
+    def binds_tools(self) -> bool:
+        return _binds_tools(self.max_tool_calls)
+
+    def at(self, place: PlaceRef) -> AppPlace:
+        return AppPlace(self.mcp_url, place)
 
 
 @dataclass(frozen=True)
@@ -251,6 +265,10 @@ class _AppEntry(TableModel):
     listens: bool = True
     call_seconds: PositiveFloat | None = None
 
+    @property
+    def binds_tools(self) -> bool:
+        return _binds_tools(self.max_tool_calls)
+
     @field_validator("mcp_url")
     @classmethod
     def _mcp_url_names_an_app(cls, mcp_url: AnyHttpUrl) -> AnyHttpUrl:
@@ -262,7 +280,7 @@ class _AppEntry(TableModel):
 
     @_refusal("listens = false needs max_tool_calls")
     def _a_tools_only_app_has_a_call_bound(self) -> bool:
-        return self.listens or self.max_tool_calls is not None
+        return self.listens or self.binds_tools
 
 
 class _VoiceEntry(TableModel):
@@ -357,7 +375,7 @@ class _FileModel(TableModel):
 
     @property
     def binds_tools(self) -> bool:
-        return any(app.max_tool_calls for app in self.apps)
+        return any(app.binds_tools for app in self.apps)
 
     @_refusal("gateway: required when an app binds tools")
     def _tools_need_a_gateway(self) -> bool:

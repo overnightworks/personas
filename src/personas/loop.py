@@ -207,7 +207,7 @@ class AgentLoop:
         self._pause_wake: asyncio.Task[None] | None = None
         self._turn_ended = mind.wake_event()
         persona, gate = agent.persona, boundaries.gate
-        self._turn_setup = None if persona is None or app.max_tool_calls is None or gate is None else gate.of(persona)
+        self._turn_setup = None if persona is None or not app.binds_tools or gate is None else gate.of(persona)
 
     async def run(self) -> NoReturn:
         self._report(Event.STARTED, model=None if self._turn_setup is None else self._turn_setup.model)
@@ -326,9 +326,7 @@ class AgentLoop:
         self._missed_at_views &= set(active_view_places(standing.standings))
         self._turn_states.sync_seats(standing.standings)
         self._mind.left(left_standing(self._app.mcp_url, standing.standings))
-        self._mind.stand_at(
-            self._app.mcp_url, holds=lends_tools(self._app.max_tool_calls is not None, standing.standings)
-        )
+        self._mind.stand_at(self._app.mcp_url, holds=lends_tools(self._app.binds_tools, standing.standings))
         self._mind.hold_places(self._app.mcp_url, active_places(standing.standings))
         self._cancel_turn_if_its_place_left(standing.standings)
         await self._accept_invitations(session, standing.standings)
@@ -395,7 +393,7 @@ class AgentLoop:
                 refusal = await session.accept(accept_arguments(accept))
                 if refusal is None:
                     unjoined = unjoined.difference((accept.place,))
-                    self._mind.move_checkpoint(AppPlace(self._app.mcp_url, accept.place), Joined())
+                    self._mind.move_checkpoint(self._app.at(accept.place), Joined())
                     self._report(Event.JOINED)
                     continue
                 self._memory, is_news = after_refusal(self._memory, accept, refusal)
@@ -432,14 +430,14 @@ class AgentLoop:
             await self._renew_token()
             window = await session.read_place(place)
             if window is None:
-                self._mind.move_checkpoint(AppPlace(self._app.mcp_url, place), None)
+                self._mind.move_checkpoint(self._app.at(place), None)
                 lost = True
                 continue
             present[place] = window.present
             read_at = self._boundaries.clock.wall()
             taken = self._take_lines(place, window, read_at, began, serves_view=place in serving_view)
             if await self._turning.hold(session, place, window):
-                at = AppPlace(self._app.mcp_url, place)
+                at = self._app.at(place)
                 self._report_fell_due(at, lines_of_a_hold(window.generation), DueOccasion.HOLD, began)
             await self._remembering.keep(
                 WindowRead(self._agent.client_id, self._app.mcp_url, place, window, read_at, taken)
@@ -470,7 +468,7 @@ class AgentLoop:
         revision waiting for him that has had its turn keeps a due that turn left behind by ending without an answer.
         No await stands in it."""
         for place, seen in read.items():
-            at = AppPlace(self._app.mcp_url, place)
+            at = self._app.at(place)
             if seen is None:
                 self._mind.undue(partial(eq, at))
                 continue
@@ -528,7 +526,7 @@ class AgentLoop:
     ) -> frozenset[int]:
         """Moves the place's checkpoint and takes the new lines into the agent's history, and returns their seqs;
         ``waking_line`` decides whether they make a turn due, and in whose trace. No await stands in it."""
-        at = AppPlace(self._app.mcp_url, place)
+        at = self._app.at(place)
         checkpoint = known(
             self._mind.checkpoint(at), "the standing read before gave every active window place a checkpoint"
         )
@@ -654,7 +652,7 @@ class AgentLoop:
             self._turned_revisions, turn.place, turn.revision, turn.record.tools_notices_read, session.tools_notices()
         )
         self._turn_states.turn_ended(turn.place, ending)
-        self._mind.hold_turn_ended(AppPlace(self._app.mcp_url, turn.place))
+        self._mind.hold_turn_ended(self._app.at(turn.place))
         match cut:
             case Cut.SPOKEN:
                 self._mind.cut_for_spoken()
