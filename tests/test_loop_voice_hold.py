@@ -15,10 +15,9 @@ from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 from anyio import BrokenResourceError
 
-from personas.failures import leaves_of
 from personas.holds import ROUND_CALLS
 from personas.reporting import Event
-from tests.support.app_driving import settled
+from tests.support.app_driving import said_texts, settled, window_read_after
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
 from tests.support.configfiles import PERSONA_MAX_DURATION_SECONDS
 from tests.support.fakes import COMPLETED_TURN, failed_turn
@@ -41,6 +40,7 @@ from tests.support.voice import (
     heard_after_the_second_hold,
     held_in_the_first_sentence,
     holding_sentence_ends,
+    leaf_names_of,
     play_out,
     sentences_spoken,
 )
@@ -49,17 +49,9 @@ from tests.support.wire import cuts, refuses_with_a_server_error
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 
-def said_texts(runner) -> list[str]:
-    return [text for *_, text in runner.app.said]
-
-
 async def decided(runner, count: int = 1) -> list[str | None]:
     await runner.reports.until(Event.HOLD_DECIDED, count=count)
     return runner.reports.codes_of(Event.HOLD_DECIDED)
-
-
-async def window_read_after_the_hold(runner, reads: int = 1) -> None:
-    await runner.app.until_window_read(PLACE_ID, runner.app.window_reads(PLACE_ID) + reads)
 
 
 async def test_a_hold_is_told_once_with_what_was_said_over_him_and_what_he_had_not_said(runner):
@@ -113,7 +105,7 @@ async def test_a_record_of_talking_over_before_the_hold_changes_nothing_he_does(
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.app.until_called(2)
     runner.app.talk_over_unheld(PLACE_ID, SAID)
-    await window_read_after_the_hold(runner)
+    await window_read_after(runner)
 
     assert runner.app.hold_calls == []
     runner.app.end_sentence()
@@ -210,7 +202,7 @@ async def test_a_decision_for_a_hold_already_decided_starts_no_round(runner):
     arrivals = runner.gateway.arrivals
 
     runner.app.hold(PLACE_ID, HOLD_ID, ("Ada", "still talking"))
-    await window_read_after_the_hold(runner)
+    await window_read_after(runner)
     assert runner.gateway.arrivals == arrivals
 
 
@@ -267,7 +259,7 @@ async def test_a_hold_without_words_starts_no_round_until_it_has_words_or_its_re
     await held_in_the_first_sentence(
         runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion(), said=(("Ada", ""),)
     )
-    await window_read_after_the_hold(runner)
+    await window_read_after(runner)
     assert runner.gateway.arrivals == 1
 
     if arrival == "words":
@@ -552,7 +544,7 @@ async def test_a_decision_of_the_round_whose_call_fails_beside_a_defect_ends_the
     async with asyncio.timeout(LIMIT_SECONDS):
         (ended,) = await asyncio.gather(runner.task, return_exceptions=True)
 
-    assert sorted(type(leaf).__name__ for leaf in leaves_of(ended)) == [RuntimeError.__name__, Unreachable.__name__]
+    assert leaf_names_of(ended) == [RuntimeError.__name__, Unreachable.__name__]
     assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
 
 
@@ -565,7 +557,7 @@ async def test_a_decision_whose_call_fails_beside_a_defect_ends_the_runner_loud_
     async with asyncio.timeout(LIMIT_SECONDS):
         (ended,) = await asyncio.gather(runner.task, return_exceptions=True)
 
-    assert sorted(type(leaf).__name__ for leaf in leaves_of(ended)) == [RuntimeError.__name__, Unreachable.__name__]
+    assert leaf_names_of(ended) == [RuntimeError.__name__, Unreachable.__name__]
     assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
 
 
@@ -583,7 +575,7 @@ async def test_a_decision_whose_call_fails_beside_a_speak_that_fails_ends_the_ru
 
     ended = await ended_by(runner.task)
 
-    assert sorted(type(leaf).__name__ for leaf in leaves_of(ended)) == [BrokenResourceError.__name__, KeyError.__name__]
+    assert leaf_names_of(ended) == [BrokenResourceError.__name__, KeyError.__name__]
     assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
 
 
@@ -597,7 +589,7 @@ async def test_a_relayed_call_that_fails_beside_a_decision_that_fails_ends_the_r
 
     ended = await ended_by(runner.task)
 
-    assert sorted(type(leaf).__name__ for leaf in leaves_of(ended)) == [BrokenResourceError.__name__, KeyError.__name__]
+    assert leaf_names_of(ended) == [BrokenResourceError.__name__, KeyError.__name__]
 
 
 @pytest.mark.parametrize("wordless", [False, True], ids=["a hold", "a wordless hold"])
@@ -628,4 +620,4 @@ async def test_a_relayed_call_that_fails_beside_a_speak_that_fails_ends_the_runn
 
     ended = await ended_by(runner.task)
 
-    assert sorted(type(leaf).__name__ for leaf in leaves_of(ended)) == [BrokenResourceError.__name__, KeyError.__name__]
+    assert leaf_names_of(ended) == [BrokenResourceError.__name__, KeyError.__name__]

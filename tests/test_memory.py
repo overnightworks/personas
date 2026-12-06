@@ -70,6 +70,7 @@ from tests.support.postgres import (
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited, line, paused, window_of
+from tests.support.voice import ended_by
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -129,12 +130,6 @@ async def store(database: DatabaseTarget) -> AsyncIterator[ObservedStore]:
 
 def a_read(*lines: PlaceEntry) -> WindowRead:
     return WindowRead(AGENT, APP, PlaceRef(kind="call", id=PLACE_ID), window_of(*lines), WALL_START)
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
 
 
 async def test_a_window_read_again_and_after_a_restart_keeps_each_line_once_with_the_time_of_its_first_read(

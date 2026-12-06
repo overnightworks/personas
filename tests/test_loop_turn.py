@@ -17,12 +17,11 @@ from agents.tools import ToolOutcome
 from agents.turn import FailureCode, RejectionCode, person_fingerprint
 from mcp_types import (
     INVALID_PARAMS,
-    ListToolsResult,
 )
 
 from personas.config import load_config
 from personas.decision import BACKOFF_BASE_SECONDS
-from personas.failures import NETWORK_FAILURE_CODE, leaves_of
+from personas.failures import NETWORK_FAILURE_CODE
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -35,7 +34,8 @@ from tests.support.openers import opener_whose_close_adds_a_defect, opener_whose
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited
-from tests.support.wire import answers_invalid_params, cuts, hangs, refuses_the_token
+from tests.support.voice import leaf_names_of
+from tests.support.wire import answers_invalid_params, cuts, hangs, lists_nothing, refuses_the_token
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -403,10 +403,6 @@ async def test_a_turn_binds_the_tools_the_app_lists_after_its_last_notice_and_a_
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 
-async def lists_nothing(reply):
-    await reply.result(ListToolsResult(tools=[]))
-
-
 @pytest.mark.parametrize(
     ("fails", "events", "woken"),
     [
@@ -491,7 +487,7 @@ async def test_a_relayed_call_that_fails_beside_a_defect_of_the_turns_teardown_e
     async with asyncio.timeout(LIMIT_SECONDS):
         (ended,) = await asyncio.gather(runner.task, return_exceptions=True)
 
-    assert sorted(type(leaf).__name__ for leaf in leaves_of(ended)) == [RuntimeError.__name__, Unreachable.__name__]
+    assert leaf_names_of(ended) == [RuntimeError.__name__, Unreachable.__name__]
     assert runner.reports.reported() == [(Event.STARTED, None)]
     assert len(runner.gateway.requests) == 1
 

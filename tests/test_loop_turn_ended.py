@@ -13,7 +13,7 @@ from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_i
 from tests.support.fakes import CANCELLED_TURN, COMPLETED_TURN, refused_turn
 from tests.support.gateway import Gateway, says
 from tests.support.hopin import CALL, LISTEN
-from tests.support.logs import lines_of, written_by_the_runner
+from tests.support.logs import the_turn_ended_line, written_by_the_runner
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.voice import TWO_SENTENCES, a_voice_call, ended_by, holding_sentence_ends
 from tests.support.wire import cuts
@@ -22,11 +22,6 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 SILENT = "[silent]"
 _COUNTS = ("sentence_count", "silent_count", "tool_call_count")
-
-
-def the_turn_ended_line(caplog) -> dict[str, object]:
-    (ended,) = lines_of(caplog.get_records("call"), "turn.ended")
-    return ended
 
 
 def counted(line: dict[str, object]) -> tuple[object, ...]:

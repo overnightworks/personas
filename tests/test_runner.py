@@ -9,21 +9,15 @@ import pytest
 from personas.failures import leaves_of
 from personas.task_record import UnrequestedCancellationError
 from tests.support.call import PLACE_ID
-from tests.support.hopin import LIMIT_SECONDS
 from tests.support.openers import opener_cancelled_once
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
+from tests.support.voice import ended_by
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 SECOND_AGENT = "agent-ada"
 SECOND_SUBJECT = "ada-subject"
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
 
 
 async def test_a_loop_cancelled_by_nobody_ends_the_runner_loud_and_adds_no_other_leaf(runner):

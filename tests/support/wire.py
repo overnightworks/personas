@@ -14,6 +14,7 @@ from mcp_types import (
     INVALID_PARAMS,
     ErrorData,
     JSONRPCError,
+    ListToolsResult,
     ResourceUpdatedNotification,
     ResourceUpdatedNotificationParams,
     SubscriptionFilter,
@@ -149,6 +150,10 @@ type Handler = Callable[[Reply], Awaitable[None]]
 
 async def hangs(reply: Reply) -> None:
     await asyncio.Event().wait()
+
+
+async def lists_nothing(reply: Reply) -> None:
+    await reply.result(ListToolsResult(tools=[]))
 
 
 def hangs_once_entered(entered: asyncio.Event) -> Handler:

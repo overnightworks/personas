@@ -19,7 +19,14 @@ from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from personas.tokens import HttpTokenSource
 from tests.support.app_driving import said_and_taken, settled
-from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.call import (
+    ADDRESSED,
+    ANSWER,
+    PLACE_ID,
+    addressed_in_the_call,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.fakes import CANCELLED_TURN
 from tests.support.gateway import Gateway
 from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTEN, SAY_TOOL
@@ -35,6 +42,7 @@ from tests.support.openers import (
 )
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG, SCOPE, ToolsOnlyApp, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
+from tests.support.voice import ended_by, leaf_names_of
 from tests.support.wire import cuts, hangs, hangs_once_entered, refuses_with_a_server_error
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -49,17 +57,6 @@ def calling(*names: str, prefix: str = "call") -> object:
 
 def saying(text: str, *, prefix: str = "say") -> object:
     return tool_round(tool_call(f"{prefix}-0", SAY_TOOL, {"place": PLACE_ID, "text": text}))
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
-
-
-async def addressed_in_the_call(runner):
-    await restarted_in_the_call(runner)
-    say_in_the_call(runner, ADDRESSED)
 
 
 async def a_song_is_made_and_announced(runner, songmaker):
@@ -726,7 +723,7 @@ async def test_a_tools_only_call_that_fails_whose_close_adds_a_defect_ends_the_r
 
     ended = await ended_by(runner.task)
 
-    assert sorted(type(leaf).__name__ for leaf in leaves_of(ended)) == ["RuntimeError", "StatusFailure"]
+    assert leaf_names_of(ended) == ["RuntimeError", "StatusFailure"]
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 

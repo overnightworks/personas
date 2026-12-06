@@ -31,6 +31,11 @@ async def restarted_in_the_call(runner, place_id=PLACE_ID):
     await runner.app.until_window_read(place_id)
 
 
+async def addressed_in_the_call(runner):
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+
+
 async def a_turn(runner, number: int, text: str = ADDRESSED) -> None:
     """A line addressed to him, and the turn for it asked its first request: the request that arrives as this number."""
     say_in_the_call(runner, f"{text} {secrets.token_hex(3)}")

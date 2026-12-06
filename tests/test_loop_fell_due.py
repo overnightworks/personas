@@ -13,7 +13,7 @@ from tests.support.app_driving import said_and_taken, settled, shows
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
 from tests.support.gateway import BUDGET_SPENT, Gateway, says
-from tests.support.history import OTHER_CALL_ID, REMARK, SPEAKER, TABLE, at_table
+from tests.support.history import OTHER_CALL_ID, REMARK, SPEAKER, TABLE, serving
 from tests.support.hopin import a_traceparent, trace_id_of
 from tests.support.logs import written_by_the_runner
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -102,7 +102,7 @@ async def a_second_line_joins_the_place_that_is_due(runner, other):
     joins it. The places that fell due: the first app's call and the second app's."""
     runner.gateway = Gateway(completion("done"))
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
+    other.stand(SUBJECT, active(OTHER_CALL_ID), serving())
     await restarted_in_the_call(runner)
     await other.until_window_read(OTHER_CALL_ID)
     say_in_the_call(runner, REMARK)

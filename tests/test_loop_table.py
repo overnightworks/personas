@@ -18,10 +18,10 @@ from tests.support.history import (
     TABLE,
     a_state,
     after_start,
-    at_table,
     bounded_history,
     entry,
     history_of,
+    serving,
     told_line_bytes,
     url_of,
     view_entry,
@@ -44,7 +44,7 @@ SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME = "agent-bach", "agent-subject-2", "Ba
 async def seated_in_the_call_and_at_the_table(runner, *, state=None, revision: int = 1) -> dict[str, str]:
     """The runner started with a call and a table whose first view does not wait, read once."""
     state = state or a_state()
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     runner.app.show_view(TABLE.id, revision, state, awaits_you=False)
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
@@ -84,7 +84,7 @@ async def test_a_table_that_does_not_wait_is_told_to_his_written_turn_known_from
 
 
 async def test_a_view_turn_is_told_the_state_once_in_its_entry_and_woke_names_its_revision(runner):
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     state = waits(runner.app, 1)
     runner.start()
     await runner.gateway.until_turns(1, why="view")
@@ -123,7 +123,7 @@ async def test_a_revision_read_again_with_another_state_keeps_the_state_of_its_f
 
 async def test_revisions_and_lines_are_told_in_the_order_read_and_woke_names_only_the_waiting_revision(runner):
     await restarted_in_the_call(runner)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     first = await shows(runner.app, 1)
     await said_and_taken(runner.app, PLACE_ID, "opening line")
     second = await shows(runner.app, 2)
@@ -146,7 +146,7 @@ async def test_revisions_and_lines_are_told_in_the_order_read_and_woke_names_onl
 
 async def test_a_revision_asked_again_by_the_app_with_the_same_state_is_a_second_turn_and_a_second_entry(runner):
     runner.gateway = Gateway(completion("done"), completion("done"))
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     state = waits(runner.app, 5)
     runner.start()
     await runner.gateway.until_turns(1, why="view")
@@ -161,8 +161,8 @@ async def test_a_revision_asked_again_by_the_app_with_the_same_state_is_a_second
 
 async def test_two_tables_of_two_apps_enter_in_the_order_read_each_with_its_app_and_place(runner, other):
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
-    other.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
+    other.stand(SUBJECT, serving())
     runner.app.show_view(TABLE.id, 1, first := a_state(), awaits_you=False)
     runner.start()
     await runner.app.until_view_read(TABLE)
@@ -187,7 +187,7 @@ async def test_a_view_turn_is_told_its_state_alone_when_the_bound_is_below_one_s
     await restarted_in_the_call(runner)
     if earlier_line:
         await said_and_taken(runner.app, PLACE_ID, REMARK)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -215,14 +215,14 @@ async def test_a_line_that_names_him_and_alone_exceeds_the_bound_is_told_alone_f
 
 
 async def test_a_place_that_leaves_and_returns_at_its_held_waiting_revision_gets_a_second_turn_with_one_entry(runner):
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     state = waits(runner.app, 1)
     runner.start()
     await runner.gateway.until_turns(1, why="view")
     await settled(runner.app)
     runner.app.stand(SUBJECT)
     await settled(runner.app)
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     await runner.gateway.until_turns(2, why="view")
 
     assert [opening.room["history"] for opening in view_turns(runner)] == [
@@ -242,7 +242,7 @@ async def test_a_table_that_serves_no_view_for_a_while_is_not_read_and_its_earli
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(1)
     assert runner.app.view_reads(TABLE) == reads
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     third = waits(runner.app, 2)
     await runner.gateway.until_turns(1, why="view")
 
@@ -263,7 +263,7 @@ async def test_a_table_that_serves_no_view_for_a_while_is_not_read_and_its_earli
 
 
 async def test_a_view_he_cannot_read_enters_nothing_and_the_earlier_entries_stay_until_it_is_readable_again(runner):
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     first = await shows_at_start(runner)
     runner.app.vanished.add(TABLE.id)
     reads = runner.app.view_reads(TABLE)
@@ -294,7 +294,7 @@ async def shows_at_start(runner) -> dict[str, str]:
 
 
 async def test_a_view_read_that_fails_enters_nothing_and_the_read_after_the_resume_enters_once(runner):
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     first = await shows_at_start(runner)
     reads = runner.app.view_reads(TABLE)
     runner.app.script(READ, cuts)
@@ -322,7 +322,7 @@ async def test_a_table_in_a_paused_place_enters_nothing_and_the_first_read_after
     await runner.app.until_standing_read(1)
     await settled(runner.app)
     assert runner.app.view_reads(TABLE) == 0
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     second = waits(runner.app, 2)
     await runner.gateway.until_turns(1, why="view")
 
@@ -333,7 +333,7 @@ async def test_a_table_in_a_paused_place_enters_nothing_and_the_first_read_after
 async def test_each_agent_is_told_only_the_tables_of_his_own_places_in_his_written_turn(runner):
     runner.add_agent(SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME)
     runner.gateway = Gateway(completion("done"), completion("done"))
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
     state = a_state()
     runner.app.show_view(TABLE.id, 1, state, awaits_you=False)
@@ -360,7 +360,7 @@ async def test_without_a_memory_the_table_displaces_the_early_call_lines_and_the
     runner.gateway = Gateway(completion("done"), *says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, early)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     await shows(runner.app, 1)
     second = await shows(runner.app, 2)
     third = await shows(runner.app, 3)
@@ -384,7 +384,7 @@ async def test_a_table_that_moves_during_his_view_turn_enters_at_the_read_during
 ):
     runner.gateway = Gateway(completion("done"), completion("done"))
     ending = runner.gateway.hold_request(1)
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     first = waits(runner.app, 1)
     runner.start()
     await runner.gateway.until_requested(1)
@@ -404,7 +404,7 @@ async def test_a_table_that_moves_during_a_call_turn_is_not_in_that_turns_input_
 ):
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER), *says(PLACE_ID, ANSWER))
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     other.show_view(TABLE.id, 1, first := a_state(), awaits_you=False)
     await restarted_in_the_call(runner)
     await other.until_view_read(TABLE)

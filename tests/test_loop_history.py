@@ -36,11 +36,11 @@ from tests.support.history import (
     act_entry,
     after_start,
     answered,
-    at_table,
     bounded_history,
     entry,
     histories,
     history_of,
+    serving,
     told_line_bytes,
     url_of,
     view_entry,
@@ -71,7 +71,7 @@ async def test_a_line_said_in_a_call_of_one_app_is_told_to_his_view_turn_of_anot
 ):
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     state = waits(other, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -89,7 +89,7 @@ async def test_a_line_said_in_a_call_of_one_app_is_told_to_his_view_turn_of_anot
 
 
 async def test_a_line_read_in_the_same_wake_as_the_view_of_its_own_app_is_told_with_that_app(runner):
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     runner.app.show_view(TABLE.id, 1, {"hand": "empty"}, awaits_you=False)
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
@@ -112,7 +112,7 @@ async def test_a_line_read_in_the_same_wake_as_the_view_of_its_own_app_is_told_w
 async def test_lines_of_two_calls_of_two_apps_are_told_in_the_order_they_were_taken_each_with_its_app_and_place(
     runner, other
 ):
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     other.stand(SUBJECT, active(OTHER_CALL_ID))
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
@@ -139,7 +139,7 @@ async def test_his_own_line_is_told_as_his_own_and_starts_no_turn(runner):
     """TURNS-5, TURNS-11."""
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, REMARK, author=SUBJECT, name=AGENT_NAME)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -157,7 +157,7 @@ async def test_his_own_line_is_told_as_his_own_and_starts_no_turn(runner):
 async def test_a_line_stays_told_after_the_call_it_was_said_in_left_the_standing(runner):
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
-    runner.app.stand(SUBJECT, at_table())
+    runner.app.stand(SUBJECT, serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -170,7 +170,7 @@ async def test_what_was_said_before_the_runner_started_is_not_told_and_what_is_s
     runner,
 ):
     runner.app.speak(PLACE_ID, PERSON, SPEAKER, "before the start")
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     first = waits(runner.app, 1)
     runner.start()
     await runner.gateway.until_turns(1, why="view")
@@ -198,7 +198,7 @@ async def test_lines_past_the_bound_leave_the_oldest_out_and_the_history_says_so
     await restarted_in_the_call(runner)
     for number in (1, 2, 3):
         await said_and_taken(runner.app, PLACE_ID, f"line-{number}")
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -252,7 +252,7 @@ async def test_the_history_is_told_with_no_memory_and_with_a_store_that_is_down_
         runner.remember_in(store)
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -420,7 +420,7 @@ async def test_a_view_turn_starts_at_once_told_what_the_history_holds_while_a_wi
     release = other.hold_next_window_read()
     other.speak(OTHER_CALL_ID, PERSON, SPEAKER, REMARK)
     await other.until_window_read_held()
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     first = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
     release.set()
@@ -446,7 +446,7 @@ async def test_a_line_said_while_the_call_is_paused_is_never_in_the_history(runn
     runner.app.stand(SUBJECT, paused(PLACE_ID))
     runner.app.speak(PLACE_ID, PERSON, SPEAKER, REMARK)
     await settled(runner.app)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -458,7 +458,7 @@ async def test_a_new_generation_of_the_call_adds_its_lines_from_the_start_and_ke
     await said_and_taken(runner.app, PLACE_ID, "earlier")
     runner.app.join(PLACE_ID)
     await said_and_taken(runner.app, PLACE_ID, "later")
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -479,7 +479,7 @@ async def test_a_line_heard_at_a_voice_place_is_told_to_a_view_turn_of_another_a
     await a_voice_call(runner, completion("Aloud."), completion("done"))
     runner.app.speak(PLACE_ID, PERSON, SPEAKER, ADDRESSED, spoken=True)
     await runner.app.spoken_count(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     waits(other, 1)
     await runner.gateway.until_requested(2)
 
@@ -495,7 +495,7 @@ async def test_a_window_read_again_with_the_same_lines_tells_each_line_once(runn
     reads = runner.app.window_reads(PLACE_ID)
     await settled(runner.app)
     await runner.app.until_window_read(PLACE_ID, reads + 1)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -510,7 +510,7 @@ async def test_a_line_said_while_a_view_turn_runs_holds_its_call_once_and_is_tol
     """TURNS-20."""
     runner.gateway = Gateway(*says_after_a_hold(TABLE.id, ANSWER, tool=PLAY_TOOL))
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     first = waits(other, 1)
     await runner.gateway.until_requested(1)
@@ -541,8 +541,8 @@ async def test_a_line_said_while_a_view_turn_runs_holds_its_call_once_and_is_tol
 
 async def test_each_agent_is_told_the_history_of_his_own_places_only(runner):
     runner.add_agent(SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
-    runner.app.stand(SECOND_SUBJECT, at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
+    runner.app.stand(SECOND_SUBJECT, serving())
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
@@ -564,7 +564,7 @@ async def test_a_line_that_names_him_starts_his_written_turn_for_it_and_the_next
     await restarted_in_the_call(runner)
     runner.app.speak(PLACE_ID, PERSON, SPEAKER, ADDRESSED)
     await runner.app.said_count(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     waits(other, 1)
     await runner.gateway.until_turns(2)
 
@@ -660,7 +660,7 @@ async def test_a_line_is_told_with_the_time_it_was_taken_at_and_the_turn_with_th
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
     runner.clock.time += 90
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -684,7 +684,7 @@ async def test_a_window_the_app_lost_enters_no_line_again_and_the_earlier_one_st
     await runner.app.until_window_read(PLACE_ID, reads + 1)
     runner.app.vanished.discard(PLACE_ID)
     await settled(runner.app)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     state = waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -698,7 +698,7 @@ async def test_no_line_state_or_name_of_the_history_reaches_a_log_line(runner, o
     name = secrets.token_hex(8)
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, REMARK, name=name)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     state = waits(other, 1)
     await runner.gateway.until_turns(1)
 

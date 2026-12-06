@@ -31,10 +31,10 @@ from tests.support.history import (
     act_entry,
     after_start,
     answered,
-    at_table,
     bounded_history,
     entry,
     history_of,
+    serving,
     told_line_bytes,
     unanswered,
     url_of,
@@ -466,7 +466,7 @@ async def test_an_act_is_told_after_the_line_taken_while_its_turn_ran_and_is_tol
     runner.gateway = Gateway(*says_after_a_hold(OTHER_CALL_ID, ANSWER, tool=PLAY_TOOL))
     running = runner.gateway.hold_request(1)
     other.script(CALL, answers_after_a_while)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     first = waits(other, 1)
     await runner.gateway.until_requested(1)

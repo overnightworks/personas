@@ -35,6 +35,17 @@ def lines_of(records: list[logging.LogRecord], event: str | None = None) -> list
     return lines if event is None else [line for line in lines if line["event"] == event]
 
 
+def lines_named(lines: list[dict[str, object]], event: str) -> list[dict[str, object]]:
+    """The lines of ``event`` among ``lines`` already read from the records."""
+    return [line for line in lines if line["event"] == event]
+
+
+def the_turn_ended_line(caplog) -> dict[str, object]:
+    """The one `turn.ended` line of the call."""
+    (ended,) = lines_of(caplog.get_records("call"), "turn.ended")
+    return ended
+
+
 def written_by_the_runner(written: io.StringIO) -> list[dict[str, object]]:
     """The runner's lines among what the entry point's handler wrote into ``written``, as their JSON holds them."""
     lines = map(json.loads, written.getvalue().splitlines())

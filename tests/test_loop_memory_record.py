@@ -22,7 +22,7 @@ from tests.support.app_driving import settled, shows, waits
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
-from tests.support.history import TABLE, at_table, bounded_history, url_of
+from tests.support.history import TABLE, bounded_history, serving, url_of
 from tests.support.logs import formatted
 from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_record, people_by_subject
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -45,7 +45,7 @@ async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dr
     """TURNS-39, TURNS-40."""
     recording_runner.config = bounded_history(recording_runner.config, 1)
     call_word = secrets.token_hex(4)
-    recording_runner.app.stand(SUBJECT, at_table())
+    recording_runner.app.stand(SUBJECT, serving())
     view_word = waits(recording_runner.app, 1)["hand"]
     recalling = [tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word}) for word in (view_word, call_word)]
     recording_runner.gateway = Gateway(
@@ -174,7 +174,7 @@ async def test_a_view_row_is_present_where_the_window_was_united_with_those_the_
     recording_runner, postgres_histories, database
 ):
     people = Subjects()
-    recording_runner.app.stand(SUBJECT, at_table())
+    recording_runner.app.stand(SUBJECT, serving())
     recording_runner.app.present[TABLE.id] = (party(people.ada), party(people.cy))
     recording_runner.gateway = Gateway(completion("done"))
     recording_runner.start()

@@ -24,7 +24,7 @@ from personas.decision import LOAD_TOOLS_TOOL, READ_SKILL_TOOL
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from personas.speech import DropReason
-from tests.support.app_driving import settled
+from tests.support.app_driving import settled, window_read_after
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
 from tests.support.configfiles import PERSONA_MAX_DURATION_SECONDS
 from tests.support.gateway import BUDGET_SPENT, say
@@ -53,10 +53,6 @@ def deciding(tool: str, hold_id: str = HOLD_ID):
 async def decided(runner, count: int = 1) -> list[str | None]:
     await runner.reports.until(Event.HOLD_DECIDED, count=count)
     return runner.reports.codes_of(Event.HOLD_DECIDED)
-
-
-async def window_read_after(runner, reads: int = 1) -> None:
-    await runner.app.until_window_read(PLACE_ID, runner.app.window_reads(PLACE_ID) + reads)
 
 
 def calls_of_voice(runner) -> list[str]:
