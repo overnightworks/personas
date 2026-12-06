@@ -1,8 +1,0 @@
-claim_id = "40c54f7f95b7405fb3b3431b200a7805"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "8796e3c74aaaa6eb9e338729bddd7bd09ea9b7c9"
-branch = "claude/issue-576-the-app-target-answers-its-own-questions"
-scope = ["src/personas", "tests"]
-opened_commit = "7118bc22e61785c85b480a183fe3a952b524290b"
-whole_reason = "One owner per app-target question replaces spellings spread over the loop, turning, holds and config modules and their tests."
