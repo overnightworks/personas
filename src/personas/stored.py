@@ -4,17 +4,15 @@ clock."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime  # noqa: TC003 - pydantic resolves the fields' types at run time
 from typing import TYPE_CHECKING, Final, cast
 
-from agents.member import PlaceRef, PlaceView
-from pydantic import BaseModel, TypeAdapter
+from pydantic import TypeAdapter
 
 from personas.entries import (
     UNSTAMPED,
     ActDone,
-    Answered,
     Entry,
     HoldDecisionSent,
     KeptLine,
@@ -39,8 +37,7 @@ from personas.entries import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from _typeshed import DataclassInstance
-    from agents.member import PlaceEntry
+    from agents.member import PlaceEntry, PlaceRef
     from agents.turn import JsonObject, Principal
 
     from personas.entries import DerivedFrom, ToldEntry, WindowRead
@@ -69,29 +66,13 @@ _UNTOLD_KINDS: Final = (
 KIND_OF_UNTOLD: Final = {of_kind: kind for kind, of_kind in _UNTOLD_KINDS}
 
 
-def _json_path(*steps: tuple[type[DataclassInstance] | type[BaseModel], str]) -> tuple[str, ...]:
-    """The keys of a stored value, each the name of a field of its step's type: a name that is none fails at import."""
-    for of_type, name in steps:
-        names = of_type.model_fields if issubclass(of_type, BaseModel) else {each.name for each in fields(of_type)}
-        if name not in names:
-            raise ValueError(f"{of_type.__name__} has no field {name}")
-    return tuple(name for _, name in steps)
-
-
-def _shared_path(*paths: tuple[str, ...]) -> tuple[str, ...]:
-    """The path that several kinds of entry store at the same keys; paths that differ fail at import."""
-    if len(set(paths)) != 1:
-        raise ValueError("the kinds store the value at different keys")
-    return paths[0]
-
-
-TEXT_PATH: Final = _shared_path(_json_path((KeptLine, "text")), _json_path((SaidAloud, "text")))
+TEXT_PATH: Final = ("text",)
 """The keys of the text of a stored line and of a stored sentence."""
-VIEW_STATE_PATH: Final = _json_path((ViewSeen, "view"), (PlaceView, "state"))
-TOOL_PATH: Final = _json_path((ActDone, "tool"))
-ARGUMENTS_PATH: Final = _json_path((ActDone, "arguments"))
-OUTCOME_TEXT_PATH: Final = _json_path((ActDone, "outcome"), (Answered, "text"))
-SEQ_PATH: Final = _json_path((KeptLine, "seq"))
+VIEW_STATE_PATH: Final = ("view", "state")
+TOOL_PATH: Final = ("tool",)
+ARGUMENTS_PATH: Final = ("arguments",)
+OUTCOME_TEXT_PATH: Final = ("outcome", "text")
+SEQ_PATH: Final = ("seq",)
 _STORED_TURN: Final = TypeAdapter(TurnTold)
 _STORED_TURNS: Final = TypeAdapter(KeptTurns)
 
