@@ -69,6 +69,7 @@ async def first_view_turn(runner) -> tuple[list[str], bool]:
 
 
 async def test_a_pod_that_runs_past_the_period_tells_the_next_turn_no_line_older_than_the_period(runner):
+    """CONFIG-34, TURNS-150."""
     remembering_for_a_period(runner)
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, "before the period")
@@ -79,6 +80,7 @@ async def test_a_pod_that_runs_past_the_period_tells_the_next_turn_no_line_older
 
 
 async def test_a_history_loaded_past_the_period_tells_no_aged_line_and_its_first_write_keeps_none_in_the_record(runner):
+    """CONFIG-34, TURNS-150."""
     remembering_for_a_period(runner)
     client_id = taken_over_with(
         runner,
@@ -116,6 +118,7 @@ async def test_a_history_whose_every_entry_aged_is_empty_and_the_agent_goes_on_w
     [pytest.param(MemoryTarget(keep_days=math.inf), id="keep_days is inf"), pytest.param(None, id="no memory is set")],
 )
 async def test_a_history_is_cut_by_no_age_without_a_finite_period_of_a_memory(runner, memory):
+    """CONFIG-33, CONFIG-34."""
     if memory is not None:
         runner.remember_in(ScriptedStore(), memory)
     taken_over_with(runner, aged(runner, 1, "aged"), fresh(runner, 2, "within"))

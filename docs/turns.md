@@ -108,10 +108,9 @@ An entry has its app and the time he took it (`at`), and is one of:
   stays fits; its newest entry always stays. A larger value keeps more and makes every request longer. A block the
   cut dropped is appended again at the end of his next turn while he holds an active place at its app, each round
   under a new id; one whose app he holds no place at is not. A turn judges what is due from his history at its
-  admission, so a block the cut drops while a turn runs comes back at the turn after. With `[memory]` and a finite
-  `keep_days`, entries older than the period leave too, at his load and at each turn's admission: the oldest whole
-  messages in one step, up to the end of the message that holds the newest of them, so the earlier messages change
-  only when a message leaves; an entry behind a newer one stays until the entries before it have aged.
+  admission, so a block the cut drops while a turn runs comes back at the turn after.
+- TURNS-150: With `[memory]` and a finite `keep_days`, entries older than the period leave his history at its load
+  and at each turn's admission, as whole messages (TURNS-16); one behind a newer entry waits for those before it.
 - TURNS-17: What lies before his history's first entry reaches no turn unasked; with `[memory]` the turn can look it
   up (see Recall), except a row older than `keep_days`.
 

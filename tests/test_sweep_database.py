@@ -323,7 +323,7 @@ async def test_a_sweep_that_removes_lines_and_entries_counts_each(runner, store,
 async def test_the_sweep_cuts_his_history_before_the_first_entry_inside_the_period_with_its_turns_and_counts_each_store(
     runner, store, histories, database
 ):
-    """CONFIG-34, TURNS-16, LOG-21."""
+    """CONFIG-34, TURNS-150, LOG-21."""
     await recorded_days_ago(
         histories, runner.clock.wall(), OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 2, 4)
     )

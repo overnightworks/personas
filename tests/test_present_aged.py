@@ -44,6 +44,7 @@ def present_of_times(times: list[datetime], *, answered_through: tuple[int, ...]
 
 
 def test_the_aged_prefix_leaves_rounded_up_to_the_end_of_the_message_that_holds_its_newest_entry():
+    """TURNS-150."""
     present = present_of_times([AGED, AGED, FRESH, FRESH], answered_through=(1, 3, 4))
 
     cut = aged_out(present, CUTOFF)
@@ -111,6 +112,7 @@ def test_a_turn_in_flight_across_the_cut_is_told_what_stays_of_its_span_and_one_
 
 
 def test_a_present_resumed_from_the_cut_history_tells_the_next_turn_the_same_messages_byte_for_byte():
+    """TURNS-15, TURNS-150."""
     present = present_of_times([AGED, AGED, FRESH, FRESH], answered_through=(1, 3))
     cut = aged_out(present, CUTOFF)
     kept = KeptHistory(cut.history.left_out, cut.history.entries, cut.told_left_out, cut.told)
