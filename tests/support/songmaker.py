@@ -71,7 +71,7 @@ class ToolsOnlyApp(FakeApp):
         self.content.update(self.results.values())
 
     async def _run(self, name: str, request: PersonRequest, arguments: JsonObject) -> ToolOutcome:
-        self.called.append((name, request.principal.sub))
+        self.called.append((name, request.caller.principal.sub))
         if self.outcomes:
             return self.served(self.outcomes.pop(0))
         return ToolOutcome(self.results[name], is_error=False)
