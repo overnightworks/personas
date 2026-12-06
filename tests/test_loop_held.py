@@ -429,13 +429,17 @@ async def test_a_place_that_is_left_after_a_turn_was_admitted_refuses_the_calls_
     assert entries_at(runner, ActDone, 1) == []
 
 
-async def test_a_refused_listing_of_an_app_where_he_holds_no_place_is_reported_failed_alone_and_asked_again_next_turn(
-    runner, other
+@pytest.mark.parametrize("seated", [False, True], ids=["no place at the app", "a place at the app"])
+async def test_a_refused_listing_of_a_listening_app_is_reported_failed_alone_and_asked_again_next_turn(
+    runner, other, seated
 ):
     """TURNS-148, LOG-19."""
     other.script(LIST_TOOLS, answers_with(HTTPStatus.FORBIDDEN))
-    runner.gateway = Gateway(completion("done"), completion("done"))
-    await restarted_in_the_call(runner)
+    if seated:
+        await seated_in_the_call(runner, other, completion("done"), completion("done"))
+    else:
+        runner.gateway = Gateway(completion("done"), completion("done"))
+        await restarted_in_the_call(runner)
     for number in (1, 2):
         say_in_the_call(runner, f"{ADDRESSED} {number}")
         await runner.gateway.until_requested(number)
