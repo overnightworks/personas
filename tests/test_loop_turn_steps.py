@@ -20,7 +20,7 @@ from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_i
 from tests.support.fakes import FakeClock
 from tests.support.gateway import Gateway, says
 from tests.support.hopin import LIMIT_SECONDS, LIST_TOOLS, LISTEN, a_traceparent, trace_id_of
-from tests.support.logs import lines_of, written_by_the_runner
+from tests.support.logs import lines_named, lines_of, written_by_the_runner
 from tests.support.wire import cuts, hangs
 
 if TYPE_CHECKING:
@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
-TOKEN_RAN_OUT_SECONDS = 10_000.0
 SHORT_CALL_SECONDS = 0.3
 CLOCK_SKEW = timedelta(milliseconds=1)
 
@@ -54,9 +53,9 @@ async def test_each_step_of_a_turn_writes_one_line_with_its_duration_and_outcome
     await a_written_turn(runner)
 
     lines = written_by_the_runner(written)
-    (ended,) = [line for line in lines if line["event"] == "turn.ended"]
+    (ended,) = lines_named(lines, "turn.ended")
     for step in STEPS:
-        (line,) = [each for each in lines if each["event"] == step]
+        (line,) = lines_named(lines, step)
         assert (line["outcome"], line["trace_id"]) == ("ok", ended["trace_id"])
         assert isinstance(line["duration_ms"], float)
     assert ended["trace_id"] is not None
@@ -74,9 +73,9 @@ async def test_every_step_names_the_agent_and_the_app_it_is_at(runner, written):
     await a_written_turn(runner)
 
     lines = written_by_the_runner(written)
-    (ended,) = [each for each in lines if each["event"] == "turn.ended"]
+    (ended,) = lines_named(lines, "turn.ended")
     for step in STEPS:
-        (line,) = [each for each in lines if each["event"] == step]
+        (line,) = lines_named(lines, step)
         assert (line["agent_id"], line["app_id"]) == (runner.agent.client_id, ended["app_id"])
 
 
@@ -197,7 +196,7 @@ async def test_every_request_of_a_turn_carries_its_trace_and_the_requests_of_the
     """LOG-4."""
     await a_written_turn(runner)
 
-    (ended,) = [line for line in written_by_the_runner(written) if line["event"] == "turn.ended"]
+    (ended,) = lines_named(written_by_the_runner(written), "turn.ended")
     in_the_turn = [header for method, header in runner.app.traceparents if method == LIST_TOOLS]
     outside_the_turn = [header for method, header in runner.app.traceparents if method == LISTEN]
     assert in_the_turn
@@ -216,7 +215,7 @@ async def test_a_turn_woken_by_a_line_writes_its_wait_its_steps_and_its_end_in_t
 
     lines = written_by_the_runner(written)
     for event in ("turn.ended", *STEPS):
-        (line,) = [each for each in lines if each["event"] == event]
+        (line,) = lines_named(lines, event)
         assert line["trace_id"] == trace_id_of(traceparent)
 
 
@@ -259,8 +258,8 @@ async def test_the_gateway_request_of_a_turn_and_its_tool_call_carry_the_trace_o
     await a_written_turn(runner)
 
     lines = all_written_lines(written)
-    (ended,) = [line for line in lines if line["event"] == "turn.ended"]
-    tool_calls = [line for line in lines if line["event"] == "tool_call.ended"]
+    (ended,) = lines_named(lines, "turn.ended")
+    tool_calls = lines_named(lines, "tool_call.ended")
     headers = [request.headers.get("traceparent") for request in runner.gateway.requests]
     assert headers
     assert None not in headers
@@ -274,8 +273,8 @@ async def test_the_gateway_request_line_agents_writes_for_a_turn_carries_the_tra
     await a_written_turn(runner)
 
     lines = all_written_lines(written)
-    (ended,) = [line for line in lines if line["event"] == "turn.ended"]
-    requests = [line for line in lines if line["event"] == "model_request.ended"]
+    (ended,) = lines_named(lines, "turn.ended")
+    requests = lines_named(lines, "model_request.ended")
     assert requests
     assert {line["trace_id"] for line in requests} == {ended["trace_id"]}
 
@@ -294,8 +293,8 @@ async def test_a_turn_that_lists_another_apps_tools_writes_each_step_of_it_in_it
     await a_turn_with_another_apps_tools(runner)
 
     lines = written_by_the_runner(written)
-    (ended,) = [line for line in lines if line["event"] == "turn.ended"]
-    at = [line for line in lines if line["event"] == step]
+    (ended,) = lines_named(lines, "turn.ended")
+    at = lines_named(lines, step)
     assert len(at) == count
     assert {line["trace_id"] for line in at} == {ended["trace_id"]}
 
@@ -303,7 +302,7 @@ async def test_a_turn_that_lists_another_apps_tools_writes_each_step_of_it_in_it
 async def test_a_turn_lists_the_tools_of_each_app_once(runner, songmaker, written):
     await a_turn_with_another_apps_tools(runner)
 
-    listed = [line for line in written_by_the_runner(written) if line["event"] == "tool_list.ended"]
+    listed = lines_named(written_by_the_runner(written), "tool_list.ended")
     assert {line["app_id"] for line in listed} == {urlsplit(app.mcp_url).hostname for app in runner.config.apps}
 
 
@@ -311,7 +310,7 @@ async def test_a_turn_requests_its_token_in_its_trace(runner, songmaker, written
     await a_turn_with_another_apps_tools(runner)
 
     lines = written_by_the_runner(written)
-    (ended,) = [line for line in lines if line["event"] == "turn.ended"]
+    (ended,) = lines_named(lines, "turn.ended")
     in_the_turn = [line for line in lines if line["event"] == "token_request.ended" and line["trace_id"] is not None]
     assert [line["trace_id"] for line in in_the_turn] == [ended["trace_id"]]
     assert [header.split("-")[1] for header in runner.realm.traceparents if header is not None] == [ended["trace_id"]]
@@ -328,7 +327,7 @@ async def test_a_failed_listing_of_another_app_ends_its_tool_list_line_failed_an
     await runner.reports.until_a_turn_ended()
 
     lines = written_by_the_runner(written)
-    listed = [line for line in lines if line["event"] == "tool_list.ended"]
+    listed = lines_named(lines, "tool_list.ended")
     assert sorted(str(line["outcome"]) for line in listed) == ["failed", "ok"]
     assert [line["event"] for line in lines].count("session_open.ended") == 1
 

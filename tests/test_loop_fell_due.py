@@ -15,7 +15,7 @@ from tests.support.fakes import SweepClock
 from tests.support.gateway import BUDGET_SPENT, Gateway, says
 from tests.support.history import OTHER_CALL_ID, REMARK, SPEAKER, TABLE, serving
 from tests.support.hopin import a_traceparent, trace_id_of
-from tests.support.logs import written_by_the_runner
+from tests.support.logs import lines_named, written_by_the_runner
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.voice import a_voice_call, holding_sentence_ends
@@ -28,7 +28,7 @@ LOGLINE_KEYS = {"event", "level", "logger", "service", "ts", "version", "trace_i
 
 
 def fell_due(written) -> list[dict[str, object]]:
-    return [line for line in written_by_the_runner(written) if line["event"] == "turn.fell_due"]
+    return lines_named(written_by_the_runner(written), "turn.fell_due")
 
 
 def event_keys(line: dict[str, object]) -> set[str]:
@@ -45,7 +45,7 @@ async def test_a_line_that_makes_a_place_due_writes_one_event_in_the_trace_its_t
     await runner.reports.until_a_turn_ended()
 
     (line,) = fell_due(written)
-    (wait,) = [each for each in written_by_the_runner(written) if each["event"] == "turn_wait.ended"]
+    (wait,) = lines_named(written_by_the_runner(written), "turn_wait.ended")
     assert line["trace_id"] == wait["trace_id"] == trace_id_of(traceparent)
     assert event_keys(line) == FIELDS
     assert (line["occasion"], line["spoken"]) == ("line", False)

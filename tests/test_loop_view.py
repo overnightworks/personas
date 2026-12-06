@@ -31,7 +31,7 @@ from tests.support.history import (
 )
 from tests.support.hopin import CALL, LIST_TOOLS, READ, SAY_TOOL, a_traceparent, trace_id_of
 from tests.support.hopin_places import WINDOW_LINES
-from tests.support.logs import lines_of, written_by_the_runner
+from tests.support.logs import lines_named, lines_of, written_by_the_runner
 from tests.support.realm import AGENT_NAME
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -213,7 +213,7 @@ async def test_a_turn_a_view_woke_writes_its_end_in_the_trace_the_view_moved_in(
     runner.start()
     await runner.reports.until_a_turn_ended()
 
-    (ended,) = [line for line in written_by_the_runner(written) if line["event"] == "turn.ended"]
+    (ended,) = lines_named(written_by_the_runner(written), "turn.ended")
     assert ended["trace_id"] == trace_id_of(traceparent)
 
 

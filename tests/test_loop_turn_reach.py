@@ -427,7 +427,16 @@ async def a_turn_inside_a_tools_only_call(runner, songmaker):
         await entered.wait()
 
 
-async def test_a_turn_whose_place_left_during_a_tools_only_call_stops_with_no_further_round_or_say(runner, songmaker):
+@pytest.mark.parametrize(
+    "cancelled_close_fails",
+    [False, True],
+    ids=["the cancelled session closes cleanly", "the cancelled session leaves as a failure"],
+)
+async def test_a_turn_whose_place_left_during_a_tools_only_call_stops_with_no_further_round_or_say(
+    runner, songmaker, cancelled_close_fails
+):
+    if cancelled_close_fails:
+        runner.open_session = opener_whose_cancelled_close_fails(only_close=1)
     await a_turn_inside_a_tools_only_call(runner, songmaker)
 
     runner.app.stand(SUBJECT)
@@ -550,21 +559,6 @@ async def test_a_defect_in_a_tools_only_call_whose_close_outlasts_the_turns_dura
 
     assert list(leaves_of(ended)) == [defect]
     assert runner.reports.reported() == [(Event.STARTED, None)]
-    assert len(runner.gateway.requests) == 1
-    assert runner.app.said == []
-
-
-async def test_a_tools_only_call_whose_cancelled_session_leaves_as_a_failure_still_stops_the_turn(runner, songmaker):
-    runner.open_session = opener_whose_cancelled_close_fails(only_close=1)
-    await a_turn_inside_a_tools_only_call(runner, songmaker)
-
-    runner.app.stand(SUBJECT)
-
-    await runner.reports.until_a_turn_ended()
-
-    assert runner.reports.reported() == [(Event.STARTED, None)]
-
-    assert runner.reports.turn_endings == [CANCELLED_TURN]
     assert len(runner.gateway.requests) == 1
     assert runner.app.said == []
 

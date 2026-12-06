@@ -11,7 +11,6 @@ from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, ANSWER, PERSON, PLACE_ID, say_in_the_call
 from tests.support.gateway import says
-from tests.support.hopin import SAY_TOOL
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.voice import a_voice_call, holding_sentence_ends, sentences_spoken
@@ -24,10 +23,6 @@ SAID = ("Ada", "wait a moment")
 NEXT = "Next sentence."
 WRITTEN = "Written."
 AGAIN = f"{ADDRESSED} Again."
-
-
-def says_then_stays_silent(place_id: str, text: str):
-    return [tool_round(tool_call("call-0", SAY_TOOL, {"place": place_id, "text": text})), completion("[silent]")]
 
 
 def deciding(tool: str):

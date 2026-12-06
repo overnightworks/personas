@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from dataclasses import replace
 from http import HTTPStatus
@@ -22,7 +21,7 @@ from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
 from tests.support.configfiles import PERSONA_MAX_DURATION_SECONDS
 from tests.support.fakes import COMPLETED_TURN, failed_turn
 from tests.support.gateway import BUDGET_SPENT, say, speaks_and_says
-from tests.support.hopin import CALL, LIMIT_SECONDS, SAY_TOOL
+from tests.support.hopin import CALL, SAY_TOOL
 from tests.support.openers import opener_whose_close_adds_a_defect, opener_whose_requests_raise_together
 from tests.support.voice import (
     FIRST,
@@ -455,11 +454,38 @@ async def test_the_round_runs_on_the_hold_model_when_one_is_set_and_on_his_own_m
     assert runner.gateway.body_of(number)["model"] == (hold_model or runner.gateway.body_of(1)["model"])
 
 
-async def test_a_decision_the_app_could_not_take_is_told_to_him_as_not_made_and_he_decides_again(runner):
-    await held_in_the_first_sentence(
-        runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), deciding(STOP_SPEAKING_TOOL), completion()
-    )
+async def held_in_a_told_turn(runner, *replies):
+    """Held in the first sentence of a turn told the hold; the returned release is a no-op."""
+    await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), *replies)
+    return lambda: None
+
+
+async def held_in_a_round(runner, *replies):
+    """Held while a round waits to decide; the returned release lets the round go."""
+    deciding_round = await calling_while_held(runner, *replies, hold_round=True)
+    return deciding_round.set
+
+
+@pytest.mark.parametrize(
+    ("held", "replies"),
+    [
+        (held_in_a_told_turn, (deciding(CONTINUE_SPEAKING_TOOL), deciding(STOP_SPEAKING_TOOL), completion())),
+        (
+            held_in_a_round,
+            (
+                deciding(CONTINUE_SPEAKING_TOOL),
+                deciding(STOP_SPEAKING_TOOL),
+                completion("[silent]"),
+                completion("[silent]"),
+            ),
+        ),
+    ],
+    ids=["a turn told the hold", "a round"],
+)
+async def test_a_decision_the_app_could_not_take_is_told_to_him_as_not_made_and_he_decides_again(runner, held, replies):
+    release = await held(runner, *replies)
     runner.app.script(CALL, refuses_with_a_server_error)
+    release()
 
     assert await decided(runner) == ["stopped"]
 
@@ -513,49 +539,19 @@ async def test_a_round_refuses_a_call_of_his_that_is_no_decision_and_a_second_de
     assert "early" not in said_texts(runner)
 
 
-async def test_a_decision_the_app_could_not_take_in_the_round_is_told_to_him_as_not_made_and_he_decides_again(runner):
-    deciding_round = await calling_while_held(
-        runner,
-        deciding(CONTINUE_SPEAKING_TOOL),
-        deciding(STOP_SPEAKING_TOOL),
-        completion("[silent]"),
-        completion("[silent]"),
-        hold_round=True,
-    )
-    runner.app.script(CALL, refuses_with_a_server_error)
-    deciding_round.set()
-
-    assert await decided(runner) == ["stopped"]
-
-    (number,) = runner.gateway.rounds()
-    (failed,) = runner.gateway.tool_results(number + 1)
-    assert failed.startswith("Error")
-    assert runner.reports.codes_of(Event.HELD_APP_FAILED) == [status_code(HTTPStatus.INTERNAL_SERVER_ERROR)]
-    assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID)]
-
-
-async def test_a_decision_of_the_round_whose_call_fails_beside_a_defect_ends_the_runner_loud_with_both(runner):
+@pytest.mark.parametrize(
+    "held",
+    [held_in_a_round, held_in_a_told_turn],
+    ids=["a round", "a turn told the hold"],
+)
+async def test_a_decision_whose_call_fails_beside_a_defect_ends_the_runner_loud_with_both(runner, held):
     runner.open_session = opener_whose_close_adds_a_defect(RuntimeError, only_close=1)
-    deciding_round = await calling_while_held(runner, deciding(CONTINUE_SPEAKING_TOOL), hold_round=True)
+    release = await held(runner, deciding(CONTINUE_SPEAKING_TOOL))
     runner.app.script(CALL, cuts)
-    deciding_round.set()
+    release()
 
     assert runner.task is not None
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(runner.task, return_exceptions=True)
-
-    assert leaf_names_of(ended) == [RuntimeError.__name__, Unreachable.__name__]
-    assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
-
-
-async def test_a_decision_whose_call_fails_beside_a_defect_ends_the_runner_loud_with_both(runner):
-    runner.open_session = opener_whose_close_adds_a_defect(RuntimeError, only_close=1)
-    await held_in_the_first_sentence(runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL))
-    runner.app.script(CALL, cuts)
-
-    assert runner.task is not None
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(runner.task, return_exceptions=True)
+    ended = await ended_by(runner.task)
 
     assert leaf_names_of(ended) == [RuntimeError.__name__, Unreachable.__name__]
     assert runner.reports.codes_of(Event.HOLD_DECIDED) == []

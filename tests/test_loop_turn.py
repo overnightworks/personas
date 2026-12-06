@@ -55,25 +55,19 @@ async def test_an_addressed_line_gets_exactly_one_say_under_the_agents_own_finge
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 
-async def test_his_own_line_naming_him_starts_no_turn(runner):
+@pytest.mark.parametrize(
+    ("text", "author", "name"),
+    [
+        ("Mozart will say it himself", SUBJECT, "Mozart"),
+        ("Hello everyone", PERSON, "Ada"),
+    ],
+    ids=["his own line naming him", "an unaddressed line"],
+)
+async def test_a_line_that_does_not_address_him_starts_no_turn(runner, text, author, name):
     """TURNS-5."""
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     runner.app.stand(SUBJECT, active(PLACE_ID))
-    say_in_the_call(runner, "Mozart will say it himself", author=SUBJECT, name="Mozart")
-    read = runner.app.hold_next_window_read()
-    runner.start()
-    await runner.app.until_window_read_held()
-    say_in_the_call(runner, ADDRESSED)
-    read.set()
-    await runner.app.said_count(1)
-
-    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[2]]
-
-
-async def test_an_unaddressed_line_makes_no_gateway_call(runner):
-    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
-    runner.app.stand(SUBJECT, active(PLACE_ID))
-    say_in_the_call(runner, "Hello everyone")
+    say_in_the_call(runner, text, author=author, name=name)
     read = runner.app.hold_next_window_read()
     runner.start()
     await runner.app.until_window_read_held()

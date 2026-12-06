@@ -415,11 +415,6 @@ class Gateway(FakeGateway):
         messages = json.loads(self.requests[request_number - 1].content)["messages"]
         return "\n".join(message["content"] for message in messages[1:] if isinstance(message["content"], str))
 
-    def lines_told(self, request_number: int) -> list[JsonObject]:
-        """The lines of the last user message of the request that arrived as this number (from one), as written."""
-        messages = json.loads(self.requests[request_number - 1].content)["messages"]
-        return [json.loads(each) for each in messages[-1]["content"].splitlines()]
-
     def heard_in(self, request_number: int) -> list[JsonObject]:
         """Every line the request that arrived as this number (from one) told, as written, in order."""
         messages = json.loads(self.requests[request_number - 1].content)["messages"]
