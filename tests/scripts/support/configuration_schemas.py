@@ -1,7 +1,6 @@
 """The schemas the configuration release notes tests compare, each a file model before or after a change."""
 
 import math
-from enum import Enum
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
@@ -9,10 +8,6 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 
 class Entry(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
-
-class Backend(Enum):
-    LITELLM = "litellm"
 
 
 class OwnershipBefore(Entry):
@@ -40,7 +35,7 @@ class Gateway(create_model("Certified", __base__=Entry, ca_file=(str | None, Non
 class Database(Entry):
     host: str
     port: int
-    backend: Literal[Backend.LITELLM]
+    backend: Literal["litellm"]
     gateway: Gateway
     write_seconds: float = 2.0
     listens: bool = True
