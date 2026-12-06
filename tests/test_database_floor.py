@@ -62,8 +62,9 @@ async def test_a_store_on_a_database_whose_floor_its_release_has_works(database,
 
 
 @pytest.mark.parametrize(("arguments", "unknown_revision"), COMMANDS.values(), ids=COMMANDS.keys())
+@pytest.mark.usefixtures("restored_logging")
 def test_the_runner_and_each_command_that_reads_the_store_stop_with_its_code_naming_both_revisions(
-    files, database, monkeypatch, capsys, restored_logging, arguments, unknown_revision
+    files, database, monkeypatch, capsys, arguments, unknown_revision
 ):
     head = str(revision_of(database))
     floor = with_a_release_floor(database)

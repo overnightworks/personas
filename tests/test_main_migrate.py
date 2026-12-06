@@ -69,8 +69,9 @@ def migrate(files: Files, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_migrating_an_empty_database_creates_the_schema_and_migrating_again_changes_nothing(
-    files, unmigrated_database, monkeypatch, restored_logging
+    files, unmigrated_database, monkeypatch
 ):
     target = unmigrated_database
     files.use_database(target)
@@ -97,8 +98,9 @@ def test_migrating_an_empty_database_creates_the_schema_and_migrating_again_chan
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_migrating_a_database_at_the_first_revision_keeps_its_lines_and_reads_them_back_as_not_cut(
-    files, unmigrated_database, monkeypatch, restored_logging
+    files, unmigrated_database, monkeypatch
 ):
     target = unmigrated_database
     files.use_database(target)
@@ -111,8 +113,9 @@ def test_migrating_a_database_at_the_first_revision_keeps_its_lines_and_reads_th
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_migrating_a_database_at_the_second_revision_keeps_its_lines_and_reads_them_back_as_no_act(
-    files, unmigrated_database, monkeypatch, restored_logging
+    files, unmigrated_database, monkeypatch
 ):
     target = unmigrated_database
     files.use_database(target)
@@ -133,8 +136,9 @@ def test_migrating_a_database_at_the_second_revision_keeps_its_lines_and_reads_t
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp_and_adds_empty_people_and_marks(
-    files, unmigrated_database, monkeypatch, restored_logging
+    files, unmigrated_database, monkeypatch
 ):
     target = unmigrated_database
     files.use_database(target)
@@ -181,8 +185,9 @@ LINE_COLUMNS: Final = (
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_record_lacks_and_none_it_holds(
-    files, unmigrated_database, monkeypatch, restored_logging
+    files, unmigrated_database, monkeypatch
 ):
     """A line said in a pause or past a restart stays findable: each copy is the line the table held, in its place
     and with its four stamps."""
@@ -222,8 +227,9 @@ def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_recor
 
 @pytest.mark.postgres
 @pytest.mark.parametrize("microsecond", [0, 500000], ids=["whole second", "fraction"])
+@pytest.mark.usefixtures("restored_logging")
 def test_a_copied_line_holds_its_first_read_as_the_record_writes_a_time(
-    files, unmigrated_database, monkeypatch, restored_logging, microsecond
+    files, unmigrated_database, monkeypatch, microsecond
 ):
     target = unmigrated_database
     files.use_database(target)
@@ -239,8 +245,9 @@ def test_a_copied_line_holds_its_first_read_as_the_record_writes_a_time(
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_migrating_a_database_at_the_eighth_revision_keeps_its_rows_with_no_key_and_refuses_a_second_decision_at_one(
-    files, unmigrated_database, monkeypatch, restored_logging
+    files, unmigrated_database, monkeypatch
 ):
     """The key is of the decisions no turn is told alone: rows of the revision before, told or not, carry none."""
     target = unmigrated_database
@@ -264,8 +271,9 @@ def test_migrating_a_database_at_the_eighth_revision_keeps_its_rows_with_no_key_
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_migrating_a_database_at_the_ninth_revision_keeps_its_rows_with_the_people_of_their_request_unknown(
-    files, unmigrated_database, monkeypatch, restored_logging
+    files, unmigrated_database, monkeypatch
 ):
     target = unmigrated_database
     files.use_database(target)
@@ -278,8 +286,9 @@ def test_migrating_a_database_at_the_ninth_revision_keeps_its_rows_with_the_peop
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_migrating_a_database_at_a_revision_it_does_not_know_changes_nothing_and_stops_with_no_error(
-    files, database, monkeypatch, restored_logging
+    files, database, monkeypatch
 ):
     files.use_database(database)
     newer = at_an_unknown_revision(database)
@@ -313,9 +322,8 @@ def test_the_console_script_prints_nothing_when_it_migrates_an_empty_or_a_migrat
     assert [(each.returncode, each.stdout, each.stderr) for each in (first, second)] == [(0, "", "")] * 2
 
 
-def test_migrating_a_store_that_cannot_be_reached_stops_with_its_code_and_no_traceback(
-    files, monkeypatch, capsys, restored_logging
-):
+@pytest.mark.usefixtures("restored_logging")
+def test_migrating_a_store_that_cannot_be_reached_stops_with_its_code_and_no_traceback(files, monkeypatch, capsys):
     files.set_database(host='"127.0.0.1"', port=str(CLOSED_PORT))
 
     with pytest.raises(SystemExit) as stopped:
