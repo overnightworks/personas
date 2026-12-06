@@ -1,0 +1,8 @@
+claim_id = "2266552b0fd44ebc82986050c18f6efc"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "fa6b0b4d5414640739056c71b39bcedeb051667f"
+branch = "claude/issue-578-a-failed-app-call-a-timed-step-and-a-sea"
+scope = ["docs/log.md", "src/personas", "tests"]
+opened_commit = "30c500c98cd271bb997cc87b13731c775d0950c2"
+whole_reason = "Three repeated decisions each get one owner across the modules that repeat them."
