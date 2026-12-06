@@ -15,7 +15,7 @@ from logline import StepTimer
 from pydantic import BaseModel, ConfigDict
 
 from personas.failures import TokenStatusFailure
-from personas.reporting import LOG, Step, stepping
+from personas.reporting import LOG, stepping
 from personas.secret import Secret
 
 if TYPE_CHECKING:
@@ -49,7 +49,7 @@ class HttpTokenSource:
             "client_secret": agent.client_secret.reveal(),
             "scope": scope,
         }
-        with stepping(StepTimer(Step.TOKEN_REQUEST, LOG, agent_id=agent.client_id)):
+        with stepping(StepTimer("token_request.ended", LOG, agent_id=agent.client_id)):
             try:
                 response = await self._client.post(self._endpoint, data=form, timeout=TOKEN_TIMEOUT_SECONDS)
             except httpx2.HTTPError:

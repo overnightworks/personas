@@ -62,7 +62,7 @@ from personas.recall import (
     search_text,
     text_refused_text,
 )
-from personas.reporting import LOG, LoopReport, Step, TurnTally, agent_app_fields, report_failed, stepping
+from personas.reporting import LOG, LoopReport, TurnTally, agent_app_fields, report_failed, stepping
 from personas.sizing import Sizing
 from personas.skill_reads import SkillReads
 from personas.speech import Telling
@@ -284,7 +284,7 @@ class Turning:
         async with self._listing_beside(session, admitted, record) as listing:
             await gate()
             with stepping(
-                StepTimer(Step.TURN_SETUP, LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
+                StepTimer("turn_setup.ended", LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
             ) as hand_off:
                 lists = await listing
                 turn = TurnTold(

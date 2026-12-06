@@ -7,8 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Numeric, and_, exists, func, or_, select
 from sqlalchemy import cast as sql_cast
 
-from personas.record_words import LINE_KIND, at_path, entry_words
-from personas.stored import SEQ_PATH
+from personas.record_words import LINE_KIND, entry_seq, entry_words
 from personas.tables import KEPT_ENTRIES, without_nul
 
 if TYPE_CHECKING:
@@ -21,7 +20,7 @@ if TYPE_CHECKING:
 
 def line_seq(entries: FromClause) -> Cast[Decimal]:
     """The ``seq`` of a record row that holds a line."""
-    return sql_cast(at_path(entries.c.entry, SEQ_PATH).astext, Numeric(asdecimal=True))
+    return sql_cast(entry_seq(entries.c.entry), Numeric(asdecimal=True))
 
 
 def _held_as_told_line() -> ColumnElement[bool]:

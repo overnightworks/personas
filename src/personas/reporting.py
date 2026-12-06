@@ -113,22 +113,6 @@ def _failure_event(app: AppTarget) -> Event:
     return Event.HELD_APP_FAILED if app.listens else Event.TOOLS_ONLY_APP_FAILED
 
 
-class Step(StrEnum):
-    """The name of each timed step of a turn and its token request, as its ``.ended`` line carries it; docs/log.md
-    LOG-13 and LOG-14 describe them."""
-
-    TURN = "turn.ended"
-    TURN_WAIT = "turn_wait.ended"
-    CLAIM_WRITE = "claim_write.ended"
-    THINKING = "thinking.ended"
-    SESSION_OPEN = "session_open.ended"
-    TOOL_LIST = "tool_list.ended"
-    SKILL_LIST = "skill_list.ended"
-    SKILL_READ = "skill_read.ended"
-    TURN_SETUP = "turn_setup.ended"
-    TOKEN_REQUEST = "token_request.ended"
-
-
 class LoopReport(Protocol):
     """The loop's report of one change of the agent at an app, which the turns call."""
 
@@ -291,7 +275,7 @@ class TurnTally:
 
 def start_turn_tally(client_id: str, app: str) -> TurnTally:
     """The tally of a turn that starts now; its line carries the agent and the app's host."""
-    return TurnTally(StepTimer(Step.TURN, LOG, **agent_app_fields(client_id, app)))
+    return TurnTally(StepTimer("turn.ended", LOG, **agent_app_fields(client_id, app)))
 
 
 class DueOccasion(StrEnum):

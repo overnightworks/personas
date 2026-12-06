@@ -13,6 +13,7 @@ from personas.stored import (
     ARGUMENTS_PATH,
     KIND_OF_ENTRY,
     OUTCOME_TEXT_PATH,
+    SEQ_PATH,
     TEXT_PATH,
     TOOL_PATH,
     VIEW_STATE_PATH,
@@ -46,6 +47,11 @@ def _values_of(document: ColumnElement[object]) -> ColumnElement[object]:
 def at_path(entry: ColumnElement[object], path: tuple[str, ...]) -> ColumnElement[object]:
     """The value of the row's JSON at ``path``, one subscript per key."""
     return reduce(lambda document, key: document[key], path, entry)
+
+
+def entry_seq(entry: ColumnElement[object]) -> ColumnElement[str]:
+    """The ``seq`` of the row's JSON, as text."""
+    return at_path(entry, SEQ_PATH).astext
 
 
 def entry_words(kind: ColumnElement[str], entry: ColumnElement[object]) -> ColumnElement[object]:

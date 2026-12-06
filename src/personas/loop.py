@@ -70,7 +70,6 @@ from personas.reporting import (
     Event,
     Reporter,
     StateChange,
-    Step,
     TurnTally,
     agent_app_fields,
     began_ago,
@@ -568,7 +567,7 @@ class AgentLoop:
         ended later than ``due.since`` says the place was due only from then."""
         with unit_trace(admitted.occasion.traceparent):
             wait = StepTimer(
-                Step.TURN_WAIT,
+                "turn_wait.ended",
                 LOG,
                 started_at=began_ago(max(0.0, self._boundaries.clock.now() - due.since)),
                 **agent_app_fields(self._agent.client_id, self._app.mcp_url),
@@ -612,9 +611,11 @@ class AgentLoop:
 
     async def _claim_kept_and_thinking(self, claimed: int, place: PlaceRef) -> None:
         """The gate of a turn: the claim is kept, then the thinking statement is answered."""
-        with stepping(StepTimer(Step.CLAIM_WRITE, LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))):
+        with stepping(
+            StepTimer("claim_write.ended", LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
+        ):
             await self._mind.until_written(claimed)
-        with stepping(StepTimer(Step.THINKING, LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))):
+        with stepping(StepTimer("thinking.ended", LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))):
             await self._turn_states.turn_started(place)
 
     async def _yield_when_a_spoken_place_is_due(self, task: asyncio.Task[None]) -> None:
