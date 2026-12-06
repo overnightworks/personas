@@ -39,8 +39,6 @@ from tests.support.standings import line, window_of
 from tests.support.voice import ended_by
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-
     from personas.config import DatabaseTarget
     from personas.history_store import PostgresHistoryStore
     from personas.sweep import Swept
@@ -88,13 +86,6 @@ def sweeping(runner, store: PostgresLineStore, **memory) -> SweepClock:
     runner.clock = SweepClock(SWEEP_SECONDS)
     runner.remember_in(store, MemoryTarget(keep_days=KEEP_DAYS, sweep_minutes=SWEEP_MINUTES, **memory))
     return runner.clock
-
-
-@pytest.fixture
-async def store(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
-    kept = PostgresLineStore(database)
-    yield kept
-    await kept.close()
 
 
 async def test_the_first_sweep_removes_the_line_first_read_longer_ago_than_the_keep_period_and_keeps_the_younger(

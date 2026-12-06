@@ -31,7 +31,14 @@ from tests.support.gateway import BUDGET_SPENT, say
 from tests.support.hopin import CALL, SAY_TOOL, SKILLS_GET
 from tests.support.skills import Shelf, a_skill_file
 from tests.support.store import ScriptedStore
-from tests.support.voice import SECOND_HOLD, TWO_SENTENCES, a_voice_call, holding_sentence_ends, sentences_spoken
+from tests.support.voice import (
+    SECOND_HOLD,
+    TWO_SENTENCES,
+    a_voice_call,
+    decided,
+    holding_sentence_ends,
+    sentences_spoken,
+)
 from tests.support.wire import refuses_with_a_server_error
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -48,11 +55,6 @@ DECISIONS = [
 
 def deciding(tool: str, hold_id: str = HOLD_ID):
     return tool_round(tool_call(f"{tool}-{hold_id}", tool, {"id": hold_id}))
-
-
-async def decided(runner, count: int = 1) -> list[str | None]:
-    await runner.reports.until(Event.HOLD_DECIDED, count=count)
-    return runner.reports.codes_of(Event.HOLD_DECIDED)
 
 
 def calls_of_voice(runner) -> list[str]:

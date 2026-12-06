@@ -6,8 +6,7 @@ import json
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal, SpeakRefused, VoiceState
-from agents.tools import ToolOutcome
+from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal, VoiceState
 from agents.turn import Principal, person_fingerprint
 from agents.voice.reply import REPLY_RULES
 
@@ -28,6 +27,7 @@ from tests.support.voice import (
     a_voice_call,
     holding_sentence_ends,
     in_a_voice_call_and_at_a_table,
+    refusing,
     sentences_spoken,
 )
 
@@ -47,10 +47,6 @@ async def quiet(runner):
         runner.add_listening_app(app, url, "mcp-quiet")
         app.stand(SUBJECT, active(QUIET_PLACE_ID))
         yield app
-
-
-def refusing(refusal: SpeakRefusal) -> ToolOutcome:
-    return ToolOutcome(SpeakRefused(refused=refusal).model_dump_json(), is_error=True)
 
 
 async def turns_over(runner, count: int) -> None:

@@ -285,10 +285,10 @@ class FailingFirstKeep:
 
 
 async def test_a_keep_that_fails_once_leaves_each_untold_line_once_in_the_memory_listing(
-    recording_runner, postgres_histories, lines
+    recording_runner, postgres_histories, store
 ):
     """Each line is kept once."""
-    recording_runner.memory = Recollection.of(FailingFirstKeep(lines), memory_target())
+    recording_runner.memory = Recollection.of(FailingFirstKeep(store), memory_target())
     postgres_histories.may_write.clear()
     await restarted_in_the_call(recording_runner)
 
@@ -297,5 +297,5 @@ async def test_a_keep_that_fails_once_leaves_each_untold_line_once_in_the_memory
     postgres_histories.may_write.set()
     await postgres_histories.until_written(lambda: len(postgres_histories.entries()) == 2)
 
-    (visit,) = await lines.kept_visits(None)
+    (visit,) = await store.kept_visits(None)
     assert visit.lines == 2

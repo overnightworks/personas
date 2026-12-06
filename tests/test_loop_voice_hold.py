@@ -34,6 +34,7 @@ from tests.support.voice import (
     TWO_SENTENCES,
     a_voice_call,
     calling_while_held,
+    decided,
     deciding,
     ended_by,
     heard_after_the_second_hold,
@@ -46,11 +47,6 @@ from tests.support.voice import (
 from tests.support.wire import cuts, refuses_with_a_server_error
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
-
-
-async def decided(runner, count: int = 1) -> list[str | None]:
-    await runner.reports.until(Event.HOLD_DECIDED, count=count)
-    return runner.reports.codes_of(Event.HOLD_DECIDED)
 
 
 async def test_a_hold_is_told_once_with_what_was_said_over_him_and_what_he_had_not_said(runner):

@@ -35,7 +35,15 @@ from personas.memory import PostgresLineStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from personas.sweep import Swept
-from tests.support.call import ADDRESSED, ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.call import (
+    ADDRESSED,
+    ANSWER,
+    PERSON,
+    PLACE_ID,
+    addresses_once_joined,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.fakes import WALL_START
 from tests.support.gateway import Gateway, says
 from tests.support.history import (
@@ -408,11 +416,6 @@ async def test_back_four_hours_after_a_visit_his_first_turn_is_told_its_history_
 ):
     welcome_back = f"{ADDRESSED} Back again?"
 
-    def addressed_once_joined(change):
-        if change.event is Event.JOINED:
-            runner.app.stand(SUBJECT, active(PLACE_ID))
-            say_in_the_call(runner, welcome_back)
-
     runner.remember_in(store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER, "Yes."))
     await restarted_in_the_call(runner)
@@ -421,7 +424,7 @@ async def test_back_four_hours_after_a_visit_his_first_turn_is_told_its_history_
     await store.until_finished(2)
     runner.app.stand(SUBJECT)
     runner.clock.time += 4 * 3600
-    runner.on_report = addressed_once_joined
+    runner.on_report = addresses_once_joined(runner, welcome_back)
     runner.app.stand(SUBJECT, invited(PLACE_ID, "inv-3"))
     await runner.app.said_count(2)
 

@@ -24,7 +24,16 @@ from personas.decision import BACKOFF_BASE_SECONDS
 from personas.failures import NETWORK_FAILURE_CODE
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
-from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.call import (
+    ADDRESSED,
+    ANSWER,
+    CALL_PLACE,
+    PERSON,
+    PLACE_ID,
+    addresses_once_joined,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.fakes import SweepClock, failed_turn, refused_turn
 from tests.support.gateway import BUDGET_SPENT, Gateway, says, says_after_a_hold
 from tests.support.history import act_entry, after_start, unanswered, url_of, woke_at_lines
@@ -79,13 +88,8 @@ async def test_a_line_that_does_not_address_him_starts_no_turn(runner, text, aut
 
 
 async def test_after_his_own_accept_reading_starts_at_seq_1(runner):
-    def addressed_once_joined(change):
-        if change.event is Event.JOINED:
-            runner.app.stand(SUBJECT, active(PLACE_ID))
-            say_in_the_call(runner, ADDRESSED)
-
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
-    runner.on_report = addressed_once_joined
+    runner.on_report = addresses_once_joined(runner)
     runner.app.stand(SUBJECT, invited(PLACE_ID, "inv-3"))
     runner.start()
     await runner.app.said_count(1)
@@ -96,13 +100,8 @@ async def test_after_his_own_accept_reading_starts_at_seq_1(runner):
 async def test_a_place_he_joins_again_is_read_from_seq_1_of_the_new_window_and_nothing_of_the_old_one_is_answered(
     runner,
 ):
-    def addressed_once_joined(change):
-        if change.event is Event.JOINED:
-            runner.app.stand(SUBJECT, active(PLACE_ID))
-            say_in_the_call(runner, f"{ADDRESSED} In the new window.")
-
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER, "Once more."))
-    runner.on_report = addressed_once_joined
+    runner.on_report = addresses_once_joined(runner, f"{ADDRESSED} In the new window.")
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(1)

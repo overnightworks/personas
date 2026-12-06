@@ -7,6 +7,7 @@ import secrets
 
 from agents.member import STANDING_URI, PlaceRef, place_window_uri
 
+from personas.reporting import Event
 from tests.support.standings import AGENT_SUBJECT, active
 
 PLACE_ID = "room-7"
@@ -40,6 +41,17 @@ async def a_turn(runner, number: int, text: str = ADDRESSED) -> None:
     """A line addressed to him, and the turn for it asked its first request: the request that arrives as this number."""
     say_in_the_call(runner, f"{text} {secrets.token_hex(3)}")
     await runner.gateway.until_requested(number)
+
+
+def addresses_once_joined(runner, line: str = ADDRESSED):
+    """A report callback: when the agent joins, the place is active in its window and ``line`` is said in the call."""
+
+    def addressed_once_joined(change) -> None:
+        if change.event is Event.JOINED:
+            runner.app.stand(AGENT_SUBJECT, active(PLACE_ID))
+            say_in_the_call(runner, line)
+
+    return addressed_once_joined
 
 
 async def restarted(runner) -> None:
