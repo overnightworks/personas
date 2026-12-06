@@ -14,7 +14,7 @@ from alembic.config import Config as AlembicConfig
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from psycopg.errors import DeadlockDetected, SerializationFailure
-from sqlalchemy import URL, create_engine, text
+from sqlalchemy import URL, Connection, create_engine, text
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
@@ -111,6 +111,12 @@ def _as_store_failure() -> Generator[None]:
         raise StoreDefectError(STORE_DEFECT_CODE) from None
 
 
+def _require_release_floor(connection: Connection) -> None:
+    floor = connection.execute(text("SELECT revision FROM release_floor")).scalar_one()
+    if _newer_than_this_release(floor):
+        raise _below_floor(floor)
+
+
 def migrate(target: DatabaseTarget) -> None:
     """Brings the database to head; concurrent runs wait for one another on a Postgres advisory lock. A database that a
     newer release migrated is left as it is. It raises ``ReleaseBelowFloorError`` when the database's release floor is a
@@ -131,9 +137,7 @@ def migrate(target: DatabaseTarget) -> None:
                     config = _alembic_config()
                     config.attributes["connection"] = connection
                     command.upgrade(config, "head")
-                floor = connection.execute(text("SELECT revision FROM release_floor")).scalar_one()
-                if _newer_than_this_release(floor):
-                    raise _below_floor(floor)
+                _require_release_floor(connection)
             finally:
                 connection.rollback()
                 connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK_KEY})
@@ -198,9 +202,7 @@ class PostgresStore:
         current = await connection.run_sync(lambda each: MigrationContext.configure(each).get_current_revision())
         if current != _head() and not _newer_than_this_release(current):
             raise _not_at_head(current)
-        floor = (await connection.execute(text("SELECT revision FROM release_floor"))).scalar_one()
-        if _newer_than_this_release(floor):
-            raise _below_floor(floor)
+        await connection.run_sync(_require_release_floor)
         self._schema_checked = True
 
     async def close(self) -> None:
