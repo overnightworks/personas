@@ -405,3 +405,15 @@ async def test_the_owners_next_write_after_a_sweep_resurrects_no_entry_and_loses
     kept = await histories.load(AGENT)
     assert (kept.first, texts_of(kept)) == (first_after, texts_after)
     assert ordinals_of_the_record(database) == [2, 3]
+
+
+async def test_a_second_sweep_of_a_history_already_cut_deletes_and_reports_nothing(runner, store, histories, database):
+    await recorded_days_ago(histories, runner.clock.wall(), OLD_DAYS, YOUNG_DAYS, told_through=(1,))
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+    clock.open_gate()
+    await clock.until_waiting(2)
+
+    kept = await histories.load(AGENT)
+    assert (kept.first, runner.reports.history_removed()) == (1, [1])
