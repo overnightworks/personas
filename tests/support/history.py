@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 
 from agents.floor import HoldEnding
-from agents.member import PlaceRef, PlaceView, SetTurnStateArguments, Spoken
+from agents.member import PlaceRef, PlaceView, SetTurnStateArguments, Spoken, Standing, StandingState
 from agents.skills import Skill, SkillIdentity, SkillLoad
 from agents.tools import ToolDeclaration
 
@@ -31,7 +31,7 @@ from personas.entries import (
 from personas.present import EMPTY_PRESENT, Present, taken_into
 from personas.recall import Hit, lookup_result
 from tests.support.logs import lines_of
-from tests.support.standings import active
+from tests.support.standings import active, invited
 
 TABLE = PlaceRef(kind="table", id="table-1")
 OTHER_TABLE = PlaceRef(kind="table", id="table-2")
@@ -317,3 +317,9 @@ def a_marked_present() -> tuple[str, Present]:
     act = ActDone(APP, "say", {"text": marker}, Answered(marker, is_error=False), LATER)
     line = KeptLine(MORNING, 1, LATER, marker, "message", marker, own=False, spoken=False, cut=False, act=False)
     return marker, taken_into(EMPTY_PRESENT, (line, view, act), ROOMY_BYTES, ROOMY_BYTES)
+
+
+def serving(place: PlaceRef = TABLE, *, state: StandingState = StandingState.ACTIVE) -> Standing:
+    if state is StandingState.INVITED:
+        return invited(place.id, "inv-3", kind=place.kind, serves_view=True)
+    return Standing(place=place, state=state, serves_view=True)
