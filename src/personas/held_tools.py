@@ -14,6 +14,7 @@ from personas.present import (
     AppOffer,
     arrived_since,
     deferred_by_app,
+    held_told,
     listed_skill_named,
     listed_skills,
     loading,
@@ -21,6 +22,7 @@ from personas.present import (
     told_refusal,
     tools_to_load,
     went_on_told,
+    words_over_him,
 )
 
 if TYPE_CHECKING:
@@ -83,6 +85,17 @@ class HoldBack:
         arrived = arrived_since(current, self.admitted)
         self.spent = arrived is not None
         return arrived
+
+    def not_sent(self, current: History) -> ToolAnswer | None:
+        """The result of a call that is not sent, or ``None`` when the call goes on."""
+        if self.deciding_first:
+            return told_refusal(DECIDING_FIRST_TEXT)
+        arrived = self.holding(current)
+        if arrived is not None:
+            return held_told(arrived)
+        if words := self.said_over_him():
+            return words_over_him(words)
+        return None
 
     def sending(self) -> AbstractContextManager[None]:
         """The call of the turn is on its way to its app until its answer."""

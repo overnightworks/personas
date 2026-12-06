@@ -18,7 +18,7 @@ from personas.reporting import Event
 from tests.support.app_driving import said_and_taken
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import ERROR_MARK, Gateway, loading, reading, referenced, say
-from tests.support.history import url_of
+from tests.support.history import entries_at
 from tests.support.hopin import LIST_TOOLS, PLAY_TOOL, SAY_TOOL
 from tests.support.logs import lines_of
 from tests.support.skills import (
@@ -283,9 +283,7 @@ async def test_load_tools_for_a_listening_app_where_he_holds_no_place_loads_noth
     await runner.gateway.until_requested(2)
 
     assert runner.gateway.tool_results(2) == [f"{ERROR_MARK}{NO_ACTIVE_PLACE_TEXT}"]
-    assert [
-        each for each in runner.histories.entries() if isinstance(each, ToolsLoaded) and each.app == url_of(runner, 1)
-    ] == []
+    assert entries_at(runner, ToolsLoaded, 1) == []
 
 
 async def test_load_tools_calls_past_their_bound_answer_an_error_and_a_later_call_still_runs(runner, songmaker):

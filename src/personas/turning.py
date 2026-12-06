@@ -43,7 +43,6 @@ from personas.present import (
     ListedSkill,
     ToolAnswer,
     answer_of,
-    held_told,
     listed_skill_named,
     loaded_by,
     looked_up,
@@ -51,7 +50,6 @@ from personas.present import (
     told,
     told_answer,
     told_refusal,
-    words_over_him,
 )
 from personas.recall import (
     LOOKUPS_SPENT_TEXT,
@@ -504,10 +502,8 @@ class Turning:
 
     def _reached(self, app: str) -> bool:
         """Whether a call of the turn may reach ``app`` now, from his standing as its loop last read it."""
-        target = self._app_at[app]
-        return app_reached(
-            own=app == self._app.mcp_url, listens=target.listens, holds_place=self._mind.holds_place(app)
-        )
+        own, listens = app == self._app.mcp_url, self._app_at[app].listens
+        return app_reached(own=own, listens=listens, holds_place=self._mind.holds_place(app))
 
     def _enter_load(self, app: str, skill: str, tools: tuple[str, ...], derived_from: DerivedFrom) -> None:
         self._mind.tools_loaded(app, skill, tools, self._clock.wall(), derived_from)
@@ -660,17 +656,6 @@ class Turning:
     ) -> ToolAnswer:
         return told_refusal(text)
 
-    def _held(self, hold: HoldBack) -> ToolAnswer | None:
-        """The result of a call that is not sent, or ``None`` when the call goes on."""
-        if hold.deciding_first:
-            return told_refusal(DECIDING_FIRST_TEXT)
-        arrived = hold.holding(self._mind.history)
-        if arrived is not None:
-            return held_told(arrived)
-        if words := hold.said_over_him():
-            return words_over_him(words)
-        return None
-
     async def _relay(
         self,
         session: MemberSession,
@@ -682,7 +667,7 @@ class Turning:
         arguments: JsonObject,
         derived_from: DerivedFrom,
     ) -> ToolAnswer:
-        if (held := self._held(hold)) is not None:
+        if (held := hold.not_sent(self._mind.history)) is not None:
             return held
         if not calls.take():
             return told_refusal(_CALL_BOUND_TEXT)
@@ -708,7 +693,7 @@ class Turning:
         arguments: JsonObject,
         derived_from: DerivedFrom,
     ) -> ToolAnswer:
-        if (held := self._held(hold)) is not None:
+        if (held := hold.not_sent(self._mind.history)) is not None:
             return held
         if not calls.take():
             return told_refusal(_CALL_BOUND_TEXT)

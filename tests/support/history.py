@@ -96,6 +96,13 @@ def url_of(runner, number: int) -> str:
     return runner.config.apps[number].mcp_url
 
 
+def entries_at(runner, kind: type, number: int):
+    """The entries of this kind his history holds for the app that stands at this place in the configuration."""
+    return [
+        each for each in runner.histories.entries() if isinstance(each, kind) and each.app == url_of(runner, number)
+    ]
+
+
 def at_table():
     return serving()
 

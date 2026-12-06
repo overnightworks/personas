@@ -27,7 +27,7 @@ from tests.support.app_driving import said_and_taken, seated_in_the_call, settle
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, failed_turn
 from tests.support.gateway import ERROR_MARK, Gateway, play, reads_and_loads_the_bounds_allow, say, words
-from tests.support.history import REMARK, TABLE, act_entry, answered, at_table, unanswered, url_of
+from tests.support.history import REMARK, TABLE, act_entry, answered, at_table, entries_at, unanswered, url_of
 from tests.support.hopin import CALL, LIST_TOOLS, PLAY_TOOL, READ, SAY_TOOL
 from tests.support.hopin_places import ISSUER
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG
@@ -393,13 +393,6 @@ async def test_a_place_that_becomes_active_after_a_turn_was_admitted_serves_the_
     assert not runner.gateway.tool_results(2)[0].startswith("Error")
 
 
-def acts_at(runner, number: int) -> list[ActDone]:
-    """The acts the history holds at the app that stands at this place in the configuration."""
-    return [
-        each for each in runner.histories.entries() if isinstance(each, ActDone) and each.app == url_of(runner, number)
-    ]
-
-
 async def test_a_call_to_an_app_where_he_holds_no_place_is_refused_unsent_and_enters_no_history(runner, other):
     """TURNS-132."""
     runner.gateway = Gateway(tool_round(play(words(1)[0])), completion("done"))
@@ -410,7 +403,7 @@ async def test_a_call_to_an_app_where_he_holds_no_place_is_refused_unsent_and_en
 
     assert runner.gateway.tool_results(2) == [f"{ERROR_MARK}{NO_ACTIVE_PLACE_TEXT}"]
     assert other.calls == []
-    assert acts_at(runner, 1) == []
+    assert entries_at(runner, ActDone, 1) == []
 
 
 async def test_a_place_that_is_left_after_a_turn_was_admitted_refuses_the_calls_of_that_turn_from_then_on(
@@ -433,7 +426,7 @@ async def test_a_place_that_is_left_after_a_turn_was_admitted_refuses_the_calls_
 
     assert runner.gateway.tool_results(2) == [f"{ERROR_MARK}{NO_ACTIVE_PLACE_TEXT}"]
     assert other.calls == []
-    assert acts_at(runner, 1) == []
+    assert entries_at(runner, ActDone, 1) == []
 
 
 async def test_a_refused_listing_of_an_app_where_he_holds_no_place_is_reported_failed_alone_and_asked_again_next_turn(
