@@ -1,8 +1,0 @@
-claim_id = "17c006c4430249399e63bacfd85e3ae7"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "1f1e1dde7a5749b537af9b7215983e25dc837f5b"
-branch = "claude/issue-596-exceptions-end-in-error"
-scope = ["docs", "src/personas", "tests"]
-opened_commit = "c0a7d36ab7cd9715a3869e406bd82ef5e9d923ba"
-whole_reason = "A rename of three exception classes reaches every module and test that raises or catches them."
