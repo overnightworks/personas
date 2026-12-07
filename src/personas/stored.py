@@ -31,7 +31,6 @@ from personas.entries import (
     entry_room,
     entry_time,
     is_his_own,
-    is_told,
     taken_lines,
 )
 
@@ -41,7 +40,7 @@ if TYPE_CHECKING:
     from agents.member import PlaceEntry, PlaceRef
     from agents.turn import JsonObject, Principal
 
-    from personas.entries import DerivedFrom, ToldEntry, WindowRead
+    from personas.entries import DerivedFrom, WindowRead
 
 
 STORED_KIND_KEY: Final = "entry"
@@ -57,8 +56,8 @@ _ENTRY_KINDS: Final = (
 _STORED_ENTRIES: Final = {kind: TypeAdapter(of_kind) for kind, of_kind in _ENTRY_KINDS}
 KIND_OF_ENTRY: Final = {of_kind: kind for kind, of_kind in _ENTRY_KINDS}
 """The stored kind of each type of entry."""
-UNRECORDED_KINDS: Final = tuple(KIND_OF_ENTRY[of_kind] for of_kind in ROUND_ENTRIES)
-"""The stored kinds of the entries that take an ordinal but no row of the record."""
+HISTORY_ONLY_KINDS: Final = tuple(KIND_OF_ENTRY[of_kind] for of_kind in ROUND_ENTRIES)
+"""The stored kinds of the entries the record holds a row of only while his history holds the entry."""
 _ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
 _ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
 _UNTOLD_KINDS: Final = (
@@ -146,7 +145,7 @@ class RecordRow:
         return (*self.stamp.principals(), *(self.derived_from or ()))
 
 
-def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
+def _record_row(ordinal: int | None, entry: Entry) -> RecordRow:
     stamp = entry.stamp
     if isinstance(entry, KeptLine | ViewSeen):
         derived_from, entry = None, replace(entry, stamp=UNSTAMPED)
@@ -154,9 +153,11 @@ def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
         derived_from, entry = entry.derived_from, replace(entry, stamp=UNSTAMPED, derived_from=None)
     stored = stored_entry(entry)
     room = entry_room(entry)
-    # Only a call a release before the room took has none: it keeps its target app, and no place.
+    # A call a release before the room took, a skill and a load have none: each keeps its app, and no place.
     app, place, generation = (
-        (cast("ActDone", entry).app, None, None) if room is None else (room.app, room.place, room.generation)
+        (cast("ActDone | SkillRead | ToolsLoaded", entry).app, None, None)
+        if room is None
+        else (room.app, room.place, room.generation)
     )
     speaker = entry.name if isinstance(entry, KeptLine) and not entry.own else None
     kind = str(stored[STORED_KIND_KEY])
@@ -176,9 +177,8 @@ def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
 
 
 def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
-    """The rows the record takes of entries the history holds from the ordinal ``first``: what a turn is told, each at
-    its ordinal; a skill and a load are told by their round and take an ordinal but no row."""
-    return tuple(_record_row(ordinal, entry) for ordinal, entry in enumerate(entries, start=first) if is_told(entry))
+    """The rows the record takes of entries the history holds from the ordinal ``first``, each at its ordinal."""
+    return tuple(_record_row(ordinal, entry) for ordinal, entry in enumerate(entries, start=first))
 
 
 def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:

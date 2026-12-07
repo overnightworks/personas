@@ -379,7 +379,7 @@ async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[Historie
     from personas.history_store import PostgresHistoryStore
     from tests.support.histories_in_postgres import HistoriesInPostgres
 
-    postgres = PostgresHistoryStore(database)
+    postgres = PostgresHistoryStore(database, keeping_record=True)
     yield HistoriesInPostgres(postgres=postgres)
     await postgres.close()
 
@@ -413,11 +413,28 @@ def recording_runner(
 
 
 @pytest.fixture
-async def histories(database: DatabaseTarget) -> AsyncIterator[PostgresHistoryStore]:
+def keeping_record() -> bool:
+    """Whether the runner of ``histories`` keeps the record beyond his history, as it does with a ``[memory]``."""
+    return True
+
+
+@pytest.fixture
+async def histories(database: DatabaseTarget, keeping_record: bool) -> AsyncIterator[PostgresHistoryStore]:
     """The store of the histories and the record, of this test's database."""
     from personas.history_store import PostgresHistoryStore
 
-    store = PostgresHistoryStore(database)
+    store = PostgresHistoryStore(database, keeping_record=keeping_record)
+    yield store
+    await store.close()
+
+
+@pytest.fixture
+async def other_histories(database: DatabaseTarget, keeping_record: bool) -> AsyncIterator[PostgresHistoryStore]:
+    """A second runner's store of this test's database, whose setting of ``[memory]`` is the other one: a rollout, or
+    a configuration that changed, has the two meet in one database."""
+    from personas.history_store import PostgresHistoryStore
+
+    store = PostgresHistoryStore(database, keeping_record=not keeping_record)
     yield store
     await store.close()
 

@@ -103,7 +103,7 @@ async def _line_store(config: Config) -> AsyncGenerator[tuple[Recollection, Post
 async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[SweepingBoundaries]:
     clock = SystemClock()
     locks = PostgresAgentLocks(config.database, config.ownership)
-    histories = PostgresHistoryStore(config.database)
+    histories = PostgresHistoryStore(config.database, keeping_record=config.memory is not None)
     try:
         async with (
             httpx2.AsyncClient() as token_client,
@@ -337,7 +337,7 @@ def _print_records(records: Iterable[KeptRecord]) -> None:
 
 
 async def _list_memory(target: DatabaseTarget, client_id: str | None) -> None:
-    lines, histories = PostgresLineStore(target), PostgresHistoryStore(target)
+    lines, histories = PostgresLineStore(target), PostgresHistoryStore(target, keeping_record=False)
     try:
         _print_visits(await lines.kept_visits(client_id))
         _print_histories(await histories.kept_histories(client_id))

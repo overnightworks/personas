@@ -131,7 +131,7 @@ def a_history_delta(entries: tuple[KeptLine, ...], turns: tuple[TurnTold, ...] =
 
 def histories_kept(target: DatabaseTarget, *histories: tuple[str, HistoryDelta]) -> None:
     async def append_each() -> None:
-        store = PostgresHistoryStore(target)
+        store = PostgresHistoryStore(target, keeping_record=True)
         try:
             for client_id, delta in histories:
                 await store.write(client_id, await store.take_over(client_id), delta, NO_TURNS_KEPT)
@@ -143,7 +143,7 @@ def histories_kept(target: DatabaseTarget, *histories: tuple[str, HistoryDelta])
 
 def history_loaded(target: DatabaseTarget, client_id: str) -> KeptHistory:
     async def load() -> KeptHistory:
-        store = PostgresHistoryStore(target)
+        store = PostgresHistoryStore(target, keeping_record=True)
         try:
             return await store.load(client_id)
         finally:
@@ -166,7 +166,7 @@ def written_under(target: DatabaseTarget, client_id: str, generation: int, delta
     """Whether the store took the delta under ``generation``, or refused it as stale."""
 
     async def append() -> bool:
-        store = PostgresHistoryStore(target)
+        store = PostgresHistoryStore(target, keeping_record=True)
         try:
             await store.write(client_id, generation, delta, NO_TURNS_KEPT)
         except StaleGenerationError:
@@ -180,7 +180,7 @@ def written_under(target: DatabaseTarget, client_id: str, generation: int, delta
 
 def taken_over(target: DatabaseTarget, client_id: str) -> int:
     async def take_over() -> int:
-        store = PostgresHistoryStore(target)
+        store = PostgresHistoryStore(target, keeping_record=True)
         try:
             return await store.take_over(client_id)
         finally:

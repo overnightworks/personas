@@ -399,7 +399,7 @@ async def test_each_statement_a_turn_stated_is_kept_once_as_a_turn_state_and_lis
         ("turn_state", 0, None),
         ("turn_state", 1, None),
     ]
-    store = PostgresHistoryStore(database)
+    store = PostgresHistoryStore(database, keeping_record=True)
     try:
         kept = await store.kept_records(None)
     finally:

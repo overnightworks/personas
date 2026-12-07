@@ -44,7 +44,7 @@ from personas.mind import Mind
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.present import present_of, round_call_id, told
 from personas.speech import Answered, HoldKey
-from tests.support.history import message_texts
+from tests.support.history import a_hold_decision, message_texts
 from tests.support.standings import party
 
 READ_AT = datetime(2026, 11, 11, 20, 0, tzinfo=UTC)
@@ -118,6 +118,30 @@ def test_recording_drops_exactly_the_entries_a_taken_write_held_and_keeps_those_
     mind.recorded(first + len(held))
 
     assert mind.unrecorded() == (2, (three,))
+
+
+@pytest.mark.parametrize("keeping_record", [True, False], ids=["with a memory", "without a memory"])
+def test_the_entries_taken_since_the_takeover_wait_to_be_recorded_in_every_runner_and_none_the_history_was_loaded_with(
+    keeping_record,
+):
+    loaded = KeptHistory(4, (said(CALL, 1, "loaded"), said(CALL, 2, "also loaded")), 0, ())
+    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS, present_of(loaded), keeping_record=keeping_record)
+    assert mind.unrecorded() == (6, ())
+
+    mind.take((said(CALL, 3, "taken"),))
+
+    assert mind.unrecorded() == (6, (said(CALL, 3, "taken"),))
+
+
+@pytest.mark.parametrize(
+    ("keeping_record", "waiting"), [(True, 1), (False, 0)], ids=["with a memory", "without a memory"]
+)
+def test_a_decision_no_turn_is_told_waits_to_be_recorded_only_when_the_runner_keeps_a_record(keeping_record, waiting):
+    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS, keeping_record=keeping_record)
+
+    mind.decided(a_hold_decision())
+
+    assert len(mind.untold()[1]) == waiting
 
 
 ONE_DAY_ON = READ_AT + timedelta(days=1)

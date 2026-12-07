@@ -10,10 +10,10 @@ from __future__ import annotations
 from itertools import batched
 from typing import TYPE_CHECKING, Final
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, exists, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
-from personas.tables import PEOPLE, without_nul
+from personas.tables import KEPT_ENTRIES, PEOPLE, without_nul
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -82,3 +82,37 @@ async def people_deleted(connection: AsyncConnection, owned: ColumnElement[bool]
         .with_for_update()
     )
     await connection.execute(delete(PEOPLE).where(PEOPLE.c.id.in_(locked)))
+
+
+def people_named(
+    speaker_id: Mapping[str, int] | None,
+    audience: Iterable[Mapping[str, int]] | None,
+    present: Iterable[Mapping[str, int]] | None,
+    origin: Mapping[str, int] | None,
+    derived_from: Iterable[int] | None,
+) -> set[int]:
+    """The ids of the people a row's party columns and ``derived_from`` name, as ``party_columns`` and
+    ``derived_column`` wrote them."""
+    parties = [speaker_id, origin, *(audience or ()), *(present or ())]
+    return {party["people_id"] for party in parties if party is not None} | set(derived_from or ())
+
+
+def _named_by_a_row(person: ColumnElement[int]) -> ColumnElement[bool]:
+    """Whether a row of the record names the person: in the party columns, or in ``derived_from``."""
+    as_party = func.jsonb_build_object(literal_column("'people_id'"), person)
+    return or_(
+        KEPT_ENTRIES.c.speaker_id.contains(as_party),
+        KEPT_ENTRIES.c.origin.contains(as_party),
+        KEPT_ENTRIES.c.audience.contains(func.jsonb_build_array(as_party)),
+        KEPT_ENTRIES.c.present.contains(func.jsonb_build_array(as_party)),
+        KEPT_ENTRIES.c.derived_from.contains(func.jsonb_build_array(person)),
+    )
+
+
+async def people_freed(connection: AsyncConnection, client_id: str, people: set[int]) -> None:
+    """Deletes those of the agent's ``people`` that no row left in his record names, rows of decisions no turn is told
+    and lines no history took included."""
+    if not people:
+        return
+    named = exists().where(KEPT_ENTRIES.c.client_id == client_id, _named_by_a_row(PEOPLE.c.id))
+    await people_deleted(connection, and_(PEOPLE.c.client_id == client_id, PEOPLE.c.id.in_(people), ~named))
