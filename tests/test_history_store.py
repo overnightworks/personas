@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.member import PlaceRef, PlaceView, VoiceState
 from agents.member_party import PartyKind
-from sqlalchemy import column
+from sqlalchemy import column, text
 
 from personas import record_columns
 from personas.entries import (
@@ -661,8 +661,10 @@ async def test_a_line_keep_that_names_a_person_a_cut_frees_ends_with_the_person_
     ada = people_by_subject(database)[ADA.principal.sub]
     keep = [
         "SELECT client_id FROM agent_owner WHERE client_id = 'agent-mozart' FOR SHARE",
-        "INSERT INTO kept_entries (client_id, at, kind, app, own, entry, speaker_id) VALUES ('agent-mozart', now(),"
-        f" 'line', 'app', false, '{{}}', '{{\"people_id\": {ada}, \"kind\": \"person\"}}')",
+        text(
+            "INSERT INTO kept_entries (client_id, at, kind, app, own, entry, speaker_id) VALUES ('agent-mozart', now(),"
+            " 'line', 'app', false, '{}', CAST(:speaker AS jsonb))"
+        ).bindparams(speaker=json.dumps({"people_id": ada, "kind": "person"})),
     ]
 
     with uncommitted(database, keep) as commit:
