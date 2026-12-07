@@ -142,9 +142,9 @@ Ruled by the operator.
   whose block his history holds appends none. A leave keeps the block's rounds as they were.
 - TURNS-144: A skill its app marks as loaded on request gets no round in a block: its tools stay deferred until
   `load_tools` loads them, and `read_skill` reads it on request. A skill without the mark is appended as above.
-- TURNS-125: A name two apps offer goes to the first; `accept_invitation`, `speak`, `recall`, `read_skill`,
-  `load_tools`, `continue_speaking`, `stop_speaking` and `set_turn_state` are the runner's own and never taken from an
-  app.
+- TURNS-125: A name two apps offer goes to the first; `accept_invitation`, `decline_invitation`, `speak`, `recall`,
+  `read_skill`, `load_tools`, `continue_speaking`, `stop_speaking` and `set_turn_state` are the runner's own and never
+  taken from an app.
 - TURNS-126: `read_skill(skill)` is held in every turn and answers the text of a skill whose line the turn holds; it
   loads nothing. A read acts on nothing, so every listed app allows it.
 - TURNS-127: `load_tools(skill)` is held in every turn and loads the tools of a skill whose line the turn holds that its
