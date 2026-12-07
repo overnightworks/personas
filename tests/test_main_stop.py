@@ -23,7 +23,7 @@ from personas.config import CONFIG_ENVIRONMENT_VARIABLE, OwnershipTimings
 from personas.failures import STORE_UNREACHABLE_CODE
 from personas.main import STOP_CUT_EXIT_CODE, main
 from tests.support.configfiles import Files
-from tests.support.pods import SECOND_AGENT, serving_pods, until
+from tests.support.pods import SECOND_AGENT, serving_pods, until_process
 from tests.support.postgres import Forwarder
 
 if TYPE_CHECKING:
@@ -104,12 +104,12 @@ async def test_a_sigterm_while_the_lock_connection_unwinds_from_a_dark_database_
         files.use_database(through)
         async with serving_pods(files, through, _ownership_table(TIMINGS)) as pods:
             runner = pods.start("first")
-            await until(
+            await until_process(
                 lambda: bool(runner.lines("loop.started", AGENT) and runner.lines("loop.started", SECOND_AGENT)),
                 "the runner serves both agents",
             )
             forwarder.go_dark()
-            await until(
+            await until_process(
                 lambda: any(line.get("reason") == STORE_UNREACHABLE_CODE for _, line in runner.lines("store.failed")),
                 "a lock round was given up",
             )

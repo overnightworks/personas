@@ -23,6 +23,7 @@ from personas.database import MIGRATIONS_DIRECTORY, migrate
 from personas.entries import NO_TURNS_KEPT, KeptTurns
 from personas.secret import Secret
 from personas.stored import turns_from_stored
+from tests.support.waiting import until
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping
@@ -36,6 +37,8 @@ WRAPPER = "scripts/test_postgres.sh"
 DATABASE_NAME_BYTES = 8
 LOOPBACK = "127.0.0.1"
 FORWARD_CHUNK_BYTES = 65536
+STATEMENT_WAIT_LIMIT_SECONDS = 10
+"""A statement reaches its lock within moments; a longer wait means the lock is missing."""
 STAMP_COLUMNS = ("speaker_id", "audience", "present", "origin")
 """The four columns of a kept row that name its parties."""
 LINES_FIRST_READ_AT = datetime(2026, 11, 2, 10, 0, 0, 500000, tzinfo=UTC)
@@ -321,11 +324,17 @@ def uncommitted_behind_a_lock(
 
 
 async def until_a_statement_waits(target: DatabaseTarget, count: int = 1) -> None:
-    """Returns once ``count`` statements of this database wait for a lock; one engine asks on every pass."""
+    """Returns once ``count`` statements of this database wait for a lock; one engine asks on every pass, and the
+    wait fails within ``STATEMENT_WAIT_LIMIT_SECONDS``."""
     engine = engine_of(target.dbname)
+
+    async def enough_wait() -> bool:
+        return await asyncio.to_thread(_waiting_statements_through, engine, target.dbname) >= count
+
     try:
-        while await asyncio.to_thread(_waiting_statements_through, engine, target.dbname) < count:
-            continue
+        await until(
+            enough_wait, f"{count} statement(s) of {target.dbname} wait for a lock", STATEMENT_WAIT_LIMIT_SECONDS
+        )
     finally:
         engine.dispose()
 
