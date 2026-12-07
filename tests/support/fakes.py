@@ -69,6 +69,53 @@ class FakeClock:
         self.time += seconds
         await asyncio.sleep(0)
 
+    def timeout(self, seconds: float) -> asyncio.Timeout:
+        return asyncio.timeout(seconds)
+
+
+class _HeldBound(asyncio.Timeout):
+    """A bound that ends its block only when told to, whatever time has passed."""
+
+    def __init__(self, seconds: float) -> None:
+        super().__init__(None)
+        self.seconds = seconds
+        self.running = False
+
+    def reschedule(self, when: float | None) -> None:
+        """Stays where it is: the loop's time does not move it."""
+
+    async def __aenter__(self) -> _HeldBound:
+        await super().__aenter__()
+        self.running = True
+        return self
+
+    async def __aexit__(self, *exc_info) -> bool | None:
+        self.running = False
+        return await super().__aexit__(*exc_info)
+
+    def pass_its_time(self) -> None:
+        super().reschedule(asyncio.get_running_loop().time())
+
+
+class HeldCallTimes:
+    """The bounds the clock gives to an app's requests, which pass only when a test says a call time is up, so what
+    the loop does with a request that did not answer in time does not depend on how long the machine takes."""
+
+    def __init__(self, clock: FakeClock) -> None:
+        self._bounds: list[_HeldBound] = []
+        clock.timeout = self._timeout
+
+    def _timeout(self, seconds: float) -> _HeldBound:
+        bound = _HeldBound(seconds)
+        self._bounds.append(bound)
+        return bound
+
+    def pass_the_call_time(self, seconds: float) -> None:
+        """Ends every request now running under a call time of this many seconds."""
+        for each in self._bounds:
+            if each.running and each.seconds == seconds:
+                each.pass_its_time()
+
 
 class SweepClock(FakeClock):
     """A fake clock whose sleep of one length waits for ``open_gate``; every other sleep returns at once."""

@@ -22,7 +22,7 @@ from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import CANCELLED_TURN
+from tests.support.fakes import CANCELLED_TURN, HeldCallTimes
 from tests.support.gateway import Gateway, says_after_a_hold
 from tests.support.history import (
     OTHER_CALL_ID,
@@ -42,17 +42,17 @@ from tests.support.history import (
     view_turns,
     written_turns,
 )
-from tests.support.hopin import CALL, LISTEN, PLAY_TOOL, READ, SAY_TOOL
+from tests.support.hopin import CALL, LIMIT_SECONDS, LISTEN, PLAY_TOOL, READ, SAY_TOOL
 from tests.support.hopin_places import ISSUER
 from tests.support.pictures import a_picture, a_real_picture, base64_of
 from tests.support.realm import AGENT_NAME
 from tests.support.songmaker import CALLS, CREATE_SONG, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
+from tests.support.waiting import until_set
 from tests.support.wire import (
     answers_invalid_params,
     cuts,
-    hangs,
     hangs_once_entered,
     refuses_the_token,
     refuses_with_a_server_error,
@@ -61,6 +61,8 @@ from tests.support.wire import (
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 AGAIN = f"{ADDRESSED} Again."
+TOOLS_ONLY_CALL_SECONDS = 0.3
+"""Names the requests of the tools-only app among the held call times; no time passes by itself."""
 SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME = "agent-bach", "agent-subject-2", "Bach"
 
 
@@ -272,19 +274,23 @@ async def test_calls_past_a_tools_only_apps_own_bound_enter_no_act(runner, songm
 
 
 @pytest.mark.parametrize(
-    ("handler", "code", "call_seconds"),
-    [(refuses_with_a_server_error, status_code(500), None), (hangs, NETWORK_FAILURE_CODE, 0.3)],
+    ("hangs_past_the_call_time", "code"),
+    [(False, status_code(500)), (True, NETWORK_FAILURE_CODE)],
     ids=["an error of the app", "a hang past the call time"],
 )
 async def test_a_tools_only_call_that_fails_is_told_as_not_answered_with_the_failures_code_never_cancelled(
-    runner, songmaker, handler, code, call_seconds
+    runner, songmaker, hangs_past_the_call_time, code
 ):
-    songmaker.script(CALL, handler)
-    if call_seconds is not None:
-        runner.bound_tools_only_calls_to(call_seconds)
+    entered = asyncio.Event()
+    songmaker.script(CALL, hangs_once_entered(entered) if hangs_past_the_call_time else refuses_with_a_server_error)
+    runner.bound_tools_only_calls_to(TOOLS_ONLY_CALL_SECONDS)
+    call_times = HeldCallTimes(runner.clock)
     runner.gateway = Gateway(song_round(1), say_round(ANSWER), completion("done"), completion("again"))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
+    if hangs_past_the_call_time:
+        await until_set(entered, "the call to hang at its app", LIMIT_SECONDS)
+        call_times.pass_the_call_time(TOOLS_ONLY_CALL_SECONDS)
 
     second = await second_written_turn(runner)
 

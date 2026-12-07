@@ -192,7 +192,7 @@ class TurnStates:
         if statement.place in self._unserved:
             return True
         try:
-            async with within_call_time(self._app.call_seconds):
+            async with within_call_time(self._clock.timeout, self._app.call_seconds):
                 await self._renew_token()
                 refusal = await session.set_turn_state(statement)
         except asyncio.CancelledError as cancelled:

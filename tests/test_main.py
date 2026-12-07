@@ -412,6 +412,9 @@ class SweepEndedBySigterm:
             await self._terminated()
         await self.time.sleep(seconds)
 
+    def timeout(self, seconds: float):
+        return self.time.timeout(seconds)
+
     @staticmethod
     async def _terminated() -> None:
         os.kill(os.getpid(), signal.SIGTERM)
