@@ -99,7 +99,7 @@ def test_migrating_an_empty_database_creates_the_schema_and_migrating_again_chan
 
 @pytest.mark.postgres
 @pytest.mark.usefixtures("restored_logging")
-def test_migrating_a_database_at_the_first_revision_keeps_its_lines_and_reads_them_back_as_not_cut(
+def test_migrating_a_database_at_the_first_revision_carries_its_lines_into_the_record_as_not_cut(
     files, unmigrated_database, monkeypatch
 ):
     target = unmigrated_database
@@ -109,12 +109,12 @@ def test_migrating_a_database_at_the_first_revision_keeps_its_lines_and_reads_th
 
     migrate(files, monkeypatch)
 
-    assert legacy_lines(target, "client_id", "spoken", "cut") == [("a", True, False)]
+    assert kept_lines(target, "client_id", "spoken", "cut") == [("a", True, False)]
 
 
 @pytest.mark.postgres
 @pytest.mark.usefixtures("restored_logging")
-def test_migrating_a_database_at_the_second_revision_keeps_its_lines_and_reads_them_back_as_no_act(
+def test_migrating_a_database_at_the_second_revision_carries_its_lines_into_the_record_as_no_act(
     files, unmigrated_database, monkeypatch
 ):
     target = unmigrated_database
@@ -124,7 +124,7 @@ def test_migrating_a_database_at_the_second_revision_keeps_its_lines_and_reads_t
 
     migrate(files, monkeypatch)
 
-    assert legacy_lines(target, "client_id", "cut", "act") == [("a", True, False)]
+    assert kept_lines(target, "client_id", "cut", "act") == [("a", True, False)]
     with pytest.raises(IntegrityError):
         run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',2,now(),'f','g','h',false,true,true,NULL)")
     with pytest.raises(IntegrityError):
@@ -152,7 +152,6 @@ def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp
 
     migrate(files, monkeypatch)
 
-    assert legacy_lines(target, "client_id", *STAMP_COLUMNS) == [("a", None, None, None, None)]
     assert kept_record(target, "ordinal", *STAMP_COLUMNS) == [
         (1, None, None, None, None),
         (None, None, None, None, None),
@@ -185,15 +184,16 @@ LINE_COLUMNS: Final = (
 
 
 @pytest.mark.postgres
+@pytest.mark.parametrize("revision", ["0007", "0011"], ids=["before the copy", "after the copy"])
 @pytest.mark.usefixtures("restored_logging")
-def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_record_lacks_and_none_it_holds(
-    files, unmigrated_database, monkeypatch
+def test_migrating_a_database_with_lines_copies_each_line_the_record_lacks_and_none_it_holds_and_empties_the_table(
+    files, unmigrated_database, monkeypatch, revision
 ):
-    """A line said in a pause or past a restart stays findable: each copy is the line the table held, in its place
-    and with its four stamps."""
+    """A line said in a pause or past a restart, or written by a release before the copy after it ran, stays
+    findable: each copy is the line the table held, in its place and with its four stamps, and the table is empty."""
     target = unmigrated_database
     files.use_database(target)
-    migrated_to(target, "0007")
+    migrated_to(target, revision)
     for seq, speaker, text, own, spoken, cut, act, stamp in LINES_THE_RECORD_LACKS:
         a_line_of_the_lines_table(
             target, seq=seq, speaker=speaker, text=text, own=own, spoken=spoken, cut=cut, act=act, **stamp
@@ -206,10 +206,12 @@ def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_recor
         {"entry": json.dumps({"seq": HELD_SEQ})},
     )
 
+    held_by_the_table = legacy_lines(target, *LINE_COLUMNS)
+
     migrate(files, monkeypatch)
 
     copies = [row[:-1] for row in kept_lines(target, *LINE_COLUMNS, "ordinal") if row[-1] is None]
-    assert copies == [row for row in legacy_lines(target, *LINE_COLUMNS) if row[5] != HELD_SEQ]
+    assert copies == [row for row in held_by_the_table if row[5] != HELD_SEQ]
     copied = sorted(
         (row for row in kept_record(target, "ordinal", "entry", "own", "speaker") if row[0] is None),
         key=lambda row: row[1]["seq"],
@@ -222,7 +224,7 @@ def test_migrating_a_database_at_the_seventh_revision_copies_each_line_the_recor
         KeptLine(VISIT, seq, LINES_FIRST_READ_AT, speaker, "message", text, own, spoken, cut, act)
         for seq, speaker, text, own, spoken, cut, act, _ in LINES_THE_RECORD_LACKS
     ]
-    assert len(legacy_lines(target, "seq")) == len(LINES_THE_RECORD_LACKS) + 1
+    assert legacy_lines(target, "seq") == []
 
 
 @pytest.mark.postgres

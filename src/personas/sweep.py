@@ -1,5 +1,5 @@
 """The sweep: the task that removes what the agents kept longer than the keep period, beside the loops: the entries and
-answered turns of their histories, the record's entries and the rows of the lines table."""
+answered turns of their histories and the record's entries."""
 
 from __future__ import annotations
 
@@ -21,10 +21,8 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Swept:
-    """What one sweep removed: rows of the lines table, entries of the record, and the entries and answered turns of
-    his history."""
+    """What one sweep removed: entries of the record, and the entries and answered turns of his history."""
 
-    lines: int
     entries: int
     history: int
     turns: int
@@ -35,8 +33,8 @@ class SweptStore(Protocol):
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
         """Deletes the prefix of each agent's history that was first read before the time, the answered turns it ended,
-        every row of the lines table first read before the time and every entry of the record that entered before it and
-        that no history holds, and returns how many; ``StoreUnavailableError`` when it cannot now."""
+        and every entry of the record that entered before it and that no history holds, and returns how many;
+        ``StoreUnavailableError`` when it cannot now."""
         ...
 
 
@@ -51,13 +49,12 @@ async def sweep_memory(store: SweptStore, memory: MemoryTarget, clock: Clock, re
             outage.failed(unavailable.code)
         else:
             outage.answered()
-            if removed.lines or removed.entries or removed.history or removed.turns:
+            if removed.entries or removed.history or removed.turns:
                 report(
                     StateChange(
                         Event.SWEPT,
                         None,
                         None,
-                        lines=removed.lines,
                         entries=removed.entries,
                         history=removed.history,
                         turns=removed.turns,

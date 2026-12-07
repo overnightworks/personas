@@ -37,10 +37,8 @@ from tests.support.gateway import Gateway, says
 from tests.support.history import APP, LATER, TABLE, a_sentence, a_skill_read
 from tests.support.logs import formatted, lines_of
 from tests.support.postgres import (
-    a_line_of_the_lines_table,
     kept_lines,
     kept_record,
-    legacy_lines,
     run_sql,
     table_locked,
     until_a_statement_waits,
@@ -63,7 +61,7 @@ BOUND_SECONDS = 0.5
 OLD_DAYS = 40
 YOUNG_DAYS = 1
 LATER_DAYS = 31
-RENAME_FIRST_READ_AT = "ALTER TABLE lines RENAME COLUMN first_read_at TO renamed"
+RENAME_ENTRY_TIME = "ALTER TABLE kept_entries RENAME COLUMN at TO renamed"
 
 
 class UnreachableUntilMended(PostgresLineStore):
@@ -87,10 +85,6 @@ def read_of(text: str, *, days_ago: float, now, client_id: str = "agent-mozart",
     )
 
 
-def an_older_release_kept(database: DatabaseTarget, text: str, *, days_ago: float, now) -> None:
-    a_line_of_the_lines_table(database, client_id=AGENT, text=text, first_read_at=now - timedelta(days=days_ago))
-
-
 def sweeping(runner, store: PostgresLineStore, **memory) -> SweepClock:
     """The runner remembers in ``store`` and sweeps every ``SWEEP_MINUTES`` on a clock that waits for its gate."""
     runner.clock = SweepClock(SWEEP_SECONDS)
@@ -111,20 +105,6 @@ async def test_the_first_sweep_removes_the_line_first_read_longer_ago_than_the_k
 
     assert kept_lines(database, "text") == [("Younger",)]
     assert runner.reports.entries_removed() == [1]
-
-
-async def test_the_first_sweep_still_empties_the_lines_table_an_older_release_wrote_past_the_keep_period(
-    runner, store, database
-):
-    """CONFIG-34."""
-    now = runner.clock.wall()
-    an_older_release_kept(database, "Older", days_ago=OLD_DAYS, now=now)
-    clock = sweeping(runner, store)
-    runner.start()
-    await clock.until_waiting(1)
-
-    assert legacy_lines(database, "text") == []
-    assert runner.reports.lines_removed() == [1]
 
 
 async def test_a_line_that_ages_past_the_period_while_the_runner_runs_is_removed_at_the_next_sweep_and_not_before(
@@ -190,7 +170,7 @@ async def test_a_database_error_at_a_sweep_that_is_no_outage_ends_the_runner_wit
     runner, store, database
 ):
     sweeping(runner, store)
-    run_sql(database, RENAME_FIRST_READ_AT)
+    run_sql(database, RENAME_ENTRY_TIME)
     runner.start()
 
     ended = await ended_by(runner.task)
@@ -205,7 +185,7 @@ async def test_a_sweep_slower_than_the_write_bound_is_cut_as_a_timeout_logged_an
     await store.keep(read_of("Older", days_ago=OLD_DAYS, now=runner.clock.wall()))
     clock = sweeping(runner, store)
     try:
-        with table_locked(database, "lines"):
+        with table_locked(database, "kept_entries"):
             runner.start()
             await clock.until_waiting(1)
     finally:
@@ -278,7 +258,6 @@ async def test_the_sweep_removes_a_record_row_older_than_the_keep_period_his_his
     await clock.until_waiting(1)
 
     assert [ordinal for ordinal, *_ in kept_record(database, "ordinal")] == [2]
-    assert runner.reports.lines_removed() == [0]
     assert runner.reports.entries_removed() == [2]
 
 
@@ -313,16 +292,15 @@ async def test_the_sweep_removes_an_old_record_row_that_has_no_ordinal_and_keeps
     assert runner.reports.entries_removed() == [1]
 
 
-async def test_a_sweep_that_removes_lines_and_entries_counts_each(runner, store, histories, database):
+async def test_a_sweep_counts_the_entries_of_a_window_and_of_his_history_together(runner, store, histories, database):
     now = runner.clock.wall()
     await store.keep(read_of("Older", days_ago=OLD_DAYS, now=now))
     await recorded_days_ago(histories, now, OLD_DAYS, left_out=1)
-    an_older_release_kept(database, "Older still", days_ago=OLD_DAYS, now=now)
     clock = sweeping(runner, store)
     runner.start()
     await clock.until_waiting(1)
 
-    assert (runner.reports.lines_removed(), runner.reports.entries_removed()) == ([1], [2])
+    assert runner.reports.entries_removed() == [2]
     assert kept_lines(database, "text") == []
 
 
@@ -346,11 +324,10 @@ async def test_the_sweep_cuts_his_history_before_the_first_entry_inside_the_peri
     )
     assert ordinals_of_the_record(database) == [2, 3]
     assert (
-        runner.reports.lines_removed(),
         runner.reports.entries_removed(),
         runner.reports.history_removed(),
         runner.reports.turns_removed(),
-    ) == ([0], [2], [2], [2])
+    ) == ([2], [2], [2])
 
 
 async def test_a_pod_that_loads_a_history_swept_inside_an_answered_message_tells_what_the_uninterrupted_pod_tells(

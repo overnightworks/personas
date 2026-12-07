@@ -36,7 +36,6 @@ from personas.tables import (
     ANSWERED_TURNS,
     HISTORY_ENTRIES,
     KEPT_ENTRIES,
-    LINES,
     PEOPLE,
     READ_MARKS,
     without_nul,
@@ -57,7 +56,7 @@ LINES_PER_KEEP: Final = 250
 not met, keeps in transactions that each stay far below the default ``write_seconds``."""
 
 
-_ERASED_TABLES: Final = (LINES, HISTORY_ENTRIES, KEPT_ENTRIES, ANSWERED_TURNS)
+_ERASED_TABLES: Final = (HISTORY_ENTRIES, KEPT_ENTRIES, ANSWERED_TURNS)
 """The tables an erase empties, in the order ``MemoryErased`` counts them."""
 
 
@@ -74,7 +73,6 @@ class KeptVisit:
 
 @dataclass(frozen=True)
 class MemoryErased:
-    lines: int
     entries: int
     kept_entries: int
     answered_turns: int
@@ -222,26 +220,22 @@ class PostgresLineStore(PostgresStore):
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
         """Deletes, in one transaction, the prefix of each agent's history that was first read before the time with the
-        answered turns it ended, every row of the lines table first read before the time, which only a release before
-        the fold still writes, and every entry of the record that entered before it and whose client and ordinal his
+        answered turns it ended, and every entry of the record that entered before it and whose client and ordinal his
         history holds no entry for, and returns how many of each."""
         held_by_history = exists().where(
             HISTORY_ENTRIES.c.client_id == KEPT_ENTRIES.c.client_id,
             HISTORY_ENTRIES.c.ordinal == KEPT_ENTRIES.c.ordinal,
         )
-        lines = delete(LINES).where(LINES.c.first_read_at < first_read_before)
         entries = delete(KEPT_ENTRIES).where(KEPT_ENTRIES.c.at < first_read_before, ~held_by_history)
         async with self._bounded_transaction() as connection:
             # The history goes first, so that the record's entries it held are no longer held when they are deleted.
             history, turns = await history_aged(connection, first_read_before)
-            return Swept(
-                (await connection.execute(lines)).rowcount, (await connection.execute(entries)).rowcount, history, turns
-            )
+            return Swept((await connection.execute(entries)).rowcount, history, turns)
 
 
 class PostgresMemory(PostgresStore):
-    """Everything the agents keep in the database, as ``personas memory erase`` deletes it: their lines, history
-    entries, record and answered turns, all of them or none.
+    """Everything the agents keep in the database, as ``personas memory erase`` deletes it: their history entries,
+    record and answered turns, all of them or none.
 
     An erase renews the generation of each agent it erases in the same transaction, so his owner's next write is
     refused: the owner stops him and takes him over again from the erased history, instead of writing back what it
@@ -249,7 +243,7 @@ class PostgresMemory(PostgresStore):
     stands holds across the erase."""
 
     async def erase_agent(self, client_id: str) -> MemoryErased:
-        """Deletes the agent's lines, history and record, and the people they name, in one transaction, renewing his
+        """Deletes the agent's history and record, and the people they name, in one transaction, renewing his
         generation, and returns how much."""
         return await self._erase(
             AGENT_OWNER.c.client_id == client_id,
@@ -258,7 +252,7 @@ class PostgresMemory(PostgresStore):
         )
 
     async def erase_all(self) -> MemoryErased:
-        """Deletes every agent's lines, history, record and people in one transaction, renewing every generation, and
+        """Deletes every agent's history, record and people in one transaction, renewing every generation, and
         returns how much; the schema stays."""
         return await self._erase(true(), true(), [delete(table) for table in _ERASED_TABLES])
 
