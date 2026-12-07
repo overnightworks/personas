@@ -1,8 +1,0 @@
-claim_id = "ff6cb19f82f7473683980693607ff372"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "b1289b6204a88d854e0abd611c595da67f028326"
-branch = "claude/issue-611-own-acts-carry-their-circle"
-scope = ["AGENTS.md", "docs", "pyproject.toml", "src/personas", "tests"]
-opened_commit = "f9ef0ea8bd05d33813ca0c413c0621265cd4e01e"
-whole_reason = "One stamp owner reaches seven entry kinds across their builders, the record and the import contracts at once."
