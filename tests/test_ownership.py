@@ -426,23 +426,38 @@ async def test_an_agent_taken_over_is_served_with_the_history_kept_after_the_tak
     assert [owned.history for owned in pod.served_with] == [after]
 
 
-class UnreachableHistories(KeptHistories):
-    """Histories whose store cannot be reached at a takeover."""
+@dataclass
+class HistoriesRefusingATakeover(KeptHistories):
+    """Histories whose store refuses the takeover of one agent."""
+
+    refused: str = AGENT
+    refusal: Exception = field(default_factory=lambda: StoreUnavailableError("store_unreachable"))
 
     async def take_over(self, client_id: str) -> int:
-        raise StoreUnavailableError("store_unreachable")
+        if client_id == self.refused:
+            raise self.refusal
+        return await super().take_over(client_id)
 
 
-async def test_a_takeover_the_store_cannot_take_now_is_reported_and_the_agent_is_not_served(clock):
-    pod = Pod(clock, ScriptedLocks(clock, {AGENT}), histories=UnreachableHistories())
+@pytest.mark.parametrize(
+    ("refusal", "code"),
+    [
+        (StoreUnavailableError("store_unreachable"), "store_unreachable"),
+        (OrdinalReusedError(STORE_DEFECT_CODE), STORE_DEFECT_CODE),
+    ],
+    ids=["the store cannot be reached", "the record holds another entry at an ordinal"],
+)
+async def test_a_takeover_the_store_refuses_is_reported_and_that_agent_alone_is_not_served(clock, refusal, code):
+    histories = HistoriesRefusingATakeover(refusal=refusal)
+    pod = Pod(clock, ScriptedLocks(clock, {AGENT, OTHER_AGENT}), agents=(AGENT, OTHER_AGENT), histories=histories)
     task = pod.start()
-    await pod.until_spent()
+    await pod.until_spent(OTHER_AGENT)
     await pod.reports.until(Event.LOST, limit_seconds=LIMIT_SECONDS)
 
     await pod.stopped(task)
 
-    assert pod.events == []
-    assert pod.reports.reported()[:2] == [(Event.TAKEN, None), (Event.LOST, "store_unreachable")]
+    assert {agent for kind, agent in pod.events if kind == "started"} == {OTHER_AGENT}
+    assert (Event.LOST, code) in pod.reports.reported()
 
 
 async def test_a_lost_lock_connection_stops_every_agent_and_the_pod_takes_them_again_when_it_holds_them(clock):

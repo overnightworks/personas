@@ -6,6 +6,7 @@ import asyncio
 import csv
 import io
 import secrets
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -19,6 +20,7 @@ from personas.entries import (
     KeptHistory,
     KeptLine,
     Lines,
+    Stamp,
     TurnTold,
     ViewSeen,
     Visit,
@@ -31,8 +33,8 @@ from personas.memory import PostgresLineStore
 from tests.support.configfiles import configured_for
 from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_sentence, an_act
-from tests.support.postgres import kept_lines, run_sql
-from tests.support.standings import window_of
+from tests.support.postgres import kept_lines, kept_people, kept_record, run_sql
+from tests.support.standings import party, window_of
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
@@ -129,9 +131,9 @@ def a_history_delta(entries: tuple[KeptLine, ...], turns: tuple[TurnTold, ...] =
     return HistoryDelta(0, entries, 0, turns, left_out=0, kept_first=0, kept=entries)
 
 
-def histories_kept(target: DatabaseTarget, *histories: tuple[str, HistoryDelta]) -> None:
+def histories_kept(target: DatabaseTarget, *histories: tuple[str, HistoryDelta], keeping_record: bool = True) -> None:
     async def append_each() -> None:
-        store = PostgresHistoryStore(target, keeping_record=True)
+        store = PostgresHistoryStore(target, keeping_record=keeping_record)
         try:
             for client_id, delta in histories:
                 await store.write(client_id, await store.take_over(client_id), delta, NO_TURNS_KEPT)
@@ -324,6 +326,20 @@ def test_erasing_one_agent_removes_its_entries_keeps_the_others_and_prints_the_n
     assert output.out == "0 history entries, 4 kept entries and 0 answered turns erased\n"
     assert agents_kept(database) == [OTHER_AGENT, OTHER_AGENT]
     no_content_in(output.out + output.err + caplog.text, spoken, files)
+
+
+@pytest.mark.postgres
+def test_erasing_an_agent_whose_history_a_runner_without_a_memory_took_removes_its_rows_and_people_and_counts_them(
+    files, database, monkeypatch, capsys
+):
+    stamped = replace(Spoken().history(1, 0)[0], stamp=Stamp(party(secrets.token_hex(8)), None, None, None))
+    histories_kept(database, (AGENT, a_history_delta((stamped,))), keeping_record=False)
+    configured_for(files, database, monkeypatch)
+
+    main(arguments=list(ERASE_AGENT))
+
+    assert capsys.readouterr().out == "1 history entry, 1 kept entry and 0 answered turns erased\n"
+    assert (kept_record(database, "ordinal"), kept_people(database, "id")) == ([], [])
 
 
 @pytest.mark.postgres
