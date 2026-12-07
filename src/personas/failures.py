@@ -10,9 +10,7 @@ from typing import TYPE_CHECKING, Final, cast
 from agents.member_outcomes import CallFailure, StatusFailure, Unreachable, UnusableAnswer, status_code
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Generator, Iterator
-
-    from personas.clock import Clock
+    from collections.abc import AsyncGenerator, Callable, Generator, Iterator
 
 NETWORK_FAILURE_CODE: Final = "network"
 STORE_UNREACHABLE_CODE: Final = "store_unreachable"
@@ -52,9 +50,12 @@ class CallTime:
 
 
 @asynccontextmanager
-async def within_call_time(clock: Clock, call_seconds: float) -> AsyncGenerator[CallTime]:
-    """Runs its body under an app's call time, which the clock bounds; an expired bound raises ``CallTimedOut``."""
-    bound = clock.timeout(call_seconds)
+async def within_call_time(
+    bound_by: Callable[[float], asyncio.Timeout], call_seconds: float
+) -> AsyncGenerator[CallTime]:
+    """Runs its body under an app's call time, which ``bound_by`` (the clock's ``timeout``) sets; an expired bound
+    raises ``CallTimedOut``."""
+    bound = bound_by(call_seconds)
     try:
         async with bound:
             yield CallTime(call_seconds, bound)
