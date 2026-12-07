@@ -832,7 +832,9 @@ async def test_a_write_of_a_generation_a_takeover_renewed_is_refused_and_changes
     await histories.take_over(AGENT)
     held = kept_record(database, "ordinal", "history_json")
 
+    refused = recorded(1, said(2, "b"), left_out=1)
+
     with pytest.raises(StaleGenerationError):
-        await histories.write(AGENT, stale, recorded(1, said(2, "b"), left_out=1), NO_TURNS_KEPT)
+        await histories.write(AGENT, stale, refused, NO_TURNS_KEPT)
 
     assert kept_record(database, "ordinal", "history_json") == held
