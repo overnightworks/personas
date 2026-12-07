@@ -188,7 +188,7 @@ class SaidAloud:
     outcome: SpeechOutcome
     at: datetime
     generation: str | None = None
-    # Stored under a key a sentence kept as ``derived_from`` lacks: that set came from the rule that named agent
+    # A sentence's own set is stored under ``derived_persons``: a set stored under ``derived_from`` may name agent
     # accounts, so such a sentence loads as unknown.
     derived_from: Annotated[DerivedFrom, Field(alias="derived_persons")] = field(default=None, repr=False)
     stamp: Stamp = field(default=UNSTAMPED, repr=False)
