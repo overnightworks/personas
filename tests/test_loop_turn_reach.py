@@ -27,7 +27,7 @@ from tests.support.call import (
     restarted_in_the_call,
     say_in_the_call,
 )
-from tests.support.fakes import CANCELLED_TURN, HeldCallTimes
+from tests.support.fakes import CANCELLED_TURN, HangsPast, HeldCallTimes
 from tests.support.gateway import Gateway
 from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTEN, SAY_TOOL
 from tests.support.logs import formatted, lines_of
@@ -268,16 +268,16 @@ async def a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, code):
 @pytest.mark.parametrize(
     ("handler", "code"),
     [
-        (lambda _: refuses_with_a_server_error, status_code(500)),
-        (lambda _: cuts, NETWORK_FAILURE_CODE),
-        (lambda call_times: call_times.hangs_past(SHORT_CALL_SECONDS), NETWORK_FAILURE_CODE),
+        (refuses_with_a_server_error, status_code(500)),
+        (cuts, NETWORK_FAILURE_CODE),
+        (HangsPast(SHORT_CALL_SECONDS), NETWORK_FAILURE_CODE),
     ],
     ids=["a server error", "a cut connection", "a hang past the call time"],
 )
 async def test_a_tools_only_call_that_fails_shows_the_model_an_error_and_the_turn_goes_on_and_answers(
     runner, songmaker, handler, code
 ):
-    songmaker.script(CALL, handler(HeldCallTimes(runner.clock)))
+    songmaker.script(CALL, HeldCallTimes(runner.clock).served(handler))
     runner.bound_tools_only_calls_to(SHORT_CALL_SECONDS)
 
     await a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, code)

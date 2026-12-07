@@ -82,11 +82,12 @@ class _HeldBound(asyncio.Timeout):
         self.seconds = seconds
         self._running = False
         self._paused = False
+        self._passed = False
 
     @property
     def counting(self) -> bool:
         """Whether its block runs under its call time, which a body that bounds its own steps pauses."""
-        return self._running and not self._paused
+        return self._running and not self._paused and not self._passed
 
     def reschedule(self, when: float | None) -> None:
         """Stays where it is: the loop's time does not move it, and the call time of a paused body does not count."""
@@ -103,7 +104,15 @@ class _HeldBound(asyncio.Timeout):
         return await super().__aexit__(*exc_info)
 
     def pass_its_time(self) -> None:
+        self._passed = True
         super().reschedule(asyncio.get_running_loop().time())
+
+
+@dataclass(frozen=True)
+class HangsPast:
+    """A case of a request that never answers and whose call time of this many seconds is up."""
+
+    seconds: float
 
 
 class HeldCallTimes:
@@ -119,20 +128,32 @@ class HeldCallTimes:
         self._bounds.append(bound)
         return bound
 
+    def _counting_under(self, seconds: float) -> list[_HeldBound]:
+        return [each for each in self._bounds if each.counting and each.seconds == seconds]
+
     def pass_the_call_time(self, seconds: float) -> None:
         """Ends every request now running under a call time of this many seconds."""
-        for each in self._bounds:
-            if each.counting and each.seconds == seconds:
-                each.pass_its_time()
+        for each in self._counting_under(seconds):
+            each.pass_its_time()
+
+    def _pass_the_oldest_call_time(self, seconds: float) -> None:
+        """Ends the oldest request still running under a call time of this many seconds: the app cannot tell which
+        request is its own, and requests reach it in the order they were sent, so each hang ends one bound."""
+        for each in self._counting_under(seconds)[:1]:
+            each.pass_its_time()
 
     def hangs_past(self, seconds: float) -> Handler:
         """A request that never answers and whose call time of this many seconds is up once it is entered."""
 
         async def hang(reply: Reply) -> None:
-            self.pass_the_call_time(seconds)
+            self._pass_the_oldest_call_time(seconds)
             await asyncio.Event().wait()
 
         return hang
+
+    def served(self, case: Handler | HangsPast) -> Handler:
+        """The handler of a case that is either a ready handler or a hang past a call time."""
+        return self.hangs_past(case.seconds) if isinstance(case, HangsPast) else case
 
 
 class SweepClock(FakeClock):
