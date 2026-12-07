@@ -276,6 +276,7 @@ def with_no_grant_yet(mind: Mind) -> None:
     ],
 )
 def test_an_act_of_his_goes_out_in_the_visit_and_with_the_circle_of_the_places_latest_read(arranged, generation, stamp):
+    """TURNS-151, TURNS-152."""
     mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
     arranged(mind)
 

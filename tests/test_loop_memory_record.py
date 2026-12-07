@@ -217,7 +217,7 @@ def named_by_id(database, circle) -> list[dict[str, object]]:
 async def test_every_act_of_his_is_kept_with_him_as_speaker_and_origin_and_the_circle_the_place_served(
     recording_runner, postgres_histories, database, arrange, kinds
 ):
-    """TURNS-138."""
+    """TURNS-151."""
     circle = his_circle(Subjects())
     recording_runner.app.present[PLACE_ID] = circle
 
@@ -237,7 +237,7 @@ async def test_every_act_of_his_is_kept_with_him_as_speaker_and_origin_and_the_c
 async def test_every_act_of_his_in_a_window_that_serves_no_circle_is_kept_with_him_and_no_audience_or_present(
     recording_runner, postgres_histories, database, arrange, kinds
 ):
-    """TURNS-138."""
+    """TURNS-151, TURNS-152."""
     await arrange(recording_runner)
 
     for kind in kinds:
@@ -251,7 +251,7 @@ async def test_every_act_of_his_in_a_window_that_serves_no_circle_is_kept_with_h
 async def test_a_call_to_another_app_is_kept_with_him_and_the_circle_of_the_place_it_was_made_in(
     songmaker, recording_runner, postgres_histories, database
 ):
-    """TURNS-138."""
+    """TURNS-151."""
     skilled(recording_runner, songmaker)
     circle = his_circle(Subjects())
     recording_runner.app.present[PLACE_ID] = circle

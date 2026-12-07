@@ -242,7 +242,7 @@ async def test_a_skill_read_and_a_tool_load_are_kept_with_the_people_their_reque
 async def test_a_skill_read_and_a_tool_load_are_kept_in_the_history_with_him_and_the_circle_of_the_turns_place(
     songmaker, recording_runner, postgres_histories, database, call, kind
 ):
-    """TURNS-138."""
+    """TURNS-151."""
     skilled(recording_runner, songmaker)
     people = Subjects()
     him = party(SUBJECT, PartyKind.AGENT)

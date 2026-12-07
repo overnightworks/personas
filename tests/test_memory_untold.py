@@ -127,7 +127,7 @@ async def test_a_decision_is_listed_by_its_kind_beside_the_told_entries_and_is_n
 async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_their_stamp_and_their_own_kind(
     histories, database
 ):
-    """TURNS-133, TURNS-136, TURNS-138."""
+    """TURNS-133, TURNS-136, TURNS-151."""
     mine = await histories.take_over(AGENT)
     him, ada = party(secrets.token_hex(8), PartyKind.AGENT), party(secrets.token_hex(8))
     stamp = Stamp(him, (him, ada), (him, ada), him)

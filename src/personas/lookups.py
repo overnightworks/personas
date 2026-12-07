@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from personas.entries import LookupMade, LookupRefusal
@@ -31,17 +32,15 @@ if TYPE_CHECKING:
     from personas.remembering import Recollection, Remembering
 
 
+@dataclass(frozen=True)
 class Lookups:
     """Looks up for one agent in one app through the loop's ``Remembering`` and keeps each lookup in his mind."""
 
-    def __init__(
-        self, agent: AgentCredentials, app: AppTarget, mind: Mind, clock: Clock, remembering: Remembering
-    ) -> None:
-        self._agent = agent
-        self._app = app
-        self._mind = mind
-        self._clock = clock
-        self._remembering = remembering
+    agent: AgentCredentials
+    app: AppTarget
+    mind: Mind
+    clock: Clock
+    remembering: Remembering
 
     async def look(
         self,
@@ -57,7 +56,7 @@ class Lookups:
         never held back by what arrived, only by a hold he has not decided. Each lookup is kept with its text, the ids
         of the hits its result shows or why it gave none."""
         place = admitted.place
-        stamp = self._mind.own_act(self._app.at(place))[1]
+        stamp = self.mind.own_act(self.app.at(place))[1]
         lookup = memory.lookup
         if hold.deciding_first:
             return self._refused(place, stamp, LookupRefusal.DECIDING_FIRST, DECIDING_FIRST_TEXT, derived_from)
@@ -67,8 +66,8 @@ class Lookups:
         if text is None:
             return self._refused(place, stamp, LookupRefusal.TEXT, text_refused_text(lookup.result_bytes), derived_from)
         search = line_search(
-            self._agent.client_id,
-            self._app.mcp_url,
+            self.agent.client_id,
+            self.app.mcp_url,
             place,
             admitted.history,
             text,
@@ -77,7 +76,7 @@ class Lookups:
             swept_before(admitted.at, memory.keep_days),
         )
         with relaying():
-            found = await self._remembering.search(memory, search)
+            found = await self.remembering.search(memory, search)
         if found is None:
             return self._refused(
                 place, stamp, LookupRefusal.STORE_UNAVAILABLE, STORE_DID_NOT_ANSWER_TEXT, derived_from, text
@@ -96,8 +95,8 @@ class Lookups:
         hits: tuple[int, ...] = (),
         refusal: LookupRefusal | None = None,
     ) -> None:
-        self._mind.decided(
-            LookupMade(self._app.mcp_url, place, self._clock.wall(), text, hits, refusal, derived_from, stamp)
+        self.mind.decided(
+            LookupMade(self.app.mcp_url, place, self.clock.wall(), text, hits, refusal, derived_from, stamp)
         )
 
     def _refused(
