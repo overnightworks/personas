@@ -318,6 +318,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "aa34223713c34548aecd361d3b7bb97f-2",
+      "start_tip": "3d26909b54ea417c05e20dfb56ea54f0495ab994",
+      "follows": true
     }
   ]
 }
