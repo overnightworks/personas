@@ -12,6 +12,7 @@ from personas.entries import Stamp
 from personas.present import Arrived, held_told, looked_up, words_over_him
 from tests.support.history import LATER, a_view_seen, an_act, result_of_lookup, said
 from tests.support.standings import party
+from tests.support.told import read_entries
 
 
 def test_what_people_said_over_him_is_answered_as_parts_with_their_stamps():
@@ -48,7 +49,8 @@ def test_a_held_answer_holds_as_parts_exactly_the_arrivals_its_content_tells(siz
     answer = held_told(Arrived(views, older_dropped=False))
 
     assert answer.parts == tuple(view for view in views if view.view.revision in told_numbers)
-    assert [each["revision"] for each in json.loads(answer.content)["arrived"]["entries"]] == list(told_numbers)
+    told_numbers_read = read_entries(json.loads(answer.content)["arrived"]["entries"])
+    assert [each["revision"] for each in told_numbers_read] == list(told_numbers)
 
 
 def test_a_lookup_answer_holds_as_parts_the_hits_it_shows_and_not_all_that_were_found():

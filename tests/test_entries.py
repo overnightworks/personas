@@ -13,18 +13,18 @@ from agents.member_party import PartyKind
 
 from personas.entries import (
     UNSTAMPED,
+    ActDone,
     Answered,
     KeptLine,
     ReadMark,
     Room,
     Stamp,
+    Unanswered,
     ViewSeen,
     entry_room,
     lines_past,
     taken_lines,
     told_entry,
-    told_line,
-    told_outcome,
     view_taken,
 )
 from tests.support.history import (
@@ -41,6 +41,7 @@ from tests.support.history import (
     said,
 )
 from tests.support.standings import line, party, window_of
+from tests.support.told import read_entry
 
 
 def test_taken_lines_are_the_visits_lines_as_kept_with_the_time_of_the_read():
@@ -63,9 +64,8 @@ def test_a_line_that_is_an_act_is_kept_as_one_and_told_with_the_mark_while_any_o
     kept_act, kept_talk = taken_lines(MORNING, (acting, talking), LATER)
 
     assert kept_act.act is True
-    assert told_line(kept_act)["act"] is True
-    assert "act" not in told_line(kept_talk)
-    assert told_entry(kept_act)["act"] is True
+    assert read_entry(told_entry(kept_act))["act"] is True
+    assert "act" not in read_entry(told_entry(kept_talk))
 
 
 def test_a_history_its_lines_and_its_views_show_no_name_no_text_and_no_state_in_their_repr():
@@ -86,12 +86,16 @@ def test_a_history_its_lines_and_its_views_show_no_name_no_text_and_no_state_in_
             Answered("seen", is_error=False, image_shown=True),
             {"answered": True, "is_error": False, "text": "seen", "image": True},
         ),
+        (Answered("seen", is_error=True), {"answered": True, "is_error": True, "text": "seen"}),
+        (Unanswered("timeout"), {"answered": False, "code": "timeout"}),
     ],
-    ids=["no picture, no key", "a picture, told as image"],
+    ids=["no picture, no key", "a picture, told as image", "an error, told as is_error", "no answer, told as code"],
 )
-def test_an_answer_is_told_with_the_image_mark_only_when_a_picture_was_shown(answered, told):
+def test_an_answer_is_told_with_a_mark_only_where_it_holds(answered, told):
     """TURNS-13."""
-    assert told_outcome(answered) == told
+    act = ActDone(APP, "look", {}, answered, LATER)
+
+    assert read_entry(told_entry(act))["outcome"] == told
 
 
 def test_an_act_shows_no_arguments_and_no_answer_in_its_repr_nor_in_the_history_that_holds_it():
