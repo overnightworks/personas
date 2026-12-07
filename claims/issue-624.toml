@@ -1,8 +1,0 @@
-claim_id = "124e9a1fec914546b5c1c52feefe1a1a"
-agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
-role = "builder"
-base = "347f36afc4f9a9934e1581eba09001c6901baa5a"
-branch = "claude/issue-624-record-holds-his-whole-history"
-scope = ["docs", "src/personas", "tests"]
-opened_commit = "03424c44baf72531d8de9404f43ec9329cdad896"
-whole_reason = "One record shape reaches the migration, the store's write, takeover and cut, the sweep, ownership and their docs at once."
