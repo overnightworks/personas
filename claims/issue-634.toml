@@ -1,0 +1,8 @@
+claim_id = "1fdc8d413841432fa7fc68f56dce4838"
+agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
+role = "builder"
+base = "55a0613873011647d85b21d2a3be45ebcff99f6f"
+branch = "claude/issue-634-a-search-hit-carries-its-stamp-and-its-d"
+scope = ["src/personas/memory.py", "src/personas/people.py", "src/personas/record_search.py", "tests"]
+opened_commit = "cc95bf4f30c6c14f6736e6e10195f60a58bf6c9e"
+whole_reason = "The reader, the search that calls it and its Postgres tests change together; tests is a directory because the support fakes and the search's tests both move."
