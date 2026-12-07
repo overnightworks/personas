@@ -1,0 +1,8 @@
+claim_id = "abcef758c1ae48b4a3637e83a385f9cc"
+agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
+role = "builder"
+base = "637054b2466db47862e4f817a49bdc77fd73897e"
+branch = "claude/issue-623-held-call-times-end-only-the-hanging-req"
+scope = ["tests/support", "tests/test_loop_held.py", "tests/test_loop_lifecycle.py", "tests/test_loop_skill_block.py", "tests/test_loop_turn_reach.py"]
+opened_commit = "1bf63b8686a8eb084f37d968157b89948e951289"
+whole_reason = "One support helper, its callers and the last real-time bound of the loop tests change together."
