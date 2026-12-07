@@ -123,9 +123,9 @@ def turns_from_stored(stored: JsonObject) -> KeptTurns:
 class RecordRow:
     """One entry as the record keeps it: its ordinal in his history, none for a line no turn was told, its time and
     kind, the app, place and visit it was taken in, whether he said or did it, the display name of another's line, the
-    entry's JSON and the stamp or ``derived_from`` the entry carried, which the JSON leaves out so that the record names
-    people only through them. A decision no turn is told has no ordinal either, and ``untold_seq`` is its position
-    among the ones his mind took."""
+    entry's JSON and the stamp or ``derived_from`` the entry carried, which the JSON holds only as null, so that the
+    record names people only through them. A decision no turn is told has no ordinal either, and ``untold_seq`` is its
+    position among the ones his mind took."""
 
     ordinal: int | None
     at: datetime
