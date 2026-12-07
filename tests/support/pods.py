@@ -27,10 +27,10 @@ from tests.support.hopin import CALL, READ, FakeApp
 from tests.support.loopback import over_http, serving
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
 from tests.support.standings import AGENT_SUBJECT
-from tests.support.waiting import WAIT_LIMIT_SECONDS
+from tests.support.waiting import until
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterator
+    from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
     from typing import Any
 
     from agents.backend.fake_gateway import Reply
@@ -42,7 +42,13 @@ SECOND_AGENT = "agent-ada"
 SECOND_SUBJECT = "ada-subject"
 ENTRY_POINT_CALL = "from personas.main import command_line; command_line()"
 """What the console script `personas` runs; the test environment does not install the project's scripts."""
-PROCESS_LIMIT_SECONDS = WAIT_LIMIT_SECONDS
+PROCESS_LIMIT_SECONDS = 60
+"""A process imports the runner and talks to Postgres before it logs anything, which a loaded machine slows."""
+
+
+async def until_process(condition: Callable[[], bool | Awaitable[bool]], why: str) -> None:
+    """Waits for what a started process does, within the limit a process needs."""
+    await until(condition, why, PROCESS_LIMIT_SECONDS)
 
 
 class TracedApp(FakeApp):

@@ -10,13 +10,9 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
 POLL_SECONDS = 0.05
-WAIT_LIMIT_SECONDS = 60
-"""A process imports the runner and talks to Postgres before it logs anything, which a loaded machine slows."""
 
 
-async def until(
-    condition: Callable[[], bool | Awaitable[bool]], why: str, limit_seconds: float = WAIT_LIMIT_SECONDS
-) -> None:
+async def until(condition: Callable[[], bool | Awaitable[bool]], why: str, limit_seconds: float) -> None:
     """Returns once the condition holds; fails after the limit, naming what was waited for."""
     try:
         async with asyncio.timeout(limit_seconds):
