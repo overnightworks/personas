@@ -9,8 +9,8 @@ set -euo pipefail
 # A directory without a figure or a room is a failure, not an empty loop.
 shopt -s failglob
 
-VERSION='0.8.0'
-INTEGRITY='sha512-DwM8bSy/QiFjJgif7jCJ2XGHg/9Fuag72auwn780wmaXanKpWNeLC8ixLz6lxObw6KLu0aXThrEpg/Zx6zRqlQ=='
+VERSION='0.10.0'
+INTEGRITY='sha512-LMXd9551XbEbzalvOOYVp4ejOb8Jzj0gOIS18J0RAkcnF2LU9iO0aHCfuqK8BPZs83QmuAcR0QsStGP+7qyDqw=='
 TARBALL_URL="https://github.com/overnightworks/figure/releases/download/v${VERSION}/overnightworks-figure-${VERSION}.tgz"
 
 cd "$(git rev-parse --show-toplevel)"
