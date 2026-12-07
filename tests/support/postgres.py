@@ -137,7 +137,7 @@ def kept_lines(target: DatabaseTarget, *columns: Selected) -> list[tuple[object,
 
 
 def legacy_lines(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
-    """The rows of the lines table, which only an erase and the sweep still touch, in the order of agent and ``seq``."""
+    """The rows of the lines table, which a migration to the head empties, in the order of agent and ``seq``."""
     return _rows_of(target, _selected(columns, table("lines"), "client_id", "seq"))
 
 
