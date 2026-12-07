@@ -5,15 +5,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import secrets
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL, PlaceView
 from agents.tools import ToolEffect
 from agents.turn import FailureCode
-from mcp_types import ListToolsResult
 
 from personas.entries import LookupMade, LookupRefusal, ViewSeen
 from personas.failures import (
@@ -22,8 +23,8 @@ from personas.failures import (
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
     SchemaNotAtHeadError,
-    StoreDefect,
-    StoreUnavailable,
+    StoreDefectError,
+    StoreUnavailableError,
     leaves_of,
 )
 from personas.recall import (
@@ -35,6 +36,7 @@ from personas.recall import (
     STORE_DID_NOT_ANSWER_TEXT,
     text_refused_text,
 )
+from personas.remembering import Recollection
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import (
@@ -48,14 +50,15 @@ from tests.support.call import (
 )
 from tests.support.fakes import CANCELLED_TURN, failed_turn, memory_target
 from tests.support.gateway import Gateway, play, reads_and_loads_the_bounds_allow, say, says
-from tests.support.history import LATER, MORNING, TABLE, a_state, at_table, entry, said, url_of
-from tests.support.hopin import LIMIT_SECONDS, LIST_TOOLS, LISTEN, PLAY_TOOL, SAY_TOOL
+from tests.support.history import LATER, MORNING, TABLE, a_state, entry, said, serving, url_of
+from tests.support.hopin import LIST_TOOLS, LISTEN, PLAY_TOOL, SAY_TOOL
 from tests.support.logs import formatted, lines_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.store import ScriptedStore
 from tests.support.told import read_result
-from tests.support.voice import HOLD_ID, SAID, a_voice_call, deciding
+from tests.support.voice import HOLD_ID, SAID, a_voice_call, deciding, ended_by
+from tests.support.wire import lists_nothing
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -67,8 +70,8 @@ reaches it."""
 
 async def test_a_store_that_is_down_is_reported_once_and_costs_no_answer_and_the_lines_are_kept_when_it_is_back(runner):
     store = ScriptedStore()
-    store.failure = StoreUnavailable(STORE_UNREACHABLE_CODE)
-    runner.lines = store
+    store.failure = StoreUnavailableError(STORE_UNREACHABLE_CODE)
+    stored_in(runner, store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
@@ -90,8 +93,8 @@ async def test_a_store_that_is_down_is_reported_once_and_costs_no_answer_and_the
 
 async def test_the_window_of_a_view_place_is_handed_to_the_store_under_its_kind_and_id_with_the_act_marks(runner):
     store = ScriptedStore()
-    runner.lines = store
-    runner.app.stand(SUBJECT, at_table())
+    stored_in(runner, store)
+    runner.app.stand(SUBJECT, serving())
     runner.app.speak(TABLE.id, "visitor", "Ada", "took a card", act=True)
     runner.app.show_view(TABLE.id, 1, a_state(), awaits_you=False)
     runner.start()
@@ -105,8 +108,8 @@ async def test_the_window_of_a_view_place_is_handed_to_the_store_under_its_kind_
 async def test_a_write_that_ends_in_a_timeout_is_reported_by_its_code_and_the_turn_it_held_up_follows(runner):
     store = ScriptedStore()
     store.release = asyncio.Event()
-    store.failure = StoreUnavailable(STORE_TIMEOUT_CODE)
-    runner.lines = store
+    store.failure = StoreUnavailableError(STORE_TIMEOUT_CODE)
+    stored_in(runner, store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
@@ -125,7 +128,7 @@ async def test_a_write_held_past_the_listens_deadline_cancels_the_running_turn_w
     addressed_said, held_line_said = asyncio.Event(), asyncio.Event()
     runner.app.script(LISTEN, pulses_the_window_once(addressed_said), pulses_the_window_once(held_line_said))
     store = ScriptedStore()
-    runner.lines = store
+    stored_in(runner, store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     runner.gateway.hold_request(1)
     runner.app.stand(SUBJECT, active(PLACE_ID))
@@ -153,8 +156,9 @@ LATER_TOLD = "2026-11-10T18:00:00Z"
 
 def stored_in(runner, store: ScriptedStore, **memory_fields) -> None:
     """The runner keeps and looks up through the scripted store, as a configuration with a memory table does."""
-    runner.lines = store
-    runner.config = replace(runner.config, memory=replace(memory_target(), **memory_fields))
+    target = replace(memory_target(), **memory_fields)
+    runner.memory = Recollection.of(store, target)
+    runner.config = replace(runner.config, memory=target)
 
 
 def recalling(text: str = "", **more):
@@ -183,7 +187,7 @@ async def looking_at_a_table(runner, store: ScriptedStore, *replies, **memory_fi
     stored_in(runner, store, **memory_fields)
     runner.gateway = Gateway(*replies)
     await restarted_in_the_call(runner)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     waits(runner.app, 1)
     await runner.gateway.until_turns(1, why="view")
 
@@ -191,16 +195,6 @@ async def looking_at_a_table(runner, store: ScriptedStore, *replies, **memory_fi
 async def lookups_kept(runner, count: int) -> list[tuple[str | None, tuple[int, ...], LookupRefusal | None]]:
     """The lookups handed to the record once ``count`` were: each with its text, the ids of its hits and its refusal."""
     return [(each.text, each.hits, each.refusal) for each in await runner.histories.until_untold(LookupMade, count)]
-
-
-async def lists_nothing(reply) -> None:
-    await reply.result(ListToolsResult(tools=[]))
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
 
 
 async def test_a_written_turn_with_a_memory_is_handed_the_lookup_first_declared_read_only_before_the_apps_tools(runner):
@@ -274,6 +268,25 @@ async def test_a_lookup_asks_for_the_turns_own_room_whatever_arguments_the_model
     assert search.text == "some words"
     assert search.first_read_before == runner.clock.wall()
     assert search.first_ordinal == 0
+
+
+@pytest.mark.parametrize(
+    ("keep_days", "oldest_found"),
+    [(2.0, timedelta(days=2)), (math.inf, None)],
+    ids=["a finite keep period", "an infinite one"],
+)
+async def test_a_lookup_asks_for_no_row_older_than_the_keep_period_before_the_turns_admission(
+    runner, keep_days, oldest_found
+):
+    """TURNS-17."""
+    store = ScriptedStore()
+    await looking_in_the_call(
+        runner, store, tool_round(recalling("some words")), completion("done"), keep_days=keep_days
+    )
+    await runner.gateway.until_requested(2)
+
+    (search,) = store.searches
+    assert search.not_older_than == (None if oldest_found is None else runner.clock.wall() - oldest_found)
 
 
 async def test_a_lookup_gives_the_model_its_scope_and_the_lines_found_in_the_historys_form_newest_first(runner):
@@ -378,7 +391,7 @@ async def test_a_text_that_is_missing_no_string_or_too_long_is_an_error_result_a
 async def test_a_store_that_cannot_answer_gives_an_error_result_and_store_failed_once_and_his_answer_goes_out(runner):
     """TURNS-41, LOG-20."""
     store = ScriptedStore()
-    store.search_failure = StoreUnavailable(STORE_UNREACHABLE_CODE)
+    store.search_failure = StoreUnavailableError(STORE_UNREACHABLE_CODE)
     await looking_in_the_call(
         runner, store, tool_round(recalling(), recalling()), tool_round(say(ANSWER)), completion("done")
     )
@@ -392,7 +405,9 @@ async def test_a_store_that_cannot_answer_gives_an_error_result_and_store_failed
 
 
 @pytest.mark.parametrize(
-    "failure", [StoreDefect(STORE_DEFECT_CODE), SchemaNotAtHeadError("memory: behind")], ids=["a defect", "a schema"]
+    "failure",
+    [StoreDefectError(STORE_DEFECT_CODE), SchemaNotAtHeadError("memory: behind")],
+    ids=["a defect", "a schema"],
 )
 @pytest.mark.parametrize("place_leaves", [False, True], ids=["place stays", "place leaves meanwhile"])
 async def test_a_defect_or_a_schema_behind_its_head_met_in_a_lookup_ends_the_runner_with_it_and_no_answer_is_sent(
@@ -446,7 +461,7 @@ async def test_after_a_lookup_that_gave_him_a_line_a_call_to_another_apps_tool_g
     store.found = (said(1, "Said before"),)
     stored_in(runner, store)
     runner.gateway = Gateway(tool_round(recalling()), tool_round(play(played)), completion("done"))
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     await other.until_standing_read()
     await settled(other)
@@ -463,7 +478,7 @@ async def test_after_a_lookup_that_gave_him_a_line_a_call_to_another_apps_tool_g
     [
         ((said(1, "Said " + secrets.token_hex(6)),), None, []),
         ((), None, []),
-        ((), StoreUnavailable(STORE_UNREACHABLE_CODE), [(Event.STORE_FAILED, STORE_UNREACHABLE_CODE)]),
+        ((), StoreUnavailableError(STORE_UNREACHABLE_CODE), [(Event.STORE_FAILED, STORE_UNREACHABLE_CODE)]),
     ],
     ids=["found a line", "found nothing", "the read failed"],
 )
@@ -493,6 +508,7 @@ async def test_a_turn_counts_the_lookups_declaration_in_its_tools_bytes(runner, 
     runner.task.cancel()
     await asyncio.gather(runner.task, return_exceptions=True)
     runner.config = replace(runner.config, memory=None)
+    runner.memory = None
     runner.gateway = Gateway(completion("done"))
     await restarted_in_the_call(runner)
     await settled(runner.app)
@@ -557,7 +573,7 @@ async def test_a_lookup_past_lookup_calls_is_kept_as_spent_after_the_ones_that_w
 async def test_a_lookup_the_store_could_not_answer_is_kept_with_its_text_and_the_refusal(runner):
     """TURNS-137."""
     store = ScriptedStore()
-    store.search_failure = StoreUnavailable(STORE_UNREACHABLE_CODE)
+    store.search_failure = StoreUnavailableError(STORE_UNREACHABLE_CODE)
     await looking_in_the_call(runner, store, tool_round(recalling("lost")), completion("done"))
 
     assert await lookups_kept(runner, 1) == [("lost", (), LookupRefusal.STORE_UNAVAILABLE)]

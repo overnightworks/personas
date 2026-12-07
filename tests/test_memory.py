@@ -23,12 +23,26 @@ from personas.entries import (
     Visit,
     WindowRead,
 )
-from personas.failures import STORE_TIMEOUT_CODE, STORE_UNREACHABLE_CODE, StoreDefect, StoreUnavailable
-from personas.memory import PostgresLineStore, SchemaNotAtHeadError
+from personas.failures import (
+    STORE_TIMEOUT_CODE,
+    STORE_UNREACHABLE_CODE,
+    SchemaNotAtHeadError,
+    StoreDefectError,
+    StoreUnavailableError,
+)
+from personas.memory import PostgresLineStore
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from personas.sweep import Swept
-from tests.support.call import ADDRESSED, ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.call import (
+    ADDRESSED,
+    ANSWER,
+    PERSON,
+    PLACE_ID,
+    addresses_once_joined,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.fakes import WALL_START
 from tests.support.gateway import Gateway, says
 from tests.support.history import (
@@ -39,7 +53,7 @@ from tests.support.history import (
     history_of,
     url_of,
 )
-from tests.support.hopin import LIMIT_SECONDS, until_reached
+from tests.support.hopin import LIMIT_SECONDS
 from tests.support.logs import formatted
 from tests.support.memory_search import (
     AGENT,
@@ -64,6 +78,8 @@ from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited, line, paused, window_of
 from tests.support.told import read_result
+from tests.support.voice import ended_by
+from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -105,13 +121,15 @@ class ObservedStore(PostgresLineStore):
             self._finishing.set()
 
     async def until_finished(self, count: int) -> None:
-        await until_reached(self._finishing, lambda: self.finished >= count)
+        await until_changed(self._finishing, lambda: self.finished >= count, f"{count} keep(s) finished", LIMIT_SECONDS)
 
     async def until_finished_for(self, client_id: str) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while not self._finished_by_client_id[client_id]:
-                self._finishing.clear()
-                await self._finishing.wait()
+        await until_changed(
+            self._finishing,
+            lambda: bool(self._finished_by_client_id[client_id]),
+            f"a keep finished for client {client_id}",
+            LIMIT_SECONDS,
+        )
 
 
 @pytest.fixture
@@ -123,12 +141,6 @@ async def store(database: DatabaseTarget) -> AsyncIterator[ObservedStore]:
 
 def a_read(*lines: PlaceEntry) -> WindowRead:
     return WindowRead(AGENT, APP, PlaceRef(kind="call", id=PLACE_ID), window_of(*lines), WALL_START)
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
 
 
 async def test_a_window_read_again_and_after_a_restart_keeps_each_line_once_with_the_time_of_its_first_read(
@@ -151,7 +163,7 @@ async def test_a_window_read_again_and_after_a_restart_keeps_each_line_once_with
     await store.until_finished(3)
     await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 2)
 
-    assert kept_lines(database, "seq, text, first_read_at") == [
+    assert kept_lines(database, "seq", "text", "first_read_at") == [
         (1, "First line", first_read_at),
         (2, "Second line", second_read_at),
     ]
@@ -176,7 +188,7 @@ async def test_his_own_line_a_spoken_line_and_one_said_during_a_pause_are_kept_a
     await store.until_finished(3)
     await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 3)
 
-    assert kept_lines(database, "seq, speaker, text, own, spoken") == [
+    assert kept_lines(database, "seq", "speaker", "text", "own", "spoken") == [
         (1, "Ada", "Said aloud", False, True),
         (2, "Mozart", "My own words", True, False),
         (3, "Ada", "During the pause", False, False),
@@ -198,7 +210,7 @@ async def test_two_agents_in_one_place_keep_each_their_own_rows_under_their_own_
     await store.until_finished_for(SECOND_AGENT)
     await postgres_histories.until_written(lambda: len(kept_lines(database, "seq")) >= 2)
 
-    assert kept_lines(database, "client_id, app, seq, text") == [
+    assert kept_lines(database, "client_id", "app", "seq", "text") == [
         (SECOND_AGENT, runner.app_url, 1, "Hello both"),
         (runner.agent.client_id, runner.app_url, 1, "Hello both"),
     ]
@@ -214,7 +226,7 @@ async def test_a_line_with_u0000_is_kept_with_the_character_replaced_and_the_oth
 
     await store.keep(WindowRead(AGENT, APP, place, window, WALL_START))
 
-    assert kept_lines(database, "place_kind, place_id, generation, seq, kind, speaker, text") == [
+    assert kept_lines(database, "place_kind", "place_id", "generation", "seq", "kind", "speaker", "text") == [
         ("ca�ll", "room�", "visit�", 1, "mess�age", "Ad�a", "before�after"),
         ("ca�ll", "room�", "visit�", 2, "message", "Ada", "plain"),
     ]
@@ -230,7 +242,7 @@ async def test_a_write_waiting_on_a_lock_ends_within_its_bound_releases_its_stat
             started = time.monotonic()
             during_the_lock = a_read(line(2, "During the lock"))
             async with asyncio.timeout(LIMIT_SECONDS):
-                with pytest.raises(StoreUnavailable) as cut:
+                with pytest.raises(StoreUnavailableError) as cut:
                     await bounded.keep(during_the_lock)
             elapsed = time.monotonic() - started
             still_waiting = waiting_statements(database)
@@ -273,7 +285,7 @@ async def test_a_write_cancelled_while_its_connection_answers_nothing_ends_as_th
 async def test_a_line_whose_seq_is_beyond_64_bits_is_kept_with_the_other_lines_of_its_window(store, database):
     await store.keep(a_read(line(1, "Ordinary"), line(BEYOND_64_BITS, "Far along")))
 
-    assert kept_lines(database, "seq, text") == [(1, "Ordinary"), (BEYOND_64_BITS, "Far along")]
+    assert kept_lines(database, "seq", "text") == [(1, "Ordinary"), (BEYOND_64_BITS, "Far along")]
 
 
 def test_a_fraction_for_seq_is_refused_by_the_database(database):
@@ -295,7 +307,7 @@ async def test_a_store_that_cannot_be_reached_is_unavailable_by_its_code(databas
 
     nowhere_to_go = a_read(line(1, "Nowhere to go"))
 
-    with pytest.raises(StoreUnavailable) as unreachable:
+    with pytest.raises(StoreUnavailableError) as unreachable:
         await store.keep(nowhere_to_go)
     await store.close()
 
@@ -347,7 +359,7 @@ async def test_a_database_error_that_is_no_outage_raises_a_code_that_holds_no_li
 
     secret_read = a_read(PlaceEntry(seq=2, kind="message", name=secret_speaker, text=secret_line, own=False))
 
-    with pytest.raises(StoreDefect) as defect:
+    with pytest.raises(StoreDefectError) as defect:
         await store.keep(secret_read)
 
     shown = "".join(traceback.format_exception(defect.value))
@@ -357,22 +369,23 @@ async def test_a_database_error_that_is_no_outage_raises_a_code_that_holds_no_li
 
 
 async def test_a_runner_whose_store_cannot_be_reached_starts_and_reports_the_failure_once(runner, database):
-    runner.lines = ObservedStore(replace(database, port=CLOSED_PORT))
+    store = ObservedStore(replace(database, port=CLOSED_PORT))
+    runner.remember_in(store)
     await restarted_in_the_call(runner)
     say_in_the_call(runner, "First line")
-    await runner.lines.until_finished(1)
+    await store.until_finished(1)
     say_in_the_call(runner, "Second line")
-    await runner.lines.until_finished(2)
+    await store.until_finished(2)
 
     assert runner.reports.reported() == [(Event.STARTED, None), (Event.STORE_FAILED, STORE_UNREACHABLE_CODE)]
-    await runner.lines.close()
+    await store.close()
 
 
 async def test_a_runner_with_a_schema_behind_its_head_ends_loud_with_nothing_but_the_field_in_its_error(
     runner, unmigrated_database
 ):
     store = ObservedStore(unmigrated_database)
-    runner.lines = store
+    runner.remember_in(store)
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
 
@@ -387,7 +400,7 @@ async def test_a_runner_met_by_a_database_error_that_is_no_outage_ends_with_a_co
     runner, database, caplog
 ):
     store = ObservedStore(database)
-    runner.lines = store
+    runner.remember_in(store)
     await store.keep(a_read(line(1, "Kept before")))
     run_sql(database, REFUSE_EVERY_NEW_ROW)
     say_in_the_call(runner, "A line to be lost")
@@ -406,11 +419,6 @@ async def test_back_four_hours_after_a_visit_his_first_turn_is_told_its_history_
 ):
     welcome_back = f"{ADDRESSED} Back again?"
 
-    def addressed_once_joined(change):
-        if change.event is Event.JOINED:
-            runner.app.stand(SUBJECT, active(PLACE_ID))
-            say_in_the_call(runner, welcome_back)
-
     runner.remember_in(store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER, "Yes."))
     await restarted_in_the_call(runner)
@@ -419,7 +427,7 @@ async def test_back_four_hours_after_a_visit_his_first_turn_is_told_its_history_
     await store.until_finished(2)
     runner.app.stand(SUBJECT)
     runner.clock.time += 4 * 3600
-    runner.on_report = addressed_once_joined
+    runner.on_report = addresses_once_joined(runner, welcome_back)
     runner.app.stand(SUBJECT, invited(PLACE_ID, "inv-3"))
     await runner.app.said_count(2)
 
@@ -489,7 +497,7 @@ async def test_every_line_first_read_before_the_time_is_erased_of_every_agent_wh
 
     erased = await store.erase_before(cutoff)
 
-    assert erased == Swept(lines=0, entries=2)
+    assert erased == Swept(entries=2, history=0, turns=0)
     assert kept_lines(database, "text") == [("Younger",), ("Exactly at the time",)]
 
 
@@ -617,7 +625,7 @@ async def test_a_search_met_by_a_database_error_that_is_no_outage_raises_a_defec
     secret_words = "words-" + secrets.token_hex(8)
     search = a_search(secret_words)
 
-    with pytest.raises(StoreDefect) as defect:
+    with pytest.raises(StoreDefectError) as defect:
         await entries_found(store, search)
 
     shown = "".join(traceback.format_exception(defect.value))
@@ -657,7 +665,7 @@ async def test_a_search_met_by_a_defect_while_its_task_is_being_cancelled_raises
     finally:
         await store.close()
 
-    assert isinstance(ended, StoreDefect)
+    assert isinstance(ended, StoreDefectError)
 
 
 async def test_a_search_waiting_on_a_lock_ends_within_the_write_bound_as_a_timeout(store, database):
@@ -668,7 +676,7 @@ async def test_a_search_waiting_on_a_lock_ends_within_the_write_bound_as_a_timeo
         with table_locked(database, "kept_entries"):
             started = time.monotonic()
             async with asyncio.timeout(LIMIT_SECONDS):
-                with pytest.raises(StoreUnavailable) as cut:
+                with pytest.raises(StoreUnavailableError) as cut:
                     await bounded.search(searching_during_the_lock)
             elapsed = time.monotonic() - started
             still_waiting = waiting_statements(database)

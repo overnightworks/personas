@@ -237,16 +237,16 @@ class AppVoice(AppPlaces):
             self.waiting_speaks.append(turn)
             if not await turn:
                 return ToolOutcome(SpeakRefused(refused=SpeakRefusal.STOPPED).model_dump_json(), is_error=True)
-        self.spoken.append((request.principal.sub, taken.place.id, taken.text))
+        self.spoken.append((request.caller.principal.sub, taken.place.id, taken.text))
         self.spoken_added.set()
         if self.written_speaks:
             self.written_speaks -= 1
-            self.speak(taken.place.id, request.principal.sub, ACCEPTED_NAME, taken.text)
+            self.speak(taken.place.id, request.caller.principal.sub, ACCEPTED_NAME, taken.text)
             return ToolOutcome(Written(written=True).model_dump_json(), is_error=False)
         if self.sentence_ends_held:
-            self.playing.append((taken.place.id, request.principal.sub, taken.text))
+            self.playing.append((taken.place.id, request.caller.principal.sub, taken.text))
         else:
-            self.speak(taken.place.id, request.principal.sub, ACCEPTED_NAME, taken.text, spoken=True)
+            self.speak(taken.place.id, request.caller.principal.sub, ACCEPTED_NAME, taken.text, spoken=True)
         return ToolOutcome(Spoken(spoken=True).model_dump_json(), is_error=False)
 
     def _refusal_before_playing(self, taken: SpeakArguments) -> SpeakRefusal | None:

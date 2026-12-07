@@ -14,6 +14,7 @@ from mcp_types import (
     INVALID_PARAMS,
     ErrorData,
     JSONRPCError,
+    ListToolsResult,
     ResourceUpdatedNotification,
     ResourceUpdatedNotificationParams,
     SubscriptionFilter,
@@ -31,7 +32,7 @@ JSON = "application/json"
 EVENT_STREAM = "text/event-stream"
 
 
-class ConnectionCut(Exception):  # noqa: N818 - raised in the app to make the server drop the connection
+class ConnectionCutError(Exception):
     """Ends the answer without its end, so the client sees a lost connection."""
 
 
@@ -74,12 +75,6 @@ class Reply:
         """Answers with the content as it is, of the content type given or of none."""
         await self._start(status, content_type)
         await self.send({"type": "http.response.body", "body": content})
-
-    async def undecodable(self, status: HTTPStatus) -> None:
-        """Answers with a JSON body whose declared gzip encoding does not decode."""
-        headers = [(b"content-type", JSON.encode()), (b"content-encoding", b"gzip")]
-        await self.send({"type": "http.response.start", "status": status.value, "headers": headers})
-        await self.send({"type": "http.response.body", "body": b"not gzip at all"})
 
     async def open_stream(self) -> None:
         await self._start(HTTPStatus.OK, EVENT_STREAM)
@@ -125,7 +120,7 @@ class Reply:
         await self.end()
 
     def cut(self) -> None:
-        raise ConnectionCut
+        raise ConnectionCutError
 
     @property
     def _meta(self) -> dict[str, Any]:
@@ -151,6 +146,10 @@ async def hangs(reply: Reply) -> None:
     await asyncio.Event().wait()
 
 
+async def lists_nothing(reply: Reply) -> None:
+    await reply.result(ListToolsResult(tools=[]))
+
+
 def hangs_once_entered(entered: asyncio.Event) -> Handler:
     async def hang(reply: Reply) -> None:
         entered.set()
@@ -159,15 +158,25 @@ def hangs_once_entered(entered: asyncio.Event) -> Handler:
     return hang
 
 
-def answers_once_released(entered: asyncio.Event, released: asyncio.Event, text: str) -> Handler:
-    """A request that waits, once entered, until ``released`` is set and then answers as a tool that ran."""
+def answers_once_met(entered: asyncio.Event, awaited: asyncio.Event, then: Handler) -> Handler:
+    """A request that sets ``entered`` and waits until ``awaited`` is set, which another app's request does, and then
+    answers as ``then``."""
 
     async def answer(reply: Reply) -> None:
         entered.set()
-        await released.wait()
-        await reply.raw_result({"content": [{"type": "text", "text": text}], "isError": False})
+        await awaited.wait()
+        await then(reply)
 
     return answer
+
+
+def answers_once_released(entered: asyncio.Event, released: asyncio.Event, text: str) -> Handler:
+    """A request that waits, once entered, until ``released`` is set and then answers as a tool that ran."""
+
+    async def ran(reply: Reply) -> None:
+        await reply.raw_result({"content": [{"type": "text", "text": text}], "isError": False})
+
+    return answers_once_met(entered, released, ran)
 
 
 def lost_on_demand(said: asyncio.Event, lost: asyncio.Event, place_window: str) -> Handler:

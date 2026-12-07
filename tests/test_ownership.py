@@ -15,8 +15,8 @@ import pytest
 
 from personas.config import OwnershipTimings
 from personas.entries import NO_TURNS_KEPT, HistoryDelta, KeptHistory, KeptTurns
-from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreUnavailable
-from personas.ownership import LockConnectionLost, LockedOwnership
+from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreUnavailableError
+from personas.ownership import LockConnectionLostError, LockedOwnership
 from personas.reporting import Event
 from tests.support.fakes import FakeClock, Reports
 from tests.support.history import said
@@ -36,7 +36,7 @@ OTHER_AGENT = "agent-ada"
 TIMINGS = OwnershipTimings(
     contend_seconds=2.0, heartbeat_timeout_seconds=1.0, cancel_margin_seconds=0.5, grace_seconds=7.0
 )
-LOST = LockConnectionLost()
+LOST = LockConnectionLostError()
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ class After:
     """A round that answers once these agents are being served: what the pod does between two rounds."""
 
     served: tuple[str, ...]
-    answer: set[str] | LockConnectionLost
+    answer: set[str] | LockConnectionLostError
 
 
 class ScriptedLocks:
@@ -57,7 +57,7 @@ class ScriptedLocks:
     def __init__(
         self,
         clock: FakeClock,
-        *rounds: set[str] | LockConnectionLost | After,
+        *rounds: set[str] | LockConnectionLostError | After,
         seconds_per_round: float = 0.0,
         trail: list[tuple[str, str]] | None = None,
     ) -> None:
@@ -83,7 +83,7 @@ class ScriptedLocks:
             for each in answer.served:
                 await self.served[each].wait()
             answer = answer.answer
-        if isinstance(answer, LockConnectionLost):
+        if isinstance(answer, LockConnectionLostError):
             raise answer
         return frozenset(answer)
 
@@ -164,8 +164,8 @@ class Pod:
                 async with asyncio.TaskGroup() as group:
                     group.create_task(self._written_through(owned))
                     await asyncio.Event().wait()
-            await asyncio.Event().wait()
-            raise AssertionError("an agent ended")  # pragma: no cover
+            while True:
+                await asyncio.Event().wait()
         except asyncio.CancelledError:
             self.cancelled[client_id].set()
             raise
@@ -430,7 +430,7 @@ class UnreachableHistories(KeptHistories):
     """Histories whose store cannot be reached at a takeover."""
 
     async def take_over(self, client_id: str) -> int:
-        raise StoreUnavailable("store_unreachable")
+        raise StoreUnavailableError("store_unreachable")
 
 
 async def test_a_takeover_the_store_cannot_take_now_is_reported_and_the_agent_is_not_served(clock):

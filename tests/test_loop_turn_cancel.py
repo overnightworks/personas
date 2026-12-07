@@ -21,7 +21,7 @@ from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTE
 from tests.support.openers import ClosingHold, opener_whose_close_adds_a_late_answer, opener_whose_request_raises
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
-from tests.support.voice import a_turn_whose_speak_is_in_flight, gated
+from tests.support.voice import a_turn_whose_speak_is_in_flight, ended_by, gated
 from tests.support.wire import hangs, hangs_once_entered, lost_on_demand
 
 if TYPE_CHECKING:
@@ -44,12 +44,6 @@ async def a_turn_in_its_first_round(runner):
 def without_lost_statements(runner):
     """What the runner reported but for the turn's end statement the session's close may cut, which logs it as lost."""
     return [report for report in runner.reports.reported() if report[0] is not Event.TURN_STATE_LOST]
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
 
 
 async def test_a_turn_whose_place_left_the_standing_is_cancelled_with_no_further_round_or_call_and_reported_once(

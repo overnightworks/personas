@@ -17,18 +17,20 @@ from typing import TYPE_CHECKING
 
 import httpx2
 from agents.backend.fake_gateway import completion
+from agents.member import PlaceRef, place_window_uri
 
 import personas
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE, load_config
 from tests.support.configfiles import GATEWAY_ORIGIN, Files
 from tests.support.gateway import Gateway
-from tests.support.hopin import CALL, FakeApp
+from tests.support.hopin import CALL, READ, FakeApp
 from tests.support.loopback import over_http, serving
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
 from tests.support.standings import AGENT_SUBJECT
+from tests.support.waiting import until
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Iterator
+    from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
     from typing import Any
 
     from agents.backend.fake_gateway import Reply
@@ -40,9 +42,13 @@ SECOND_AGENT = "agent-ada"
 SECOND_SUBJECT = "ada-subject"
 ENTRY_POINT_CALL = "from personas.main import command_line; command_line()"
 """What the console script `personas` runs; the test environment does not install the project's scripts."""
-POLL_SECONDS = 0.05
 PROCESS_LIMIT_SECONDS = 60
 """A process imports the runner and talks to Postgres before it logs anything, which a loaded machine slows."""
+
+
+async def until_process(condition: Callable[[], bool | Awaitable[bool]], why: str) -> None:
+    """Waits for what a started process does, within the limit a process needs."""
+    await until(condition, why, PROCESS_LIMIT_SECONDS)
 
 
 class TracedApp(FakeApp):
@@ -51,16 +57,23 @@ class TracedApp(FakeApp):
     async def _answer(
         self, scope: dict[str, Any], receive: Any, send: Any, body: bytes, document: dict[str, Any]
     ) -> None:
-        if document.get("method") == CALL:
+        method = document.get("method")
+        if method in (CALL, READ):
             headers = {name.decode(): value.decode() for name, value in scope["headers"]}
             bearer = headers.get("authorization", "").removeprefix("Bearer ")
-            self.calls_by.append((bearer, (document.get("params") or {}).get("name", "")))
+            params = document.get("params") or {}
+            if method == CALL:
+                self.calls_by.append((bearer, params.get("name", "")))
+            else:
+                self.reads_by.append((bearer, params.get("uri", "")))
         await super()._answer(scope, receive, send, body, document)
 
     def __post_init__(self) -> None:
         super().__post_init__()
         self.calls_by: list[tuple[str, str]] = []
         """The bearer and the tool of each call, in the order the calls arrived."""
+        self.reads_by: list[tuple[str, str]] = []
+        """The bearer and the uri of each resource read, in the order the reads arrived."""
 
 
 class LabelledRealm(FakeRealm):
@@ -130,16 +143,6 @@ class Runner:
         return await asyncio.to_thread(self.process.wait, PROCESS_LIMIT_SECONDS)
 
 
-async def until(condition: Callable[[], bool], why: str) -> None:
-    """Returns once the condition holds; fails after the limit, naming what was waited for."""
-    try:
-        async with asyncio.timeout(PROCESS_LIMIT_SECONDS):
-            while not condition():  # noqa: ASYNC110 - what is waited for happens in other processes, read on threads
-                await asyncio.sleep(POLL_SECONDS)
-    except TimeoutError:
-        raise AssertionError(f"never happened: {why}") from None
-
-
 @dataclass
 class Pods:
     """The world of the pods: one app, one realm and one gateway, one database, and the runners started against it."""
@@ -166,7 +169,7 @@ class Pods:
         )
         configuration = directory / "personas.toml"
         configuration.write_text(text + self.ownership_table, encoding="utf-8")
-        process = subprocess.Popen(  # noqa: S603 - the interpreter running the tests
+        process = subprocess.Popen(
             [sys.executable, "-c", ENTRY_POINT_CALL],
             env=_environment(configuration),
             stdout=subprocess.PIPE,
@@ -180,7 +183,7 @@ class Pods:
         """Runs a command of ``personas`` with the configuration of the pod started as ``label``; its exit code."""
         configuration = self.files.config_path.parent / label / "personas.toml"
         process = await asyncio.to_thread(
-            subprocess.run,  # noqa: S603 - the interpreter running the tests
+            subprocess.run,
             [sys.executable, "-c", ENTRY_POINT_CALL, *arguments],
             env=_environment(configuration),
             capture_output=True,
@@ -200,6 +203,11 @@ class Pods:
     def calls_of(self, label: str, tool: str) -> int:
         """How many calls of the tool the pod made."""
         return sum(1 for bearer, name in self.app.calls_by if name == tool and self.pod_of(bearer) == label)
+
+    def window_reads_of(self, label: str, place_id: str) -> int:
+        """How many times the pod read the place's window."""
+        uri = place_window_uri(PlaceRef(kind="call", id=place_id))
+        return sum(1 for bearer, read in self.app.reads_by if read == uri and self.pod_of(bearer) == label)
 
     def stop_all(self) -> None:
         for runner in self.runners.values():

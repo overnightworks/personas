@@ -17,26 +17,23 @@ from tests.support.call import (
     ADDRESSED,
     ANSWER,
     PLACE_ID,
+    addressed_in_the_call,
     restarted_in_the_call,
     say_in_the_call,
 )
 from tests.support.fakes import CANCELLED_TURN, failed_turn
 from tests.support.gateway import Gateway, play, say, says_after_a_hold, words
-from tests.support.history import REMARK, SPEAKER, TABLE, at_table, entry, url_of
+from tests.support.history import REMARK, SPEAKER, TABLE, entry, serving, url_of
 from tests.support.hopin import CALL, DISCOVER, PLAY_TOOL
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.told import read_result
 from tests.support.voice import in_a_voice_call_and_at_a_table
+from tests.support.wire import cuts
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 STARTED = (Event.STARTED, None)
-
-
-async def addressed_in_the_call(runner):
-    await restarted_in_the_call(runner)
-    say_in_the_call(runner, ADDRESSED)
 
 
 def song(name: str):
@@ -48,7 +45,7 @@ async def at_the_table_with_news_to_come(runner, other, *replies, holds=(1,)):
     said. The holds are the requests that wait for a release."""
     runner.gateway = Gateway(*replies)
     released = [runner.gateway.hold_request(number) for number in holds]
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     state = waits(other, 1)
     await runner.gateway.until_requested(1)
@@ -58,7 +55,7 @@ async def at_the_table_with_news_to_come(runner, other, *replies, holds=(1,)):
 async def test_a_turn_that_meets_nothing_new_has_every_call_relayed_in_as_many_rounds(runner, other):
     texts = words(3)
     runner.gateway = Gateway(*(tool_round(play(text)) for text in texts), completion("done"))
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     waits(other, 1)
 
@@ -206,7 +203,7 @@ async def test_a_failure_of_the_call_that_follows_a_hold_ends_the_turn_with_one_
     running = runner.gateway.hold_request(1)
     await addressed_in_the_call(runner)
     await runner.gateway.until_requested(1)
-    runner.app.script(CALL, _cuts)
+    runner.app.script(CALL, cuts)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
     running.set()
     await runner.reports.until(Event.RESUMED)
@@ -217,11 +214,6 @@ async def test_a_failure_of_the_call_that_follows_a_hold_ends_the_turn_with_one_
     assert runner.gateway.round_sizes() == [3, 5, 4]
     acts = [each for each in runner.gateway.turns()[1].room["history"]["entries"] if each["entry"] == "act"]
     assert [each["outcome"] for each in acts] == [{"answered": False, "code": NETWORK_FAILURE_CODE}]
-
-
-async def _cuts(reply):
-    await reply.open_stream()
-    reply.cut()
 
 
 async def test_a_place_that_leaves_while_the_round_after_a_hold_is_pending_cancels_the_turn_and_sends_nothing(runner):
@@ -299,7 +291,7 @@ async def test_the_table_state_his_own_card_caused_holds_none_of_his_calls(runne
 async def test_an_act_line_of_someone_else_at_his_table_holds_the_first_call_of_his_turn_once(runner, other):
     runner.gateway = Gateway(*says_after_a_hold(TABLE.id, ANSWER, tool=PLAY_TOOL))
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     waits(other, 1)
     await runner.gateway.until_requested(1)

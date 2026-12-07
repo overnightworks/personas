@@ -15,27 +15,31 @@ from typing import TYPE_CHECKING
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, text
+from sqlalchemy import column, create_engine, select, table, text, update
 from sqlalchemy.engine import make_url
 
 from personas.config import DatabaseTarget
+from personas.database import MIGRATIONS_DIRECTORY, migrate
 from personas.entries import NO_TURNS_KEPT, KeptTurns
-from personas.memory import MIGRATIONS_DIRECTORY, migrate
 from personas.secret import Secret
 from personas.stored import turns_from_stored
+from tests.support.waiting import until
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping
 
-    from sqlalchemy import Connection, Engine
+    from sqlalchemy import ColumnElement, Connection, Engine, FromClause, Select
     from sqlalchemy.engine import URL
+    from sqlalchemy.sql.base import Executable
 
 URL_ENVIRONMENT_VARIABLE = "PERSONAS_TEST_POSTGRES_URL"
 WRAPPER = "scripts/test_postgres.sh"
 DATABASE_NAME_BYTES = 8
 LOOPBACK = "127.0.0.1"
 FORWARD_CHUNK_BYTES = 65536
-STAMP_COLUMNS = "speaker_id, audience, present, origin"
+STATEMENT_WAIT_LIMIT_SECONDS = 10
+"""A statement reaches its lock within moments; a longer wait means the lock is missing."""
+STAMP_COLUMNS = ("speaker_id", "audience", "present", "origin")
 """The four columns of a kept row that name its parties."""
 LINES_FIRST_READ_AT = datetime(2026, 11, 2, 10, 0, 0, 500000, tzinfo=UTC)
 
@@ -98,11 +102,25 @@ def migrated_template() -> Iterator[str]:
         yield name
 
 
-def _rows_of(target: DatabaseTarget, query: str) -> list[tuple[object, ...]]:
+type Selected = str | ColumnElement[object]
+"""A column of a table by its name, or an expression over the table's columns."""
+
+
+def _statement_of(statement: str | Executable) -> Executable:
+    return text(statement) if isinstance(statement, str) else statement
+
+
+def _selected(columns: Iterable[Selected], source: FromClause, *order: str) -> Select[tuple[object, ...]]:
+    """The ``columns`` of ``source`` in the order of the named columns."""
+    chosen = [column(each) if isinstance(each, str) else each for each in columns]
+    return select(*chosen).select_from(source).order_by(*map(column, order))
+
+
+def _rows_of(target: DatabaseTarget, query: Executable) -> list[tuple[object, ...]]:
     engine = engine_of(target.dbname)
     try:
         with engine.connect() as connection:
-            return [tuple(row) for row in connection.execute(text(query))]
+            return [tuple(row) for row in connection.execute(query)]
     finally:
         engine.dispose()
 
@@ -115,15 +133,15 @@ _RECORDED_LINES = (
 )
 
 
-def kept_lines(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+def kept_lines(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The lines of the record, told or not, under the names of a line's own fields and ``ordinal``, read with plain
     SQL in the order of agent and ``seq``."""
-    return _rows_of(target, f"SELECT {columns} FROM ({_RECORDED_LINES}) AS lines ORDER BY client_id, seq")  # noqa: S608 - test-chosen column names
+    return _rows_of(target, _selected(columns, text(_RECORDED_LINES).columns().subquery("lines"), "client_id", "seq"))
 
 
-def legacy_lines(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
-    """The rows of the lines table, which only an erase and the sweep still touch, in the order of agent and ``seq``."""
-    return _rows_of(target, f"SELECT {columns} FROM lines ORDER BY client_id, seq")  # noqa: S608 - test-chosen column names
+def legacy_lines(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
+    """The rows of the lines table, which a migration to the head empties, in the order of agent and ``seq``."""
+    return _rows_of(target, _selected(columns, table("lines"), "client_id", "seq"))
 
 
 def a_line_of_the_lines_table(
@@ -171,30 +189,30 @@ def a_line_of_the_lines_table(
     )
 
 
-def kept_record(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+def kept_record(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The rows of the record, read with plain SQL in the order of agent and ordinal, rows without one last."""
-    return _rows_of(target, f"SELECT {columns} FROM kept_entries ORDER BY client_id, ordinal")  # noqa: S608 - test-chosen column names
+    return _rows_of(target, _selected(columns, table("kept_entries"), "client_id", "ordinal"))
 
 
-def kept_history(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+def kept_history(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The entries of his history, read with plain SQL in the order of agent and ordinal."""
-    return _rows_of(target, f"SELECT {columns} FROM history_entries ORDER BY client_id, ordinal")  # noqa: S608 - test-chosen column names
+    return _rows_of(target, _selected(columns, table("history_entries"), "client_id", "ordinal"))
 
 
-def kept_people(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+def kept_people(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The rows of the people table, read with plain SQL in the order of agent and id."""
-    return _rows_of(target, f"SELECT {columns} FROM people ORDER BY client_id, id")  # noqa: S608 - test-chosen column names
+    return _rows_of(target, _selected(columns, table("people"), "client_id", "id"))
 
 
 def people_by_subject(target: DatabaseTarget, client_id: str | None = None) -> dict[str, int]:
     """The id of each account's people row, by its subject, of one agent or of all of them."""
-    rows = kept_people(target, "client_id, sub, id")
+    rows = kept_people(target, "client_id", "sub", "id")
     return {str(sub): int(str(person)) for owner, sub, person in rows if client_id in (None, owner)}
 
 
-def kept_marks(target: DatabaseTarget, columns: str) -> list[tuple[object, ...]]:
+def kept_marks(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The rows of the read-through marks, read with plain SQL in the order of agent and place."""
-    return _rows_of(target, f"SELECT {columns} FROM read_marks ORDER BY client_id, place_id")  # noqa: S608 - test-chosen column names
+    return _rows_of(target, _selected(columns, table("read_marks"), "client_id", "place_id"))
 
 
 def revision_of(target: DatabaseTarget) -> str | None:
@@ -207,20 +225,40 @@ def revision_of(target: DatabaseTarget) -> str | None:
         engine.dispose()
 
 
-def run_sql(target: DatabaseTarget, statement: str, parameters: Mapping[str, object] | None = None) -> None:
+def run_sql(
+    target: DatabaseTarget, statement: str | Executable, parameters: Mapping[str, object] | None = None
+) -> None:
     engine = engine_of(target.dbname)
     try:
         with engine.connect() as connection:
-            connection.execute(text(statement), parameters)
+            connection.execute(_statement_of(statement), parameters)
     finally:
         engine.dispose()
 
 
+def _an_unknown_revision() -> str:
+    return "".join(secrets.choice(string.ascii_lowercase) for _ in range(12))
+
+
 def at_an_unknown_revision(target: DatabaseTarget) -> str:
     """Sets the database to a revision the migration scripts do not know and returns it."""
-    unknown = "".join(secrets.choice(string.ascii_lowercase) for _ in range(12))
-    run_sql(target, f"UPDATE alembic_version SET version_num = '{unknown}'")  # noqa: S608 - a test-generated name
+    unknown = _an_unknown_revision()
+    run_sql(target, update(table("alembic_version", column("version_num"))).values(version_num=unknown))
     return unknown
+
+
+def release_floor_of(target: DatabaseTarget) -> str:
+    """The revision the database's release floor holds."""
+    (floor,) = _rows_of(target, _selected(["revision"], table("release_floor")))[0]
+    return str(floor)
+
+
+def with_a_release_floor(target: DatabaseTarget, floor: str | None = None) -> str:
+    """Sets the release floor to ``floor``, a revision the migration scripts do not know when none is named, and
+    returns it."""
+    raised = floor or _an_unknown_revision()
+    run_sql(target, update(table("release_floor", column("revision"))).values(revision=raised))
+    return raised
 
 
 def waiting_statements(target: DatabaseTarget) -> int:
@@ -245,7 +283,7 @@ def table_locked(target: DatabaseTarget, table: str) -> Iterator[None]:
     """Another session holds the table, so that a write to it waits."""
     engine = create_engine(server_url().set(database=target.dbname))
     with engine.connect() as connection:
-        connection.execute(text(f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))  # noqa: S608 - a test-chosen table
+        connection.execute(text(f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
         try:
             yield
         finally:
@@ -254,12 +292,12 @@ def table_locked(target: DatabaseTarget, table: str) -> Iterator[None]:
 
 
 @contextmanager
-def uncommitted_session(target: DatabaseTarget, statements: Iterable[str]) -> Iterator[Connection]:
+def uncommitted_session(target: DatabaseTarget, statements: Iterable[str | Executable]) -> Iterator[Connection]:
     """Another session has run ``statements`` without committing them; leaving rolls back what was not committed."""
     engine = create_engine(server_url().set(database=target.dbname))
     with engine.connect() as connection:
         for statement in statements:
-            connection.execute(text(statement))
+            connection.execute(_statement_of(statement))
         try:
             yield connection
         finally:
@@ -268,7 +306,7 @@ def uncommitted_session(target: DatabaseTarget, statements: Iterable[str]) -> It
 
 
 @contextmanager
-def uncommitted(target: DatabaseTarget, statements: Iterable[str]) -> Iterator[Callable[[], None]]:
+def uncommitted(target: DatabaseTarget, statements: Iterable[str | Executable]) -> Iterator[Callable[[], None]]:
     """Another session has run ``statements`` without committing them; calling what this yields commits them, and
     leaving rolls back what was not committed."""
     with uncommitted_session(target, statements) as connection:
@@ -277,7 +315,7 @@ def uncommitted(target: DatabaseTarget, statements: Iterable[str]) -> Iterator[C
 
 @contextmanager
 def uncommitted_behind_a_lock(
-    target: DatabaseTarget, table: str, statements: Iterable[str]
+    target: DatabaseTarget, table: str, statements: Iterable[str | Executable]
 ) -> Iterator[Callable[[], None]]:
     """Another session holds ``table`` and has run ``statements`` without committing them; calling what this yields
     commits them and lets go of the table, and leaving rolls back what was not committed."""
@@ -286,11 +324,17 @@ def uncommitted_behind_a_lock(
 
 
 async def until_a_statement_waits(target: DatabaseTarget, count: int = 1) -> None:
-    """Returns once ``count`` statements of this database wait for a lock; one engine asks on every pass."""
+    """Returns once ``count`` statements of this database wait for a lock; one engine asks on every pass, and the
+    wait fails within ``STATEMENT_WAIT_LIMIT_SECONDS``."""
     engine = engine_of(target.dbname)
+
+    async def enough_wait() -> bool:
+        return await asyncio.to_thread(_waiting_statements_through, engine, target.dbname) >= count
+
     try:
-        while await asyncio.to_thread(_waiting_statements_through, engine, target.dbname) < count:
-            continue
+        await until(
+            enough_wait, f"{count} statement(s) of {target.dbname} wait for a lock", STATEMENT_WAIT_LIMIT_SECONDS
+        )
     finally:
         engine.dispose()
 

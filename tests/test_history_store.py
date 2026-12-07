@@ -5,14 +5,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef, VoiceState
+from agents.member_party import PartyKind
 
-from personas import memory
+from personas import record_columns
 from personas.entries import (
     NO_TURNS_KEPT,
     HistoryDelta,
@@ -23,10 +25,11 @@ from personas.entries import (
     Lines,
     Reading,
     Room,
+    Stamp,
     TurnTold,
     ViewSeen,
 )
-from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreDefect
+from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreDefectError
 from personas.memory import PostgresMemory
 from personas.stored import stored_entry
 from tests.support.history import (
@@ -36,11 +39,13 @@ from tests.support.history import (
     TABLE,
     a_sentence,
     a_skill_read,
+    a_tools_load,
     a_view,
     an_act,
     said,
 )
 from tests.support.postgres import kept_record, run_sql, uncommitted_behind_a_lock, until_a_statement_waits
+from tests.support.standings import party
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
@@ -50,6 +55,8 @@ pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 AGENT = "agent-mozart"
 OTHER_AGENT = "agent-ada"
 LIMIT_SECONDS = 10
+HIM = party(secrets.token_hex(8), PartyKind.AGENT)
+ADA = party(secrets.token_hex(8))
 
 
 def a_turn(through: int, minutes: int = 0) -> TurnTold:
@@ -91,6 +98,25 @@ async def test_the_history_loads_every_appended_entry_and_answered_turn_in_order
     assert await histories.load(AGENT) == KeptHistory(
         0, (said(1, "first"), an_act(), view, a_sentence()), 0, (a_turn(2), a_turn(4, minutes=1))
     )
+
+
+async def test_an_act_of_his_loads_with_its_stamp_after_a_takeover_and_one_kept_before_the_stamps_loads_unstamped(
+    histories, database
+):
+    stamp = Stamp(HIM, (HIM, ADA), (HIM, ADA), HIM)
+    acts = [replace(each, stamp=stamp) for each in (an_act(), a_sentence(), a_skill_read(), a_tools_load())]
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, appended(0, *acts), NO_TURNS_KEPT)
+    stored = {key: value for key, value in stored_entry(an_act(tool="older")).items() if key != "stamp"}
+    run_sql(
+        database,
+        "INSERT INTO history_entries VALUES (:client_id, :ordinal, now(), :stored)",
+        {"client_id": AGENT, "ordinal": len(acts), "stored": json.dumps(stored)},
+    )
+
+    loaded = await histories.load(AGENT)
+
+    assert loaded.entries == (*acts, an_act(tool="older"))
 
 
 async def test_answered_turns_load_in_the_order_they_were_appended_whatever_their_wall_time(histories):
@@ -231,16 +257,16 @@ async def test_a_takeover_resumes_the_turns_unless_a_release_that_keeps_none_ser
 async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none_of_it(histories, database, stored):
     mine = await histories.take_over(AGENT)
     await histories.write(AGENT, mine, appended(0, said(1, "kept")), NO_TURNS_KEPT)
-    run_sql(database, f"UPDATE history_entries SET entry = '{stored}'")  # noqa: S608 - a test-chosen value
+    run_sql(database, "UPDATE history_entries SET entry = :stored", {"stored": stored})
 
-    with pytest.raises(StoreDefect) as defect:
+    with pytest.raises(StoreDefectError) as defect:
         await histories.load(AGENT)
 
     assert "held" not in str(defect.value)
     assert defect.value.__cause__ is None
 
 
-ROW_COLUMNS = "ordinal, kind, app, place_kind, place_id, generation, own, speaker"
+ROW_COLUMNS = ("ordinal", "kind", "app", "place_kind", "place_id", "generation", "own", "speaker")
 
 
 async def test_every_told_entry_is_kept_with_its_ordinal_its_kind_the_room_it_was_taken_in_and_who_said_or_did_it(
@@ -254,7 +280,7 @@ async def test_every_told_entry_is_kept_with_its_ordinal_its_kind_the_room_it_wa
 
     await histories.write(AGENT, mine, recorded(5, *entries), NO_TURNS_KEPT)
 
-    assert kept_record(database, ROW_COLUMNS) == [
+    assert kept_record(database, *ROW_COLUMNS) == [
         (5, "line", APP, "call", "room-7", "morning", True, None),
         (6, "line", APP, "call", "room-7", "morning", False, "Bo"),
         (7, "view", APP, "table", "table-1", "morning", False, None),
@@ -270,7 +296,7 @@ async def test_a_call_a_release_before_the_room_took_is_kept_under_its_target_ap
 
     await histories.write(AGENT, mine, recorded(0, an_act(app="https://target.test/mcp")), NO_TURNS_KEPT)
 
-    assert kept_record(database, ROW_COLUMNS) == [(0, "act", "https://target.test/mcp", None, None, None, True, None)]
+    assert kept_record(database, *ROW_COLUMNS) == [(0, "act", "https://target.test/mcp", None, None, None, True, None)]
 
 
 async def test_the_record_holds_the_entry_as_json_with_a_call_s_arguments_and_result(histories, database):
@@ -295,7 +321,7 @@ async def test_what_the_cut_drops_from_his_history_stays_in_the_record_and_so_do
     await histories.write(AGENT, mine, recorded(2, said(2, "b"), said(3, "c"), left_out=3), NO_TURNS_KEPT)
 
     assert (await histories.load(AGENT)).first == 3
-    assert [(ordinal, kind) for ordinal, kind, *_ in kept_record(database, ROW_COLUMNS)] == [
+    assert [(ordinal, kind) for ordinal, kind, *_ in kept_record(database, *ROW_COLUMNS)] == [
         (0, "line"),
         (1, "view"),
         (2, "line"),
@@ -312,7 +338,7 @@ async def test_a_delta_that_hands_over_entries_the_history_has_no_more_keeps_the
     await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
 
     assert [ordinal for ordinal, *_ in kept_record(database, "ordinal")] == [2, 3]
-    assert await histories.load(AGENT) == KeptHistory(0, (), 0, ())
+    assert await histories.load(AGENT) == KeptHistory(4, (), 0, ())
 
 
 async def test_a_delta_that_hands_over_nothing_to_keep_leaves_the_record_as_it_is(histories, database):
@@ -334,7 +360,7 @@ async def test_writing_an_entry_again_at_its_ordinal_changes_nothing_and_the_hel
     await histories.write(AGENT, mine, recorded(0, again), NO_TURNS_KEPT)
     await histories.write(AGENT, mine, recorded(0, first), NO_TURNS_KEPT)
 
-    ((stored, speaker),) = kept_record(database, "entry, speaker")
+    ((stored, speaker),) = kept_record(database, "entry", "speaker")
     assert (stored["text"], speaker) == ("as first written", "Bo")
 
 
@@ -369,7 +395,7 @@ async def test_text_no_text_column_takes_is_kept_with_a_replacement_so_the_write
 
     await histories.write(AGENT, mine, recorded(0, line), NO_TURNS_KEPT)
 
-    ((stored, speaker, place_id),) = kept_record(database, "entry, speaker, place_id")
+    ((stored, speaker, place_id),) = kept_record(database, "entry", "speaker", "place_id")
     assert (stored["text"], speaker, place_id) == ("a\ufffdb \ufffd", "Ada\ufffd", "r\ufffd")
 
 
@@ -386,7 +412,7 @@ async def test_a_call_s_arguments_are_kept_with_a_replacement_for_what_jsonb_ref
 
 
 async def test_a_delta_with_more_entries_than_one_statement_takes_is_kept_whole(histories, database):
-    count = memory.RECORD_ROWS_PER_STATEMENT + 1
+    count = record_columns.RECORD_ROWS_PER_STATEMENT + 1
     mine = await histories.take_over(AGENT)
 
     await histories.write(AGENT, mine, recorded(0, *(said(seq, "a") for seq in range(count))), NO_TURNS_KEPT)
@@ -413,7 +439,8 @@ async def test_entries_an_older_release_wrote_are_kept_when_a_load_hands_them_ov
         stored = json.dumps(stored_entry(said(ordinal, text)))
         run_sql(
             database,
-            f"INSERT INTO history_entries VALUES ('{AGENT}', {ordinal}, now(), '{stored}')",  # noqa: S608 - test-chosen values
+            "INSERT INTO history_entries VALUES (:client_id, :ordinal, now(), :stored)",
+            {"client_id": AGENT, "ordinal": ordinal, "stored": stored},
         )
     loaded = await histories.load(AGENT)
 

@@ -1,5 +1,5 @@
-"""The sweep: the task that removes the record's entries, and the rows of the lines table, kept longer than the keep
-period, beside the loops."""
+"""The sweep: the task that removes what the agents kept longer than the keep period, beside the loops: the entries and
+answered turns of their histories and the record's entries."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from personas.failures import StoreUnavailable
+from personas.failures import StoreUnavailableError
 from personas.recall import SECONDS_PER_MINUTE, swept_before
 from personas.reporting import Event, StateChange, StoreOutage
 
@@ -21,18 +21,20 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Swept:
-    """What one sweep removed: rows of the lines table, and entries of the record."""
+    """What one sweep removed: entries of the record, and the entries and answered turns of his history."""
 
-    lines: int
     entries: int
+    history: int
+    turns: int
 
 
 class SweptStore(Protocol):
     """What the sweep asks of the store."""
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
-        """Deletes every row of the lines table first read before the time and every entry of the record that entered
-        before it and that no history holds, and returns how many; ``StoreUnavailable`` when it cannot now."""
+        """Deletes the prefix of each agent's history that was first read before the time, the answered turns it ended,
+        and every entry of the record that entered before it and that no history holds, and returns how many;
+        ``StoreUnavailableError`` when it cannot now."""
         ...
 
 
@@ -43,12 +45,21 @@ async def sweep_memory(store: SweptStore, memory: MemoryTarget, clock: Clock, re
     while (cutoff := swept_before(clock.wall(), memory.keep_days)) is not None:
         try:
             removed = await store.erase_before(cutoff)
-        except StoreUnavailable as unavailable:
+        except StoreUnavailableError as unavailable:
             outage.failed(unavailable.code)
         else:
             outage.answered()
-            if removed.lines or removed.entries:
-                report(StateChange(Event.SWEPT, None, None, lines=removed.lines, entries=removed.entries))
+            if removed.entries or removed.history or removed.turns:
+                report(
+                    StateChange(
+                        Event.SWEPT,
+                        None,
+                        None,
+                        entries=removed.entries,
+                        history=removed.history,
+                        turns=removed.turns,
+                    )
+                )
         if math.isinf(memory.sweep_minutes):
             return
         await clock.sleep(memory.sweep_minutes * SECONDS_PER_MINUTE)

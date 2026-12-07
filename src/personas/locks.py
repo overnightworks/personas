@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import math
-from hashlib import blake2b
 from typing import TYPE_CHECKING, Final
 
 import psycopg
 
-from personas.ownership import LockConnectionLost
+from personas.lock_keys import key_of
+from personas.ownership import LockConnectionLostError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -24,8 +24,6 @@ if TYPE_CHECKING:
 
 AGENT_LOCK_NAMESPACE: Final = 1_885_487_713
 """The first integer of every agent lock; below 2**31, so that Postgres reads it as the same oid."""
-KEY_BYTES: Final = 4
-KEY_MASK: Final = 0x7FFF_FFFF
 HELD_KEYS: Final = """
 SELECT objid::int8 FROM pg_locks
 WHERE locktype = 'advisory' AND objsubid = 2 AND classid = %s AND granted AND pid = pg_backend_pid()
@@ -35,11 +33,6 @@ TAKE_FREE_KEYS: Final = "SELECT key, pg_try_advisory_lock(%s, key) FROM unnest(%
 
 type Round = asyncio.Task[set[int]]
 """One round on the lock connection: the keys held after it."""
-
-
-def key_of(client_id: str) -> int:
-    """The second integer of the agent's lock: a digest of the client id, in the range both integer and oid hold."""
-    return int.from_bytes(blake2b(client_id.encode(), digest_size=KEY_BYTES).digest()) & KEY_MASK
 
 
 class PostgresAgentLocks:
@@ -57,16 +50,16 @@ class PostgresAgentLocks:
 
     async def hold(self, client_ids: Sequence[str]) -> frozenset[str]:
         if any(not each.done() for each in self._abandoned):
-            raise LockConnectionLost
+            raise LockConnectionLostError
         by_key = {key_of(each): each for each in client_ids}
         round_ = asyncio.create_task(self._round(by_key))
         try:
             await asyncio.wait({round_}, timeout=self._timeout)
             if not round_.done():
-                raise LockConnectionLost
+                raise LockConnectionLostError
             held = round_.result()
         except psycopg.OperationalError, psycopg.InterfaceError:
-            raise LockConnectionLost from None
+            raise LockConnectionLostError from None
         finally:
             if not round_.done():
                 self._abandon(round_)

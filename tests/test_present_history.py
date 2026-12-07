@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import secrets
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.turn import ToolRound
 
-from personas.entries import HistoryDelta, KeptHistory, Lines, TurnTold, ViewSeen, entry_size
+from personas.entries import HistoryDelta, KeptHistory, Lines, Stamp, TurnTold, ViewSeen, entry_size
 from personas.present import (
     EMPTY_PRESENT,
     EMPTY_SKILL_TEXT,
@@ -34,6 +36,7 @@ from tests.support.history import (
     MORNING,
     ROOMY_BYTES,
     TABLE,
+    a_sentence,
     a_skill_of,
     a_skill_read,
     a_tools_load,
@@ -42,6 +45,7 @@ from tests.support.history import (
     said,
 )
 from tests.support.told import read_message
+from tests.support.standings import party
 
 if TYPE_CHECKING:
     from personas.entries import Entry
@@ -301,3 +305,19 @@ def test_the_arguments_of_a_round_are_compact_with_the_line_separators_escaped(r
     assert json.loads(call.arguments) == {"skill": SEPARATED_NAME}
     assert not any(separator in call.arguments for separator in "\u0085\u2028\u2029")
     assert '": ' not in call.arguments
+
+
+@pytest.mark.parametrize(
+    "act",
+    [an_act(), a_sentence(), a_skill_read(), a_tools_load()],
+    ids=["a call", "a sentence", "a skill read", "a tools load"],
+)
+def test_no_account_a_stamp_names_is_told_with_the_act_it_stamps(act):
+    accounts = [party(secrets.token_hex(8)) for _ in range(3)]
+    stamp = Stamp(speaker=accounts[0], audience=tuple(accounts[1:]), present=tuple(accounts), origin=accounts[0])
+    present = answered_through(took(EMPTY_PRESENT, said(1, "one"), replace(act, stamp=stamp)), 1)
+    next_turn = TurnTold(LATER, APP, MORNING.place, Lines(MORNING.generation, frozenset({2}), missed=False), False, 3)
+
+    messages = repr(told("Mozart", present, next_turn, {}).messages)
+
+    assert not any(account.principal.sub in messages for account in accounts)

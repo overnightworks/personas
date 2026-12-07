@@ -16,8 +16,8 @@ from anyio import BrokenResourceError, ClosedResourceError
 from logline import Outcome, StepTimer
 from typing_extensions import TypedDict
 
-from personas.decision import error_reason
-from personas.failures import failure_reason
+from personas.decision import Ended, EndedFor, error_reason
+from personas.failures import failure_code, failure_reason
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -79,22 +79,23 @@ class Event(Enum):
 class StateChange:
     """One change of an agent's loop for one app, with the refusal or failure code if any.
 
-    The sweep belongs to no agent and no app, and says how many lines and record entries it removed. A stop that
-    its deadline cut belongs to the runner alone. The lock of an agent taken, lost or slow to stop belongs to no
-    app. The start says the model the agent's turns run on, when it has a persona. An invitation the loop leaves
-    out says its place's kind and the reason as the code. A call declined as busy says the place that holds him,
-    with its app. A pause of his turns says its reason as the code and its wait in seconds. Tools left out for an
-    earlier app's of the same name say how many. Sentences dropped unsent say how many and why, as the code. Lines
-    that never came say how many. A hold decided says its id. A call that failed says its failure: the line holds
-    its HTTP status, the MCP method that failed and a closed reason.
+    The sweep belongs to no agent and no app, and says how many record entries, history entries and answered
+    turns it removed. A stop that its deadline cut belongs to the runner alone. The lock of an agent taken, lost or
+    slow to stop belongs to no app. The start says the model the agent's turns run on, when it has a persona. An
+    invitation the loop leaves out says its place's kind and the reason as the code. A call declined as busy says
+    the place that holds him, with its app. A pause of his turns says its reason as the code and its wait in
+    seconds. Tools left out for an earlier app's of the same name say how many. Sentences dropped unsent say how
+    many and why, as the code. Lines that never came say how many. A hold decided says its id. A call that failed
+    says its failure: the line holds its HTTP status, the MCP method that failed and a closed reason.
     """
 
     event: Event
     client_id: str | None
     app: str | None
     code: str | None = None
-    lines: int | None = None
     entries: int | None = None
+    history: int | None = None
+    turns: int | None = None
     place_kind: str | None = None
     held: AppPlace | None = None
     seconds: float | None = None
@@ -108,7 +109,7 @@ class StateChange:
 type Reporter = Callable[[StateChange], None]
 
 
-def failure_event(app: AppTarget) -> Event:
+def _failure_event(app: AppTarget) -> Event:
     """The event of a call to ``app`` that failed: the held app's or a tools-only app's."""
     return Event.HELD_APP_FAILED if app.listens else Event.TOOLS_ONLY_APP_FAILED
 
@@ -125,6 +126,11 @@ class LoopReport(Protocol):
         *,
         hold_id: str | None = None,
     ) -> None: ...
+
+
+def report_failed(report: LoopReport, app: AppTarget, failure: CallFailure) -> None:
+    """Reports a call to ``app`` that failed, as the held app's or a tools-only app's failure."""
+    report(_failure_event(app), failure_code(failure), app, failure)
 
 
 _WRITE_OF: Final[dict[Event, Callable[[dict[str, str | int | float]], None]]] = {
@@ -172,10 +178,12 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
     elif change.client_id is not None:
         fields["agent_id"] = change.client_id
     fields |= _failure_fields(change)
-    if change.lines is not None:
-        fields["line_count"] = change.lines
     if change.entries is not None:
         fields["entry_count"] = change.entries
+    if change.history is not None:
+        fields["history_count"] = change.history
+    if change.turns is not None:
+        fields["turn_count"] = change.turns
     if change.place_kind is not None:
         fields["place_kind"] = change.place_kind
     if change.held is not None:
@@ -253,24 +261,19 @@ class TurnTally:
                 output_tokens=self.usage.output_tokens,
                 model_request_count=self.usage.requests,
             )
-        match ending.outcome:
-            case Outcome.OK:
+        match ending:
+            case Ended(Outcome.OK):
                 self.timer.end()
-            case Outcome.REFUSED:
-                self.timer.refuse(_reason_of(ending))
+            case EndedFor(Outcome.REFUSED, reason):
+                self.timer.refuse(reason)
                 self.timer.end()
-            case Outcome.FAILED:
-                self.timer.fail(_reason_of(ending))
+            case EndedFor(reason=reason):
+                self.timer.fail(reason)
                 self.timer.end()
-            case _:  # Outcome.CANCELLED, the last outcome
+            case _:  # Ended(Outcome.CANCELLED), the last ending
                 if self.cut_for_spoken:
                     self.timer.add(cut=CUT_FOR_SPOKEN)
                 self.timer.end_cancelled()
-
-
-def _reason_of(ending: TurnEnding) -> str:
-    assert ending.reason is not None  # noqa: S101 - a refused or failed ending always names its reason
-    return ending.reason
 
 
 def start_turn_tally(client_id: str, app: str) -> TurnTally:

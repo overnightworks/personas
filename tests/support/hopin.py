@@ -54,7 +54,8 @@ from tests.support.hopin_voice import CONTINUE_DECLARATION, SPEAK_DECLARATION, S
 from tests.support.loopback import serving
 from tests.support.pictures import base64_of
 from tests.support.standings import GENERATION, NO_PLACE
-from tests.support.wire import ConnectionCut, Handler, Reply, Rpc
+from tests.support.waiting import until_changed, until_notified, until_set
+from tests.support.wire import ConnectionCutError, Handler, Reply, Rpc
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterator
@@ -63,14 +64,6 @@ if TYPE_CHECKING:
 
 
 LIMIT_SECONDS = 10
-
-
-async def until_reached(changed: asyncio.Event, reached: Callable[[], bool]) -> None:
-    """Returns once ``reached`` holds, looking again each time ``changed`` is set; fails after the limit."""
-    async with asyncio.timeout(LIMIT_SECONDS):
-        while not reached():
-            changed.clear()
-            await changed.wait()
 
 
 _SUBJECT_KEY = "test.subject"
@@ -164,10 +157,9 @@ class RequestLog:
 
     async def until(self, entry: str, count: int = 1) -> None:
         """Returns once the entry was seen this many times; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while self.count(entry) < count:
-                self._added.clear()
-                await self._added.wait()
+        await until_changed(
+            self._added, lambda: self.count(entry) >= count, f"{entry} seen {count} time(s)", LIMIT_SECONDS
+        )
 
 
 _SET_TURN_STATE_DECLARATION = ToolDeclaration(
@@ -261,7 +253,7 @@ class FakeApp(AppVoice):
             offered_tools=self._offer if self.announces_tools else None,
         )
 
-    async def _offer(self, principal: Principal) -> set[str]:
+    async def _offer(self, caller: Caller) -> set[str]:
         """Every declared tool but the withheld ones; a listing waits while the offer is held."""
         offered = {tool.declaration.name for tool in self._tools()} - self.withheld_tools
         held, self.held_offer = self.held_offer, None
@@ -347,10 +339,10 @@ class FakeApp(AppVoice):
         """Each of the next requests of this method is answered by one handler, in order."""
         self.scripted[method].extend(handlers)
 
-    async def current(self, principal: Principal) -> list[str]:
+    async def current(self, caller: Caller) -> list[str]:
         if not self.lists_standing:
             return []
-        held = self.standings.get(principal.sub, [])
+        held = self.standings.get(caller.principal.sub, [])
         return [
             STANDING_URI,
             *(uri for each in held for uri in self._uris_of(each)),
@@ -362,10 +354,11 @@ class FakeApp(AppVoice):
         window = place_window_uri(standing.place)
         return [place_view_uri(standing.place), window] if standing.serves_view else [window]
 
-    async def read(self, principal: Principal, uri: str) -> MemberStanding | PlaceWindow | PlaceView | None:
+    async def read(self, caller: Caller, uri: str) -> MemberStanding | PlaceWindow | PlaceView | None:
         self.reads[uri] = self.reads.get(uri, 0) + 1
         self.read_added.set()
         self.read_order.append(uri)
+        principal = caller.principal
         viewed = place_ref_from_view_uri(uri)
         if viewed is not None:
             return self._view(principal, viewed)
@@ -446,24 +439,22 @@ class FakeApp(AppVoice):
         if (held := self.held_say) is not None:
             self.held_say = None
             await held.wait()
-        self.said.append((request.principal.sub, place_id, text))
+        self.said.append((request.caller.principal.sub, place_id, text))
         self.said_added.set()
-        self.speak(place_id, request.principal.sub, ACCEPTED_NAME, text)
+        self.speak(place_id, request.caller.principal.sub, ACCEPTED_NAME, text)
         if self.says_move_the_view and place_id in self.views:
             moved = self.views[place_id]
             self.show_view(place_id, moved.revision + 1, {"hand": secrets.token_hex(8)}, awaits_you=False)
         return ToolOutcome("said", is_error=False)
 
     async def until_window_read_held(self) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS):
-            await self.window_read_held.wait()
+        await until_set(self.window_read_held, "a window read to be held", LIMIT_SECONDS)
 
     async def until_read(self, uri: str, count: int = 1) -> None:
         """Returns once the resource was read this many times, answered or not; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while self.reads.get(uri, 0) < count:
-                self.read_added.clear()
-                await self.read_added.wait()
+        await until_changed(
+            self.read_added, lambda: self.reads.get(uri, 0) >= count, f"{uri} read {count} time(s)", LIMIT_SECONDS
+        )
 
     async def until_window_read(self, place_id: str, count: int = 1, kind: str = "call") -> None:
         await self.until_read(place_window_uri(PlaceRef(kind=kind, id=place_id)), count)
@@ -484,45 +475,40 @@ class FakeApp(AppVoice):
         return self.reads.get(place_window_uri(PlaceRef(kind=kind, id=place_id)), 0)
 
     async def until_read_held(self) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS):
-            await self.read_held.wait()
+        await until_set(self.read_held, "a read to be held", LIMIT_SECONDS)
 
     async def said_count(self, count: int) -> None:
         """Returns once this many lines were said through the tool; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while len(self.said) < count:
-                self.said_added.clear()
-                await self.said_added.wait()
+        await until_changed(self.said_added, lambda: len(self.said) >= count, f"{count} line(s) said", LIMIT_SECONDS)
 
     async def until_called(self, count: int) -> None:
         """Returns once this many calls of tools arrived; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while len(self.calls) < count:
-                self.call_added.clear()
-                await self.call_added.wait()
+        await until_changed(self.call_added, lambda: len(self.calls) >= count, f"{count} tool call(s)", LIMIT_SECONDS)
 
     async def spoken_count(self, count: int) -> None:
         """Returns once this many sentences were spoken through the tool; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while len(self.spoken) < count:
-                self.spoken_added.clear()
-                await self.spoken_added.wait()
+        await until_changed(
+            self.spoken_added, lambda: len(self.spoken) >= count, f"{count} sentence(s) spoken", LIMIT_SECONDS
+        )
 
     async def until_choices_waited(self, count: int) -> None:
         """Returns once this many decisions waited for the talk-over to end; fails after the limit."""
-        await until_reached(self.choice_waited, lambda: self.choices_waited >= count)
+        await until_changed(
+            self.choice_waited, lambda: self.choices_waited >= count, f"{count} choice(s) waited", LIMIT_SECONDS
+        )
 
     async def until_turn_states(self, count: int) -> None:
         """Returns once the app took this many statements; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS), self.turn_state_taken:
-            await self.turn_state_taken.wait_for(lambda: len(self.turn_states) >= count)
+        await until_notified(
+            self.turn_state_taken, lambda: len(self.turn_states) >= count, f"{count} statement(s) taken", LIMIT_SECONDS
+        )
 
     async def _set_turn_state(self, request: PersonRequest, arguments: JsonObject) -> ToolOutcome:
         """Takes the statement of a member who holds a seat, active or paused, at its place."""
         if self.turn_state_outcomes:
             return self.turn_state_outcomes.pop(0)
         statement = SetTurnStateArguments.model_validate(arguments)
-        subject = request.principal.sub
+        subject = request.caller.principal.sub
         if not any(
             each.place == statement.place and each.state is not StandingState.INVITED
             for each in self.standings.get(subject, [])
@@ -538,7 +524,7 @@ class FakeApp(AppVoice):
     async def _accept(self, request: PersonRequest, arguments: JsonObject) -> ToolOutcome:
         taken = AcceptInvitationArguments.model_validate_json(json.dumps(arguments))
         self.accepted.append(taken)
-        self.accepted_on_the_wire.append((request.principal.sub, arguments))
+        self.accepted_on_the_wire.append((request.caller.principal.sub, arguments))
         if self.accept_outcomes:
             return self.accept_outcomes.pop(0)
         self.join(taken.place.id)
@@ -614,7 +600,7 @@ class FakeApp(AppVoice):
         elif self.scripted[key]:
             try:
                 await self.scripted[key].pop(0)(reply)
-            except ConnectionCut:
+            except ConnectionCutError:
                 self.log.add(f"{method} cut")
                 raise
         elif self.shelf is not None and (served := self.shelf.answers(reply.rpc)) is not None:

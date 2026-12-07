@@ -37,6 +37,7 @@ from personas.secret import Secret
 from personas.tokens import GrantedToken
 from tests.support.hopin_places import ISSUER
 from tests.support.realm import AGENT_NAME, API_GROUP, jwt_of
+from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -68,6 +69,53 @@ class FakeClock:
         self.time += seconds
         await asyncio.sleep(0)
 
+    def timeout(self, seconds: float) -> asyncio.Timeout:
+        return asyncio.timeout(seconds)
+
+
+class _HeldBound(asyncio.Timeout):
+    """A bound that ends its block only when told to, whatever time has passed."""
+
+    def __init__(self, seconds: float) -> None:
+        super().__init__(None)
+        self.seconds = seconds
+        self.running = False
+
+    def reschedule(self, when: float | None) -> None:
+        """Stays where it is: the loop's time does not move it."""
+
+    async def __aenter__(self) -> _HeldBound:
+        await super().__aenter__()
+        self.running = True
+        return self
+
+    async def __aexit__(self, *exc_info) -> bool | None:
+        self.running = False
+        return await super().__aexit__(*exc_info)
+
+    def pass_its_time(self) -> None:
+        super().reschedule(asyncio.get_running_loop().time())
+
+
+class HeldCallTimes:
+    """The bounds the clock gives to an app's requests, which pass only when a test says a call time is up, so what
+    the loop does with a request that did not answer in time does not depend on how long the machine takes."""
+
+    def __init__(self, clock: FakeClock) -> None:
+        self._bounds: list[_HeldBound] = []
+        clock.timeout = self._timeout
+
+    def _timeout(self, seconds: float) -> _HeldBound:
+        bound = _HeldBound(seconds)
+        self._bounds.append(bound)
+        return bound
+
+    def pass_the_call_time(self, seconds: float) -> None:
+        """Ends every request now running under a call time of this many seconds."""
+        for each in self._bounds:
+            if each.running and each.seconds == seconds:
+                each.pass_its_time()
+
 
 class SweepClock(FakeClock):
     """A fake clock whose sleep of one length waits for ``open_gate``; every other sleep returns at once."""
@@ -91,10 +139,9 @@ class SweepClock(FakeClock):
 
     async def until_waiting(self, count: int, *, limit_seconds: float = 10.0) -> None:
         """Returns once the gated sleep has been entered this many times."""
-        async with asyncio.timeout(limit_seconds):
-            while self._waiting < count:
-                self._arrived.clear()
-                await self._arrived.wait()
+        await until_changed(
+            self._arrived, lambda: self._waiting >= count, f"the sleep gated {count} time(s)", limit_seconds
+        )
 
     def open_gate(self) -> None:
         self._opened.set()
@@ -247,17 +294,13 @@ class FakeSession(BareSession):
 
 
 class FakeReadyMarker:
-    """Notes how often the marker was asked for; the marker itself is a file the real adapter owns."""
-
-    def __init__(self) -> None:
-        self.cleared = 0
-        self.announced = 0
+    """Stands for the ready marker; the marker itself is a file the real adapter owns."""
 
     def clear(self) -> None:
-        self.cleared += 1
+        """Nothing to remove."""
 
     def announce(self) -> None:
-        self.announced += 1
+        """Nothing to write."""
 
 
 class Report(NamedTuple):
@@ -341,13 +384,17 @@ class Reports:
         """The changes that name no agent, the sweep's own, as their event and code."""
         return [(change.event, change.code) for change in self.changes if change.client_id is None]
 
-    def lines_removed(self) -> list[int | None]:
-        """The line count of each sweep that finished."""
-        return [change.lines for change in self.changes if change.event is Event.SWEPT]
-
     def entries_removed(self) -> list[int | None]:
         """The kept-entry count of each sweep that finished."""
         return [change.entries for change in self.changes if change.event is Event.SWEPT]
+
+    def history_removed(self) -> list[int | None]:
+        """The history-entry count of each sweep that finished."""
+        return [change.history for change in self.changes if change.event is Event.SWEPT]
+
+    def turns_removed(self) -> list[int | None]:
+        """The answered-turn count of each sweep that finished."""
+        return [change.turns for change in self.changes if change.event is Event.SWEPT]
 
     @property
     def is_empty(self) -> bool:
@@ -363,22 +410,25 @@ class Reports:
 
     async def until(self, event: Event, *, count: int = 1, limit_seconds: float = 10.0) -> None:
         """Returns once this many changes of this event have been reported; fails after the limit."""
-        async with asyncio.timeout(limit_seconds):
-            while sum(change.event is event for change in self.changes) < count:
-                self._added.clear()
-                await self._added.wait()
+        await until_changed(
+            self._added,
+            lambda: sum(change.event is event for change in self.changes) >= count,
+            f"{count} change(s) of {event}",
+            limit_seconds,
+        )
 
     async def until_a_turn_ended(self, *, count: int = 1, limit_seconds: float = 10.0) -> None:
-        async with asyncio.timeout(limit_seconds):
-            while len(self.turn_endings) < count:
-                self._added.clear()
-                await self._added.wait()
+        await until_changed(
+            self._added, lambda: len(self.turn_endings) >= count, f"{count} turn(s) ended", limit_seconds
+        )
 
     async def until_a_turn_completed(self, *, count: int = 1, limit_seconds: float = 10.0) -> None:
-        async with asyncio.timeout(limit_seconds):
-            while self.turn_endings.count(COMPLETED_TURN) < count:
-                self._added.clear()
-                await self._added.wait()
+        await until_changed(
+            self._added,
+            lambda: self.turn_endings.count(COMPLETED_TURN) >= count,
+            f"{count} turn(s) completed",
+            limit_seconds,
+        )
 
 
 def unstored_mind() -> Mind:

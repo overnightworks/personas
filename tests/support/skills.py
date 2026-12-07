@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from agents.backend.fake_gateway import completion, tool_round
 from agents.front_matter import parse_front_matter, split_front_matter
-from agents.skills import SKILLS_EXTENSION, skill_digest, skill_uri
+from agents.skills import LOAD_METADATA_KEY, SKILLS_EXTENSION, SkillLoad, skill_digest, skill_uri
 from mcp_types import ReadResourceResult, TextResourceContents
 
 from personas.entries import ActDone
@@ -32,10 +32,18 @@ HOPIN_DESCRIPTION = f"Plays at the table {secrets.token_hex(4)}."
 
 
 def a_skill_file(
-    name: str, *, tools: str | None = "say play", body: str = "Greet people by name.", description: str = DESCRIPTION
+    name: str,
+    *,
+    tools: str | None = "say play",
+    body: str = "Greet people by name.",
+    description: str = DESCRIPTION,
+    load: SkillLoad | None = None,
 ) -> bytes:
-    """A skill file naming these tools, or none when ``tools`` is ``None``."""
-    metadata = "" if tools is None else f"metadata:\n  tools: {tools}\n"
+    """A skill file naming these tools, or none when ``tools`` is ``None``, and marking how it loads when ``load`` is
+    given."""
+    marks = {"tools": tools, LOAD_METADATA_KEY: None if load is None else load.value}
+    lines = "".join(f"  {key}: {value}\n" for key, value in marks.items() if value is not None)
+    metadata = f"metadata:\n{lines}" if lines else ""
     return f"---\nname: {name}\ndescription: {description}\n{metadata}---\n{body}\n".encode()
 
 

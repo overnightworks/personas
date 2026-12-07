@@ -12,7 +12,6 @@ import pytest
 from agents.member import PartialSpeech, PlaceView, SpeakRefusal, Spoken, Written, hold_place
 from agents.turn import MAX_EVENT_BYTES
 
-from personas.decision import TURN_CANCELLED_CODE
 from personas.entries import (
     Answered,
     Entry,
@@ -30,6 +29,7 @@ from personas.entries import (
     held_part,
     told_json,
 )
+from personas.outcomes import TURN_CANCELLED_CODE
 from personas.present import (
     EMPTY_PRESENT,
     Arrived,

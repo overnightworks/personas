@@ -13,19 +13,19 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL
 from agents.member_outcomes import status_code
-from agents.skills import SkillRefusal, implicit_skill_name
+from agents.skills import SkillLoad, SkillRefusal, implicit_skill_name
 from agents.turn import MAX_EVENT_BYTES
 
 from personas.decision import BACKOFF_BASE_SECONDS, LOAD_TOOLS_CALLS, LOAD_TOOLS_TOOL, READ_SKILL_CALLS, READ_SKILL_TOOL
 from personas.entries import SkillRead, ToolsLoaded
 from personas.failures import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
-from personas.present import EMPTY_SKILL_TEXT, NOT_OFFERED_TEXT, ROUND_CALL_PREFIX
+from personas.present import EMPTY_SKILL_TEXT, ROUND_CALL_PREFIX
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
-from tests.support.gateway import BUDGET_SPENT, ERROR_MARK, Gateway, loading, reading, referenced
-from tests.support.history import OTHER_TABLE, at_table, bounded_history, told_line_bytes, url_of
+from tests.support.gateway import BUDGET_SPENT, ERROR_MARK, Gateway, loading, play, reading, referenced
+from tests.support.history import OTHER_TABLE, TABLE, bounded_history, entries_at, serving, told_line_bytes, url_of
 from tests.support.hopin import PLAY_TOOL, SAY_TOOL, SKILLS_GET
 from tests.support.logs import lines_of
 from tests.support.skills import HOPIN, Shelf, a_skill_file
@@ -81,12 +81,6 @@ def block_of(runner, number: int, *, tools: list[str]) -> list[tuple[str, str, o
     return [(READ_SKILL_TOOL, name, EMPTY_SKILL_TEXT), (LOAD_TOOLS_TOOL, name, tools)]
 
 
-def entries_of(runner, kind: type, number: int):
-    return [
-        each for each in runner.histories.entries() if isinstance(each, kind) and each.app == url_of(runner, number)
-    ]
-
-
 async def stood_at(other, *standings) -> None:
     """The agent's standings at the other app are these and its loop has read and taken them."""
     reads = other.standing_reads()
@@ -103,26 +97,24 @@ async def after_a_first_turn(runner, other=None, *replies) -> None:
     await a_turn(runner, 1)
     await runner.reports.until_a_turn_completed()
     if other is not None:
-        await stood_at(other, at_table())
+        await stood_at(other, serving())
 
 
-async def test_a_turn_after_a_join_ends_with_the_apps_read_and_load_rounds_and_tells_earlier_messages_byte_for_byte(
-    runner, other
-):
-    """TURNS-15, TURNS-120, TURNS-124."""
+async def test_a_turn_after_a_join_sends_the_same_front_and_ends_with_the_apps_read_and_load_rounds(runner, other):
+    """TURNS-15, TURNS-18, TURNS-120, TURNS-124, TURNS-149."""
     await after_a_first_turn(runner, other)
 
     await a_turn(runner, 2)
 
     first, second = (runner.gateway.body_of(number)["messages"] for number in (1, 2))
-    assert second[1 : len(first)] == first[1:]
-    joined = [name for name in runner.gateway.deferred_tools(2) if name not in runner.gateway.deferred_tools(1)]
-    assert joined == [PLAY_TOOL]
-    assert told(runner.gateway.appended_rounds(2)) == block_of(runner, 1, tools=joined)
+    assert second[: len(first)] == first
+    assert runner.gateway.offered_tools(2) == runner.gateway.offered_tools(1)
+    assert runner.gateway.deferred_tools(2) == runner.gateway.deferred_tools(1) == [SAY_TOOL, PLAY_TOOL]
+    assert told(runner.gateway.appended_rounds(2)) == block_of(runner, 1, tools=[PLAY_TOOL])
     ids = [assistant["tool_calls"][0]["id"] for assistant, _ in runner.gateway.appended_rounds(2)]
     assert all(each.startswith(ROUND_CALL_PREFIX) for each in ids)
-    (read,) = entries_of(runner, SkillRead, 1)
-    (load,) = entries_of(runner, ToolsLoaded, 1)
+    (read,) = entries_at(runner, SkillRead, 1)
+    (load,) = entries_at(runner, ToolsLoaded, 1)
     assert tuple(ids) == (read.call_id, load.call_id)
     assert load.tools == (PLAY_TOOL,)
 
@@ -138,19 +130,19 @@ async def test_the_turn_after_a_block_appends_none_and_tells_it_at_its_place(run
     assert runner.gateway.tool_rounds(2) == runner.gateway.tool_rounds(1)
     roles = [message["role"] for message in runner.gateway.body_of(2)["messages"]]
     assert roles == ["system", "user", "user", "assistant", "tool", "assistant", "tool", "user"]
-    assert len(entries_of(runner, SkillRead, 0)) == len(entries_of(runner, ToolsLoaded, 0)) == 1
+    assert len(entries_at(runner, SkillRead, 0)) == len(entries_at(runner, ToolsLoaded, 0)) == 1
 
 
 @pytest.mark.parametrize(
     ("standings", "appended"),
     [
         pytest.param(
-            [[at_table(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True)]],
+            [[serving(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True)]],
             [2],
             id="two joins before a turn",
         ),
         pytest.param(
-            [[at_table()], [at_table(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True)]],
+            [[serving()], [serving(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True)]],
             [2, 0],
             id="a join after the block",
         ),
@@ -168,12 +160,25 @@ async def test_a_second_place_at_an_app_whose_block_his_history_holds_appends_no
         await runner.reports.until_a_turn_completed(count=number)
 
     assert counts == appended
-    assert len(entries_of(runner, SkillRead, 1)) == 1
+    assert len(entries_at(runner, SkillRead, 1)) == 1
 
 
-async def test_a_rejoin_at_an_app_whose_block_his_history_holds_appends_none_and_its_load_names_the_tools_again(
-    runner, other
-):
+async def test_a_leave_keeps_the_front_and_the_bytes_of_the_rounds_an_earlier_turn_told(runner, other):
+    """TURNS-15, TURNS-124."""
+    await after_a_first_turn(runner, other)
+    await a_turn(runner, 2)
+    await runner.reports.until_a_turn_completed(count=2)
+    await stood_at(other)
+
+    await a_turn(runner, 3)
+
+    second, third = (runner.gateway.body_of(number) for number in (2, 3))
+    assert third["messages"][: len(second["messages"])] == second["messages"]
+    assert third["tools"] == second["tools"]
+    assert runner.gateway.deferred_tools(3) == runner.gateway.deferred_tools(2) == [SAY_TOOL, PLAY_TOOL]
+
+
+async def test_a_leave_keeps_the_loads_bytes_and_a_rejoin_appends_no_block_and_names_the_tools_again(runner, other):
     """TURNS-124."""
     await after_a_first_turn(runner, other)
     await a_turn(runner, 2)
@@ -181,12 +186,12 @@ async def test_a_rejoin_at_an_app_whose_block_his_history_holds_appends_none_and
     await stood_at(other)
     await a_turn(runner, 3)
     await runner.reports.until_a_turn_completed(count=3)
-    await stood_at(other, at_table())
+    await stood_at(other, serving())
 
     await a_turn(runner, 4)
 
     loads_of_other = [each for each in told(runner.gateway.tool_rounds(3)) if each[0] == LOAD_TOOLS_TOOL][1]
-    assert loads_of_other[2] == NOT_OFFERED_TEXT
+    assert loads_of_other[2] == [PLAY_TOOL]
     assert [runner.gateway.appended_rounds(number) for number in (3, 4)] == [[], []]
     assert [each for each in told(runner.gateway.tool_rounds(4)) if each[0] == LOAD_TOOLS_TOOL][1][2] == [PLAY_TOOL]
 
@@ -221,6 +226,42 @@ async def test_a_declared_apps_block_is_a_read_and_a_load_per_skill_in_listing_o
         True,
     ]
     assert other.log.count(SKILLS_GET) == 3
+
+
+async def test_a_skill_its_app_marks_as_loaded_on_request_gets_no_round_and_the_model_loads_its_tools_when_it_asks(
+    runner, other
+):
+    """TURNS-144, TURNS-127."""
+    other.shelf = Shelf(
+        {
+            "plain": a_skill_file("plain", tools=None),
+            "rare": a_skill_file("rare", tools=PLAY_TOOL, load=SkillLoad.ON_REQUEST),
+        }
+    )
+    played = secrets.token_hex(4)
+    await after_a_first_turn(
+        runner,
+        other,
+        completion("first"),
+        completion("joined"),
+        tool_round(loading("rare")),
+        tool_round(play(played)),
+        completion("done"),
+    )
+
+    await a_turn(runner, 2)
+
+    assert [(tool, skill) for tool, skill, _ in told(runner.gateway.appended_rounds(2))] == [(READ_SKILL_TOOL, "plain")]
+    assert PLAY_TOOL in runner.gateway.deferred_tools(2)
+    assert entries_at(runner, ToolsLoaded, 1) == []
+    assert "rare" in runner.gateway.body_of(2)["messages"][0]["content"]
+
+    await a_turn(runner, 3)
+    await runner.gateway.until_requested(5)
+
+    assert referenced(runner.gateway.tool_results(4)[-1]) == [PLAY_TOOL]
+    await other.said_count(1)
+    assert other.said == [(SUBJECT, TABLE.id, played)]
 
 
 async def test_two_present_apps_whose_skills_share_a_name_each_get_a_block_that_loads_their_own_tools(runner, other):
@@ -273,7 +314,7 @@ async def test_a_block_the_cut_dropped_after_he_left_its_app_is_not_appended_aga
         number: [each[2] for each in told(runner.gateway.tool_rounds(number)) if each[0] == LOAD_TOOLS_TOOL]
         for number in (2, 3, 5)
     }
-    assert loads == {2: [[SAY_TOOL], [PLAY_TOOL]], 3: [NOT_OFFERED_TEXT, [SAY_TOOL]], 5: [[SAY_TOOL]]}
+    assert loads == {2: [[SAY_TOOL], [PLAY_TOOL]], 3: [[PLAY_TOOL], [SAY_TOOL]], 5: [[SAY_TOOL]]}
     assert told(runner.gateway.appended_rounds(5)) == block_of(runner, 0, tools=[SAY_TOOL])
 
 
@@ -315,7 +356,7 @@ async def test_a_refused_skill_of_a_present_app_enters_no_read_logs_its_code_sti
 
     assert told(runner.gateway.appended_rounds(1)) == [(LOAD_TOOLS_TOOL, HOPIN, [SAY_TOOL])]
     assert runner.gateway.appended_rounds(2) == []
-    assert entries_of(runner, SkillRead, 0) == []
+    assert entries_at(runner, SkillRead, 0) == []
     assert runner.reports.codes_of(Event.SKILL_REFUSED) == [SkillRefusal.SIZE_MISMATCH.value] * 2
     assert runner.app.log.count(SKILLS_GET) == 2
     assert [each["reason"] for each in lines_of(caplog.get_records("call"), "skill.refused")] == [
@@ -345,7 +386,7 @@ async def test_a_block_read_that_fails_or_times_out_at_the_own_app_is_left_out_a
     assert (line["outcome"], line["reason"]) == ("failed", code)
     assert "error_type" in line
     assert runner.reports.changes_of(Event.BACKOFF) == []
-    assert entries_of(runner, SkillRead, 0) == []
+    assert entries_at(runner, SkillRead, 0) == []
 
 
 async def test_a_block_read_the_own_app_answers_ends_its_step_line_ok(runner, caplog):
@@ -356,7 +397,7 @@ async def test_a_block_read_the_own_app_answers_ends_its_step_line_ok(runner, ca
     (line,) = lines_of(caplog.get_records("call"), "skill_read.ended")
     assert line["outcome"] == "ok"
     assert "reason" not in line
-    assert len(entries_of(runner, SkillRead, 0)) == 1
+    assert len(entries_at(runner, SkillRead, 0)) == 1
 
 
 async def test_a_block_read_the_own_app_refuses_the_agent_ends_the_turn_into_the_loops_suspension(runner):
@@ -433,7 +474,7 @@ async def test_a_block_read_past_one_results_bound_is_left_out_and_its_load_ente
     assert tools == [(LOAD_TOOLS_TOOL, OTHER if at_other else HOPIN)]
     (line,) = lines_of(caplog.get_records("call"), "skill_read.ended")
     assert (line["outcome"], line["reason"]) == ("failed", "too_large")
-    assert entries_of(runner, SkillRead, 1 if at_other else 0) == []
+    assert entries_at(runner, SkillRead, 1 if at_other else 0) == []
     assert runner.reports.changes_of(Event.HELD_APP_FAILED) == []
 
 

@@ -4,6 +4,7 @@ within its call time."""
 from __future__ import annotations
 
 from contextlib import AsyncExitStack
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from logline import StepTimer
@@ -20,19 +21,21 @@ if TYPE_CHECKING:
     from agents.member_outcomes import CallFailure
 
     from personas.app_session import SessionOpener
+    from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
     from personas.secret import Secret
     from personas.task_record import TaskRecord
     from personas.tokens import TokenSource
 
 
+@dataclass(frozen=True)
 class TurnSessions:
     """Asks another app for one agent's turns in a session of its own."""
 
-    def __init__(self, agent: AgentCredentials, tokens: TokenSource, open_session: SessionOpener) -> None:
-        self._agent = agent
-        self._tokens = tokens
-        self._open_session = open_session
+    clock: Clock
+    agent: AgentCredentials
+    tokens: TokenSource
+    open_session: SessionOpener
 
     async def ask_elsewhere[Answer](
         self,
@@ -70,12 +73,12 @@ class TurnSessions:
     ) -> MemberSession:
         """The session at another ``app``, closed with ``opened``; its opening is a step when ``measured``."""
         if not measured:
-            return await opened.enter_async_context(self._open_session(app, bearer, self._agent.client_id))
+            return await opened.enter_async_context(self.open_session(app, bearer, self.agent.client_id))
         with stepping(
-            StepTimer("session_open.ended", LOG, **agent_app_fields(self._agent.client_id, app.mcp_url)),
+            StepTimer("session_open.ended", LOG, **agent_app_fields(self.agent.client_id, app.mcp_url)),
             turn_goes_on=True,
         ):
-            return await opened.enter_async_context(self._open_session(app, bearer, self._agent.client_id))
+            return await opened.enter_async_context(self.open_session(app, bearer, self.agent.client_id))
 
     async def _within_call_time[Answer](
         self,
@@ -88,7 +91,7 @@ class TurnSessions:
         """The token, the session and the request under the call time of the app; the ``ask`` of a ``listing``
         bounds its own requests, so it runs outside that call time, which bounds the token, the session's opening and
         its close."""
-        async with within_call_time(app.call_seconds) as call_time, AsyncExitStack() as opened:
+        async with within_call_time(self.clock.timeout, app.call_seconds) as call_time, AsyncExitStack() as opened:
             session = await self._session_at(opened, app, opening=listing)
             if listing:
                 with call_time.paused():
@@ -96,7 +99,7 @@ class TurnSessions:
             return await self._noted(ask, session, record)
 
     async def _session_at(self, opened: AsyncExitStack, app: AppTarget, *, opening: bool) -> MemberSession:
-        granted = await self._tokens.fetch(self._agent, app.scope)
+        granted = await self.tokens.fetch(self.agent, app.scope)
         return await self.opened(opened, app, lambda: granted.value, measured=opening)
 
     @staticmethod

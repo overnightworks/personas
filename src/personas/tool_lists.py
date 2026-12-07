@@ -1,6 +1,6 @@
 """What a turn lists of the apps it may hold tools and skills from: the place's own app within its call time and each
-other app the admission names or the realm grants, with the reports of a listing that failed, suspended or resumed an
-app."""
+other configured app, joined or not, that is not parked or held back, with the reports of a listing that failed, or
+that suspended or resumed a tools-only app."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from logline import StepTimer
 from personas.app_session import read_skills
 from personas.decision import is_not_granted
 from personas.failures import CallTimedOut, failure_code, within_call_time
-from personas.reporting import LOG, Event, agent_app_fields, failure_event, stepping
+from personas.reporting import LOG, Event, agent_app_fields, report_failed, stepping
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -24,11 +24,11 @@ if TYPE_CHECKING:
     from agents.mcp_client import MemberSession
     from agents.tools import ToolDeclaration
 
-    from personas.admission import Admitted
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
     from personas.mind import Mind
     from personas.present import AppSkill
+    from personas.reporting import LoopReport
     from personas.task_record import TaskRecord
     from personas.turn_sessions import TurnSessions
 
@@ -60,7 +60,7 @@ class ToolLists:
         mind: Mind,
         clock: Clock,
         renew_token: Callable[[], Awaitable[None]],
-        report: Callable[[Event, str | None, AppTarget | None, CallFailure | None], None],
+        report: LoopReport,
     ) -> None:
         self._agent = agent
         self._app = app
@@ -71,14 +71,14 @@ class ToolLists:
         self._renew_token = renew_token
         self._report = report
 
-    async def listed(self, session: MemberSession, admitted: Admitted, record: TaskRecord) -> tuple[Listed, ...]:
+    async def listed(self, session: MemberSession, record: TaskRecord) -> tuple[Listed, ...]:
         """What each configured app lists for the turn, in the configuration's order: its declarations, or ``None``
         when the turn holds none of its, and its skills. The apps are listed side by side, so their reports come in any
         order; the place's own app is listed whether the configuration names it or not."""
         async with asyncio.TaskGroup() as group:
             own = group.create_task(self._list_own(session, record))
             elsewhere = {
-                app.mcp_url: group.create_task(self._listed_elsewhere(app, admitted, record))
+                app.mcp_url: group.create_task(self._listed_elsewhere(app, record))
                 for app in self._apps
                 if app.mcp_url != self._app.mcp_url
             }
@@ -86,14 +86,19 @@ class ToolLists:
             own.result() if app.mcp_url == self._app.mcp_url else elsewhere[app.mcp_url].result() for app in self._apps
         )
 
-    async def _listed_elsewhere(self, app: AppTarget, admitted: Admitted, record: TaskRecord) -> Listed:
-        """What another app lists for the turn: nothing for a listening app the admission does not name, a tools-only
-        app the realm holds back, or an app whose listing failed."""
-        if app.listens and app.mcp_url not in admitted.apps:
-            return NOT_LISTED
-        if not app.listens and self._mind.holds_back(app.mcp_url, self._clock.now()):
+    async def _listed_elsewhere(self, app: AppTarget, record: TaskRecord) -> Listed:
+        """What another app lists for the turn, whether he holds a place there or not: nothing for a listening app
+        whose loop is parked, a tools-only app the realm holds back, or an app whose listing failed."""
+        if self._held_back(app):
             return NOT_LISTED
         return await self._list_elsewhere(app, record)
+
+    def _held_back(self, app: AppTarget) -> bool:
+        """A listening app's loop owns its refusal, so its listing waits while the loop is parked; a tools-only app has
+        no loop, so the mind holds it back until its retry is due."""
+        if app.listens:
+            return self._mind.is_parked(app.mcp_url)
+        return self._mind.holds_back(app.mcp_url, self._clock.now())
 
     async def _list_elsewhere(self, app: AppTarget, record: TaskRecord) -> Listed:
         """What another app lists, or nothing after the report of its failed listing."""
@@ -103,7 +108,7 @@ class ToolLists:
                 if self._mind.refused(app.mcp_url, self._clock.now()):
                     self._report(Event.SUSPENDED, failure_code(declared), app, declared)
             else:
-                self._report(failure_event(app), failure_code(declared), app, declared)
+                report_failed(self._report, app, declared)
             return NOT_LISTED
         if not app.listens and self._mind.granted(app.mcp_url):
             self._report(Event.RESUMED, None, app, None)
@@ -127,7 +132,7 @@ class ToolLists:
         timer = StepTimer("tool_list.ended", LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
         with stepping(timer):
             try:
-                async with within_call_time(self._app.call_seconds):
+                async with within_call_time(self._clock.timeout, self._app.call_seconds):
                     await self._renew_token()
                     try:
                         return await session.declared_tools()
@@ -147,7 +152,7 @@ class ToolLists:
             StepTimer("tool_list.ended", LOG, **agent_app_fields(self._agent.client_id, app.mcp_url)),
             turn_goes_on=True,
         ):
-            async with within_call_time(app.call_seconds):
+            async with within_call_time(self._clock.timeout, app.call_seconds):
                 return await session.declared_tools()
 
     async def _list(self, app: AppTarget, session: MemberSession) -> Listed:
@@ -176,7 +181,7 @@ class ToolLists:
             StepTimer("skill_list.ended", LOG, **agent_app_fields(self._agent.client_id, app.mcp_url)),
             turn_goes_on=True,
         ):
-            async with within_call_time(app.call_seconds):
+            async with within_call_time(self._clock.timeout, app.call_seconds):
                 if app.mcp_url == self._app.mcp_url:
                     await self._renew_token()
                 yield

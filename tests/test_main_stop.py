@@ -23,7 +23,7 @@ from personas.config import CONFIG_ENVIRONMENT_VARIABLE, OwnershipTimings
 from personas.failures import STORE_UNREACHABLE_CODE
 from personas.main import STOP_CUT_EXIT_CODE, main
 from tests.support.configfiles import Files
-from tests.support.pods import SECOND_AGENT, serving_pods, until
+from tests.support.pods import SECOND_AGENT, serving_pods, until_process
 from tests.support.postgres import Forwarder
 
 if TYPE_CHECKING:
@@ -73,7 +73,7 @@ def test_a_sigterm_ends_a_backing_off_runner_with_exit_code_0(tmp_path: Path, da
     files.use_database(database)
     files.text = files.text.replace(REALM_TOKEN_ENDPOINT, _refused_token_endpoint()) + FAST_OWNERSHIP_TABLE
     environment = {**os.environ, **files.write(), "PYTHONPATH": str(Path(personas.__file__).parent.parent)}
-    runner = subprocess.Popen(  # noqa: S603 - the interpreter running the tests
+    runner = subprocess.Popen(
         [sys.executable, "-c", ENTRY_POINT_CALL], env=environment, stdout=subprocess.PIPE, text=True
     )
     assert runner.stdout is not None
@@ -104,12 +104,12 @@ async def test_a_sigterm_while_the_lock_connection_unwinds_from_a_dark_database_
         files.use_database(through)
         async with serving_pods(files, through, _ownership_table(TIMINGS)) as pods:
             runner = pods.start("first")
-            await until(
+            await until_process(
                 lambda: bool(runner.lines("loop.started", AGENT) and runner.lines("loop.started", SECOND_AGENT)),
                 "the runner serves both agents",
             )
             forwarder.go_dark()
-            await until(
+            await until_process(
                 lambda: any(line.get("reason") == STORE_UNREACHABLE_CODE for _, line in runner.lines("store.failed")),
                 "a lock round was given up",
             )
@@ -145,8 +145,9 @@ def _exit_raising(code: int) -> NoReturn:
     raise SystemExit(code)
 
 
+@pytest.mark.usefixtures("restored_logging")
 def test_a_stop_that_outlasts_its_deadline_is_logged_once_and_ends_the_entry_point_with_its_exit_code(
-    files: Files, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], restored_logging: None
+    files: Files, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
     """CONFIG-32, LOG-25."""
     files.text += _ownership_table(TIMINGS)

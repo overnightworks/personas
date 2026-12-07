@@ -23,8 +23,8 @@ from tests.support.history import (
     REMARK,
     SPEAKER,
     TABLE,
-    at_table,
     entry,
+    serving,
     turn_order,
     url_of,
     view_turns,
@@ -56,7 +56,7 @@ async def at_a_table_turn_that_waits_for_the_model(runner, other):
     """His table turn at the second app waits for the model; the call of the first app has been read once."""
     runner.gateway = Gateway(completion("done"))
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, at_table())
+    other.stand(SUBJECT, serving())
     await restarted_in_the_call(runner)
     waits(other, 1)
     await runner.gateway.until_requested(1)
@@ -67,7 +67,7 @@ async def a_call_turn_that_waits_for_the_model(runner, other):
     """His call turn at the first app waits for the model; the call of the second app has been read once."""
     runner.gateway = Gateway(completion("done"))
     running = runner.gateway.hold_request(1)
-    other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
+    other.stand(SUBJECT, active(OTHER_CALL_ID), serving())
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
@@ -81,7 +81,7 @@ async def a_call_turn_beside_a_table_that_waits_for_the_model(runner):
     """His call turn waits for the model; the call and the table it has are both at the first app."""
     runner.gateway = Gateway(completion("done"))
     running = runner.gateway.hold_request(1)
-    runner.app.stand(SUBJECT, active(PLACE_ID), at_table())
+    runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
     say_in_the_call(runner, REMARK)
@@ -525,7 +525,7 @@ async def test_a_loop_that_backs_off_or_suspends_drops_its_due_places_and_holds_
     table = waits(other, 1)
     await settled(other)
     other.script(READ, answers_with(status))
-    other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
+    other.stand(SUBJECT, active(OTHER_CALL_ID), serving())
     await sleeps.until_began(1)
     await said_and_taken(runner.app, PLACE_ID, "A younger line.")
 
@@ -570,7 +570,7 @@ async def test_a_loop_that_renews_its_token_keeps_its_due_place_and_that_place_g
     running = await a_call_turn_that_waits_for_the_model(runner, other)
     await said_and_taken(other, OTHER_CALL_ID, AGAIN)
     other.script(READ, answers_with(HTTPStatus.UNAUTHORIZED))
-    other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
+    other.stand(SUBJECT, active(OTHER_CALL_ID), serving())
     await settled(other)
     await said_and_taken(runner.app, PLACE_ID, "A younger line.")
 
@@ -586,7 +586,7 @@ async def test_a_call_whose_window_the_app_lost_keeps_its_due_and_its_turn_runs_
     running = await a_call_turn_that_waits_for_the_model(runner, other)
     await said_and_taken(other, OTHER_CALL_ID, AGAIN)
     other.vanished.add(OTHER_CALL_ID)
-    other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
+    other.stand(SUBJECT, active(OTHER_CALL_ID), serving())
     await settled(other)
     await said_and_taken(runner.app, PLACE_ID, "A younger line.")
 
@@ -602,7 +602,7 @@ async def test_a_table_whose_view_the_app_no_longer_gives_loses_its_due_and_a_yo
     waits(other, 1)
     await settled(other)
     other.vanished.add(TABLE.id)
-    other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
+    other.stand(SUBJECT, active(OTHER_CALL_ID), serving())
     await settled(other)
     await said_and_taken(runner.app, PLACE_ID, AGAIN)
 
@@ -636,7 +636,7 @@ async def test_a_table_at_another_app_that_starts_waiting_during_his_pause_names
     """LOG-32."""
     runner.clock = SweepClock(BACKOFF_BASE_SECONDS)
     runner.gateway = Gateway(BUDGET_SPENT, completion("done"))
-    other.stand(SUBJECT, active(OTHER_CALL_ID), at_table())
+    other.stand(SUBJECT, active(OTHER_CALL_ID), serving())
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.start()
     await runner.app.until_window_read(PLACE_ID)

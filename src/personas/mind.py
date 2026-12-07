@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from personas.circles import his_party, own_stamp
 from personas.decision import (
     AppPlace,
     backoff_delay,
@@ -36,7 +37,16 @@ from personas.due import (
     yields_to_spoken,
 )
 from personas.entries import Reading, SkillRead, ToolsLoaded
-from personas.present import EMPTY_PRESENT, answered_into, appended_by, round_call_id, taken_into
+from personas.failures import known
+from personas.present import (
+    EMPTY_PRESENT,
+    aged_out,
+    answered_into,
+    appended_by,
+    first_in_period,
+    round_call_id,
+    taken_into,
+)
 from personas.speech import (
     NO_SPEECH,
     Answered,
@@ -49,8 +59,8 @@ from personas.speech import (
     answerable_lines,
     hold_decided,
     hold_forgotten,
-    hold_marked_told,
     hold_read,
+    hold_told,
     hold_turn_ended,
     hold_untold,
     sentence_taken,
@@ -74,10 +84,12 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from agents.member import PartialSpeech, PlaceEntry, PlaceRef, PlaceWindow, Standing
+    from agents.member_party import Parties, Party
+    from agents.turn import Principal
 
     from personas.decision import Checkpoint
     from personas.due import Due
-    from personas.entries import DerivedFrom, Entry, History, Occasion, TurnTold, UntoldEntry
+    from personas.entries import DerivedFrom, Entry, History, Occasion, Stamp, TurnTold, UntoldEntry
     from personas.present import Present
 
 
@@ -116,7 +128,10 @@ class Mind:
         self._cut_wanted = asyncio.Event()
         self._voice_apps = frozenset[str]()
         self._checkpoints = resumed.checkpoints
+        self._him: Party | None = None
+        self._served: dict[AppPlace, tuple[str, Parties | None]] = {}
         self._placed = frozenset[str]()
+        self._parked = frozenset[str]()
         self._active: dict[str, frozenset[PlaceRef]] = {}
         self._claimed: dict[str, frozenset[PlaceRef]] = {}
         self._not_granted: dict[str, float] = {}
@@ -148,11 +163,28 @@ class Mind:
         entry his loaded history holds until a write keeps it, and none when he keeps no record."""
         return self._unrecorded_first, self._unrecorded
 
+    def aged_out(self, cutoff: datetime | None) -> None:
+        """The entries that aged before ``cutoff`` leave his history, and what waits to be recorded of them, so a write
+        never keeps a row the sweep deleted; an entry inside the period waits whatever message it shares with an aged
+        one, and nothing ages without a cutoff."""
+        if cutoff is None:
+            return
+        aged = aged_out(self._present, cutoff)
+        if aged.history.left_out == self._present.history.left_out:
+            return
+        self._unrecorded_through(first_in_period(self._present.history, cutoff))
+        self._present = aged
+        self._change()
+
     def recorded(self, through: int) -> None:
         """The record keeps every entry before the ordinal ``through`` now."""
+        self._unrecorded_through(through)
+
+    def _unrecorded_through(self, through: int) -> None:
+        """No entry before the ordinal ``through`` waits to be recorded; one that no longer waits stays gone."""
         if self._keeping_record:
-            self._unrecorded = self._unrecorded[through - self._unrecorded_first :]
-            self._unrecorded_first = through
+            self._unrecorded = self._unrecorded[max(through - self._unrecorded_first, 0) :]
+            self._unrecorded_first = max(through, self._unrecorded_first)
 
     def decided(self, decision: UntoldEntry) -> None:
         """He made a decision no turn is told: it waits for the record to keep it, and no history ever holds it. Without
@@ -198,10 +230,9 @@ class Mind:
 
     def speech_answered(self, at: AppPlace, answered: Answered) -> Request:
         """The request in flight at the place ended; the request it was."""
-        record = self._speech.get(at, NO_SPEECH)
-        assert record.in_flight is not None  # noqa: S101 - an answer ends the request that was sent
-        self._set_speech(at, speech_answered(record, answered))
-        return record.in_flight
+        record, request = speech_answered(self._speech.get(at, NO_SPEECH), answered)
+        self._set_speech(at, record)
+        return request
 
     def speech_unsaid(self, at: AppPlace) -> tuple[str, ...]:
         """The sentences not said yet at the place: the one in flight, then the unsent ones."""
@@ -250,10 +281,9 @@ class Mind:
     def hold_to_tell(self, at: AppPlace) -> Held | None:
         """The hold a turn that starts at the place is told, marked as told: the one that stands, that no turn was
         told and that may be told."""
-        record = self._speech.get(at, NO_SPEECH)
-        held = hold_untold(record)
+        record, held = hold_told(self._speech.get(at, NO_SPEECH))
         if held is not None:
-            self._set_speech(at, hold_marked_told(record))
+            self._set_speech(at, record)
         return held
 
     def went_on_to_tell(self, at: AppPlace) -> bool:
@@ -317,22 +347,42 @@ class Mind:
         return self._speech.get(at, NO_SPEECH).hold
 
     def skill_read(
-        self, app: str, name: str, uri: str, body: str, at: datetime, derived_from: DerivedFrom
+        self, stamp: Stamp, app: str, name: str, uri: str, body: str, at: datetime, derived_from: DerivedFrom
     ) -> SkillRead:
-        """Appends the entry of a skill the agent read, under the call id minted from its ordinal: the count of entries
-        ever appended, which no cut or resume lowers while an entry is kept, so no kept entry holds the id. It returns
-        the entry."""
-        entry = SkillRead(app, name, uri, body, at, round_call_id(self.history.taken), derived_from)
+        """Appends the entry of a skill the agent read in a turn, under the call id minted from its ordinal: the count
+        of entries ever appended, which no cut or resume lowers while an entry is kept, so no kept entry holds the id.
+        ``stamp`` is the one the read carried when it went out. It returns the entry."""
+        entry = SkillRead(app, name, uri, body, at, round_call_id(self.history.taken), derived_from, stamp)
         self.take((entry,))
         return entry
 
     def tools_loaded(
-        self, app: str, skill: str, tools: tuple[str, ...], at: datetime, derived_from: DerivedFrom
+        self, place: AppPlace, app: str, skill: str, tools: tuple[str, ...], at: datetime, derived_from: DerivedFrom
     ) -> ToolsLoaded:
-        """Appends the entry of tools the agent loaded, under a call id minted as a read's is, and returns it."""
-        entry = ToolsLoaded(app, skill, tools, at, round_call_id(self.history.taken), derived_from)
+        """Appends the entry of tools the agent loaded in a turn at ``place``, under a call id minted as a read's is,
+        and returns it."""
+        _, stamp = self.own_act(place)
+        entry = ToolsLoaded(app, skill, tools, at, round_call_id(self.history.taken), derived_from, stamp)
         self.take((entry,))
         return entry
+
+    def known_as(self, principal: Principal) -> None:
+        """The realm granted a token for ``principal``: it is the account every act of his comes from."""
+        self._him = his_party(principal)
+
+    def window_read(self, at: AppPlace, generation: str, present: Parties | None) -> None:
+        """The window of the place, of the visit ``generation``, served ``present`` at its latest read."""
+        self._served[at] = (generation, present)
+
+    def window_present(self, at: AppPlace) -> Parties | None:
+        """Who the window's latest read of the place's current visit served as present, none where it served none, and
+        for a place joined, restarted or lost since."""
+        served = self._served.get(at)
+        return served[1] if served is not None and served[0] == self.generation_at(at) else None
+
+    def own_act(self, at: AppPlace) -> tuple[str | None, Stamp]:
+        """The visit an act of his going out now at the place belongs to, and the stamp it carries, from one read."""
+        return self.generation_at(at), own_stamp(self._him, self.window_present(at))
 
     def _set_speech(self, at: AppPlace, record: SpeechRecord) -> None:
         if record == self._speech.get(at, NO_SPEECH):
@@ -431,6 +481,7 @@ class Mind:
         self._set_checkpoints(others | {AppPlace(app, place): checkpoint for place, checkpoint in synced.items()})
 
     def _set_checkpoints(self, checkpoints: dict[AppPlace, Checkpoint]) -> None:
+        self._served = {at: read for at, read in self._served.items() if at in checkpoints}
         if checkpoints != self._checkpoints:
             self._checkpoints = checkpoints
             self._change()
@@ -457,6 +508,19 @@ class Mind:
     def stand_at(self, app: str, *, holds: bool) -> None:
         """Records whether he holds an active place at ``app``, as its loop last read his standing."""
         self._placed = self._placed | {app} if holds else self._placed - {app}
+
+    def holds_place(self, app: str) -> bool:
+        """Whether he holds an active place at ``app``, as its loop last read his standing."""
+        return app in self._placed
+
+    def set_parked(self, app: str, *, parked: bool) -> None:
+        """Records whether the loop of ``app`` is parked: it backs off or waits out a refusal, and the listings skip
+        the app meanwhile."""
+        self._parked = self._parked | {app} if parked else self._parked - {app}
+
+    def is_parked(self, app: str) -> bool:
+        """Whether the loop of ``app`` is parked."""
+        return app in self._parked
 
     def held_apps(self, own: str) -> frozenset[str]:
         """The apps, other than ``own``, where he holds an active place."""
@@ -579,14 +643,17 @@ class Mind:
         if self._stopping:
             self._leave_due_unless_acted()
 
+    def _running_claim(self) -> Claim:
+        return known(self._claim, "a turn runs only from its claim until its release")
+
     def cut_for_renewal(self) -> None:
         """The running turn failed on a 401 the loop renews its token for: unless it relayed a call or sent a sentence,
         its place is due again, so the renewed token answers it without a new line."""
         self._leave_due_unless_acted()
 
     def _leave_due_unless_acted(self) -> None:
-        assert self._claim is not None  # noqa: S101 - a turn runs only from its claim until its release
-        turns = cut_by_stop(self._turns, self._claim, self._present.history)
+        claim = self._running_claim()
+        turns = cut_by_stop(self._turns, claim, self._present.history)
         if turns != self._turns:
             self._turns = turns
             self._change()
@@ -594,8 +661,7 @@ class Mind:
     def cut_for_spoken(self) -> None:
         """The running written turn ended at a safe point for a spoken place: its place is due again for what it was
         for, after the spoken places."""
-        assert self._claim is not None  # noqa: S101 - a turn runs only from its claim until its release
-        self._turns = cut_for_spoken(self._turns, self._claim)
+        self._turns = cut_for_spoken(self._turns, self._running_claim())
         self._change()
 
     def release(self) -> None:

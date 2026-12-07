@@ -9,12 +9,14 @@ import pytest
 
 from personas.config import (
     CONFIG_ENVIRONMENT_VARIABLE,
+    DEFAULT_BUDGET_PAUSE_CAP_SECONDS,
     DEFAULT_CALL_SECONDS,
+    DEFAULT_HISTORY_BYTES,
+    DEFAULT_HISTORY_KEEP_BYTES,
     ConfigError,
     Voice,
     load_config,
 )
-from personas.decision import DEFAULT_BUDGET_PAUSE_CAP_SECONDS
 from tests.support.configfiles import MAX_TOOL_CALLS, PERSONA_NAME, fails_at_start
 from tests.support.realm import API_GROUP
 
@@ -485,11 +487,12 @@ def test_a_listening_app_may_set_the_call_time_a_turn_of_another_app_has_for_eac
     assert (hopin.call_seconds, other.call_seconds) == (DEFAULT_CALL_SECONDS, 4.5)
 
 
-def test_the_history_is_bounded_at_49152_bytes_and_a_step_keeps_32768_unless_the_file_says_otherwise(files):
+def test_the_history_is_bounded_and_a_step_keeps_less_unless_the_file_says_otherwise(files):
     """CONFIG-4, CONFIG-5."""
     config = load_config(files.write())
 
-    assert (config.history_bytes, config.history_keep_bytes) == (49152, 32768)
+    assert (config.history_bytes, config.history_keep_bytes) == (DEFAULT_HISTORY_BYTES, DEFAULT_HISTORY_KEEP_BYTES)
+    assert config.history_keep_bytes <= config.history_bytes
 
 
 @pytest.mark.parametrize(

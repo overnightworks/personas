@@ -38,8 +38,9 @@ Decided by the head.
 | CONFIG-10 | `listens` | boolean | true | `false` serves tools only: no loop runs, its tools join the turns of the other apps deferred, shown to the model once `load_tools` loads them; needs `max_tool_calls` |
 | CONFIG-11 | `call_seconds` | number above 0 | 30 | bounds each request a turn of another app makes to it, and the tool list and turn state requests of a turn at its own places; keep it below the persona's `maxDurationSeconds` |
 
-- CONFIG-12: At least one app listens. Apps are declared to a turn in the file's order, so list the apps whose places
-  come and go last. An app with `max_tool_calls` requires `[gateway]` and a `persona_file` for every agent.
+- CONFIG-12: At least one app listens. Apps are declared in the file's order, which settles a name two
+  apps' tools share: list first the apps whose tools win. An app with `max_tool_calls` requires `[gateway]` and a
+  `persona_file` for every agent.
 
 ## `[[agents]]`
 
@@ -107,15 +108,15 @@ Decided by the head.
 Ruled by the operator.
 
 - CONFIG-33: Its presence keeps every line the agents read and every entry their history takes in the record,
-  sweeps both and gives every turn the lookup `recall`; removing it stops all three, and what the record holds
-  stays until `memory erase`.
+  sweeps both, ages their history and gives every turn the lookup `recall`; removing it stops all four; the
+  record stays until `memory erase`.
 
 What then happens to lines kept before is in [the architecture](ARCHITECTURE.md),
 Persistence.
 
 | ID | Name | Type | Default | Meaning |
 |---|---|---|---|---|
-| CONFIG-34 | `keep_days` | number above 0, or `inf` | 30 | how long an entry of the record, any line included, stays after its time once his history no longer holds it, and a lines row after its first read; `inf` keeps every entry |
+| CONFIG-34 | `keep_days` | number above 0, or `inf` | 30 | how long an entry of the record or of his history stays after its time; `inf` keeps every entry |
 | CONFIG-35 | `sweep_minutes` | number above 0, or `inf` | 60 | how often the sweep runs after its first at start; `inf` sweeps once |
 | CONFIG-36 | `lookup_calls` | integer above 0 | 2 | lookups one turn may make; they join the turn's call total |
 | CONFIG-37 | `lookup_bytes` | integer, at least an empty result's size | 8192 | the bytes of one result and the longest `text` a lookup takes |

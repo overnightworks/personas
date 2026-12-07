@@ -1,6 +1,7 @@
 """The schema as the stores read and write it: one ``Table`` per table of the memory, which the migrations create.
 
-Only ``memory`` and ``people`` build statements over them; the pure core imports none of this.
+Only ``memory``, ``history_store``, ``record_columns`` and ``people`` build statements over them; the pure core imports
+none of this.
 """
 
 from __future__ import annotations
@@ -34,28 +35,6 @@ def _stamp_columns() -> tuple[Column[Any], ...]:
     each null where the app gave none."""
     return tuple(Column(name, JSONB(none_as_null=True)) for name in ("speaker_id", "audience", "present", "origin"))
 
-
-LINES: Final = Table(
-    "lines",
-    MetaData(),
-    Column("client_id", Text),
-    Column("app", Text),
-    Column("place_kind", Text),
-    Column("place_id", Text),
-    Column("generation", Text),
-    # The wire bounds a line's seq only from below; the migration's check refuses a fraction.
-    Column("seq", Numeric()),
-    Column("first_read_at", DateTime(timezone=True)),
-    Column("speaker", Text),
-    Column("kind", Text),
-    Column("text", Text),
-    Column("own", Boolean),
-    Column("spoken", Boolean),
-    Column("cut", Boolean),
-    Column("act", Boolean),
-    *_stamp_columns(),
-    PrimaryKeyConstraint("client_id", "app", "place_kind", "place_id", "generation", "seq"),
-)
 
 HISTORY_ENTRIES: Final = Table(
     "history_entries",

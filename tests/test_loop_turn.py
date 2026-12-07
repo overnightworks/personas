@@ -17,14 +17,23 @@ from agents.tools import ToolOutcome
 from agents.turn import FailureCode, RejectionCode, person_fingerprint
 from mcp_types import (
     INVALID_PARAMS,
-    ListToolsResult,
 )
 
 from personas.config import load_config
-from personas.decision import BACKOFF_BASE_SECONDS, TURN_CANCELLED_CODE
-from personas.failures import NETWORK_FAILURE_CODE, leaves_of
+from personas.decision import BACKOFF_BASE_SECONDS
+from personas.failures import NETWORK_FAILURE_CODE
+from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
-from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.call import (
+    ADDRESSED,
+    ANSWER,
+    CALL_PLACE,
+    PERSON,
+    PLACE_ID,
+    addresses_once_joined,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.fakes import SweepClock, failed_turn, refused_turn
 from tests.support.gateway import BUDGET_SPENT, Gateway, says, says_after_a_hold
 from tests.support.history import act_entry, after_start, unanswered, url_of, woke_at_lines
@@ -34,7 +43,8 @@ from tests.support.openers import opener_whose_close_adds_a_defect, opener_whose
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited
-from tests.support.wire import answers_invalid_params, cuts, hangs, refuses_the_token
+from tests.support.voice import leaf_names_of
+from tests.support.wire import answers_invalid_params, cuts, hangs, lists_nothing, refuses_the_token
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -54,25 +64,19 @@ async def test_an_addressed_line_gets_exactly_one_say_under_the_agents_own_finge
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 
-async def test_his_own_line_naming_him_starts_no_turn(runner):
+@pytest.mark.parametrize(
+    ("text", "author", "name"),
+    [
+        ("Mozart will say it himself", SUBJECT, "Mozart"),
+        ("Hello everyone", PERSON, "Ada"),
+    ],
+    ids=["his own line naming him", "an unaddressed line"],
+)
+async def test_a_line_that_does_not_address_him_starts_no_turn(runner, text, author, name):
     """TURNS-5."""
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     runner.app.stand(SUBJECT, active(PLACE_ID))
-    say_in_the_call(runner, "Mozart will say it himself", author=SUBJECT, name="Mozart")
-    read = runner.app.hold_next_window_read()
-    runner.start()
-    await runner.app.until_window_read_held()
-    say_in_the_call(runner, ADDRESSED)
-    read.set()
-    await runner.app.said_count(1)
-
-    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[2]]
-
-
-async def test_an_unaddressed_line_makes_no_gateway_call(runner):
-    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
-    runner.app.stand(SUBJECT, active(PLACE_ID))
-    say_in_the_call(runner, "Hello everyone")
+    say_in_the_call(runner, text, author=author, name=name)
     read = runner.app.hold_next_window_read()
     runner.start()
     await runner.app.until_window_read_held()
@@ -84,13 +88,8 @@ async def test_an_unaddressed_line_makes_no_gateway_call(runner):
 
 
 async def test_after_his_own_accept_reading_starts_at_seq_1(runner):
-    def addressed_once_joined(change):
-        if change.event is Event.JOINED:
-            runner.app.stand(SUBJECT, active(PLACE_ID))
-            say_in_the_call(runner, ADDRESSED)
-
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
-    runner.on_report = addressed_once_joined
+    runner.on_report = addresses_once_joined(runner)
     runner.app.stand(SUBJECT, invited(PLACE_ID, "inv-3"))
     runner.start()
     await runner.app.said_count(1)
@@ -101,13 +100,8 @@ async def test_after_his_own_accept_reading_starts_at_seq_1(runner):
 async def test_a_place_he_joins_again_is_read_from_seq_1_of_the_new_window_and_nothing_of_the_old_one_is_answered(
     runner,
 ):
-    def addressed_once_joined(change):
-        if change.event is Event.JOINED:
-            runner.app.stand(SUBJECT, active(PLACE_ID))
-            say_in_the_call(runner, f"{ADDRESSED} In the new window.")
-
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER, "Once more."))
-    runner.on_report = addressed_once_joined
+    runner.on_report = addresses_once_joined(runner, f"{ADDRESSED} In the new window.")
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(1)
@@ -402,10 +396,6 @@ async def test_a_turn_binds_the_tools_the_app_lists_after_its_last_notice_and_a_
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 
-async def lists_nothing(reply):
-    await reply.result(ListToolsResult(tools=[]))
-
-
 @pytest.mark.parametrize(
     ("fails", "events", "woken"),
     [
@@ -490,7 +480,7 @@ async def test_a_relayed_call_that_fails_beside_a_defect_of_the_turns_teardown_e
     async with asyncio.timeout(LIMIT_SECONDS):
         (ended,) = await asyncio.gather(runner.task, return_exceptions=True)
 
-    assert sorted(type(leaf).__name__ for leaf in leaves_of(ended)) == [RuntimeError.__name__, Unreachable.__name__]
+    assert leaf_names_of(ended) == [RuntimeError.__name__, Unreachable.__name__]
     assert runner.reports.reported() == [(Event.STARTED, None)]
     assert len(runner.gateway.requests) == 1
 

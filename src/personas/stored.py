@@ -8,10 +8,10 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime  # noqa: TC003 - pydantic resolves the fields' types at run time
 from typing import TYPE_CHECKING, Final, cast
 
-from agents.member import PlaceRef  # noqa: TC002 - pydantic resolves the fields' types at run time
 from pydantic import TypeAdapter
 
 from personas.entries import (
+    ROUND_ENTRIES,
     UNSTAMPED,
     ActDone,
     Entry,
@@ -38,7 +38,7 @@ from personas.entries import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from agents.member import PlaceEntry
+    from agents.member import PlaceEntry, PlaceRef
     from agents.turn import JsonObject, Principal
 
     from personas.entries import DerivedFrom, ToldEntry, WindowRead
@@ -57,6 +57,8 @@ _ENTRY_KINDS: Final = (
 _STORED_ENTRIES: Final = {kind: TypeAdapter(of_kind) for kind, of_kind in _ENTRY_KINDS}
 KIND_OF_ENTRY: Final = {of_kind: kind for kind, of_kind in _ENTRY_KINDS}
 """The stored kind of each type of entry."""
+UNRECORDED_KINDS: Final = tuple(KIND_OF_ENTRY[of_kind] for of_kind in ROUND_ENTRIES)
+"""The stored kinds of the entries that take an ordinal but no row of the record."""
 _ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
 _ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
 _UNTOLD_KINDS: Final = (
@@ -65,6 +67,15 @@ _UNTOLD_KINDS: Final = (
     ("lookup", LookupMade),
 )
 KIND_OF_UNTOLD: Final = {of_kind: kind for kind, of_kind in _UNTOLD_KINDS}
+
+
+TEXT_PATH: Final = ("text",)
+"""The keys of the text of a stored line and of a stored sentence."""
+VIEW_STATE_PATH: Final = ("view", "state")
+TOOL_PATH: Final = ("tool",)
+ARGUMENTS_PATH: Final = ("arguments",)
+OUTCOME_TEXT_PATH: Final = ("outcome", "text")
+SEQ_PATH: Final = ("seq",)
 _STORED_TURN: Final = TypeAdapter(TurnTold)
 _STORED_TURNS: Final = TypeAdapter(KeptTurns)
 
@@ -136,11 +147,11 @@ class RecordRow:
 
 
 def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
-    stamp, derived_from = UNSTAMPED, None
+    stamp = entry.stamp
     if isinstance(entry, KeptLine | ViewSeen):
-        stamp, entry = entry.stamp, replace(entry, stamp=UNSTAMPED)
+        derived_from, entry = None, replace(entry, stamp=UNSTAMPED)
     else:
-        derived_from, entry = entry.derived_from, replace(entry, derived_from=None)
+        derived_from, entry = entry.derived_from, replace(entry, stamp=UNSTAMPED, derived_from=None)
     stored = stored_entry(entry)
     room = entry_room(entry)
     # Only a call a release before the room took has none: it keeps its target app, and no place.
@@ -172,8 +183,11 @@ def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
 
 def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
     # No model request yields a turn-state statement, so its column is unknown.
-    derived_from = None if isinstance(decision, TurnStateStated) else decision.derived_from
-    stored = stored_untold(decision if derived_from is None else replace(decision, derived_from=None))
+    if isinstance(decision, TurnStateStated):
+        derived_from, stripped = None, replace(decision, stamp=UNSTAMPED)
+    else:
+        derived_from, stripped = decision.derived_from, replace(decision, stamp=UNSTAMPED, derived_from=None)
+    stored = stored_untold(stripped)
     return RecordRow(
         None,
         decision.at,
@@ -184,6 +198,7 @@ def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
         own=True,
         speaker=None,
         entry=stored,
+        stamp=decision.stamp,
         derived_from=derived_from,
         untold_seq=seq,
     )
@@ -191,9 +206,8 @@ def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
 
 def untold_rows(first: int, decisions: Iterable[UntoldEntry]) -> tuple[RecordRow, ...]:
     """The rows the record takes of the ``decisions`` no turn is told, the first of them at the position ``first``
-    among those his mind took: his own, in the place and app they were made at, with no stamp, since the wire names no
-    party for them, and with the ``derived_from`` of the request that yielded one; a statement of the runner's own has
-    none."""
+    among those his mind took: his own, in the place and app they were made at, with the stamp each carries and the
+    ``derived_from`` of the request that yielded one; a statement of the runner's own has none."""
     return tuple(_untold_row(seq, decision) for seq, decision in enumerate(decisions, start=first))
 
 

@@ -58,13 +58,15 @@ Ruled by the operator.
 
 Ruled by the operator.
 
-Every turn, written, aloud or at a view, is sent the same front: the persona followed by the reply rules and the form
-of what he is told (one fixed text) in the system text, then one line for each skill of the apps the turn lists, and the runner's own tools,
-`read_skill`, `load_tools`, `continue_speaking` and `stop_speaking` among them. A line is the skill's name and its description
-as the app declared them; an app that declares no skills extension has one implicit skill, whose description names
-the app by its derived name. A name two apps' skills share goes to the first in the configuration's order. The rest
-is user messages and the rounds of the skills he read and the tools he loaded, those the runner appended among them,
-none an instruction:
+Every turn, written, aloud or at a view, is sent the same front: the persona followed by the reply rules and the form of
+what he is told (one fixed text) in the system text, then one line for each skill of every app the turn lists, which is every configured app whether he holds a place
+there or not, except a listening app whose loop waits out a refusal or a backoff (TURNS-148) and a tools-only app that
+refuses him (TURNS-42), and the runner's own tools, `read_skill`, `load_tools`, `continue_speaking` and `stop_speaking`
+among them, with every tool a skill of those apps names sent deferred (TURNS-118), so a join or a leave rewrites none
+of it. A line is the skill's name and its description as the app declared them; an app that declares no skills
+extension has one implicit skill, whose description names the app by its derived name. A name two apps' skills share
+goes to the first in the configuration's order. The rest is user messages and the rounds of the skills he read and the
+tools he loaded, those the runner appended among them, none an instruction:
 
 1. A header: his name (`you`) and whether older entries have left his history (`older_dropped`).
 2. One message for each earlier answered turn whose entries his history still holds. A turn whose entries hold
@@ -116,39 +118,50 @@ An entry is one of:
   cut dropped is appended again at the end of his next turn while he holds an active place at its app, each round
   under a new id; one whose app he holds no place at is not. A turn judges what is due from his history at its
   admission, so a block the cut drops while a turn runs comes back at the turn after.
+- TURNS-150: With `[memory]` and a finite `keep_days`, entries older than the period leave his history at its load
+  and at each turn's admission, as whole messages (TURNS-16); one behind a newer entry waits for those before it.
 - TURNS-17: What lies before his history's first entry reaches no turn unasked; with `[memory]` the turn can look it
-  up (see Recall).
+  up (see Recall), except a row older than `keep_days`.
 
 ## Tools and calls
 
 Ruled by the operator.
 
 - TURNS-18: A turn holds every tool its own app listed after its last tools notice on the loop's open stream, or at the
-  turn's start when that stream carries no notice.
-- TURNS-117: A turn also holds the tools of every other app where he holds an active place and those of the tools-only
-  apps, declared in the configuration's order.
+  turn's start when that stream carries no notice. The own app counts as present whatever his standing there.
+- TURNS-117: A turn also holds the tools of every other configured app, whether he holds an active place there or not,
+  declared in the configuration's order.
 - TURNS-118: A tool that a skill of its own app names is sent deferred: the model is shown it once a load in his history
   or in the turn names it. Every other tool is shown.
-- TURNS-132: A call to a tool sent deferred is served as before.
+- TURNS-132: A call to a tool sent deferred is served as a call to a shown tool is (TURNS-145).
+- TURNS-145: A tool call reaches the turn's own app, a tools-only app and a listening app where he holds an active place
+  now, and no other; a join or a leave in mid-turn counts at the next call.
+- TURNS-146: A tool call to a listening app where he holds no active place is refused with an error result after it counts
+  against the app's bound, before any session or request, and enters no history.
 - TURNS-119: An app without the skills extension has one implicit skill naming all its tools.
 - TURNS-120: At the end of each turn's request the runner appends a block for each app where he holds an active place, in
-  the configuration's order, from that app's own listing.
-- TURNS-121: A block holds, for each skill of its app in the listing's order, a `read_skill` round with the skill's text
-  when his history holds no read of that skill of that app.
+  the configuration's order, from that app's own listing; an app where he holds none has no block.
+- TURNS-121: A block holds, for each skill of its app that is not marked as loaded on request, in the listing's order, a
+  `read_skill` round with the skill's text when his history holds no read of that skill of that app.
 - TURNS-122: Then it holds a `load_tools` round naming the skill's tools that the app sends deferred and that no load
   of that app in his history names yet.
 - TURNS-123: A skill whose tools are loaded already, or that names none, gets its read round alone, and a skill whose read
   his history holds gets its load round alone, so a tool a notice added loads at his next turn.
 - TURNS-124: His first turn after a join appends that app's block once, and a second place or a second join at an app
-  whose block his history holds appends none.
+  whose block his history holds appends none. A leave keeps the block's rounds as they were.
+- TURNS-144: A skill its app marks as loaded on request gets no round in a block: its tools stay deferred until
+  `load_tools` loads them, and `read_skill` reads it on request. A skill without the mark is appended as above.
 - TURNS-125: A name two apps offer goes to the first; `accept_invitation`, `speak`, `recall`, `read_skill`,
   `load_tools`, `continue_speaking`, `stop_speaking` and `set_turn_state` are the runner's own and never taken from an
   app.
 - TURNS-126: `read_skill(skill)` is held in every turn and answers the text of a skill whose line the turn holds; it
-  loads nothing.
+  loads nothing. A read acts on nothing, so every listed app allows it.
 - TURNS-127: `load_tools(skill)` is held in every turn and loads the tools of a skill whose line the turn holds that its
   app sends deferred and no round has loaded yet, answering references to them for the next round.
-- TURNS-128: `read_skill` and `load_tools` send no request and are never held back.
+- TURNS-147: `load_tools` for a skill of a listening app where he holds no active place now loads nothing and answers
+  an error that says so.
+- TURNS-128: `load_tools` sends no request, and neither does `read_skill` of an implicit skill; neither is held back.
+  A read of a declared skill is a call to its app (TURNS-19).
 - TURNS-129: `continue_speaking` and `stop_speaking` are held in every turn, written or aloud, so a switch between them
   leaves the front as it was.
 - TURNS-130: Called in a turn that is not aloud, `continue_speaking` and `stop_speaking` do nothing, and the model is
@@ -351,6 +364,10 @@ Ruled by the operator.
 - TURNS-42: Which apps an agent reaches is the realm's group membership. When the realm or an app refuses him, that loop
   is suspended and resumes when the refusal ends, without a restart; a tools-only app that refuses him is
   left out of his turns and asked again every 30 seconds.
+- TURNS-148: No listing lists a listening app while its loop waits out a refusal or a backoff; that loop alone reports
+  the refusal. A refused listing of a listening app is reported as a failed call only.
+- TURNS-149: Every other configured app is listed, tools and skills, in a session of its own beside the turn's other
+  listings, whether he holds a place there or not; a spoken turn waits on them side by side.
 
 ## Turn state
 
@@ -397,5 +414,9 @@ Decided by the head.
   the lookup took it and the ids of the record's rows its result showed, newest first.
 - TURNS-137: A lookup that gave no result is kept with why: `deciding_first`, `spent`, `text` for a text that was no
   string or too long, or `store_unavailable`.
-- TURNS-138: A `hold_decision` and a `lookup` carry no stamp and are found by no lookup; `memory list` shows their
-  kinds, and `memory erase` and the sweep past `keep_days` remove them. Without `[memory]` nothing is kept.
+- TURNS-138: A `hold_decision` and a `lookup` are found by no lookup; `memory list` shows their kinds, and `memory erase`
+  and the sweep past `keep_days` remove them. Without `[memory]` nothing is kept.
+- TURNS-151: Each act of his (a call, sentence, skill read, tool load, `turn_state`, `hold_decision`, `lookup`) is kept
+  with him as speaker and origin, and the `present` served for its place when it went out as audience and present.
+- TURNS-152: Those parts are unknown where the app served no `present`, the place's window was lost, or the place was
+  joined or resumed and not read since; his own are unknown until a token is granted.

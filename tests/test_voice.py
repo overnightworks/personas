@@ -8,33 +8,40 @@ from typing import TYPE_CHECKING
 import anyio
 import pytest
 from agents.member import PlaceRef, SpeakAnswer, SpeakRefusal, Spoken, Written
+from agents.member_party import PartyKind
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 from agents.turn_events import AssistantTextEvent, FinalEvent
 
-from personas.config import AppTarget
-from personas.decision import DEFAULT_BUDGET_PAUSE_CAP_SECONDS, TURN_CANCELLED_CODE, AppPlace
-from personas.entries import KeptLine, Reading, SaidAloud, Unanswered, Visit
+from personas.config import DEFAULT_BUDGET_PAUSE_CAP_SECONDS, AppTarget
+from personas.decision import AppPlace
+from personas.entries import KeptLine, Reading, SaidAloud, Stamp, Unanswered, Visit
 from personas.holds import HoldInbox, TurnHold
 from personas.mind import Mind
+from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event, start_turn_tally
 from personas.speech import DropReason, Held
 from personas.turn_bound import TurnBound
 from personas.voice import Answering, Sender, Speaking, Voicing
 from tests.support.fakes import FakeClock
-from tests.support.standings import NO_PLACE
+from tests.support.standings import NO_PLACE, PLACE, party
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from agents.floor import HoldEnding
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 APP = "https://app.test/mcp"
 AGENT = "mozart"
-PLACE = PlaceRef(kind="call", id="room-7")
 AT = AppPlace(APP, PLACE)
 BOUND_SECONDS = 30
 READ_AT = datetime(2026, 11, 14, 9, 0, tzinfo=UTC)
+
+
+HIM = party(secrets.token_hex(8), PartyKind.AGENT)
+CIRCLE = (party(secrets.token_hex(8)), party(secrets.token_hex(8)), HIM)
 
 
 def a_line(*, own: bool, spoken: bool, place: PlaceRef = PLACE) -> KeptLine:
@@ -57,7 +64,8 @@ class Scenario:
     """A turn's speech and the sender of its place over one mind: the turn releases the text it is given, the sender
     sends it to a ``speak`` that takes ``speak_seconds`` and answers as started unless ``answers_lost`` is set, then,
     unless ``line_follows`` is off, his own spoken line for the sentence enters the history. The second sentence is
-    answered ``second_answer`` when given. The sender's token renewal ends once ``renewal_gate`` is set."""
+    answered ``second_answer`` when given. The sender's token renewal ends once ``renewal_gate`` is set. ``meanwhile``
+    changes the mind while a request is in flight."""
 
     def __init__(
         self,
@@ -69,7 +77,9 @@ class Scenario:
         second_answer: SpeakAnswer | SpeakRefusal | None = None,
         answers_lost: bool = False,
         renewal_seconds: float = 0,
+        meanwhile: Callable[[Mind], None] = lambda _mind: None,
     ) -> None:
+        self._meanwhile = meanwhile
         self.answer = Spoken(spoken=True) if answer is None else answer
         self._second_answer = second_answer
         self._answers_lost = answers_lost
@@ -125,6 +135,7 @@ class Scenario:
 
     async def speak(self, place: PlaceRef, sentence: str) -> SpeakAnswer | SpeakRefusal:
         self.sent.append(sentence)
+        self._meanwhile(self.mind)
         if self._answers_lost:
             await asyncio.Event().wait()
         self.clock.time += self._speak_seconds
@@ -285,6 +296,39 @@ async def test_a_sentence_answering_a_hold_is_entered_with_the_visit_of_the_plac
     await scenario.answered_instead()
 
     assert [entry.generation for entry in scenario.entered] == [generation]
+
+
+async def sent_by_the_sender(scenario: Scenario) -> None:
+    await ended(await scenario.sending())
+
+
+async def said_instead_of_a_hold(scenario: Scenario) -> None:
+    await scenario.answered_instead()
+
+
+@pytest.mark.parametrize(
+    "sending", [sent_by_the_sender, said_instead_of_a_hold], ids=["by the sender", "naming a hold"]
+)
+@pytest.mark.parametrize(
+    "meanwhile",
+    [
+        lambda mind: mind.move_checkpoint(AT, Reading("generation-6", 1)),
+        lambda mind: mind.move_checkpoint(AT, None),
+    ],
+    ids=["the visit turns", "the window is lost"],
+)
+async def test_a_sentence_keeps_the_visit_and_circle_it_went_out_in_when_they_change_while_its_request_is_in_flight(
+    sending: Callable[[Scenario], Awaitable[None]], meanwhile
+):
+    scenario = Scenario("One.", line_follows=False, meanwhile=meanwhile)
+    scenario.mind.known_as(HIM.principal)
+    scenario.mind.move_checkpoint(AT, Reading("generation-5", 1))
+    scenario.mind.window_read(AT, "generation-5", CIRCLE)
+
+    await sending(scenario)
+
+    [said] = scenario.entered
+    assert (said.generation, said.stamp) == ("generation-5", Stamp(HIM, CIRCLE, CIRCLE, HIM))
 
 
 async def test_sentences_the_app_wrote_instead_of_voicing_are_each_sent_and_entered_with_no_wait_between_them():

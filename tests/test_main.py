@@ -20,8 +20,8 @@ from agents.turn_events import FinalEvent
 from logline import current_traceparent, unit_trace
 
 from personas.app_session import open_app_session
-from personas.config import CONFIG_ENVIRONMENT_VARIABLE, load_config
-from personas.failures import STORE_UNREACHABLE_CODE, SchemaNotAtHeadError, StoreUnavailable, leaves_of
+from personas.config import CONFIG_ENVIRONMENT_VARIABLE, MemoryTarget, load_config
+from personas.failures import STORE_UNREACHABLE_CODE, SchemaNotAtHeadError, StoreUnavailableError, leaves_of
 from personas.main import (
     CONFIGURATION_ERROR_EXIT_CODE,
     READINESS_ERROR_EXIT_CODE,
@@ -35,6 +35,7 @@ from personas.main import (
 from personas.memory import PostgresLineStore
 from personas.model_gate import ModelGate
 from personas.readiness import FileReadyMarker
+from personas.remembering import Recollection
 from personas.reporting import Event, log_state_change
 from personas.sweep import Swept
 from personas.tokens import HttpTokenSource
@@ -62,14 +63,14 @@ if TYPE_CHECKING:
     from personas.entries import WindowRead
     from personas.ownership import ServeAgent
     from personas.readiness import ReadyMarker
-    from personas.remembering import LineStore
     from personas.reporting import StateChange
     from personas.secret import Secret
     from tests.support.configfiles import Files
 
 
+@pytest.mark.usefixtures("restored_logging")
 def test_every_line_the_entry_point_configures_is_one_json_object_of_the_runner_on_stdout(
-    restored_logging, capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str],
 ):
     """LOG-1."""
     configure_logging()
@@ -88,8 +89,9 @@ def test_every_line_the_entry_point_configures_is_one_json_object_of_the_runner_
         pytest.param(ValueError("not json"), "error", id="a real parse failure"),
     ],
 )
+@pytest.mark.usefixtures("restored_logging")
 def test_the_mcp_clients_error_for_a_closed_stream_is_written_at_info_and_any_other_stays_at_error(
-    restored_logging, capsys: pytest.CaptureFixture[str], error, level
+    capsys: pytest.CaptureFixture[str], error, level
 ):
     """LOG-1."""
     configure_logging()
@@ -103,8 +105,9 @@ def test_the_mcp_clients_error_for_a_closed_stream_is_written_at_info_and_any_ot
 
 
 @pytest.mark.parametrize("arguments", [[], ["migrate"], ["memory", "list"]], ids=["runner", "migrate", "memory"])
+@pytest.mark.usefixtures("restored_logging")
 def test_a_log_level_logline_refuses_is_one_plain_line_on_stderr_and_the_configuration_exit_code_of_every_command(
-    files, restored_logging, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], arguments
+    files, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], arguments
 ):
     """LOG-1."""
     monkeypatch.setenv(CONFIG_ENVIRONMENT_VARIABLE, str(files.write()[CONFIG_ENVIRONMENT_VARIABLE]))
@@ -119,8 +122,9 @@ def test_a_log_level_logline_refuses_is_one_plain_line_on_stderr_and_the_configu
     assert error.count("\n") == 1
 
 
+@pytest.mark.usefixtures("restored_logging")
 def test_an_uncaught_exception_after_the_entry_point_configures_is_one_json_crash_line_on_stdout(
-    restored_logging, capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str],
 ):
     """LOG-1."""
     configure_logging()
@@ -142,12 +146,12 @@ def test_an_uncaught_exception_after_the_entry_point_configures_is_one_json_cras
     assert written.err == ""
 
 
-class Stop(Exception):  # noqa: N818 - a test's way to end a runner whose loops never end
+class StopError(Exception):
     """Raised by the report once an agent joined, which is after its first read answered."""
 
 
 class StopsAfterTheAnswer:
-    """The gateway backend, which raises ``Stop`` once the turn has its final answer."""
+    """The gateway backend, which raises ``StopError`` once the turn has its final answer."""
 
     def __init__(self, inner: GatewayBackend) -> None:
         self._inner = inner
@@ -162,7 +166,7 @@ class StopsAfterTheAnswer:
         async for event in self._inner.run(request, person):
             yield event
             if isinstance(event, FinalEvent):
-                raise Stop
+                raise StopError
 
 
 class NotingTheMarker:
@@ -192,13 +196,13 @@ class World:
         self.issued: list[str] = []
         self.app.stand(AGENT_SUBJECT, invited("room-7", "inv-3"))
         self.on_joined: Callable[[], None] = self._stop
-        self.lines: LineStore | None = None
+        self.memory: Recollection | None = None
         self.schema: SchemaChecked | None = None
         self.events: list[Event] = []
 
     @staticmethod
     def _stop() -> None:
-        raise Stop
+        raise StopError
 
     def _report(self, change: StateChange) -> None:
         log_state_change(change)
@@ -229,7 +233,7 @@ class World:
                 report=self._report,
                 ready=ready,
                 gate=ModelGate(gateway_backend),
-                lines=self.lines,
+                memory=self.memory,
                 schema=self.schema,
                 ownership=NotingTheMarker(self.ownership, self.files.ready_path, self.marker_when_ownership_started),
             )
@@ -271,7 +275,7 @@ class AnswersOnItsThirdAsk:
     async def require_head(self) -> None:
         self.asked += 1
         if self.asked <= 2:
-            raise StoreUnavailable(STORE_UNREACHABLE_CODE)
+            raise StoreUnavailableError(STORE_UNREACHABLE_CODE)
 
 
 def test_a_runner_whose_database_cannot_be_reached_reports_it_once_and_starts_once_the_schema_answers(world):
@@ -302,7 +306,9 @@ def test_a_runner_whose_memory_is_behind_its_head_stops_with_one_line_naming_mem
         world.app.speak("room-7", "visitor-subject", "Ada", "Mozart, are you there?")
 
     world.on_joined = addressed_once_joined
-    world.lines = StoreBehindHead()
+    world.files.text += world.files.memory_table()
+    world.files.write()
+    world.memory = Recollection.of(StoreBehindHead(), MemoryTarget())
 
     with pytest.raises(SystemExit) as stopped:
         world.start()
@@ -354,6 +360,20 @@ def test_a_marker_that_cannot_be_created_ends_the_runner_with_its_exit_code_thou
     assert "missing-directory" in capsys.readouterr().err
 
 
+class EndsAtOnce:
+    """The ownership whose serving returns, which a runner whose loops never end does not."""
+
+    async def serve(self, client_ids: Sequence[str], serve_agent: ServeAgent, contending: Callable[[], None]) -> None:
+        return None
+
+
+def test_a_loop_that_ends_is_a_defect_that_ends_the_entry_point(world):
+    world.ownership = EndsAtOnce()
+
+    with pytest.raises(AssertionError, match="a loop ended"):
+        world.start()
+
+
 def test_a_sigterm_that_cancels_the_runner_ends_the_entry_point_without_raising(world):
     world.on_joined = lambda: None
 
@@ -379,7 +399,7 @@ class SweepEndedBySigterm:
     async def erase_before(self, first_read_before) -> Swept:
         if self._in_a_sweep:
             await self._terminated()
-        return Swept(0, 0)
+        return Swept(0, 0, 0)
 
     def now(self) -> float:
         return self.time.now()
@@ -391,6 +411,9 @@ class SweepEndedBySigterm:
         if seconds == SWEEP_MINUTES * 60:
             await self._terminated()
         await self.time.sleep(seconds)
+
+    def timeout(self, seconds: float):
+        return self.time.timeout(seconds)
 
     @staticmethod
     async def _terminated() -> None:
@@ -408,7 +431,7 @@ def test_a_sigterm_in_a_sweep_or_in_its_wait_ends_the_entry_point_without_raisin
     @asynccontextmanager
     async def compose_sweeping(config: Config, ready: ReadyMarker) -> AsyncGenerator[SweepingBoundaries]:
         async with world.compose(config, ready) as boundaries:
-            yield replace(boundaries, lines=sweeping, swept=sweeping, clock=sweeping)
+            yield replace(boundaries, memory=Recollection.of(sweeping, MemoryTarget()), swept=sweeping, clock=sweeping)
 
     main(compose_sweeping)
 
@@ -425,7 +448,8 @@ def test_the_real_boundaries_hand_the_loops_the_marker_they_were_given(files):
     assert asyncio.run(boundaries_ready()) is marker
 
 
-def test_the_real_boundaries_send_the_current_trace_to_the_realm_and_none_outside_one(files, restored_logging):
+@pytest.mark.usefixtures("restored_logging")
+def test_the_real_boundaries_send_the_current_trace_to_the_realm_and_none_outside_one(files):
     files.write()
     seen: list[str | None] = []
 
@@ -462,8 +486,9 @@ def test_the_real_boundaries_send_the_current_trace_to_the_realm_and_none_outsid
     assert [seen[0], seen[1] and trace_id_of(seen[1])] == [None, trace_id_of(inside)]
 
 
+@pytest.mark.usefixtures("restored_logging")
 def test_an_addressed_line_gets_one_say_through_the_entry_point_and_nothing_secret_or_said_reaches_the_log(
-    world, restored_logging, capsys
+    world, capsys
 ):
     answer = world.files.persona_prompt
 
@@ -476,7 +501,7 @@ def test_an_addressed_line_gets_one_say_through_the_entry_point_and_nothing_secr
     with pytest.raises(ExceptionGroup) as ended:
         world.start()
 
-    assert [type(leaf) for leaf in leaves_of(ended.value)] == [Stop]
+    assert [type(leaf) for leaf in leaves_of(ended.value)] == [StopError]
     assert world.app.said == [(AGENT_SUBJECT, "room-7", answer)]
     logged = capsys.readouterr().out
     assert "loop.started" in [json.loads(line)["event"] for line in logged.splitlines()]
@@ -547,8 +572,9 @@ class MarkerThatMustStayAbsent:
 
 @pytest.mark.postgres
 @pytest.mark.parametrize("has_memory", [True, False], ids=["memory table", "no memory table"])
+@pytest.mark.usefixtures("restored_logging")
 def test_a_runner_whose_database_is_behind_its_head_stops_before_it_writes_its_ready_marker(
-    files, database, monkeypatch, capsys, has_memory, restored_logging
+    files, database, monkeypatch, capsys, has_memory
 ):
     from tests.support.postgres import run_sql
 
@@ -580,12 +606,13 @@ class WarnsAfterTheSchemaCheck:
     async def require_head(self) -> None:
         await self._inner.require_head()
         logging.getLogger("alembic.runtime.migration").warning("migration.warned")
-        raise Stop
+        raise StopError
 
 
 @pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_a_runner_with_a_memory_writes_no_info_line_of_alembic_and_its_warning_still_reaches_stdout(
-    files, database, monkeypatch, restored_logging, capsys
+    files, database, monkeypatch, capsys
 ):
     """LOG-1."""
     files.text += files.memory_table()
@@ -598,7 +625,7 @@ def test_a_runner_with_a_memory_writes_no_info_line_of_alembic_and_its_warning_s
             assert boundaries.schema is not None
             yield replace(boundaries, schema=WarnsAfterTheSchemaCheck(boundaries.schema))
 
-    with pytest.raises(Stop):
+    with pytest.raises(StopError):
         main(real_with_a_warning)
 
     alembic_lines = [
@@ -616,7 +643,7 @@ def test_the_real_boundaries_hold_a_store_exactly_when_the_configuration_has_a_m
 
     async def composed_store() -> tuple[object, object]:
         async with real_boundaries(config, FileReadyMarker(config.ready_file)) as boundaries:
-            return boundaries.lines, boundaries.swept
+            return boundaries.memory and boundaries.memory.store, boundaries.swept
 
     store, swept = asyncio.run(composed_store())
 

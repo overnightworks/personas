@@ -61,8 +61,8 @@ class Visit:
 
 @dataclass(frozen=True)
 class Room:
-    """Where a call was made: the app and place of the turn that made it and that place's visit, which is none where
-    the entry entered while no window of the place was read."""
+    """Where a call was made: the app and place of the turn that made it and that place's visit as it stood when the
+    call went out, which is none where no window of the place was read then."""
 
     app: str
     place: PlaceRef
@@ -160,6 +160,7 @@ class ActDone:
     at: datetime
     room: Room | None = None
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 type SpeechOutcome = SpeakAnswer | SpeakRefusal | Unanswered
@@ -176,6 +177,7 @@ class SaidAloud:
     at: datetime
     generation: str | None = None
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 @dataclass(frozen=True)
@@ -191,6 +193,7 @@ class SkillRead:
     at: datetime
     call_id: str
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 @dataclass(frozen=True)
@@ -204,6 +207,7 @@ class ToolsLoaded:
     at: datetime
     call_id: str
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 type ToldEntry = KeptLine | ViewSeen | ActDone | SaidAloud
@@ -220,6 +224,7 @@ class TurnStateStated:
     statement: SetTurnStateArguments
     outcome: SetTurnStateRefusal | Unanswered | None
     at: datetime
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
     @property
     def place(self) -> PlaceRef:
@@ -264,6 +269,7 @@ class HoldDecisionSent:
     line: str | None = field(default=None, repr=False)
     style: str | None = field(default=None, repr=False)
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 class LookupRefusal(StrEnum):
@@ -288,6 +294,7 @@ class LookupMade:
     hits: tuple[int, ...] = ()
     refusal: LookupRefusal | None = None
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 type UntoldEntry = TurnStateStated | HoldDecisionSent | LookupMade
@@ -295,9 +302,14 @@ type UntoldEntry = TurnStateStated | HoldDecisionSent | LookupMade
 its owner's generation and its position among the ones his mind took."""
 
 
+ROUND_ENTRIES: Final = (SkillRead, ToolsLoaded)
+"""The types of the entries a turn's round tells, never its message; they take an ordinal in his history but no row of
+the record."""
+
+
 def is_told(entry: Entry) -> TypeIs[ToldEntry]:
     """Whether a turn's message tells the entry; a skill and a load are told by their round, never by a message."""
-    return not isinstance(entry, SkillRead | ToolsLoaded)
+    return not isinstance(entry, ROUND_ENTRIES)
 
 
 def is_his_own(entry: ToldEntry) -> bool:
@@ -519,10 +531,10 @@ class History:
     """Every line one agent took in, every view revision he read, every call relayed for him and every sentence sent to
     a ``speak`` for him since the runner started, in the order they came, within the bound of the history.
 
-    ``left_out`` counts the entries that ever left it by the bound and ``heard`` the lines not his own that were ever
-    appended. ``entries`` are the entries ever appended with the ordinals ``left_out`` up to ``taken - 1``, without a
-    gap: ``taken_into`` is the only writer, appends only at the newest end and removes only a prefix. A change that
-    removes entries from elsewhere gives each entry its ordinal first.
+    ``left_out`` counts the entries that ever left it by the bound or by age and ``heard`` the lines not his own that
+    were ever appended. ``entries`` are the entries ever appended with the ordinals ``left_out`` up to ``taken - 1``,
+    without a gap: ``taken_into`` and ``aged_out`` are the only writers, the first appends only at the newest end and
+    both remove only a prefix. A change that removes entries from elsewhere gives each entry its ordinal first.
     """
 
     entries: tuple[Entry, ...] = field(repr=False)

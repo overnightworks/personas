@@ -8,24 +8,25 @@ from dataclasses import replace
 
 import pytest
 
-from personas.reporting import Event
 from personas.sweep import Swept, sweep_memory
 from tests.support.call import restarted_in_the_call
 from tests.support.fakes import FakeClock, Reports, SweepClock, memory_target
 from tests.support.hopin import LIMIT_SECONDS
+from tests.support.voice import ended_by
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 SWEEP_MINUTES = 7.0
 SWEEP_SECONDS = 420.0
+NOTHING_SWEPT = Swept(0, 0, 0)
 
 
 class ScriptedSweeps:
     """Counts the statements it is sent; it can stay inside the first one."""
 
-    def __init__(self, *, stays_inside: bool = False, removes: int = 0, removes_entries: int = 0) -> None:
+    def __init__(self, *, stays_inside: bool = False, removes: Swept = NOTHING_SWEPT) -> None:
         self.statements = 0
-        self._removes = Swept(removes, removes_entries)
+        self._removes = removes
         self._stays_inside = stays_inside
         self._inside = asyncio.Event()
 
@@ -39,12 +40,6 @@ class ScriptedSweeps:
     async def until_inside(self) -> None:
         async with asyncio.timeout(LIMIT_SECONDS):
             await self._inside.wait()
-
-
-async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
-    return ended
 
 
 @pytest.mark.parametrize(
@@ -65,21 +60,26 @@ async def test_a_task_with_nothing_to_remove_or_no_next_sweep_ends_after_the_sta
 
 
 @pytest.mark.parametrize(
-    ("removes", "removes_entries", "swept"),
-    [(0, 0, []), (3, 0, [(3, 0)]), (0, 2, [(0, 2)]), (3, 2, [(3, 2)])],
-    ids=["nothing erased: no report", "lines erased", "kept entries erased", "both erased"],
+    "removes",
+    [NOTHING_SWEPT, Swept(2, 0, 0), Swept(0, 4, 0), Swept(0, 0, 5), Swept(2, 4, 5)],
+    ids=[
+        "nothing erased",
+        "kept entries erased",
+        "history entries erased",
+        "turns erased",
+        "all erased",
+    ],
 )
-async def test_a_sweep_reports_its_line_and_entry_counts_only_when_it_erased_any(removes, removes_entries, swept):
+async def test_a_sweep_reports_the_count_of_each_store_only_when_it_erased_any(removes):
     """LOG-21."""
     reports = Reports()
     memory = replace(memory_target(), sweep_minutes=math.inf)
 
     async with asyncio.timeout(LIMIT_SECONDS):
-        await sweep_memory(
-            ScriptedSweeps(removes=removes, removes_entries=removes_entries), memory, FakeClock(), reports
-        )
+        await sweep_memory(ScriptedSweeps(removes=removes), memory, FakeClock(), reports)
 
-    assert [(change.lines, change.entries) for change in reports.changes if change.event is Event.SWEPT] == swept
+    swept = [(change.entries, change.history, change.turns) for change in reports.changes]
+    assert swept == ([] if removes == NOTHING_SWEPT else [(removes.entries, removes.history, removes.turns)])
 
 
 async def test_a_runner_without_a_memory_table_sweeps_nothing(runner):

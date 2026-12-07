@@ -8,7 +8,7 @@ dependencies = [
     "alembic>=1.16",
     "anyio>=4.16.0",
     "httpx2>=2.16.0",
-    "overnightworks-agents[backend,voice,mcp-client] @ git+https://github.com/overnightworks/agents@v0.90.0",
+    "overnightworks-agents[backend,voice,mcp-client] @ git+https://github.com/overnightworks/agents@v0.103.0",
     "overnightworks-logline @ git+https://github.com/overnightworks/logline@v1.12.0",
     "psycopg[binary]>=3.2",
     "pydantic>=2.12",
@@ -41,7 +41,7 @@ dev = [
     "anyio>=4.16.0",
     "mcp>=2.3.0",
     "mcp-types>=2.3.0",
-    "overnightworks-agents[mcp-server] @ git+https://github.com/overnightworks/agents@v0.90.0",
+    "overnightworks-agents[mcp-server] @ git+https://github.com/overnightworks/agents@v0.103.0",
     "pyright>=1.1.414",
     "pytest>=9.0.2",
     "pytest-cov>=7.0.0",
@@ -143,9 +143,10 @@ exclude_lines = [
     "if __name__ == .__main__.",
 ]
 # A Protocol class declares a port; its method bodies are `...` and never run, and coverage.py excludes the whole
-# block that an excluded line introduces.
+# block that an excluded line introduces. An overload's body is `...` and never runs either.
 exclude_also = [
     'class .*\bProtocol\):',
+    '@overload',
 ]
 # scripts/figures has no __init__.py: without this a module nothing imports would be left out of the report.
 include_namespace_packages = true
@@ -155,15 +156,34 @@ show_missing = true
 # --- Vulture ---
 
 [tool.vulture]
-paths = ["src/personas", "scripts"]
-min_confidence = 80
+# tests are scanned as the callers of tests/support, whose unused helpers are reported at 60 % confidence.
+paths = ["src/personas", "scripts", "tests"]
+min_confidence = 60
+ignore_decorators = ["@pytest.fixture*", "@*validator*", "@_refusal*"]
+# Vulture matches a name anywhere in the scanned tree, so a whitelist module's `_.name` would hide a dead name
+# exactly as `ignore_names` does; a name stays here only when no code change makes its read visible to vulture.
+ignore_names = [
+    # pydantic reads the settings of a model.
+    "model_config",
+    # alembic reads the revision link of every migration.
+    "down_revision",
+    # pytest reads the module marks and the plugin list of a module.
+    "pytestmark",
+    "pytest_plugins",
+    # a fixture depends on it for its effect (runner, world, logging_captured), where usefixtures does not apply.
+    "restored_logging",
+    # a log line's field, read by its name in a subscript.
+    "app_id",
+    # uvicorn's server reads the lifespan its loopback test assigns.
+    "lifespan",
+]
 
 # --- Import Linter ---
 
 [tool.importlinter]
 root_packages = ["personas"]
-# The core contract forbids uvicorn, the server library tests/support reaches
-# through the loopback fake; import-linter takes external packages only here.
+# The core contract forbids the database and HTTP drivers and uvicorn (the server library
+# tests/support reaches through the loopback fake); import-linter takes external packages only here.
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -173,8 +193,10 @@ layers = [
     "personas.due",
     "personas.present",
     "personas.decision",
+    "personas.outcomes",
     "personas.speech",
     "personas.recall | personas.stored",
+    "personas.circles",
     "personas.entries",
 ]
 
@@ -184,25 +206,77 @@ name = "the core imports no adapter"
 type = "forbidden"
 source_modules = [
     "personas.decision",
+    "personas.outcomes",
     "personas.speech",
     "personas.present",
     "personas.due",
     "personas.recall",
+    "personas.circles",
     "personas.entries",
     "personas.stored",
     "personas.mind",
+    "personas.failures",
+    "personas.secret",
+    "personas.lock_keys",
+    "personas.sizing",
+    "personas.task_record",
 ]
 forbidden_modules = [
     "personas.app_session",
     "personas.tokens",
     "personas.memory",
+    "personas.database",
+    "personas.history_store",
+    "personas.record_columns",
     "personas.tables",
     "personas.people",
     "personas.locks",
     "personas.clock",
     "personas.main",
+    "personas.record_search",
+    "personas.record_words",
+    "personas.sweep",
+    "personas.write_through",
+    "personas.model_gate",
+    "personas.readiness",
+    "personas.ownership",
+    "personas.loop",
+    "personas.turning",
+    "personas.reporting",
+    "personas.remembering",
+    "personas.config",
+    "sqlalchemy",
+    "psycopg",
+    "httpx2",
+    "alembic",
+    "agents.mcp_client",
     "uvicorn",
 ]
+
+[[tool.importlinter.contracts]]
+id = "config-reads-no-driver"
+name = "the configuration loads no driver"
+type = "forbidden"
+source_modules = ["personas.config"]
+forbidden_modules = ["psycopg", "sqlalchemy", "alembic", "httpx2"]
+
+[[tool.importlinter.contracts]]
+id = "stores-own-the-stored-rows"
+name = "only the stores import the stored rows"
+type = "protected"
+protected_modules = ["personas.stored"]
+allowed_importers = [
+    "personas.memory",
+    "personas.history_store",
+    "personas.record_columns",
+    "personas.record_words",
+]
+
+[[tool.importlinter.contracts]]
+id = "stores-stand-on-one-base"
+name = "the stores share their base and the erase alone reaches the history store"
+type = "layers"
+layers = ["personas.memory", "personas.history_store", "personas.record_columns | personas.database"]
 
 [[tool.importlinter.contracts]]
 id = "gate-owns-the-gateway-backend"

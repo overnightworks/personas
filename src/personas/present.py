@@ -12,7 +12,7 @@ from enum import StrEnum
 from itertools import chain
 from typing import TYPE_CHECKING, Final
 
-from agents.skills import Skill, SkillEntry
+from agents.skills import Skill, SkillEntry, SkillLoad
 from agents.tools import ToolDeclaration, ToolEffect
 from agents.turn import MAX_EVENT_BYTES, RoundCall, ToolRound, TurnMessage, TurnRole
 
@@ -39,6 +39,7 @@ from personas.entries import (
     Visit,
     WentOn,
     entry_size,
+    entry_time,
     held_part,
     is_told,
     newest_that_fit,
@@ -54,6 +55,7 @@ from personas.entries import (
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
+    from datetime import datetime
 
     from agents.member import PartialSpeech, PlaceRef
     from agents.tools import ToolImage, ToolOutcome
@@ -109,6 +111,18 @@ def _stays_told(turn: TurnTold, left_out: int) -> bool:
     return turn.through > left_out
 
 
+def _without_prefix(present: Present, entries: tuple[Entry, ...], heard: int, cut: int) -> Present:
+    """The present whose history holds ``entries``, the entries of the present's history and any appended, from the
+    ordinal ``cut`` on, and whose turns are those with a message left to tell."""
+    history = present.history
+    told = tuple(each for each in present.told if _stays_told(each, cut))
+    return Present(
+        History(entries[cut - history.left_out :], cut, heard),
+        told,
+        present.told_left_out + len(present.told) - len(told),
+    )
+
+
 def appended_by(held: Collection[Entry], new: Iterable[Entry]) -> tuple[Entry, ...]:
     """The entries of ``new`` that taking them appends to the entries ``held``: a view revision they hold, or an earlier
     entry of ``new`` holds, adds nothing and an act is always added."""
@@ -131,10 +145,33 @@ def taken_into(present: Present, new: Iterable[Entry], history_bytes: int, keep_
     grown = History(entries, present.history.left_out, heard)
     if sum(map(entry_size, entries)) <= history_bytes:
         return Present(grown, present.told, present.told_left_out)
-    cut = _step_cut(grown, (each.through for each in present.told), keep_bytes)
-    history = History(entries[cut - grown.left_out :], cut, heard)
-    told = tuple(each for each in present.told if _stays_told(each, cut))
-    return Present(history, told, present.told_left_out + len(present.told) - len(told))
+    return _without_prefix(
+        present, entries, heard, _step_cut(grown, (each.through for each in present.told), keep_bytes)
+    )
+
+
+def first_in_period(history: History, cutoff: datetime) -> int:
+    """The ordinal of the first entry of ``history`` first read, seen or done at or after ``cutoff``, or the ordinal
+    after the last when every entry aged."""
+    return history.left_out + next(
+        (n for n, each in enumerate(history.entries) if entry_time(each) >= cutoff), len(history.entries)
+    )
+
+
+def aged_out(present: Present, cutoff: datetime | None) -> Present:
+    """The present without the entries that aged: the prefix of the history before its first entry first read, seen or
+    done at or after ``cutoff``, rounded up to the end of the answered message that holds the newest of them, or cut
+    inside the message still in flight; an entry behind a newer one stays until the prefix before it has aged. It is
+    the same present when nothing ages, or when there is no cutoff."""
+    history = present.history
+    if cutoff is None:
+        return present
+    first_kept = first_in_period(history, cutoff)
+    if first_kept == history.left_out:
+        return present
+    ends = (each.through for each in present.told if first_kept <= each.through <= history.taken)
+    cut = min(ends, default=first_kept)
+    return _without_prefix(present, history.entries, history.heard, cut)
 
 
 def answered_into(present: Present, turn: TurnTold) -> Present:
@@ -298,7 +335,7 @@ def _told_in_turn(turn: TurnTold, entries: Iterable[Entry], deferred: Deferred) 
     told: list[TurnMessage | ToolRound] = []
     before: list[Entry] = []
     for entry in entries:
-        if isinstance(entry, SkillRead | ToolsLoaded):
+        if not is_told(entry):
             if before:
                 told.append(_told_entries(before))
                 before = []
@@ -330,7 +367,8 @@ type AnswerPart = HeldPart | ToldEntry | HoldStanding
 def _stamp_it_must_name(part: AnswerPart) -> Stamp | None:
     """The stamp of a part, or none where it does not name what its kind must: a line or a sentence somebody said
     needs its speaker, audience and present; a view needs its audience and present; a call and a sentence of his own
-    carry no stamp yet, nor do the sentences of his that a hold left unsaid and the call of his that waits."""
+    count as unknown whatever their stamp, as do the sentences of his that a hold left unsaid and the call of his that
+    waits."""
     if isinstance(part, HeldPart | KeptLine):
         stamp, needed = part.stamp, (part.stamp.speaker, part.stamp.audience, part.stamp.present)
     elif isinstance(part, ViewSeen):
@@ -466,6 +504,10 @@ type Deferred = Mapping[str, tuple[str, ...]]
 
 EMPTY_SKILL_TEXT: Final = "this skill has no text"
 NO_SUCH_SKILL_TEXT: Final = "no skill of that name is listed in your instructions"
+APART_TEXT: Final = (
+    "a hold is decided in a round of its own when one starts: nothing is held now, so there is nothing to decide"
+)
+WRITTEN_TURN_TEXT: Final = "this turn is not spoken: continue_speaking and stop_speaking act only in a spoken turn"
 NOT_OFFERED_TEXT: Final = "these tools are not offered now"
 _SKILL_ARGUMENT: Final = "skill"
 _SKILL_PARAMETERS: Final = {
@@ -603,7 +645,7 @@ def blocks_due(
     """The block a turn appends at the end of its request: for each skill, in the listing's order, of each app of
     ``offers`` in ``present``, its read when ``history`` holds none of that skill of that app, and the load of the
     tools it names that the app sends ``deferred`` and no load of that app in ``history`` names. A skill with neither
-    due is left out."""
+    due is left out, and so is a skill its app marks as loaded on request: the model reads it and loads its tools."""
     due: list[BlockDue] = []
     for offer in offers:
         if offer.app not in present:
@@ -616,6 +658,8 @@ def blocks_due(
             for name in entry.tools
         }
         for skill in offer.skills:
+            if skill.load is SkillLoad.ON_REQUEST:
+                continue
             tools = tools_to_load(skill, deferred.get(offer.app, ()), loaded)
             loaded.update(tools)
             if skill.name not in read or tools:

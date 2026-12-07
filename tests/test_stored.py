@@ -17,7 +17,6 @@ from agents.member import (
 from agents.member_party import PartyKind
 
 from personas.entries import (
-    UNSTAMPED,
     Answered,
     KeptLine,
     Lines,
@@ -36,8 +35,14 @@ from personas.entries import (
 )
 from personas.speech import Sentence, SpeechRecord
 from personas.stored import (
+    ARGUMENTS_PATH,
     KIND_OF_ENTRY,
     KIND_OF_UNTOLD,
+    OUTCOME_TEXT_PATH,
+    SEQ_PATH,
+    TEXT_PATH,
+    TOOL_PATH,
+    VIEW_STATE_PATH,
     entry_from_stored,
     record_rows,
     stored_entry,
@@ -64,6 +69,27 @@ from tests.support.history import (
     said,
 )
 from tests.support.standings import line, party, window_of
+
+
+@pytest.mark.parametrize(
+    ("entry", "path"),
+    [
+        (said(1, "spoken"), TEXT_PATH),
+        (a_sentence(), TEXT_PATH),
+        (a_view_taken_in(None), VIEW_STATE_PATH),
+        (an_act(), TOOL_PATH),
+        (an_act(), ARGUMENTS_PATH),
+        (an_act(outcome=Answered("seen", is_error=False)), OUTCOME_TEXT_PATH),
+        (said(1, "spoken"), SEQ_PATH),
+    ],
+    ids=["line text", "sentence text", "view state", "tool", "arguments", "outcome text", "line seq"],
+)
+def test_a_path_a_lookup_reads_names_a_field_the_stored_form_of_its_kind_writes(entry, path) -> None:
+    stored = stored_entry(entry)
+    for key in path:
+        assert isinstance(stored, dict)
+        assert key in stored
+        stored = stored[key]
 
 
 @pytest.mark.parametrize(
@@ -275,10 +301,25 @@ def a_view_of(secret: str) -> PlaceView:
     return PlaceView(revision=1, awaits_you=True, state={}, audience=(party(secret),))
 
 
-def test_a_call_and_a_sentence_are_recorded_unstamped():
-    rows = record_rows(0, (an_act(), a_sentence()))
+@pytest.mark.parametrize(
+    "row_of",
+    [
+        lambda stamp: record_rows(0, (replace(an_act(), stamp=stamp),))[0],
+        lambda stamp: record_rows(0, (replace(a_sentence(), stamp=stamp),))[0],
+        lambda stamp: untold_rows(0, (replace(a_statement(), stamp=stamp),))[0],
+        lambda stamp: untold_rows(0, (replace(a_hold_decision(), stamp=stamp),))[0],
+        lambda stamp: untold_rows(0, (replace(a_lookup(), stamp=stamp),))[0],
+    ],
+    ids=["a call", "a sentence", "a turn state", "a hold decision", "a lookup"],
+)
+def test_a_record_row_of_an_act_of_his_carries_its_stamp_and_its_entry_names_no_account(row_of):
+    secret = secrets.token_hex(8)
 
-    assert [row.stamp for row in rows] == [UNSTAMPED, UNSTAMPED]
+    row = row_of(a_stamp(secret))
+
+    assert row.stamp == a_stamp(secret)
+    assert row.principals() == a_stamp(secret).principals()
+    assert secret not in json.dumps(row.entry)
 
 
 def test_a_record_row_carries_the_stamp_of_its_entry_and_its_entry_names_no_account():
@@ -342,12 +383,30 @@ def test_a_stamped_entry_is_kept_in_the_history_as_it_is_and_comes_back_equal():
 
 
 @pytest.mark.parametrize(
+    "own", [an_act, a_sentence, a_skill_read, a_tools_load], ids=["a call", "a sentence", "a skill read", "a tool load"]
+)
+def test_an_act_of_his_is_kept_in_the_history_with_its_stamp_and_comes_back_equal(own):
+    stamped = replace(own(), stamp=a_stamp("ada"))
+
+    assert entry_from_stored(stored_entry(stamped)) == stamped
+
+
+def without_its_stamp(stored: dict[str, object]) -> dict[str, object]:
+    return {key: value for key, value in stored.items() if key != "stamp"}
+
+
+@pytest.mark.parametrize(
     ("change", "loaded"),
     [
-        (lambda stored: stored | {"a_future_key": [1]}, said(1, "hello")),
-        (lambda stored: {key: value for key, value in stored.items() if key != "stamp"}, said(1, "hello")),
+        pytest.param(
+            lambda stored: stored | {"a_future_key": [1]}, said(1, "hello"), id="a key this release does not know"
+        ),
+        pytest.param(without_its_stamp, said(1, "hello"), id="a line kept before the stamps"),
+        pytest.param(without_its_stamp, an_act(), id="a call kept before his acts were stamped"),
+        pytest.param(without_its_stamp, a_sentence(), id="a sentence kept before his acts were stamped"),
+        pytest.param(without_its_stamp, a_skill_read(), id="a skill read kept before his acts were stamped"),
+        pytest.param(without_its_stamp, a_tools_load(), id="a tool load kept before his acts were stamped"),
     ],
-    ids=["a key this release does not know", "an entry kept before the stamps"],
 )
 def test_an_entry_stored_by_another_release_loads_as_the_entry_it_names(change, loaded):
     assert entry_from_stored(change(stored_entry(loaded))) == loaded
@@ -360,11 +419,32 @@ def test_an_entry_stored_by_another_release_loads_as_the_entry_it_names(change, 
         lambda secret: replace(said(1, "hello"), stamp=a_stamp(secret)),
         lambda secret: view_taken(ViewSeen(APP, TABLE, a_view_of(secret), LATER), "morning", (party(secret),)),
         lambda secret: record_rows(0, (replace(said(1, "hello"), stamp=a_stamp(secret)),))[0],
+        *(
+            (lambda secret, own=own: replace(own(), stamp=a_stamp(secret)))
+            for own in (an_act, a_sentence, a_skill_read, a_tools_load, a_statement, a_hold_decision, a_lookup)
+        ),
+        lambda secret: untold_rows(0, (replace(a_lookup(), stamp=a_stamp(secret)),))[0],
         lambda secret: WindowRead("agent", APP, TABLE, window_of(line(1, "x", by=party(secret))), LATER),
         lambda secret: Sentence("hello", 1.0, 1.0, (party(secret).principal,)),
         lambda secret: SpeechRecord(unsent=(Sentence("hello", 1.0, 1.0, (party(secret).principal,)),)),
     ],
-    ids=["stamp", "line", "view", "record row", "window read", "sentence", "speech record"],
+    ids=[
+        "stamp",
+        "line",
+        "view",
+        "record row",
+        "a call",
+        "a sentence of his",
+        "a skill read",
+        "a tool load",
+        "a turn state",
+        "a hold decision",
+        "a lookup",
+        "an untold row",
+        "window read",
+        "sentence",
+        "speech record",
+    ],
 )
 def test_no_account_of_a_stamp_shows_in_the_repr_of_what_holds_it(built):
     secret = secrets.token_hex(8)

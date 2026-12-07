@@ -90,6 +90,24 @@ async def test_read_skill_answers_a_listed_skills_body_and_the_next_turn_tells_i
     assert runner.gateway.tool_rounds(5, skill=SONGMAKER) == [[assistant, result]]
 
 
+async def test_read_skill_answers_a_skill_of_a_listening_app_where_he_holds_no_place_and_asks_that_app_for_it(
+    runner, other
+):
+    """TURNS-19, TURNS-126, TURNS-128."""
+    skill, body = "table", secrets.token_hex(6)
+    other.shelf = Shelf({skill: a_skill_file(skill, tools=None, body=body)})
+    runner.gateway = Gateway(tool_round(reading(skill)), completion("done"))
+    await restarted_in_the_call(runner)
+
+    await a_turn(runner, 1)
+    await runner.gateway.until_requested(2)
+
+    (shown,) = runner.gateway.tool_results(2)
+    assert body in shown
+    assert other.log.count(SKILLS_GET) == 1
+    assert len(skill_reads(runner, skill)) == 1
+
+
 async def the_turn_ended_lines_around_a_read_of(runner, songmaker, caplog, body: str) -> list[dict[str, object]]:
     """The `turn.ended` lines of a turn that reads songmaker's skill, whose body is ``body``, and of the next turn."""
     skilled(runner, songmaker)

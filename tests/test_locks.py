@@ -10,9 +10,9 @@ import pytest
 from sqlalchemy import text
 
 from personas.config import OwnershipTimings
+from personas.database import MIGRATION_LOCK_KEY
 from personas.locks import PostgresAgentLocks
-from personas.memory import MIGRATION_LOCK_KEY
-from personas.ownership import LockConnectionLost
+from personas.ownership import LockConnectionLostError
 from tests.support.hopin import LIMIT_SECONDS
 from tests.support.postgres import Forwarder, engine_of, lock_holders, terminate_backend
 
@@ -79,7 +79,7 @@ async def test_a_session_ended_by_the_server_is_a_lost_connection_and_the_next_r
     (holder,) = set(lock_holders(database))
     terminate_backend(database, holder)
 
-    with pytest.raises(LockConnectionLost):
+    with pytest.raises(LockConnectionLostError):
         await pod.hold([AGENT])
 
     assert await pod.hold([AGENT]) == {AGENT}
@@ -104,7 +104,7 @@ async def test_a_round_on_a_connection_that_goes_dark_is_cut_at_the_heartbeat_ti
 
             started = time.monotonic()
             async with asyncio.timeout(LIMIT_SECONDS):
-                with pytest.raises(LockConnectionLost):
+                with pytest.raises(LockConnectionLostError):
                     await locks.hold([AGENT])
 
             assert time.monotonic() - started < TIMINGS.heartbeat_timeout_seconds + TIMINGS.cancel_margin_seconds
@@ -119,10 +119,10 @@ async def test_a_round_cut_at_the_heartbeat_timeout_leaves_the_pod_no_second_con
         try:
             await locks.hold([AGENT])
             forwarder.go_dark()
-            with pytest.raises(LockConnectionLost):
+            with pytest.raises(LockConnectionLostError):
                 await locks.hold([AGENT])
 
-            with pytest.raises(LockConnectionLost):
+            with pytest.raises(LockConnectionLostError):
                 await locks.hold([AGENT])
         finally:
             forwarder.reset_dark()
@@ -176,5 +176,5 @@ async def test_closing_a_pod_whose_caller_was_cancelled_after_its_round_succeede
 async def test_a_server_that_cannot_be_reached_is_a_lost_connection(database):
     locks = PostgresAgentLocks(replace(database, host="127.0.0.1", port=CLOSED_PORT), TIMINGS)
 
-    with pytest.raises(LockConnectionLost):
+    with pytest.raises(LockConnectionLostError):
         await locks.hold([AGENT])

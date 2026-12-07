@@ -24,6 +24,7 @@ from personas.loop import AgentLoop, Boundaries
 from personas.main import ALEMBIC_LOGGER, SweepingBoundaries, run_with_sweep
 from personas.model_gate import ModelGate
 from personas.readiness import FileReadyMarker
+from personas.remembering import Recollection
 from personas.reporting import MCP_CLIENT_LOGGER, log_state_change
 from personas.secret import Secret
 from personas.tokens import HttpTokenSource
@@ -63,7 +64,8 @@ if TYPE_CHECKING:
     from personas.app_session import SessionOpener
     from personas.config import DatabaseTarget
     from personas.decision import Refusal
-    from personas.memory import PostgresHistoryStore, PostgresLineStore
+    from personas.history_store import PostgresHistoryStore
+    from personas.memory import PostgresLineStore
     from personas.remembering import LineStore
     from personas.reporting import StateChange
     from personas.sweep import SweptStore
@@ -96,7 +98,6 @@ class Scenario:
             boundaries,
             unstored_mind(),
             (app_target(),),
-            None,
         )
 
     async def play(self) -> None:
@@ -159,7 +160,7 @@ class Harness:
         self.task: asyncio.Task[object] | None = None
         self.tools_only_apps: list[ToolsOnlyApp] = []
         self.other_apps: list[FakeApp] = []
-        self.lines: LineStore | None = None
+        self.memory: Recollection | None = None
         self.swept: SweptStore | None = None
         self.histories = KeptHistories()
         self.handed: list[tuple[HandTool, ...]] = []
@@ -178,9 +179,10 @@ class Harness:
 
         The table keeps every line unless the test names one, so that a runner on the fake clock never sweeps.
         """
-        self.lines = store
+        target = memory or MemoryTarget(keep_days=math.inf)
+        self.memory = Recollection.of(store, target)
         self.swept = store
-        self.config = replace(self.config, memory=memory or MemoryTarget(keep_days=math.inf))
+        self.config = replace(self.config, memory=target)
 
     def add_tools_only_app(self, app: ToolsOnlyApp, url: str, scope: str = TOOLS_ONLY_SCOPE) -> None:
         """Binds the tools of an app that listens to nothing and lets the agent's tokens for its scope into it."""
@@ -254,7 +256,7 @@ class Harness:
             report=self._report,
             ready=FileReadyMarker(self.ready_file),
             gate=ModelGate(self._backend),
-            lines=self.lines,
+            memory=self.memory,
             ownership=AllAgentsOwned(self.histories),
             swept=self.swept,
         )
@@ -374,7 +376,7 @@ def postgres_template() -> Iterator[str]:
 @pytest.fixture
 async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[HistoriesInPostgres]:
     """The histories a runner test holds, which every write also reaches in the database."""
-    from personas.memory import PostgresHistoryStore
+    from personas.history_store import PostgresHistoryStore
     from tests.support.histories_in_postgres import HistoriesInPostgres
 
     postgres = PostgresHistoryStore(database)
@@ -383,13 +385,13 @@ async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[Historie
 
 
 @pytest.fixture
-async def lines(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
+async def store(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
     """The store of the lines, of this test's database."""
     from personas.memory import PostgresLineStore
 
-    store = PostgresLineStore(database)
-    yield store
-    await store.close()
+    kept = PostgresLineStore(database)
+    yield kept
+    await kept.close()
 
 
 @pytest.fixture
@@ -400,20 +402,20 @@ def serves_parties() -> bool:
 
 @pytest.fixture
 def recording_runner(
-    runner: Harness, postgres_histories: HistoriesInPostgres, lines: PostgresLineStore, serves_parties: bool
+    runner: Harness, postgres_histories: HistoriesInPostgres, store: PostgresLineStore, serves_parties: bool
 ) -> Harness:
     """The runner with his histories in Postgres and the record kept in the database, over an app that serves parties
     when ``serves_parties`` says so."""
     runner.histories = postgres_histories
     runner.app.serves_parties = serves_parties
-    runner.remember_in(lines, memory_target())
+    runner.remember_in(store, memory_target())
     return runner
 
 
 @pytest.fixture
 async def histories(database: DatabaseTarget) -> AsyncIterator[PostgresHistoryStore]:
     """The store of the histories and the record, of this test's database."""
-    from personas.memory import PostgresHistoryStore
+    from personas.history_store import PostgresHistoryStore
 
     store = PostgresHistoryStore(database)
     yield store

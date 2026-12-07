@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, NoReturn
 
 from personas.decision import backoff_delay
 from personas.due import kept_turns, pause_deadline
-from personas.failures import STORE_TIMEOUT_CODE, StaleGenerationError, StoreDefect, StoreUnavailable
+from personas.failures import STORE_TIMEOUT_CODE, StaleGenerationError, StoreDefectError, StoreUnavailableError, known
 from personas.present import history_delta
 from personas.reporting import StateChange, StoreOutage
 
@@ -19,6 +20,14 @@ if TYPE_CHECKING:
 
 STATEMENTS_SHARE_OF_STOP: Final = 0.5
 """The first half of the stop's margin, in which his statements run; his last write takes the second."""
+
+
+@dataclass(frozen=True)
+class StopDeadlines:
+    """The times, on the loop's clock, by which his statements and his stop end."""
+
+    statements: float
+    stop: float
 
 
 class WriteThrough:
@@ -38,8 +47,7 @@ class WriteThrough:
         self._written = mind.present
         self._written_turns: KeptTurns = owned.history.turns
         self._paused = (mind.turn_state().turns.not_before, owned.history.turns.paused_until)
-        self._stop_deadline: float | None = None
-        self._statements_deadline: float | None = None
+        self._stop_deadlines: StopDeadlines | None = None
 
     async def run(self) -> NoReturn:
         failures = 0
@@ -49,7 +57,7 @@ class WriteThrough:
             changed.clear()
             try:
                 await self.flush()
-            except StoreUnavailable as unavailable:
+            except StoreUnavailableError as unavailable:
                 self._outage.failed(unavailable.code)
                 failures += 1
                 changed.set()
@@ -84,16 +92,18 @@ class WriteThrough:
         """His stop begins now; it has ``margin_seconds`` to end: his statements run in the first half, his last write
         takes the second."""
         now = self._boundaries.clock.now()
-        self._stop_deadline = now + margin_seconds
-        self._statements_deadline = now + margin_seconds * STATEMENTS_SHARE_OF_STOP
+        self._stop_deadlines = StopDeadlines(
+            statements=now + margin_seconds * STATEMENTS_SHARE_OF_STOP, stop=now + margin_seconds
+        )
 
     def seconds_left_to_stop(self) -> float:
-        assert self._stop_deadline is not None  # noqa: S101 - a stop begins before the agent's task is cancelled
-        return self._seconds_until(self._stop_deadline)
+        return self._seconds_until(self._deadlines().stop)
 
     def seconds_left_for_statements(self) -> float:
-        assert self._statements_deadline is not None  # noqa: S101 - a stop begins before the agent's task is cancelled
-        return self._seconds_until(self._statements_deadline)
+        return self._seconds_until(self._deadlines().statements)
+
+    def _deadlines(self) -> StopDeadlines:
+        return known(self._stop_deadlines, "a stop begins before the agent's task is cancelled")
 
     def _seconds_until(self, deadline: float) -> float:
         return max(0.0, deadline - self._boundaries.clock.now())
@@ -106,9 +116,9 @@ class WriteThrough:
                 await self.flush()
         except TimeoutError:
             self._outage.failed(STORE_TIMEOUT_CODE)
-        except StoreUnavailable as unavailable:
+        except StoreUnavailableError as unavailable:
             self._outage.failed(unavailable.code)
-        except StoreDefect as defect:
+        except StoreDefectError as defect:
             self._outage.failed(str(defect))
         except StaleGenerationError:
             return

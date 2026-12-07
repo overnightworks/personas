@@ -7,10 +7,11 @@ from functools import partial
 from typing import TYPE_CHECKING, NoReturn
 
 from personas.due import resumed_turns
+from personas.failures import known
 from personas.loop import AgentLoop
 from personas.mind import Mind
 from personas.present import present_of
-from personas.recall import LookupBounds
+from personas.recall import swept_before
 from personas.task_record import ending_loud_when_cancelled, unrequested_unless_cancelling
 from personas.write_through import WriteThrough
 
@@ -30,14 +31,11 @@ async def _run_loop(loop: AgentLoop, agent_task: asyncio.Task[object]) -> None:
 
 async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) -> NoReturn:
     """One loop for every app that listens, for each agent while this pod owns it; a loop never ends on its own."""
-    memory = config.memory
-    lookup = None if memory is None else LookupBounds(memory.lookup_calls, memory.lookup_bytes)
     agents = {agent.client_id: agent for agent in config.agents}
 
     async def serve_agent(owned: Owned) -> NoReturn:
         """Every loop of the agent, over the history he was taken over with, which is written through as it grows."""
-        agent_task = asyncio.current_task()
-        assert agent_task is not None  # noqa: S101 - an agent is served inside its own task
+        agent_task = known(asyncio.current_task(), "an agent is served inside its own task")
         clock = boundaries.clock
         resumed = resumed_turns(owned.history.turns, clock.now(), clock.wall())
         mind = Mind(
@@ -46,18 +44,21 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
             config.budget_pause_cap_seconds,
             present_of(owned.history),
             resumed,
-            keeping_record=memory is not None,
+            keeping_record=boundaries.memory is not None,
         )
+        if boundaries.memory is not None:
+            mind.aged_out(swept_before(clock.wall(), boundaries.memory.keep_days))
         agent = agents[owned.client_id]
         write_through = WriteThrough(mind, owned, boundaries)
-        loops = [AgentLoop(agent, app, boundaries, mind, config.apps, lookup) for app in config.apps if app.listens]
+        loops = [AgentLoop(agent, app, boundaries, mind, config.apps) for app in config.apps if app.listens]
         try:
             async with asyncio.TaskGroup() as group:
                 group.create_task(write_through.run())
                 for loop in loops:
                     group.create_task(_run_loop(loop, agent_task))
                 try:
-                    await asyncio.Event().wait()
+                    while True:
+                        await asyncio.Event().wait()
                 finally:
                     # The agent's cancel lands here before the group cancels his loops and turns, so a turn it cuts
                     # finds his mind stopping.
@@ -76,7 +77,5 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
                     await flush
                     # The statements decided more, which the write beside them could not see.
                     await write_through.flush_on_stop()
-        raise AssertionError("a loop ended")  # pragma: no cover
 
     await ownership.serve(list(agents), serve_agent, boundaries.ready.announce)
-    raise AssertionError("the ownership ended")  # pragma: no cover

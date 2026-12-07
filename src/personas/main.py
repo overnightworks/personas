@@ -12,7 +12,7 @@ import signal
 import sys
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, NoReturn, Protocol
+from typing import TYPE_CHECKING, Final, NoReturn, Protocol, overload
 
 import httpx2
 from logline import configure
@@ -20,13 +20,16 @@ from logline import configure
 from personas.app_session import open_app_session
 from personas.clock import SystemClock
 from personas.config import Config, ConfigError, load_config
-from personas.failures import SchemaNotAtHeadError, StoreDefect, StoreUnavailable, leaves_of
+from personas.database import migrate
+from personas.failures import SchemaNotAtHeadError, StoreDefectError, StoreUnavailableError, leaves_of
+from personas.history_store import PostgresHistoryStore
 from personas.locks import PostgresAgentLocks
 from personas.loop import Boundaries
-from personas.memory import PostgresHistoryStore, PostgresLineStore, PostgresMemory, migrate
+from personas.memory import PostgresLineStore, PostgresMemory
 from personas.model_gate import ModelGate
 from personas.ownership import LockedOwnership
 from personas.readiness import FileReadyMarker, ReadinessError, ReadyMarker
+from personas.remembering import Recollection
 from personas.reporting import (
     MCP_CLIENT_LOGGER,
     Event,
@@ -43,7 +46,8 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Iterable, Sequence
 
     from personas.config import DatabaseTarget
-    from personas.memory import KeptAgentHistory, KeptRecord, KeptVisit
+    from personas.history_store import KeptAgentHistory, KeptRecord
+    from personas.memory import KeptVisit
     from personas.ownership import Ownership
     from personas.sweep import SweptStore
 
@@ -66,7 +70,8 @@ RECORD_COLUMNS: Final = ("agent", "kind", "kept_entries", "first_at", "last_at")
 
 class SchemaChecked(Protocol):
     async def require_head(self) -> None:
-        """Raises ``SchemaNotAtHeadError`` when the schema is behind; ``StoreUnavailable`` when it cannot tell now."""
+        """Raises ``SchemaNotAtHeadError`` when the schema is behind, its subclass ``ReleaseBelowFloorError`` when the
+        release floor is a revision this release lacks; ``StoreUnavailableError`` when it cannot tell now."""
         ...
 
 
@@ -81,14 +86,15 @@ class SweepingBoundaries(Boundaries):
 
 
 @asynccontextmanager
-async def _line_store(config: Config) -> AsyncGenerator[PostgresLineStore | None]:
-    """The store the configuration names, opened on its first write; without a memory table there is none."""
+async def _line_store(config: Config) -> AsyncGenerator[tuple[Recollection, PostgresLineStore] | None]:
+    """The store the configuration names, opened on its first write, with the recollection over it; without a memory
+    table there is none."""
     if config.memory is None:
         yield None
         return
     store = PostgresLineStore(config.database)
     try:
-        yield store
+        yield Recollection.of(store, config.memory), store
     finally:
         await store.close()
 
@@ -101,7 +107,7 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
     try:
         async with (
             httpx2.AsyncClient() as token_client,
-            _line_store(config) as lines,
+            _line_store(config) as kept,
         ):
             yield SweepingBoundaries(
                 tokens=HttpTokenSource(config.token_endpoint, token_client),
@@ -110,9 +116,9 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
                 report=log_state_change,
                 ready=ready,
                 gate=None if config.gateway is None else ModelGate.at(config.gateway),
-                lines=lines,
+                memory=None if kept is None else kept[0],
                 ownership=LockedOwnership(locks, histories, clock, config.ownership, log_state_change),
-                swept=lines,
+                swept=None if kept is None else kept[1],
                 schema=histories,
             )
     finally:
@@ -128,7 +134,7 @@ async def _schema_at_head(schema: SchemaChecked, config: Config, boundaries: Swe
     while True:
         try:
             await schema.require_head()
-        except StoreUnavailable as unavailable:
+        except StoreUnavailableError as unavailable:
             outage.failed(unavailable.code)
         else:
             outage.answered()
@@ -145,7 +151,7 @@ async def run_with_sweep(config: Config, boundaries: SweepingBoundaries) -> NoRe
         group.create_task(run_all(config, boundaries, boundaries.ownership))
         if config.memory is not None and boundaries.swept is not None:
             group.create_task(sweep_memory(boundaries.swept, config.memory, boundaries.clock, boundaries.report))
-    raise AssertionError("a loop ended")  # pragma: no cover
+    raise AssertionError("a loop ended")
 
 
 async def _compose_and_run(config: Config, ready: ReadyMarker, compose: Compose) -> None:
@@ -200,6 +206,9 @@ def configure_logging() -> None:
     logging.getLogger(MCP_CLIENT_LOGGER).addFilter(demote_a_closed_stream)
 
 
+type _KnownArguments = tuple[argparse.Namespace, list[str]]
+
+
 class _RefusingArgumentParser(argparse.ArgumentParser):
     """Refuses a wrong use with its usage and the exit code of every refused command, before anything is read."""
 
@@ -208,10 +217,15 @@ class _RefusingArgumentParser(argparse.ArgumentParser):
         sys.stderr.write(f"{self.prog}: {message}\n")
         raise SystemExit(CONFIGURATION_ERROR_EXIT_CODE)
 
-    # Restating the base's three overloads, generic in the namespace, serves no caller: none here passes a namespace.
-    def parse_known_args(  # pyright: ignore[reportIncompatibleMethodOverride]
-        self, args: Iterable[str] | None = None, namespace: None = None
-    ) -> tuple[argparse.Namespace, list[str]]:
+    @overload
+    def parse_known_args(self, args: Iterable[str] | None = None, namespace: None = None) -> _KnownArguments: ...
+    @overload
+    def parse_known_args[Parsed](self, args: Iterable[str] | None, namespace: Parsed) -> tuple[Parsed, list[str]]: ...
+    @overload
+    def parse_known_args[Parsed](self, *, namespace: Parsed) -> tuple[Parsed, list[str]]: ...
+    def parse_known_args[Parsed](
+        self, args: Iterable[str] | None = None, namespace: Parsed | None = None
+    ) -> tuple[argparse.Namespace | Parsed | None, list[str]]:
         """Refuses an argument it does not know itself, so the usage shown is that of the command it was given to;
         argparse would hand it up and refuse it with the outermost usage."""
         parsed, unknown = super().parse_known_args(args, namespace)
@@ -258,7 +272,7 @@ def _add_memory_commands(parser: argparse.ArgumentParser) -> None:
     listing.add_argument("--agent", action=_StoreOnce, metavar="CLIENT_ID", help="only this agent's visits and history")
     erasing = commands.add_parser(
         ERASE_COMMAND,
-        help="delete kept lines, history entries, kept entries and answered turns and print how many",
+        help="delete history entries, kept entries and answered turns and print how many",
         allow_abbrev=False,
     )
     selector = erasing.add_mutually_exclusive_group(required=True)
@@ -266,13 +280,13 @@ def _add_memory_commands(parser: argparse.ArgumentParser) -> None:
         "--agent",
         action=_StoreOnce,
         metavar="CLIENT_ID",
-        help="every line, history entry, kept entry and answered turn this agent keeps",
+        help="every history entry, kept entry and answered turn this agent keeps",
     )
     selector.add_argument(
         "--all",
         action="store_true",
         dest="every_agent",
-        help="every agent's lines, history entries, kept entries and answered turns",
+        help="every agent's history entries, kept entries and answered turns",
     )
 
 
@@ -281,7 +295,7 @@ def _stopping_on_store_failure() -> Generator[None]:
     """A failure of the store ends the command with its code or its revisions, and no traceback."""
     try:
         yield
-    except (StoreUnavailable, StoreDefect) as error:
+    except (StoreUnavailableError, StoreDefectError) as error:
         sys.stderr.write(f"personas: memory: {error}\n")
         raise SystemExit(STORE_ERROR_EXIT_CODE) from None
     except SchemaNotAtHeadError as error:
@@ -339,11 +353,10 @@ async def _erase_memory(target: DatabaseTarget, request: argparse.Namespace) -> 
         erased = await (memory.erase_all() if request.every_agent else memory.erase_agent(request.agent))
     finally:
         await memory.close()
-    lines = _counted(erased.lines, "line", "lines")
     entries = _counted(erased.entries, "history entry", "history entries")
     kept = _counted(erased.kept_entries, "kept entry", "kept entries")
     turns = _counted(erased.answered_turns, "answered turn", "answered turns")
-    sys.stdout.write(f"{lines}, {entries}, {kept} and {turns} erased\n")
+    sys.stdout.write(f"{entries}, {kept} and {turns} erased\n")
 
 
 def _counted(count: int, one: str, many: str) -> str:

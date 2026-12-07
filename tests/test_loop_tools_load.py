@@ -12,13 +12,14 @@ from agents.skills import implicit_skill_name
 
 from personas.decision import LOAD_TOOLS_CALLS, LOAD_TOOLS_TOOL
 from personas.entries import ToolsLoaded, told_bytes
-from personas.held_tools import LOADS_SPENT_TEXT, NOTHING_WAITS_TEXT
+from personas.held_tools import LOADS_SPENT_TEXT, NO_ACTIVE_PLACE_TEXT, NOTHING_WAITS_TEXT
 from personas.present import NO_SUCH_SKILL_TEXT, NOT_OFFERED_TEXT
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import ERROR_MARK, Gateway, loading, reading, referenced, say
-from tests.support.hopin import LIST_TOOLS, SAY_TOOL
+from tests.support.history import entries_at
+from tests.support.hopin import LIST_TOOLS, PLAY_TOOL, SAY_TOOL
 from tests.support.logs import lines_of
 from tests.support.skills import (
     HOPIN,
@@ -269,6 +270,20 @@ async def test_load_tools_for_a_name_no_line_holds_answers_an_error_and_enters_n
     assert tools_loaded(runner) == []
     assert runner.gateway.tool_rounds(3, skill="nobody") == []
     assert runner.gateway.tool_rounds(3, skill=SONGMAKER) == []
+
+
+async def test_load_tools_for_a_listening_app_where_he_holds_no_place_loads_nothing_and_says_why(runner, other):
+    """TURNS-147."""
+    name = "table"
+    other.shelf = Shelf({name: a_skill_file(name, tools=PLAY_TOOL)})
+    runner.gateway = Gateway(tool_round(loading(name)), completion("done"))
+    await restarted_in_the_call(runner)
+
+    await a_turn(runner, 1)
+    await runner.gateway.until_requested(2)
+
+    assert runner.gateway.tool_results(2) == [f"{ERROR_MARK}{NO_ACTIVE_PLACE_TEXT}"]
+    assert entries_at(runner, ToolsLoaded, 1) == []
 
 
 async def test_load_tools_calls_past_their_bound_answer_an_error_and_a_later_call_still_runs(runner, songmaker):

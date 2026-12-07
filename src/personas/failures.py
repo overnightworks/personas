@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, cast
 from agents.member_outcomes import CallFailure, StatusFailure, Unreachable, UnusableAnswer, status_code
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Generator, Iterator
+    from collections.abc import AsyncGenerator, Callable, Generator, Iterator
 
 NETWORK_FAILURE_CODE: Final = "network"
 STORE_UNREACHABLE_CODE: Final = "store_unreachable"
@@ -50,9 +50,12 @@ class CallTime:
 
 
 @asynccontextmanager
-async def within_call_time(call_seconds: float) -> AsyncGenerator[CallTime]:
-    """Runs its body under an app's call time; an expired bound raises ``CallTimedOut``."""
-    bound = asyncio.timeout(call_seconds)
+async def within_call_time(
+    bound_by: Callable[[float], asyncio.Timeout], call_seconds: float
+) -> AsyncGenerator[CallTime]:
+    """Runs its body under an app's call time, which ``bound_by`` (the clock's ``timeout``) sets; an expired bound
+    raises ``CallTimedOut``."""
+    bound = bound_by(call_seconds)
     try:
         async with bound:
             yield CallTime(call_seconds, bound)
@@ -62,8 +65,7 @@ async def within_call_time(call_seconds: float) -> AsyncGenerator[CallTime]:
         raise CallTimedOut("the app did not answer in time") from None
 
 
-# Named for the state of the store, as Unreachable is; a suffix would repeat it.
-class StoreUnavailable(Exception):  # noqa: N818
+class StoreUnavailableError(Exception):
     """The store could not keep a window or be read now; ``code`` says why and the loop goes on without memory."""
 
     def __init__(self, code: str) -> None:
@@ -71,12 +73,11 @@ class StoreUnavailable(Exception):  # noqa: N818
         self.code = code
 
 
-# Named for its kind; a suffix would repeat it.
-class StoreDefect(Exception):  # noqa: N818
+class StoreDefectError(Exception):
     """A database error that is no outage; the message holds a code and no parameter, row or secret."""
 
 
-class OrdinalReusedError(StoreDefect):
+class OrdinalReusedError(StoreDefectError):
     """The record of an agent holds another entry at an ordinal that a write hands over, as an erase by an older release
     leaves it: the write took nothing and the agent stops on this pod, until an erase removes the record."""
 
@@ -88,6 +89,11 @@ class StaleGenerationError(Exception):
 
 class SchemaNotAtHeadError(Exception):
     """The database is not at the newest migration; the message names the field and the revisions, no secret."""
+
+
+class ReleaseBelowFloorError(SchemaNotAtHeadError):
+    """The database's release floor is a revision this release's migrations lack: running here could damage what a
+    newer release keeps; the message names the floor and this release's head, no secret."""
 
 
 def leaves_of(error: BaseException) -> Iterator[BaseException]:
@@ -112,6 +118,14 @@ def raise_if_cancelled() -> None:
     """
     if task_is_being_cancelled():
         raise asyncio.CancelledError
+
+
+def known[Value](value: Value | None, why: str) -> Value:
+    """The value that the program's own order guarantees; ``why`` names that order and is the message of the defect
+    raised when it does not hold."""
+    if value is None:
+        raise AssertionError(why)
+    return value
 
 
 def failure_code(failure: CallFailure) -> str:

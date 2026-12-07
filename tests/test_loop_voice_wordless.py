@@ -12,7 +12,7 @@ from agents.voice.conversation import told_went_on
 from personas.decision import READ_SKILL_TOOL
 from personas.entries import told_json
 from personas.reporting import Event
-from tests.support.app_driving import settled
+from tests.support.app_driving import said_texts, settled
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
 from tests.support.configfiles import PERSONA_MAX_DURATION_SECONDS
 from tests.support.gateway import say
@@ -38,10 +38,6 @@ from tests.support.voice import (
 from tests.support.wire import answers_once_released
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
-
-
-def said_texts(runner) -> list[str]:
-    return [text for *_, text in runner.app.said]
 
 
 def told_of_going_on(runner) -> list[int]:

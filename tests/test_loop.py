@@ -50,28 +50,6 @@ from tests.support.standings import active, invited, line, window_of
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 
-async def test_an_invitation_is_accepted_once_with_its_place_invitation_and_epoch(scenario):
-    run = scenario([read_of(invited("room-7", "inv-3", epoch=2)), read_of(active("room-7"))])
-
-    await run.play()
-
-    assert run.session.accepted == [accept_arguments(Accept(PlaceRef(kind="call", id="room-7"), "inv-3", 2))]
-    assert run.reports.reported() == [(Event.STARTED, None), (Event.JOINED, None)]
-
-
-async def test_a_stale_invitation_is_not_retried_and_is_reported_once(scenario):
-    standing = invited("room-7", "inv-3")
-    run = scenario([read_of(standing) for _ in range(3)], accepts=[AcceptInvitationRefusal.STALE_INVITATION])
-
-    await run.play()
-
-    assert len(run.session.accepted) == 1
-    assert run.reports.reported() == [
-        (Event.STARTED, None),
-        (Event.REFUSED, AcceptInvitationRefusal.STALE_INVITATION.value),
-    ]
-
-
 @pytest.mark.parametrize(
     "refusal", [AcceptInvitationRefusal.SPONSOR_AWAY, AcceptInvitationRefusal.TWO_SEATS, AcceptInvitationRefusal.BUSY]
 )
@@ -118,45 +96,6 @@ async def test_a_refused_token_suspends_the_loop_without_an_app_call_and_logs_it
     assert run.session.opened == 0
     assert run.clock.slept == [SUSPENDED_RETRY_SECONDS] * 3
     assert run.reports.reported() == [(Event.STARTED, None), (Event.SUSPENDED, status_code(401))]
-
-
-@pytest.mark.parametrize(
-    ("failure", "code"),
-    [
-        (StatusFailure(403), status_code(403)),
-        (StatusFailure(400), status_code(400)),
-        (UnusableAnswer(jsonrpc_code(INVALID_PARAMS)), jsonrpc_code(INVALID_PARAMS)),
-        (UnusableAnswer(status_code(307)), status_code(307)),
-    ],
-    ids=["403", "400", "protocol error", "redirect"],
-)
-async def test_an_app_refusal_suspends_the_loop_and_it_resumes_when_a_read_answers(scenario, failure, code):
-    run = scenario([failure, failure, read_of(), read_of()])
-
-    await run.play()
-
-    assert run.clock.slept == [SUSPENDED_RETRY_SECONDS] * 2
-    assert run.reports.reported() == [(Event.STARTED, None), (Event.SUSPENDED, code), (Event.RESUMED, None)]
-    assert run.tokens.fetched == 3
-
-
-async def test_a_401_renews_the_token_once_and_a_second_one_suspends_the_loop(scenario):
-    run = scenario([StatusFailure(401), StatusFailure(401), read_of()])
-
-    await run.play()
-
-    assert run.tokens.fetched == 3
-    assert run.clock.slept == [SUSPENDED_RETRY_SECONDS]
-    assert run.reports.reported() == [(Event.STARTED, None), (Event.SUSPENDED, status_code(401)), (Event.RESUMED, None)]
-
-
-async def test_a_401_the_renewed_token_cures_suspends_nothing(scenario):
-    run = scenario([StatusFailure(401), read_of()])
-
-    await run.play()
-
-    assert run.clock.slept == []
-    assert run.reports.reported() == [(Event.STARTED, None)]
 
 
 async def test_a_loop_resumed_after_a_suspension_joins_only_when_invited_anew(scenario):
@@ -383,7 +322,7 @@ class ScriptedSessions(BareSession):
         self._windows = [window_of(line(1, "Mozart?"))]
         tokens = FakeTokens(self.clock, [jwt_grant() for _ in range(5)])
         boundaries = Boundaries(tokens, self.open, self.clock, self.reports, FakeReadyMarker(), gate=ModelGate(backend))
-        self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), config.apps, None)
+        self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), config.apps)
 
     @asynccontextmanager
     async def listen(self):
@@ -638,7 +577,6 @@ class TokenFetchSwallowingTheCancellation:
             boundaries,
             unstored_mind(),
             config.apps,
-            None,
         )
 
     async def fetch(self, agent, scope):
@@ -791,8 +729,9 @@ class DefectInARelayedCall(ScriptedSessions):
 
 
 @pytest.mark.parametrize("beside", [[], [Unreachable("late answer")]], ids=["alone", "beside a late answer"])
+@pytest.mark.usefixtures("restored_logging")
 async def test_a_relayed_call_that_raises_a_defect_ends_the_runner_loud_with_every_leaf_and_no_second_round(
-    files, restored_logging, beside
+    files, beside
 ):
     defect = ValueError("a defect")
     raising = DefectInARelayedCall(files, defect, *beside)

@@ -20,10 +20,12 @@ from personas.decision import (
     NO_TURNS_CODE,
     SUSPENDED_RETRY_SECONDS,
     AppPlace,
+    Cut,
     Decline,
     Joined,
     Memory,
     Reaction,
+    Renewal,
     Suspend,
     Token,
     accept_arguments,
@@ -35,6 +37,8 @@ from personas.decision import (
     after_refusal,
     backoff_delay,
     backoff_states_unavailable,
+    counts_placed,
+    cut_after_turn,
     decisive_failure,
     decline_arguments,
     declines_for,
@@ -42,11 +46,13 @@ from personas.decision import (
     is_defect,
     is_voice_app,
     left_out_for,
-    lends_tools,
     perceive,
     reaction_to,
+    renewal_after_pass,
+    renewal_after_renew_reaction,
+    renewal_after_suspension,
+    renewal_after_turn,
     renewal_due,
-    renews_after,
     revisions_after_turn,
     sync_turned_revisions,
     turn_ending,
@@ -56,8 +62,9 @@ from personas.decision import (
 )
 from personas.due import left_standing, lines_of_a_hold
 from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines, view_taken
-from personas.failures import failure_code, failure_reason, leaves_of, raise_if_cancelled
-from personas.remembering import LineStore, Remembering
+from personas.failures import failure_code, failure_reason, known, leaves_of, raise_if_cancelled
+from personas.recall import swept_before
+from personas.remembering import Recollection, Remembering
 from personas.reporting import (
     LOG,
     DueOccasion,
@@ -83,7 +90,6 @@ if TYPE_CHECKING:
 
     from agents.mcp_client import MemberSession, MemberWake
     from agents.member import PlaceRef, PlaceWindow, Standing
-    from agents.member_party import Parties
 
     from personas.app_session import SessionOpener
     from personas.clock import Clock
@@ -92,7 +98,6 @@ if TYPE_CHECKING:
     from personas.mind import Mind
     from personas.model_gate import AgentGate, ModelGate
     from personas.readiness import ReadyMarker
-    from personas.recall import LookupBounds
     from personas.secret import Secret
     from personas.speech import DropReason
     from personas.tokens import TokenSource
@@ -110,7 +115,7 @@ class Boundaries:
     report: Reporter
     ready: ReadyMarker
     gate: ModelGate | None = None
-    lines: LineStore | None = None
+    memory: Recollection | None = None
 
 
 def _defect_of(task: asyncio.Task[object]) -> BaseException | None:
@@ -166,13 +171,12 @@ class AgentLoop:
         boundaries: Boundaries,
         mind: Mind,
         apps: tuple[AppTarget, ...],
-        lookup: LookupBounds | None,
     ) -> None:
         self._agent = agent
         self._app = app
         self._boundaries = boundaries
         self._mind = mind
-        self._remembering = Remembering(boundaries.lines, self._report, lookup)
+        self._remembering = Remembering(boundaries.memory, self._report)
         self._turning = Turning(
             agent,
             app,
@@ -192,8 +196,7 @@ class AgentLoop:
         self._token = NO_TOKEN
         self._memory = Memory()
         self._failures = 0
-        self._renewed_after_401 = False
-        self._turn_renewal_pending = False
+        self._renewal = Renewal()
         self._suspension: str | None = None
         self._backing_off = False
         self._standings: tuple[Standing, ...] = ()
@@ -204,7 +207,7 @@ class AgentLoop:
         self._pause_wake: asyncio.Task[None] | None = None
         self._turn_ended = mind.wake_event()
         persona, gate = agent.persona, boundaries.gate
-        self._turn_setup = None if persona is None or app.max_tool_calls is None or gate is None else gate.of(persona)
+        self._turn_setup = None if persona is None or not app.binds_tools or gate is None else gate.of(persona)
 
     async def run(self) -> NoReturn:
         self._report(Event.STARTED, model=None if self._turn_setup is None else self._turn_setup.model)
@@ -213,7 +216,7 @@ class AgentLoop:
             try:
                 await self._serve()
             except Exception as error:
-                failure = decisive_failure(tuple(leaves_of(error)), already_renewed=self._renewed_after_401)
+                failure = decisive_failure(tuple(leaves_of(error)), already_renewed=self._renewal.after_401)
                 if failure is None:
                     raise
                 await self._react(failure)
@@ -257,13 +260,7 @@ class AgentLoop:
 
     def _sender_at(self, turns: asyncio.TaskGroup, session: MemberSession, place: PlaceRef) -> None:
         if place not in self._senders:
-            args = (
-                session,
-                self._app.mcp_url,
-                place,
-                self._boundaries.clock,
-                self._renew_token,
-            )
+            args = (session, self._app.mcp_url, place, self._boundaries.clock, self._renew_token)
             sender = Sender(*args, self._report, self._report_dropped, self._mind)
             self._senders[place] = turns.create_task(sender.run())
 
@@ -309,8 +306,8 @@ class AgentLoop:
         began = self._boundaries.clock.now()
         standings = await self._take_standing(session)
         views = await self._read_views(session, standings)
-        window_lost, present = await self._read_windows(session, standings, began)
-        self._take_views(views, present, began)
+        window_lost = await self._read_windows(session, standings, began)
+        self._take_views(views, began)
         if window_lost:
             # A window the app lost dropped its place's checkpoint: the standing says where the place stands now.
             await self._take_standing(session)
@@ -329,9 +326,7 @@ class AgentLoop:
         self._missed_at_views &= set(active_view_places(standing.standings))
         self._turn_states.sync_seats(standing.standings)
         self._mind.left(left_standing(self._app.mcp_url, standing.standings))
-        self._mind.stand_at(
-            self._app.mcp_url, holds=lends_tools(self._app.max_tool_calls is not None, standing.standings)
-        )
+        self._mind.stand_at(self._app.mcp_url, holds=counts_placed(self._app.binds_tools, standing.standings))
         self._mind.hold_places(self._app.mcp_url, active_places(standing.standings))
         self._cancel_turn_if_its_place_left(standing.standings)
         await self._accept_invitations(session, standing.standings)
@@ -358,18 +353,19 @@ class AgentLoop:
             granted = await self._boundaries.tokens.fetch(self._agent, self._app.scope)
             expires_at = self._boundaries.clock.now() + granted.lifetime_seconds
             self._token = Token(granted.value, expires_at)
+            if self._turn_setup is not None:  # only a turn-taking app's token is read for facts
+                self._mind.known_as(facts_of(granted.value).principal)
         return self._token
 
     def _served(self) -> None:
         """A full pass of standing, accepts and windows went through: the failure counter starts over, and a
         suspension or backoff has ended."""
         self._failures = 0
-        if not self._turn_renewal_pending:
-            # A turn's own 401 renewal keeps its count until the redone turn ends: it may fail on that 401 again.
-            self._renewed_after_401 = False
+        self._renewal = renewal_after_pass(self._renewal)
         if self._suspension is not None or self._backing_off:
             self._suspension = None
             self._backing_off = False
+            self._mind.set_parked(self._app.mcp_url, parked=False)
             self._report(Event.RESUMED)
 
     async def _accept_invitations(self, session: MemberSession, standings: tuple[Standing, ...]) -> None:
@@ -400,7 +396,7 @@ class AgentLoop:
                 refusal = await session.accept(accept_arguments(accept))
                 if refusal is None:
                     unjoined = unjoined.difference((accept.place,))
-                    self._mind.move_checkpoint(AppPlace(self._app.mcp_url, accept.place), Joined())
+                    self._mind.move_checkpoint(self._app.at(accept.place), Joined())
                     self._report(Event.JOINED)
                     continue
                 self._memory, is_news = after_refusal(self._memory, accept, refusal)
@@ -420,36 +416,32 @@ class AgentLoop:
                 Event.INVITATION_DECLINED, decline.reason.value, place_kind=decline.place.kind, held=decline.held
             )
 
-    async def _read_windows(
-        self, session: MemberSession, standings: tuple[Standing, ...], began: float
-    ) -> tuple[bool, dict[PlaceRef, Parties | None]]:
+    async def _read_windows(self, session: MemberSession, standings: tuple[Standing, ...], began: float) -> bool:
         """Reads the active window places' windows, a turn of his running or not, and takes their lines in. ``began`` is
         when the pass began, for the due it logs.
 
-        It says whether a window was lost, which dropped its place's checkpoint, and who was present at each place read.
+        It says whether a window was lost, which dropped its place's checkpoint.
         """
         if self._turn_setup is None:
-            return False, {}
+            return False
         serving_view = frozenset(active_view_places(standings))
         lost = False
-        present: dict[PlaceRef, Parties | None] = {}
         for place in active_window_places(standings):
             await self._renew_token()
             window = await session.read_place(place)
             if window is None:
-                self._mind.move_checkpoint(AppPlace(self._app.mcp_url, place), None)
+                self._mind.move_checkpoint(self._app.at(place), None)
                 lost = True
                 continue
-            present[place] = window.present
             read_at = self._boundaries.clock.wall()
             taken = self._take_lines(place, window, read_at, began, serves_view=place in serving_view)
             if await self._turning.hold(session, place, window):
-                at = AppPlace(self._app.mcp_url, place)
+                at = self._app.at(place)
                 self._report_fell_due(at, lines_of_a_hold(window.generation), DueOccasion.HOLD, began)
             await self._remembering.keep(
                 WindowRead(self._agent.client_id, self._app.mcp_url, place, window, read_at, taken)
             )
-        return lost, present
+        return lost
 
     async def _read_views(
         self, session: MemberSession, standings: tuple[Standing, ...]
@@ -467,19 +459,17 @@ class AgentLoop:
             )
         return read
 
-    def _take_views(
-        self, read: dict[PlaceRef, ViewSeen | None], present: dict[PlaceRef, Parties | None], began: float
-    ) -> None:
+    def _take_views(self, read: dict[PlaceRef, ViewSeen | None], began: float) -> None:
         """Takes each view read into the agent's history. A revision that waits for him and has no turn yet makes a turn
         due at its place; one that does not wait, and a view the app gives none of, take the place's due away. A
         revision waiting for him that has had its turn keeps a due that turn left behind by ending without an answer.
         No await stands in it."""
         for place, seen in read.items():
-            at = AppPlace(self._app.mcp_url, place)
+            at = self._app.at(place)
             if seen is None:
                 self._mind.undue(partial(eq, at))
                 continue
-            self._mind.take((view_taken(seen, self._mind.generation_at(at), present.get(place)),))
+            self._mind.take((view_taken(seen, self._mind.generation_at(at), self._mind.window_present(at)),))
             if view_turn_due(self._turned_revisions.get(place), seen.view):
                 waiting = Waiting(seen.view.revision, seen.view.traceparent, missed=place in self._missed_at_views)
                 if self._mind.due(at, waiting, self._boundaries.clock.now()):
@@ -501,6 +491,9 @@ class AgentLoop:
             self._wake_when_pause_over(turns, now)
             return
         at, due = claim
+        wall = self._boundaries.clock.wall()
+        if self._boundaries.memory is not None:
+            self._mind.aged_out(swept_before(wall, self._boundaries.memory.keep_days))
         claimed = self._mind.changes()
         occasion = due.occasion
         if isinstance(occasion, Waiting):
@@ -512,9 +505,7 @@ class AgentLoop:
         went_on = self._mind.went_on_to_tell(at)
         if aloud:
             self._sender_at(turns, session, at.place)
-        admitted = Admitted(
-            facts, at.place, occasion, self._mind.present, self._boundaries.clock.wall(), aloud, apps, held, went_on
-        )
+        admitted = Admitted(facts, at.place, occasion, self._mind.present, wall, aloud, apps, held, went_on)
         self._start_turn(turns, session, setup, at.place, admitted, due, claimed)
 
     def _wake_when_pause_over(self, turns: asyncio.TaskGroup, now: float) -> None:
@@ -533,11 +524,13 @@ class AgentLoop:
     ) -> frozenset[int]:
         """Moves the place's checkpoint and takes the new lines into the agent's history, and returns their seqs;
         ``waking_line`` decides whether they make a turn due, and in whose trace. No await stands in it."""
-        at = AppPlace(self._app.mcp_url, place)
-        checkpoint = self._mind.checkpoint(at)
-        assert checkpoint is not None  # noqa: S101 - the standing read before gave every active window place one
+        at = self._app.at(place)
+        checkpoint = known(
+            self._mind.checkpoint(at), "the standing read before gave every active window place a checkpoint"
+        )
         perception = perceive(window, checkpoint)
         self._mind.move_checkpoint(at, perception.checkpoint)
+        self._mind.window_read(at, window.generation, window.present)
         self._mind.take(taken_lines(Visit(self._app.mcp_url, place, window.generation), perception.new, read_at))
         answerable = self._mind.answerable_lines(at, perception.new)
         if serves_view and perception.missed:
@@ -639,31 +632,34 @@ class AgentLoop:
     def _turn_over(self, session: MemberSession, task: asyncio.Task[None]) -> None:
         """The one writer of ``turn.ended``, whatever way the task ended. A view revision whose turn read its tool list
         before a tools notice that came before the turn ended is not turned yet."""
-        turn, self._turn = self._turn, None
-        assert turn is not None  # noqa: S101 - the loop clears its turn only here and once per task
+        turn = known(self._turn, "the loop clears its turn only here and once per task")
+        self._turn = None
         turn.watcher.cancel()
         cancelled = task.cancelled()
         error = None if cancelled else task.exception()
         tally = turn.tally
         ending = turn_ending(cancelled=cancelled, error=error, stop_code=tally.stop_code, answered=tally.answered)
-        if error is None and not cancelled:
-            self._renewed_after_401 = False
-        self._turn_renewal_pending = error is not None and renews_after(
-            tuple(leaves_of(error)), already_renewed=self._renewed_after_401
-        )
-        if self._turn_renewal_pending:
+        self._renewal = renewal_after_turn(self._renewal, cancelled=cancelled, error=error)
+        if self._renewal.turn_pending:
             self._mind.cut_for_renewal()
-        tally.cut_for_spoken = turn.yielded and cancelled and not tally.answered
+        cut = cut_after_turn(
+            yielded=turn.yielded, cancelled=cancelled, answered=tally.answered, cancel_requested=turn.cancel_requested
+        )
+        tally.cut_for_spoken = cut is Cut.SPOKEN
         tally.end(ending)
         self._turned_revisions = revisions_after_turn(
             self._turned_revisions, turn.place, turn.revision, turn.record.tools_notices_read, session.tools_notices()
         )
         self._turn_states.turn_ended(turn.place, ending)
-        self._mind.hold_turn_ended(AppPlace(self._app.mcp_url, turn.place))
-        if tally.cut_for_spoken:
-            self._mind.cut_for_spoken()
-        elif cancelled and not tally.answered and not turn.cancel_requested:
-            self._mind.cut()
+        self._mind.hold_turn_ended(self._app.at(turn.place))
+        match cut:
+            case Cut.SPOKEN:
+                self._mind.cut_for_spoken()
+            case Cut.PLAIN:
+                self._mind.cut()
+            case remaining:
+                # pyright narrows `remaining` to the one cut left, so a new cut fails the type check here.
+                _: Literal[Cut.NONE] = remaining
         self._mind.release()
 
     def _report_pause(self, seconds: float, code: str) -> None:
@@ -685,9 +681,9 @@ class AgentLoop:
         self._boundaries.report(StateChange(Event.TOOLS_LEFT_OUT, self._agent.client_id, app.mcp_url, tool_count=count))
 
     async def _react(self, failure: CallFailure) -> None:
-        match reaction_to(failure, already_renewed=self._renewed_after_401):
+        match reaction_to(failure, already_renewed=self._renewal.after_401):
             case Reaction.RENEW:
-                self._renewed_after_401 = True
+                self._renewal = renewal_after_renew_reaction(self._renewal)
                 self._token = NO_TOKEN
             case Suspend(code=code):
                 await self._suspend(code, failure)
@@ -702,8 +698,7 @@ class AgentLoop:
             self._suspension = code
             self._report(Event.SUSPENDED, code, None, failure)
         self._backing_off = False
-        self._renewed_after_401 = False
-        self._turn_renewal_pending = False
+        self._renewal = renewal_after_suspension()
         self._token = NO_TOKEN
         await self._wait_parked(SUSPENDED_RETRY_SECONDS, stopped_taking_turns=True)
 
@@ -756,8 +751,10 @@ class AgentLoop:
             self._report(Event.TURN_STATE_FAILED, failure_reason(failure), None, failure)
 
     def _park(self) -> None:
-        """A parked app holds up no place of his other apps, none of its places counts as held and it lends no tools to
-        their turns: its due places are dropped and its place unrecorded; it reads them again after."""
+        """A parked app holds up no place of his other apps, none of its places counts as held and it counts as placed
+        for none of their turns: its due places are dropped and its place unrecorded; it reads them again after.
+        Listings for other apps' turns skip it meanwhile."""
+        self._mind.set_parked(self._app.mcp_url, parked=True)
         self._mind.undue(lambda at: at.app == self._app.mcp_url)
         self._mind.stand_at(self._app.mcp_url, holds=False)
         self._mind.hold_places(self._app.mcp_url, frozenset())

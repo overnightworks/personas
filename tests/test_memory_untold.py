@@ -3,22 +3,31 @@ their owner's generation and position, listed by kind and found by no recall."""
 
 from __future__ import annotations
 
+import json
+import secrets
+from dataclasses import replace
+
 import pytest
 from agents.floor import HoldEnding
 from agents.member import SetTurnStateRefusal
+from agents.member_party import PartyKind
 
-from personas.entries import NO_TURNS_KEPT, HistoryDelta, HoldAnswer, Unanswered
+from personas.entries import NO_TURNS_KEPT, HistoryDelta, HoldAnswer, Stamp, Unanswered
 from personas.failures import StaleGenerationError
 from personas.memory import PostgresMemory
 from personas.stored import entry_from_stored
 from tests.support.history import TABLE, a_hold_decision, a_lookup, a_statement, said
-from tests.support.postgres import STAMP_COLUMNS, kept_record
+from tests.support.postgres import STAMP_COLUMNS, kept_record, people_by_subject
+from tests.support.standings import party
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
 AGENT = "agent-mozart"
 OTHER_AGENT = "agent-ada"
-ROW_COLUMNS = "ordinal, kind, app, place_kind, place_id, generation, own, speaker, owner_generation, untold_seq"
+ROW_COLUMNS = (
+    *("ordinal", "kind", "app", "place_kind", "place_id", "generation", "own", "speaker"),
+    *("owner_generation", "untold_seq"),
+)
 
 
 def stated(first: int, *decisions) -> HistoryDelta:
@@ -34,7 +43,7 @@ async def test_a_decision_is_kept_without_an_ordinal_as_his_own_in_its_place_und
 
     await histories.write(AGENT, mine, stated(0, statement), NO_TURNS_KEPT)
 
-    assert kept_record(database, ROW_COLUMNS) == [
+    assert kept_record(database, *ROW_COLUMNS) == [
         (None, "turn_state", statement.app, TABLE.kind, TABLE.id, None, True, None, mine, 0)
     ]
 
@@ -48,7 +57,7 @@ async def test_a_decision_is_kept_with_its_arguments_and_the_apps_refusal_or_the
 
     await histories.write(AGENT, mine, stated(0, refused, failed, a_statement()), NO_TURNS_KEPT)
 
-    rows = sorted(kept_record(database, "untold_seq, entry"))
+    rows = sorted(kept_record(database, "untold_seq", "entry"))
     assert [(entry["statement"], entry["outcome"]) for _, entry in rows] == [
         ({"place": {"kind": "table", "id": "table-1"}}, "not_held"),
         ({"place": {"kind": "table", "id": "table-1"}, "thinking": True}, {"code": "network_failure"}),
@@ -76,7 +85,7 @@ async def test_a_new_owner_keeps_its_first_decision_beside_the_one_the_owner_bef
 
     await histories.write(AGENT, later, stated(0, a_statement()), NO_TURNS_KEPT)
 
-    assert sorted(kept_record(database, "owner_generation, untold_seq")) == [(earlier, 0), (later, 0)]
+    assert sorted(kept_record(database, "owner_generation", "untold_seq")) == [(earlier, 0), (later, 0)]
 
 
 async def test_two_agents_keep_the_same_position_each(histories, database):
@@ -85,7 +94,7 @@ async def test_two_agents_keep_the_same_position_each(histories, database):
     await histories.write(AGENT, mine, stated(0, a_statement()), NO_TURNS_KEPT)
     await histories.write(OTHER_AGENT, others, stated(0, a_statement()), NO_TURNS_KEPT)
 
-    assert sorted(kept_record(database, "client_id, untold_seq")) == [(OTHER_AGENT, 0), (AGENT, 0)]
+    assert sorted(kept_record(database, "client_id", "untold_seq")) == [(OTHER_AGENT, 0), (AGENT, 0)]
 
 
 async def test_a_decision_a_write_the_generation_refuses_carried_is_kept_nowhere(histories, database):
@@ -110,31 +119,37 @@ async def test_a_decision_is_listed_by_its_kind_beside_the_told_entries_and_is_n
     kept = await histories.kept_records(AGENT)
 
     assert [(each.kind, each.entries) for each in kept] == [("line", 1), ("turn_state", 1)]
-    [(untold,)] = [(entry,) for kind, entry in kept_record(database, "kind, entry") if kind == "turn_state"]
+    [(untold,)] = [(entry,) for kind, entry in kept_record(database, "kind", "entry") if kind == "turn_state"]
     with pytest.raises(ValueError, match="names no kind"):
         entry_from_stored(untold)
 
 
-async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_no_stamp_and_their_own_kind(
+async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_their_stamp_and_their_own_kind(
     histories, database
 ):
-    """TURNS-133, TURNS-136, TURNS-138."""
+    """TURNS-133, TURNS-136, TURNS-151."""
     mine = await histories.take_over(AGENT)
+    him, ada = party(secrets.token_hex(8), PartyKind.AGENT), party(secrets.token_hex(8))
+    stamp = Stamp(him, (him, ada), (him, ada), him)
     said_line = a_hold_decision(ending=HoldEnding.SAID_THEN_CONTINUED, line="One moment.", style="calm")
     unanswered = a_hold_decision(ending=HoldEnding.DROPPED, outcome=Unanswered("network_failure"))
+    decisions = [replace(each, stamp=stamp) for each in (said_line, unanswered, a_lookup(hits=(3, 5)))]
 
-    await histories.write(AGENT, mine, stated(0, said_line, unanswered, a_lookup(hits=(3, 5))), NO_TURNS_KEPT)
+    await histories.write(AGENT, mine, stated(0, *decisions), NO_TURNS_KEPT)
 
-    rows = sorted(kept_record(database, f"untold_seq, kind, ordinal, own, {STAMP_COLUMNS}, entry"))
+    rows = sorted(kept_record(database, "untold_seq", "kind", "ordinal", "own", *STAMP_COLUMNS, "entry"))
+    ids = people_by_subject(database)
+    himself, ada_too = ({"people_id": ids[each.principal.sub], "kind": each.kind.value} for each in (him, ada))
     assert [row[1:8] for row in rows] == [
-        ("hold_decision", None, True, None, None, None, None),
-        ("hold_decision", None, True, None, None, None, None),
-        ("lookup", None, True, None, None, None, None),
+        ("hold_decision", None, True, himself, [himself, ada_too], [himself, ada_too], himself),
+        ("hold_decision", None, True, himself, [himself, ada_too], [himself, ada_too], himself),
+        ("lookup", None, True, himself, [himself, ada_too], [himself, ada_too], himself),
     ]
     first, second, lookup = (row[8] for row in rows)
     assert (first["line"], first["style"], first["outcome"]) == ("One moment.", "calm", HoldAnswer.DECIDED.value)
     assert second["outcome"] == {"code": "network_failure"}
     assert (lookup["text"], lookup["hits"], lookup["refusal"]) == ("red fox", [3, 5], None)
+    assert not any(each.principal.sub in json.dumps(entry) for entry in (first, second, lookup) for each in (him, ada))
     assert [kept.kind for kept in await histories.kept_records(AGENT)] == ["hold_decision", "lookup"]
 
 
