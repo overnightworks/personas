@@ -140,7 +140,7 @@ class Turning:
         self._app = app
         self._apps = tuple(each for each in apps if each.binds_tools)
         self._app_at = {each.mcp_url: each for each in self._apps}
-        self._sessions = TurnSessions(agent, tokens, open_session)
+        self._sessions = TurnSessions(clock, agent, tokens, open_session)
         self._skills = SkillReads(agent, app, self._app_at, self._sessions, mind, clock, renew_token, report)
         self._lists = ToolLists(agent, app, self._apps, self._sessions, mind, clock, renew_token, report)
         self._mind = mind

@@ -194,7 +194,7 @@ class TurnStates:
             return True
         stamp = UNSTAMPED
         try:
-            async with within_call_time(self._app.call_seconds):
+            async with within_call_time(self._clock.timeout, self._app.call_seconds):
                 await self._renew_token()
                 stamp = self._mind.own_act(self._app.at(statement.place))[1]
                 refusal = await session.set_turn_state(statement)

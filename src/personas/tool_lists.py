@@ -132,7 +132,7 @@ class ToolLists:
         timer = StepTimer("tool_list.ended", LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
         with stepping(timer):
             try:
-                async with within_call_time(self._app.call_seconds):
+                async with within_call_time(self._clock.timeout, self._app.call_seconds):
                     await self._renew_token()
                     try:
                         return await session.declared_tools()
@@ -152,7 +152,7 @@ class ToolLists:
             StepTimer("tool_list.ended", LOG, **agent_app_fields(self._agent.client_id, app.mcp_url)),
             turn_goes_on=True,
         ):
-            async with within_call_time(app.call_seconds):
+            async with within_call_time(self._clock.timeout, app.call_seconds):
                 return await session.declared_tools()
 
     async def _list(self, app: AppTarget, session: MemberSession) -> Listed:
@@ -181,7 +181,7 @@ class ToolLists:
             StepTimer("skill_list.ended", LOG, **agent_app_fields(self._agent.client_id, app.mcp_url)),
             turn_goes_on=True,
         ):
-            async with within_call_time(app.call_seconds):
+            async with within_call_time(self._clock.timeout, app.call_seconds):
                 if app.mcp_url == self._app.mcp_url:
                     await self._renew_token()
                 yield
