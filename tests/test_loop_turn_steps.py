@@ -164,7 +164,8 @@ async def test_a_tool_list_the_turns_own_app_does_not_answer_in_time_ends_failed
     hangs = HeldCallTimes(runner.clock).hangs_past(SHORT_CALL_SECONDS)
     runner.gateway = Gateway(*says(PLACE_ID, "Here."))
     await restarted_in_the_call(runner)
-    # The first listing is the turn's own; the second is the one the client makes before the turn's thinking statement.
+    # The turn lists its own tools beside its thinking statement, whose answer the client checks with a listing of its
+    # own. Both listings take the same hang, so which reaches the app first does not matter.
     runner.app.script(LIST_TOOLS, hangs, hangs)
     say_in_the_call(runner, ADDRESSED)
     await runner.reports.until_a_turn_ended()
