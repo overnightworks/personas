@@ -562,10 +562,11 @@ class Turning:
         if listed is None:
             return told_refusal(NO_SUCH_SKILL_TEXT)
         app = self._app_at[listed.app]
+        stamp = self._skills.stamp_at(at)
         read = await self._skill_read(app, listed.skill, app_calls[listed.app], session, hold, record)
         if isinstance(read, ToolAnswer):
             return hold.telling_went_on(read)
-        if self._skills.entered(at, app.mcp_url, read, derived_from) is None:
+        if self._skills.entered(stamp, app.mcp_url, read, derived_from) is None:
             return hold.telling_went_on(told_refusal(_SKILL_TOO_LARGE_TEXT))
         return hold.telling_went_on(told_answer(skill_text(read.body)))
 

@@ -347,12 +347,11 @@ class Mind:
         return self._speech.get(at, NO_SPEECH).hold
 
     def skill_read(
-        self, place: AppPlace, app: str, name: str, uri: str, body: str, at: datetime, derived_from: DerivedFrom
+        self, stamp: Stamp, app: str, name: str, uri: str, body: str, at: datetime, derived_from: DerivedFrom
     ) -> SkillRead:
-        """Appends the entry of a skill the agent read in a turn at ``place``, under the call id minted from its
-        ordinal: the count of entries ever appended, which no cut or resume lowers while an entry is kept, so no kept
-        entry holds the id. It returns the entry."""
-        _, stamp = self.own_act(place)
+        """Appends the entry of a skill the agent read in a turn, under the call id minted from its ordinal: the count
+        of entries ever appended, which no cut or resume lowers while an entry is kept, so no kept entry holds the id.
+        ``stamp`` is the one the read carried when it went out. It returns the entry."""
         entry = SkillRead(app, name, uri, body, at, round_call_id(self.history.taken), derived_from, stamp)
         self.take((entry,))
         return entry

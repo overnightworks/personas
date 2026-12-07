@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
     from personas.decision import AppPlace
-    from personas.entries import DerivedFrom, SkillRead, ToolsLoaded
+    from personas.entries import DerivedFrom, SkillRead, Stamp, ToolsLoaded
     from personas.held_tools import TurnOffer
     from personas.mind import Mind
     from personas.present import AppSkill, BlockDue
@@ -91,16 +91,20 @@ class SkillReads:
             return None
         return answer
 
-    def entered(self, at: AppPlace, app: str, skill: Skill, derived_from: DerivedFrom) -> SkillRead | None:
-        """The entry a skill read in the turn at ``at`` joins his history as, or ``None`` when its text is past one
-        result's bound."""
+    def stamp_at(self, at: AppPlace) -> Stamp:
+        """The stamp an act of his going out now at ``at`` carries: a read takes it before its request is awaited."""
+        return self._mind.own_act(at)[1]
+
+    def entered(self, stamp: Stamp, app: str, skill: Skill, derived_from: DerivedFrom) -> SkillRead | None:
+        """The entry a skill read joins his history as, under the ``stamp`` it went out with, or ``None`` when its text
+        is past one result's bound."""
         if not fits_one_result(skill):
             return None
-        return self._enter(at, app, skill, derived_from)
+        return self._enter(stamp, app, skill, derived_from)
 
-    def _enter(self, at: AppPlace, app: str, skill: Skill, derived_from: DerivedFrom) -> SkillRead:
+    def _enter(self, stamp: Stamp, app: str, skill: Skill, derived_from: DerivedFrom) -> SkillRead:
         wall, uri = self._clock.wall(), skill.identity.uri
-        return self._mind.skill_read(at, app, skill.name, uri, skill.body, wall, derived_from)
+        return self._mind.skill_read(stamp, app, skill.name, uri, skill.body, wall, derived_from)
 
     async def block(
         self, session: MemberSession, admitted: Admitted, offered: TurnOffer, record: TaskRecord
@@ -111,15 +115,15 @@ class SkillReads:
         fails, is refused or is too large is left out, and its load enters all the same; the own app's refusal of the
         agent is raised. No model request yields these entries, so their ``derived_from`` is unknown."""
         present = admitted.apps | {self._app.mcp_url}
-        reads = [
-            (due, await self._read(session, due, record) if due.read else None)
-            for due in blocks_due(offered.offers, present, offered.deferred, admitted.history)
-        ]
         at = self._app.at(admitted.place)
+        reads: list[tuple[BlockDue, Stamp, Skill | None]] = []
+        for due in blocks_due(offered.offers, present, offered.deferred, admitted.history):
+            stamp = self.stamp_at(at)
+            reads.append((due, stamp, await self._read(session, due, record) if due.read else None))
         entries: list[SkillRead | ToolsLoaded] = []
-        for due, skill in reads:
+        for due, stamp, skill in reads:
             if skill is not None:
-                entries.append(self._enter(at, due.app, skill, None))
+                entries.append(self._enter(stamp, due.app, skill, None))
             if due.tools:
                 entries.append(
                     self._mind.tools_loaded(at, due.app, due.skill.name, due.tools, self._clock.wall(), None)
