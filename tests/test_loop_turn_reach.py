@@ -383,7 +383,7 @@ async def test_a_hang_past_the_call_time_whose_close_gives_late_answers_leaves_t
     await a_loss_while_the_app_session_opens_and_a_turn_that_answers(runner, songmaker, opener)
 
 
-async def test_a_hang_in_the_listing_apps_discovery_holds_the_turn_for_one_call_time_only(runner, songmaker):
+async def test_a_hang_in_the_listing_apps_discovery_is_entered_once_and_the_turn_answers(runner, songmaker):
     songmaker.script(DISCOVER, HeldCallTimes(runner.clock).hangs_past(SHORT_CALL_SECONDS))
     runner.bound_tools_only_calls_to(SHORT_CALL_SECONDS)
     runner.gateway = Gateway(saying(ANSWER), completion("done"))
