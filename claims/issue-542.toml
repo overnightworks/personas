@@ -3,6 +3,6 @@ agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
 role = "builder"
 base = "a23019090a4e97f60ce9502c624356a7dafc2e91"
 branch = "claude/issue-542-entries-told-as-arrays"
-scope = ["docs/configuration.md", "docs/turns.md", "quality/baseline.toml", "src/personas/entries.py", "src/personas/present.py", "src/personas/recall.py", "src/personas/turning.py", "tests"]
+scope = ["docs/configuration.md", "docs/turns.md", "quality/baseline.toml", "src/personas/entries.py", "src/personas/model_gate.py", "src/personas/present.py", "src/personas/recall.py", "src/personas/turning.py", "tests"]
 opened_commit = "0d230ffa88f3f2d2e9918e6b72920201098452f0"
 whole_reason = "One told form changes with its one owner of quoting and sizes; its callers and the docs that state it move together."
