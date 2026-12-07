@@ -19,6 +19,7 @@ from tests.support.gateway import Gateway, say
 from tests.support.history import serving
 from tests.support.hopin import CALL, LIMIT_SECONDS
 from tests.support.standings import AGENT_SUBJECT, active
+from tests.support.waiting import bounded, until_changed, until_set
 from tests.support.wire import hangs_once_entered
 
 if TYPE_CHECKING:
@@ -54,10 +55,7 @@ class HeldSleeps:
         self._clock.time += seconds
 
     async def until_began(self, count: int) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while len(self.began) < count:
-                self._began.clear()
-                await self._began.wait()
+        await until_changed(self._began, lambda: len(self.began) >= count, f"{count} sleep(s) begun", LIMIT_SECONDS)
 
     def let_through(self) -> None:
         """The sleeps that wait now return; the ones that begin later are held again."""
@@ -65,8 +63,7 @@ class HeldSleeps:
         self.release.clear()
 
     async def until_cancelled(self) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS):
-            await self.cancelled.wait()
+        await until_set(self.cancelled, "the held sleep to be cancelled", LIMIT_SECONDS)
 
 
 def gated(runner) -> HeldSleeps:
@@ -82,8 +79,7 @@ def holding_sentence_ends(runner) -> HeldSleeps:
 
 
 async def ended_by(task):
-    async with asyncio.timeout(LIMIT_SECONDS):
-        (ended,) = await asyncio.gather(task, return_exceptions=True)
+    (ended,) = await bounded(asyncio.gather(task, return_exceptions=True), "the task to end", LIMIT_SECONDS)
     return ended
 
 
@@ -108,8 +104,7 @@ async def a_turn_whose_speak_is_in_flight(runner, said: asyncio.Event | None = N
     say_in_the_call(runner, ADDRESSED, spoken=True)
     if said is not None:
         said.set()
-    async with asyncio.timeout(LIMIT_SECONDS):
-        await entered.wait()
+    await until_set(entered, "the first sentence to reach the app's speak", LIMIT_SECONDS)
 
 
 async def in_a_voice_call_and_at_a_table(runner, *replies):
