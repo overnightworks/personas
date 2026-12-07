@@ -424,7 +424,8 @@ async def history_left(connection: AsyncConnection, client_id: str, before: int)
 async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int) -> int:
     """The ordinal at which the agent's answered message that holds the entry before ``ordinal`` ends, or ``ordinal``
     itself when no answered turn ends at or after it, but no later than the first entry from ``ordinal`` on that the
-    record holds no kept row for: its owner keeps no record, so it waits for one that does."""
+    record holds no kept row for: its owner keeps no record, so it waits for one that does. A skill read and a tool load
+    are never kept, so they do not stop it."""
     end = select(func.min(ANSWERED_TURNS.c.through)).where(
         ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through >= ordinal
     )

@@ -448,6 +448,7 @@ class HistoriesRefusingATakeover(KeptHistories):
     ids=["the store cannot be reached", "the record holds another entry at an ordinal"],
 )
 async def test_a_takeover_the_store_refuses_is_reported_and_that_agent_alone_is_not_served(clock, refusal, code):
+    """LOG-23."""
     histories = HistoriesRefusingATakeover(refusal=refusal)
     pod = Pod(clock, ScriptedLocks(clock, {AGENT, OTHER_AGENT}), agents=(AGENT, OTHER_AGENT), histories=histories)
     task = pod.start()

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.member import PlaceRef, PlaceView, VoiceState
 from agents.member_party import PartyKind
-from sqlalchemy import column, text
+from sqlalchemy import text
 
 from personas import record_columns
 from personas.entries import (
@@ -48,6 +48,7 @@ from tests.support.history import (
     said,
 )
 from tests.support.postgres import (
+    HISTORY_JSON_IS_NULL,
     STAMP_COLUMNS,
     kept_history,
     kept_people,
@@ -96,7 +97,6 @@ def written_by_an_older_release(database: DatabaseTarget, first: int, *entries) 
         )
 
 
-HISTORY_JSON_IS_NULL = column("history_json").is_(None)
 STAMPED = Stamp(HIM, (HIM, ADA), (HIM, ADA), HIM)
 
 
@@ -559,8 +559,8 @@ def delta_that_lets_go(first: int, left_out: int) -> HistoryDelta:
     return HistoryDelta(first, (), 0, (), left_out)
 
 
-async def test_the_cut_deletes_the_rows_nothing_keeps_and_a_skill_and_a_load_and_the_others_lose_their_json(
 @BOTH_SETTINGS
+async def test_the_cut_deletes_the_rows_nothing_keeps_and_a_skill_and_a_load_and_the_others_lose_their_json(
     histories, database, keeping_record
 ):
     mine = await histories.take_over(AGENT)
@@ -658,11 +658,11 @@ async def test_a_line_keep_that_names_a_person_a_cut_frees_ends_with_the_person_
     run_sql(database, "UPDATE kept_entries SET kept = false")
     ada = people_by_subject(database)[ADA.principal.sub]
     keep = [
-        "SELECT client_id FROM agent_owner WHERE client_id = 'agent-mozart' FOR SHARE",
+        text("SELECT client_id FROM agent_owner WHERE client_id = :agent FOR SHARE").bindparams(agent=AGENT),
         text(
-            "INSERT INTO kept_entries (client_id, at, kind, app, own, entry, speaker_id) VALUES ('agent-mozart', now(),"
-            " 'line', 'app', false, '{}', CAST(:speaker AS jsonb))"
-        ).bindparams(speaker=json.dumps({"people_id": ada, "kind": "person"})),
+            "INSERT INTO kept_entries (client_id, at, kind, app, own, entry, speaker_id) VALUES (:agent, now(),"
+            " 'line', :app, false, '{}', CAST(:speaker AS jsonb))"
+        ).bindparams(agent=AGENT, app=APP, speaker=json.dumps({"people_id": ada, "kind": "person"})),
     ]
 
     with uncommitted(database, keep) as commit:

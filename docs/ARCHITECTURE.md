@@ -184,7 +184,7 @@ the entries older than the period from his history, by whole messages, when it l
 admission, and from what waits to be recorded, so no write keeps a row the sweep deleted. The sweep deletes, in one
 transaction, each agent's stored history up to the end of the answered message that holds its newest aged entry, as
 an ordinal prefix, but never past an entry, at or after the aged cut, that the record holds no kept row for (one a
-runner without `[memory]` took and a runner with it has not taken over yet), which that owner keeps first, and the
+runner without `[memory]` took and a runner with it has not taken over yet; a skill read and a tool load, which no record keeps, do not stop it), which that owner keeps first, and the
 answered turns it ended, then the record rows his history no longer holds; an aged entry leaves whatever its row, so a pod that loads the history after the sweep tells the messages the pod that cut it told, and one that finds
 no entry left resumes after the last entry the record holds; a lookup admits no row older than the period. Only when no
 entry and no record row is left can the store not tell that entries were dropped, so that pod's first message does not

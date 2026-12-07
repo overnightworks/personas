@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef
-from sqlalchemy import column
 
 from personas.config import (
     MemoryTarget,
@@ -34,6 +33,7 @@ from tests.support.gateway import Gateway, says
 from tests.support.history import APP, LATER, TABLE, a_sentence, a_skill_read
 from tests.support.logs import formatted, lines_of
 from tests.support.postgres import (
+    HISTORY_JSON_IS_NULL,
     kept_history,
     kept_lines,
     kept_record,
@@ -49,8 +49,6 @@ if TYPE_CHECKING:
     from personas.history_store import PostgresHistoryStore
     from personas.sweep import Swept
 
-
-HISTORY_JSON_IS_NULL = column("history_json").is_(None)
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
@@ -279,8 +277,8 @@ async def test_the_sweep_removes_an_old_record_row_that_has_no_ordinal_and_keeps
         run_sql(
             database,
             "INSERT INTO kept_entries (client_id, at, kind, app, own, entry)"
-            " VALUES (:client_id, :at, 'act', 'app', true, '{}')",
-            {"client_id": AGENT, "at": now - timedelta(days=days_ago)},
+            " VALUES (:client_id, :at, 'act', :app, true, '{}')",
+            {"client_id": AGENT, "at": now - timedelta(days=days_ago), "app": APP},
         )
     clock = sweeping(runner, store)
     runner.start()

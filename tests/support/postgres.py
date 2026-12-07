@@ -189,6 +189,9 @@ def a_line_of_the_lines_table(
     )
 
 
+HISTORY_JSON_IS_NULL = column("history_json").is_(None)
+
+
 def kept_record(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The rows of the record, read with plain SQL in the order of agent and ordinal, rows without one last."""
     return _rows_of(target, _selected(columns, table("kept_entries"), "client_id", "ordinal"))
