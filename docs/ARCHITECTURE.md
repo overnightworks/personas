@@ -235,8 +235,9 @@ added.
 
 The record is written in the same transaction as his history, under his generation, in every runner: every entry his
 history takes is a row of it while his history holds it, a skill read and a tool load included, with the entry's stored
-form in `history_json`, which holds the `stamp` and `derived_from` only as `null` (their values live in the party columns and `derived_from`).
-The write takes his owner row `FOR UPDATE`, so it waits for a takeover, a sweep, a second write of his and, with
+form in `history_json`, which holds the `stamp` and `derived_from` (a sentence's `derived_persons`) only as `null`
+(their values live in the party columns and `derived_from`). The write takes his owner row `FOR UPDATE`, so it waits
+for a takeover, a sweep, a second write of his and, with
 `[memory]`, the line keep of `PostgresLineStore`, the record's second writer, which adds rows and the people they name
 that this write's cut must see. A row is kept, that is, stays when his history lets the entry go, only with `[memory]`
 and only when it is no skill read and no tool load; a row of an entry his history took and let go between two writes
