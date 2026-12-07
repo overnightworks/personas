@@ -33,5 +33,5 @@ async def test_a_hang_ends_only_one_of_two_concurrent_bounds_of_one_length():
     for each in (first, second, hanging):
         each.cancel()
 
-    assert (len(done), len(pending)) == (1, 1)
+    assert (done, pending) == ({first}, {second})
     assert isinstance(next(iter(done)).exception(), TimeoutError)

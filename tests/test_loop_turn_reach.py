@@ -98,7 +98,7 @@ async def test_each_app_sees_only_the_bearers_issued_for_its_own_scope(runner, s
         ),
         (lambda app, _: app.script(LIST_TOOLS, cuts), NETWORK_FAILURE_CODE),
         (
-            lambda app, call_times: app.script(LIST_TOOLS, call_times.hangs_past(SHORT_CALL_SECONDS)),
+            lambda app, call_times: app.script(LIST_TOOLS, call_times.served(HangsPast(SHORT_CALL_SECONDS))),
             NETWORK_FAILURE_CODE,
         ),
     ],
