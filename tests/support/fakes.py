@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from agents.turn import FailureCode, RejectionCode
 
     from personas.reporting import StateChange
+    from tests.support.wire import Handler, Reply
 
 
 WALL_START = datetime(2026, 11, 10, 8, 0, tzinfo=UTC)
@@ -79,18 +80,26 @@ class _HeldBound(asyncio.Timeout):
     def __init__(self, seconds: float) -> None:
         super().__init__(None)
         self.seconds = seconds
-        self.running = False
+        self._running = False
+        self._paused = False
+
+    @property
+    def counting(self) -> bool:
+        """Whether its block runs under its call time, which a body that bounds its own steps pauses."""
+        return self._running and not self._paused
 
     def reschedule(self, when: float | None) -> None:
-        """Stays where it is: the loop's time does not move it."""
+        """Stays where it is: the loop's time does not move it, and the call time of a paused body does not count."""
+        self._paused = when is None
 
     async def __aenter__(self) -> _HeldBound:
         await super().__aenter__()
-        self.running = True
+        self._running = True
+        self._paused = False
         return self
 
     async def __aexit__(self, *exc_info) -> bool | None:
-        self.running = False
+        self._running = False
         return await super().__aexit__(*exc_info)
 
     def pass_its_time(self) -> None:
@@ -113,8 +122,17 @@ class HeldCallTimes:
     def pass_the_call_time(self, seconds: float) -> None:
         """Ends every request now running under a call time of this many seconds."""
         for each in self._bounds:
-            if each.running and each.seconds == seconds:
+            if each.counting and each.seconds == seconds:
                 each.pass_its_time()
+
+    def hangs_past(self, seconds: float) -> Handler:
+        """A request that never answers and whose call time of this many seconds is up once it is entered."""
+
+        async def hang(reply: Reply) -> None:
+            self.pass_the_call_time(seconds)
+            await asyncio.Event().wait()
+
+        return hang
 
 
 class SweepClock(FakeClock):

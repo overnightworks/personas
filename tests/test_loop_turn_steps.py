@@ -17,11 +17,11 @@ from agents.backend.fake_gateway import Reply
 
 from personas.failures import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import FakeClock
+from tests.support.fakes import FakeClock, HeldCallTimes
 from tests.support.gateway import Gateway, says
 from tests.support.hopin import LIMIT_SECONDS, LIST_TOOLS, LISTEN, a_traceparent, trace_id_of
 from tests.support.logs import lines_named, lines_of, written_by_the_runner
-from tests.support.wire import cuts, hangs
+from tests.support.wire import cuts
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -161,6 +161,7 @@ async def test_a_tool_list_the_turns_own_app_does_not_answer_in_time_ends_failed
 ):
     """LOG-13."""
     runner.bound_listening_calls_to(SHORT_CALL_SECONDS)
+    hangs = HeldCallTimes(runner.clock).hangs_past(SHORT_CALL_SECONDS)
     runner.gateway = Gateway(*says(PLACE_ID, "Here."))
     await restarted_in_the_call(runner)
     # The first listing is the turn's own; the second is the one the client makes before the turn's thinking statement.
@@ -178,6 +179,7 @@ async def test_a_tool_list_the_turns_own_app_does_not_answer_in_time_ends_failed
 async def test_a_tool_list_the_turns_own_app_loses_its_stream_in_ends_the_turn_and_its_setup_failed(runner, caplog):
     """LOG-13."""
     runner.bound_listening_calls_to(SHORT_CALL_SECONDS)
+    hangs = HeldCallTimes(runner.clock).hangs_past(SHORT_CALL_SECONDS)
     runner.gateway = Gateway(*says(PLACE_ID, "Here."))
     await restarted_in_the_call(runner)
     # The first listing is the turn's own; the second is the one the client makes before the turn's thinking statement.
