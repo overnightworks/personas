@@ -17,6 +17,7 @@ from agents.turn import Turn
 from agents.voice.reply import REPLY_RULES
 
 from personas.decision import TURN_ROLE
+from personas.entries import FORM_TEXT
 from personas.present import derived_from, skill_lines
 
 if TYPE_CHECKING:
@@ -101,7 +102,7 @@ class AgentGate:
 
     def _request_of(self, call: TurnCall, told: Told, round_bounds: RoundBounds | None) -> TurnRequest:
         persona = self._persona
-        front = [persona.prompt, REPLY_RULES, *filter(None, [skill_lines(call.skills.values())])]
+        front = [persona.prompt, REPLY_RULES, FORM_TEXT, *filter(None, [skill_lines(call.skills.values())])]
         model = call.model or persona.model
         max_duration_seconds, max_tool_calls = persona.max_duration_seconds, call.max_tool_calls
         if round_bounds is not None:

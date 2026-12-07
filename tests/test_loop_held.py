@@ -24,7 +24,7 @@ from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled, shows, waits
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import CANCELLED_TURN, failed_turn
+from tests.support.fakes import CANCELLED_TURN, HeldCallTimes, failed_turn
 from tests.support.gateway import ERROR_MARK, Gateway, play, reads_and_loads_the_bounds_allow, say, words
 from tests.support.history import REMARK, TABLE, act_entry, answered, entries_at, serving, unanswered, url_of
 from tests.support.hopin import CALL, LIST_TOOLS, PLAY_TOOL, READ, SAY_TOOL
@@ -37,11 +37,12 @@ from tests.support.wire import (
     answers_once_met,
     answers_with,
     cuts,
-    hangs,
     hangs_once_entered,
     lists_nothing,
     refuses_with_a_server_error,
 )
+
+CALL_SECONDS = 0.3
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -186,21 +187,20 @@ async def test_a_table_turn_holds_the_tools_of_his_call_and_writes_in_it(runner,
 
 
 @pytest.mark.parametrize(
-    ("handler", "code", "call_seconds"),
+    ("handler", "code"),
     [
-        (refuses_with_a_server_error, status_code(500), None),
-        (cuts, NETWORK_FAILURE_CODE, None),
-        (hangs, NETWORK_FAILURE_CODE, 0.3),
+        (lambda _: refuses_with_a_server_error, status_code(500)),
+        (lambda _: cuts, NETWORK_FAILURE_CODE),
+        (lambda call_times: call_times.hangs_past(CALL_SECONDS), NETWORK_FAILURE_CODE),
     ],
     ids=["a server error", "a cut connection", "a hang past the call time"],
 )
 async def test_a_failed_call_to_a_held_app_is_an_error_that_spends_its_bound_and_the_turn_goes_on(
-    runner, other, handler, code, call_seconds
+    runner, other, handler, code
 ):
     written, played = words(2)
-    if call_seconds is not None:
-        bound_requests_to(runner, url_of(runner, 1), call_seconds)
-    other.script(CALL, handler)
+    bound_requests_to(runner, url_of(runner, 1), CALL_SECONDS)
+    other.script(CALL, handler(HeldCallTimes(runner.clock)))
     await seated_in_the_call(
         runner, other, tool_round(say(written), play(played)), tool_round(play(played)), completion("done")
     )
@@ -494,8 +494,8 @@ async def test_an_app_with_no_place_that_hangs_in_its_listing_is_reported_failed
     runner, other
 ):
     """TURNS-149."""
-    bound_requests_to(runner, url_of(runner, 1), 0.3)
-    other.script(LIST_TOOLS, hangs)
+    bound_requests_to(runner, url_of(runner, 1), CALL_SECONDS)
+    other.script(LIST_TOOLS, HeldCallTimes(runner.clock).hangs_past(CALL_SECONDS))
     runner.gateway = Gateway(completion("done"))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)

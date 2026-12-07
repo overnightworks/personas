@@ -32,7 +32,7 @@ from personas.failures import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_AN
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import FakeClock
+from tests.support.fakes import FakeClock, HeldCallTimes
 from tests.support.gateway import BUDGET_SPENT, Gateway, says
 from tests.support.hopin import CALL, LIMIT_SECONDS, READ, SAY_TOOL
 from tests.support.logs import lines_of
@@ -42,7 +42,7 @@ from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
 from tests.support.store import ScriptedStore
 from tests.support.voice import ended_by, gated
-from tests.support.wire import answers_invalid_params, hangs
+from tests.support.wire import answers_invalid_params
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -585,7 +585,7 @@ async def test_a_statement_the_app_does_not_answer_in_time_is_logged_as_failed_a
     runner.bound_listening_calls_to(SHORT_CALL_SECONDS)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
-    runner.app.script(SET_TURN_STATE_TOOL, hangs)
+    runner.app.script(SET_TURN_STATE_TOOL, HeldCallTimes(runner.clock).hangs_past(SHORT_CALL_SECONDS))
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(1)
     await runner.reports.until(Event.TURN_STATE_FAILED)

@@ -32,7 +32,7 @@ from agents.voice.conversation import told_hold as agents_told_hold
 from agents.voice.conversation import told_went_on as agents_told_went_on
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from agents.tools import ToolImage
 
@@ -461,8 +461,24 @@ def told_time(at: datetime) -> str:
     return at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def told_bytes(told: dict[str, object]) -> int:
-    return len(json.dumps(told, ensure_ascii=False).encode())
+_RAW_SEPARATORS: Final = ("\u0085", "\u2028", "\u2029")
+ENTRY_SEPARATOR: Final = ","
+"""What stands between two told entries of one document."""
+
+
+def told_json(told: object) -> str:
+    """Every document a model is told, written once: the standard encoder with compact separators, and the three
+    characters a line reader splits at (U+0085, U+2028, U+2029) as their escapes, which JSON allows only inside
+    strings."""
+    text = json.dumps(told, ensure_ascii=False, separators=(ENTRY_SEPARATOR, ":"))
+    for raw in _RAW_SEPARATORS:
+        text = text.replace(raw, f"\\u{ord(raw):04x}")
+    return text
+
+
+def told_bytes(told: object) -> int:
+    """The bytes of the document ``told_json`` writes."""
+    return len(told_json(told).encode())
 
 
 @dataclass(frozen=True)
@@ -493,15 +509,15 @@ def _names_bytes(names: Iterable[str]) -> int:
 
 
 def entry_size(entry: Entry) -> int:
-    """A view counts the bytes of its state's JSON; a line, an act and a spoken sentence count the bytes of the JSON
-    they are told as; a skill the bytes of its body, a load those of its tool names."""
+    """A view counts the bytes of its state's JSON; a line, an act and a spoken sentence the bytes of the array they are
+    told as, without app, place and age; a skill the bytes of its body, a load those of its tool names."""
     if isinstance(entry, SkillRead):
         return len(entry.body.encode())
     if isinstance(entry, ToolsLoaded):
         return _names_bytes(entry.tools)
     if isinstance(entry, ViewSeen):
-        return len(json.dumps(entry.view.state, ensure_ascii=False).encode())
-    return told_bytes(told_entry(entry))
+        return told_bytes(entry.view.state)
+    return told_bytes(told_entry(entry, _framed_by(entry)))
 
 
 def newest_that_fit(sizes_newest_first: Iterable[int], size_bytes: int) -> int:
@@ -588,78 +604,129 @@ def lines_past(window: PlaceWindow, mark: ReadMark | None) -> tuple[PlaceEntry, 
     return tuple(line for line in window.entries if line.seq > mark.seq)
 
 
-def told_line(line: KeptLine) -> dict[str, object]:
-    told: dict[str, object] = {
-        "name": line.name,
-        "kind": line.kind,
-        "text": line.text,
-        "own": line.own,
-        "spoken": line.spoken,
-    }
-    if line.cut:
-        told["cut"] = True
-    if line.act:
-        told["act"] = True
-    return told
+class EntryKind(StrEnum):
+    LINE = "line"
+    VIEW = "view"
+    ACT = "act"
+    SPEECH = "speech"
+
+
+ENTRY_FIELDS: Final[Mapping[EntryKind, tuple[str, ...]]] = {
+    EntryKind.LINE: ("seq", "name", "kind", "text"),
+    EntryKind.VIEW: ("revision", "awaits_you", "state"),
+    EntryKind.ACT: ("tool", "arguments", "text"),
+    EntryKind.SPEECH: ("text",),
+}
+"""The positions of each kind of told entry after its kind. One object may follow them, with what only some entries
+have, left out when empty: a line's ``own``, ``spoken``, ``cut`` and ``act``, a call's ``is_error``, ``image`` and
+``code``, a spoken sentence's ``written``, ``refused`` and ``code``; and where the entry lies, ``ago``, ``app`` and
+``place``, or, told whole, ``app``, ``at`` and ``place``."""
+
+FORM_TEXT: Final = (
+    "What you are told is a JSON message per turn: its time `at`, what woke you (`woke`) and `entries`. Each entry is"
+    " an array: its kind, then its fields in this order, then, only where needed, one object. "
+    + "; ".join(f"{kind}: {', '.join(fields)}" for kind, fields in ENTRY_FIELDS.items())
+    + ". The object holds only what is true or differs: a line's own, spoken, cut (its text then holds the part heard)"
+    " and act; a call's is_error, image and code (the app did not answer; its text is then null); a sentence's"
+    " written, refused (with its code) and code. A line, a view and a sentence are of an app and a place, a call"
+    " of an app. In a message with `woke` an entry is of woke's app and place and was taken at the message's `at`,"
+    " unless its object names app, place or `ago`, the seconds it was taken before `at`. Where no `woke` stands, the"
+    " object names app, at and, unless the entry is a call, place."
+)
 
 
 def told_place(place: PlaceRef) -> dict[str, str]:
     return {"kind": place.kind, "id": place.id}
 
 
-def told_outcome(outcome: ActOutcome) -> dict[str, object]:
+def _true_marks(**marks: bool) -> dict[str, object]:
+    return {mark: True for mark, held in marks.items() if held}
+
+
+def _act_answer(outcome: ActOutcome) -> tuple[str | None, dict[str, object]]:
+    """The text of a call's answer, none where the app gave none, and the marks that tell the rest."""
     if isinstance(outcome, Answered):
-        answer: dict[str, object] = {"answered": True, "is_error": outcome.is_error, "text": outcome.text}
-        return answer | {"image": True} if outcome.image_shown else answer
-    return {"answered": False, "code": outcome.code}
+        return outcome.text, _true_marks(is_error=outcome.is_error, image=outcome.image_shown)
+    return None, {"code": outcome.code}
 
 
-def told_speech_outcome(outcome: SpeechOutcome) -> dict[str, object]:
+def _speech_marks(outcome: SpeechOutcome) -> dict[str, object]:
     if isinstance(outcome, Written):
-        return {"answered": True, "written": True}
-    if isinstance(outcome, Spoken):
-        return {"answered": True}
+        return {"written": True}
     if isinstance(outcome, SpeakRefusal):
-        return {"answered": True, "refused": outcome.value}
-    return {"answered": False, "code": outcome.code}
+        return {"refused": outcome.value}
+    return {} if isinstance(outcome, Spoken) else {"code": outcome.code}
 
 
-def told_entry(entry: ToldEntry) -> dict[str, object]:
+def _told_facts(entry: ToldEntry) -> tuple[EntryKind, dict[str, object], dict[str, object]]:
+    """An entry's kind, its fields by name and its marks."""
     if isinstance(entry, SaidAloud):
-        return {
-            "entry": "speech",
-            "app": entry.app,
-            "place": told_place(entry.place),
-            "at": told_time(entry.at),
-            "text": entry.text,
-            "outcome": told_speech_outcome(entry.outcome),
-        }
+        return EntryKind.SPEECH, {"text": entry.text}, _speech_marks(entry.outcome)
     if isinstance(entry, ActDone):
-        return {
-            "entry": "act",
-            "app": entry.app,
-            "at": told_time(entry.at),
-            "tool": entry.tool,
-            "arguments": entry.arguments,
-            "outcome": told_outcome(entry.outcome),
-        }
+        text, marks = _act_answer(entry.outcome)
+        return EntryKind.ACT, {"tool": entry.tool, "arguments": entry.arguments, "text": text}, marks
     if isinstance(entry, ViewSeen):
-        return {
-            "entry": "view",
-            "app": entry.app,
-            "place": told_place(entry.place),
-            "at": told_time(entry.read_at),
+        state: dict[str, object] = {
             "revision": entry.view.revision,
             "awaits_you": entry.view.awaits_you,
             "state": entry.view.state,
         }
-    return {
-        "entry": "line",
-        "app": entry.visit.app,
-        "place": told_place(entry.visit.place),
-        "at": told_time(entry.first_read_at),
-        "seq": entry.seq,
-    } | told_line(entry)
+        return EntryKind.VIEW, state, {}
+    facts: dict[str, object] = {"seq": entry.seq, "name": entry.name, "kind": entry.kind, "text": entry.text}
+    return EntryKind.LINE, facts, _true_marks(own=entry.own, spoken=entry.spoken, cut=entry.cut, act=entry.act)
+
+
+@dataclass(frozen=True)
+class Frame:
+    """What a message with ``woke`` says of all its entries: when it was admitted and the app and place that woke
+    him."""
+
+    at: datetime
+    app: str
+    place: PlaceRef | None
+    """None when the entry framed is a call, which is of no place."""
+
+
+def _lies(entry: ToldEntry) -> tuple[str, PlaceRef | None]:
+    """The app an entry is of and its place, none for a call."""
+    if isinstance(entry, ActDone):
+        return entry.app, None
+    if isinstance(entry, KeptLine):
+        return entry.visit.app, entry.visit.place
+    return entry.app, entry.place
+
+
+def _framed_by(entry: ToldEntry) -> Frame:
+    """The frame that tells nothing of the entry's app, place and age, which is how the bound counts it."""
+    app, place = _lies(entry)
+    return Frame(entry_time(entry), app, place)
+
+
+def _told_where(entry: ToldEntry, frame: Frame | None) -> dict[str, object]:
+    """Where and when an entry lies: whole without a frame, else only what the frame does not say."""
+    app, place = _lies(entry)
+    at = entry_time(entry)
+    if frame is None:
+        whole: dict[str, object] = {"app": app, "at": told_time(at)}
+        return whole if place is None else whole | {"place": told_place(place)}
+    lies: dict[str, object] = {}
+    ago = int((frame.at.replace(microsecond=0) - at.replace(microsecond=0)).total_seconds())
+    if ago > 0:
+        lies["ago"] = ago
+    if app != frame.app or (place is not None and place != frame.place):
+        lies["app"] = app
+        if place is not None:
+            lies["place"] = told_place(place)
+    return lies
+
+
+def told_entry(entry: ToldEntry, frame: Frame | None = None) -> list[object]:
+    """An entry as an array: its kind, its fields in their order and, where it has any, one object of its marks and of
+    where and when it lies, which a ``frame`` of the message tells in part and no frame tells whole."""
+    kind, facts, marks = _told_facts(entry)
+    told: list[object] = [kind, *(facts[name] for name in ENTRY_FIELDS[kind])]
+    rest = marks | _told_where(entry, frame)
+    return [*told, rest] if rest else told
 
 
 @dataclass(frozen=True)
@@ -708,20 +775,18 @@ def told_hold(standing: HoldStanding) -> str:
     }
     if standing.waiting is not None:
         held["call_waiting"] = {"tool": standing.waiting[0], "arguments": standing.waiting[1]}
-    return json.dumps({"held": held}, ensure_ascii=False)
+    return told_json({"held": held})
 
 
 def told_went_on() -> str:
     """The message that tells him a sound without words held him and he went on by himself."""
-    return json.dumps(agents_told_went_on())
+    return told_json(agents_told_went_on())
 
 
 def told_words(words: Iterable[PartialSpeech]) -> str:
     """The result of a call that was not sent, or a decision the app did not take, because people kept talking over him
     after he was told: that it was not, and what each has said that he was not told."""
-    return json.dumps(
-        {"sent": False, "talked_over": [{"name": each.name, "text": each.text} for each in words]}, ensure_ascii=False
-    )
+    return told_json({"sent": False, "talked_over": [{"name": each.name, "text": each.text} for each in words]})
 
 
 def told_stop(unsaid: Iterable[str], waiting_tool: str | None) -> str:
@@ -729,4 +794,4 @@ def told_stop(unsaid: Iterable[str], waiting_tool: str | None) -> str:
     stopped: dict[str, object] = {"stopped": True, "unsaid": list(unsaid)}
     if waiting_tool is not None:
         stopped["call_dropped"] = waiting_tool
-    return json.dumps(stopped, ensure_ascii=False)
+    return told_json(stopped)

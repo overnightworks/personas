@@ -44,7 +44,7 @@ from tests.support.history import (
     view_turns,
     written_turns,
 )
-from tests.support.hopin import CALL, LIMIT_SECONDS, LISTEN, PLAY_TOOL, READ, SAY_TOOL, SKILLS_GET
+from tests.support.hopin import CALL, LISTEN, PLAY_TOOL, READ, SAY_TOOL, SKILLS_GET
 from tests.support.hopin_places import ISSUER
 from tests.support.pictures import a_picture, a_real_picture, base64_of
 from tests.support.realm import AGENT_NAME
@@ -52,7 +52,6 @@ from tests.support.skills import SONGMAKER, Shelf, a_skill_file, skilled
 from tests.support.songmaker import CALLS, CREATE_SONG, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import GENERATION, active, party
-from tests.support.waiting import until_set
 from tests.support.wire import (
     answers_invalid_params,
     answers_once_released,
@@ -285,16 +284,15 @@ async def test_calls_past_a_tools_only_apps_own_bound_enter_no_act(runner, songm
 async def test_a_tools_only_call_that_fails_is_told_as_not_answered_with_the_failures_code_never_cancelled(
     runner, songmaker, hangs_past_the_call_time, code
 ):
-    entered = asyncio.Event()
-    songmaker.script(CALL, hangs_once_entered(entered) if hangs_past_the_call_time else refuses_with_a_server_error)
-    runner.bound_tools_only_calls_to(TOOLS_ONLY_CALL_SECONDS)
     call_times = HeldCallTimes(runner.clock)
+    songmaker.script(
+        CALL,
+        call_times.hangs_past(TOOLS_ONLY_CALL_SECONDS) if hangs_past_the_call_time else refuses_with_a_server_error,
+    )
+    runner.bound_tools_only_calls_to(TOOLS_ONLY_CALL_SECONDS)
     runner.gateway = Gateway(song_round(1), say_round(ANSWER), completion("done"), completion("again"))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
-    if hangs_past_the_call_time:
-        await until_set(entered, "the call to hang at its app", LIMIT_SECONDS)
-        call_times.pass_the_call_time(TOOLS_ONLY_CALL_SECONDS)
 
     second = await second_written_turn(runner)
 
@@ -514,15 +512,10 @@ async def test_a_say_whose_only_effect_is_an_act_starts_no_further_turn_once_his
 )
 async def test_the_bound_counts_an_act_by_the_utf8_bytes_of_its_told_json(runner, bytes_over_the_three, kept_kinds):
     text = "Grüße ♠"
-    app = url_of(runner, 0)
-    told_act = (
-        f'{{"entry": "act", "app": "{app}", "at": "2026-11-10T08:16:40Z", "tool": "say",'
-        f' "arguments": {{"place": "{PLACE_ID}", "text": "{text}"}},'
-        ' "outcome": {"answered": true, "is_error": false, "text": "said"}}'
-    )
+    told_act = f'["act","say",{{"place":"{PLACE_ID}","text":"{text}"}},"said"]'
     act_bytes = len(told_act.encode())
-    own_line_bytes = told_line_bytes(app, PLACE_ID, text, seq=2, name=AGENT_NAME, own=True)
-    new_line_bytes = told_line_bytes(app, PLACE_ID, AGAIN, seq=3)
+    own_line_bytes = told_line_bytes(text, seq=2, name=AGENT_NAME, own=True)
+    new_line_bytes = told_line_bytes(AGAIN, seq=3)
     runner.config = bounded_history(runner.config, act_bytes + own_line_bytes + new_line_bytes + bytes_over_the_three)
     runner.gateway = Gateway(say_round(text), completion("done"), completion("again"))
     await restarted_in_the_call(runner)

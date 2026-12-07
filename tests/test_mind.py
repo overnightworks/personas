@@ -607,7 +607,7 @@ def answer_turn_for(mind: Mind, first_seq: int) -> list[str]:
 
 
 def seqs_told(message: str) -> list[int]:
-    return [each["seq"] for each in json.loads(message)["entries"]]
+    return [each[1] for each in json.loads(message)["entries"]]
 
 
 def test_passing_the_history_bound_changes_the_earlier_messages_once_and_later_turns_append_again():
@@ -789,11 +789,11 @@ def test_a_place_claimed_in_another_app_is_named_as_held_until_released_or_read_
 def test_a_round_after_a_cut_gets_a_call_id_no_kept_entry_holds(appending, entry_type):
     mind = Mind(600, 500, BUDGET_PAUSE_CAP_SECONDS)
     append = appending(mind)
-    mind.take((said(CALL, 1, "a" * 150),))
+    mind.take((said(CALL, 1, "a" * 250),))
     append()
-    mind.take((said(CALL, 2, "b" * 150),))
+    mind.take((said(CALL, 2, "b" * 250),))
     append()
-    mind.take((said(CALL, 3, "c" * 150),))
+    mind.take((said(CALL, 3, "c" * 250),))
     kept_before = len(mind.history.entries)
     append()
 
