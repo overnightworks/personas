@@ -1,8 +1,0 @@
-claim_id = "925f13ac77804a8e8419f95e9842bcdc"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "da89a7ea86083bd034271ce254e276d7fd006dcd"
-branch = "claude/issue-616-pin-quality-v0-35-0"
-scope = [".github/workflows", "quality/config.toml"]
-opened_commit = "24202b185b4a410c74a548cd3c263aad6efcee8a"
-whole_reason = "One pin moves in every workflow that calls the shared gate."
