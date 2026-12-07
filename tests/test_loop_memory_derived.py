@@ -24,6 +24,8 @@ from tests.support.standings import Subjects, party
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, continuing, deciding
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from personas.config import DatabaseTarget
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
@@ -67,10 +69,10 @@ def account(who) -> dict[str, object]:
     return who.model_dump(mode="json")
 
 
-def people_of(database: DatabaseTarget, people: Subjects) -> list[int]:
-    """The ids the people of a scenario have in the record, sorted."""
+def people_of(database: DatabaseTarget, subjects: Iterable[str]) -> list[int]:
+    """The ids the accounts of these subjects have in the record, sorted."""
     ids = people_by_subject(database)
-    return sorted(ids[each] for each in people.all())
+    return sorted(ids[each] for each in subjects)
 
 
 def sorted_or_unknown(rows: list[object]) -> list[object]:
@@ -109,6 +111,46 @@ async def test_a_call_made_after_a_line_that_names_no_party_is_kept_as_unknown_a
     await recording_runner.reports.until_a_turn_completed()
 
     assert await kept_rows(postgres_histories, database, "act", 1) == [None]
+
+
+async def test_a_call_made_after_a_line_an_agent_spoke_is_kept_as_unknown_though_its_stamp_is_complete(
+    recording_runner, postgres_histories, database
+):
+    people = Subjects()
+    agent = party(people.bo, PartyKind.AGENT)
+    recording_runner.gateway = Gateway(tool_round(say(secrets.token_hex(4))), completion("done"))
+    await restarted_in_the_call(recording_runner)
+
+    recording_runner.app.speak(
+        PLACE_ID,
+        PERSON,
+        "Bo",
+        ADDRESSED,
+        by=agent,
+        audience=(agent, party(people.ada)),
+        present=(agent, party(people.ada)),
+    )
+    await recording_runner.reports.until_a_turn_completed()
+
+    assert await kept_rows(postgres_histories, database, "act", 1) == [None]
+
+
+async def test_a_request_made_after_a_sentence_of_his_names_the_persons_of_its_stamp_and_of_its_own_request(
+    recording_runner, postgres_histories, database
+):
+    people = Subjects()
+    seen_by_him = Subjects()
+    him = party(SUBJECT, PartyKind.AGENT)
+    recording_runner.app.present[PLACE_ID] = (party(people.ada), party(seen_by_him.ada), him)
+    await a_voice_call(recording_runner, completion(TWO_SENTENCES), completion("A third sentence."))
+
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.said_over())
+    await kept_rows(postgres_histories, database, "speech", 2)
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.said_over())
+
+    *_, third = await kept_rows(postgres_histories, database, "speech", 3)
+    named = {*people.all(), seen_by_him.ada}
+    assert sorted(third) == people_of(database, named)
 
 
 async def test_each_sentence_of_a_spoken_turn_is_kept_with_the_people_its_request_held(
@@ -196,7 +238,7 @@ async def test_a_call_made_after_the_answer_of_a_relayed_call_is_unknown_and_the
     await recording_runner.reports.until_a_turn_completed()
 
     rows = await kept_rows(postgres_histories, database, "act", 2)
-    assert sorted_or_unknown(rows) == [people_of(database, people), None]
+    assert sorted_or_unknown(rows) == [people_of(database, people.all()), None]
 
 
 async def test_a_sentence_spoken_after_the_answer_of_a_relayed_call_is_unknown_and_the_relayed_call_is_not(
@@ -208,7 +250,7 @@ async def test_a_sentence_spoken_after_the_answer_of_a_relayed_call_is_unknown_a
     recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.stamps())
 
     assert await kept_rows(postgres_histories, database, "speech", 2) == [None, None]
-    assert sorted_or_unknown(derived_of(database, "act")) == [people_of(database, people)]
+    assert sorted_or_unknown(derived_of(database, "act")) == [people_of(database, people.all())]
 
 
 @pytest.mark.parametrize(
@@ -273,7 +315,10 @@ async def test_a_turn_state_statement_and_the_skill_read_of_a_block_are_unknown_
     app = url_of(recording_runner, 0)
 
     blocks = await history_entries(postgres_histories, database, "skill", app)
-    assert (sorted_or_unknown(derived_of(database, "act")), states) == ([people_of(database, people)], [None, None])
+    assert (sorted_or_unknown(derived_of(database, "act")), states) == (
+        [people_of(database, people.all())],
+        [None, None],
+    )
     assert [each["derived_from"] for each in blocks] == [None]
 
 
@@ -297,7 +342,7 @@ async def test_a_hold_decision_and_the_sentence_of_it_are_kept_with_the_people_w
 
     sentence_rows = await kept_rows(postgres_histories, database, "speech", sentences)
     decision_rows = await kept_rows(postgres_histories, database, "hold_decision", decisions)
-    expected = [people_of(database, people)]
+    expected = [people_of(database, people.all())]
     assert sorted_or_unknown(decision_rows) == expected * decisions
     assert sorted_or_unknown(sentence_rows) == expected * sentences
 
@@ -316,4 +361,4 @@ async def test_a_hold_decision_of_the_round_beside_his_turn_is_kept_with_the_peo
 
     (decision,) = await kept_rows(postgres_histories, database, "hold_decision", 1)
     resumed.release()
-    assert sorted(decision) == people_of(database, people)
+    assert sorted(decision) == people_of(database, people.all())
