@@ -272,7 +272,7 @@ def _add_memory_commands(parser: argparse.ArgumentParser) -> None:
     listing.add_argument("--agent", action=_StoreOnce, metavar="CLIENT_ID", help="only this agent's visits and history")
     erasing = commands.add_parser(
         ERASE_COMMAND,
-        help="delete kept lines, history entries, kept entries and answered turns and print how many",
+        help="delete history entries, kept entries and answered turns and print how many",
         allow_abbrev=False,
     )
     selector = erasing.add_mutually_exclusive_group(required=True)
@@ -280,13 +280,13 @@ def _add_memory_commands(parser: argparse.ArgumentParser) -> None:
         "--agent",
         action=_StoreOnce,
         metavar="CLIENT_ID",
-        help="every line, history entry, kept entry and answered turn this agent keeps",
+        help="every history entry, kept entry and answered turn this agent keeps",
     )
     selector.add_argument(
         "--all",
         action="store_true",
         dest="every_agent",
-        help="every agent's lines, history entries, kept entries and answered turns",
+        help="every agent's history entries, kept entries and answered turns",
     )
 
 
@@ -353,11 +353,10 @@ async def _erase_memory(target: DatabaseTarget, request: argparse.Namespace) -> 
         erased = await (memory.erase_all() if request.every_agent else memory.erase_agent(request.agent))
     finally:
         await memory.close()
-    lines = _counted(erased.lines, "line", "lines")
     entries = _counted(erased.entries, "history entry", "history entries")
     kept = _counted(erased.kept_entries, "kept entry", "kept entries")
     turns = _counted(erased.answered_turns, "answered turn", "answered turns")
-    sys.stdout.write(f"{lines}, {entries}, {kept} and {turns} erased\n")
+    sys.stdout.write(f"{entries}, {kept} and {turns} erased\n")
 
 
 def _counted(count: int, one: str, many: str) -> str:

@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 SWEEP_MINUTES = 7.0
 SWEEP_SECONDS = 420.0
-NOTHING_SWEPT = Swept(0, 0, 0, 0)
+NOTHING_SWEPT = Swept(0, 0, 0)
 
 
 class ScriptedSweeps:
@@ -61,10 +61,9 @@ async def test_a_task_with_nothing_to_remove_or_no_next_sweep_ends_after_the_sta
 
 @pytest.mark.parametrize(
     "removes",
-    [NOTHING_SWEPT, Swept(3, 0, 0, 0), Swept(0, 2, 0, 0), Swept(0, 0, 4, 0), Swept(0, 0, 0, 5), Swept(3, 2, 4, 5)],
+    [NOTHING_SWEPT, Swept(2, 0, 0), Swept(0, 4, 0), Swept(0, 0, 5), Swept(2, 4, 5)],
     ids=[
         "nothing erased",
-        "lines erased",
         "kept entries erased",
         "history entries erased",
         "turns erased",
@@ -79,10 +78,8 @@ async def test_a_sweep_reports_the_count_of_each_store_only_when_it_erased_any(r
     async with asyncio.timeout(LIMIT_SECONDS):
         await sweep_memory(ScriptedSweeps(removes=removes), memory, FakeClock(), reports)
 
-    swept = [(change.lines, change.entries, change.history, change.turns) for change in reports.changes]
-    assert swept == (
-        [] if removes == NOTHING_SWEPT else [(removes.lines, removes.entries, removes.history, removes.turns)]
-    )
+    swept = [(change.entries, change.history, change.turns) for change in reports.changes]
+    assert swept == ([] if removes == NOTHING_SWEPT else [(removes.entries, removes.history, removes.turns)])
 
 
 async def test_a_runner_without_a_memory_table_sweeps_nothing(runner):

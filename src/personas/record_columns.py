@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from personas.stored import RecordRow
 
 RECORD_ROWS_PER_STATEMENT: Final = 1000
-"""The most rows one keep statement inserts, of the record or of the lines, which keeps its parameters below the
+"""The most rows one keep statement inserts, of the record, which keeps its parameters below the
 driver's limit."""
 
 
