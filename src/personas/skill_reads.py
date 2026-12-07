@@ -151,7 +151,7 @@ class SkillReads:
         if isinstance(skill, Skill):
             return skill
         if app.mcp_url == self._app.mcp_url:
-            async with within_call_time(app.call_seconds):
+            async with within_call_time(self._clock, app.call_seconds):
                 answer = await self.own(session, skill.uri)
         else:
             answer = await self.elsewhere(app, skill.uri, record)

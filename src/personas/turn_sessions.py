@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from agents.member_outcomes import CallFailure
 
     from personas.app_session import SessionOpener
+    from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
     from personas.secret import Secret
     from personas.task_record import TaskRecord
@@ -29,10 +30,11 @@ if TYPE_CHECKING:
 class TurnSessions:
     """Asks another app for one agent's turns in a session of its own."""
 
-    def __init__(self, agent: AgentCredentials, tokens: TokenSource, open_session: SessionOpener) -> None:
+    def __init__(self, agent: AgentCredentials, tokens: TokenSource, open_session: SessionOpener, clock: Clock) -> None:
         self._agent = agent
         self._tokens = tokens
         self._open_session = open_session
+        self._clock = clock
 
     async def ask_elsewhere[Answer](
         self,
@@ -88,7 +90,7 @@ class TurnSessions:
         """The token, the session and the request under the call time of the app; the ``ask`` of a ``listing``
         bounds its own requests, so it runs outside that call time, which bounds the token, the session's opening and
         its close."""
-        async with within_call_time(app.call_seconds) as call_time, AsyncExitStack() as opened:
+        async with within_call_time(self._clock, app.call_seconds) as call_time, AsyncExitStack() as opened:
             session = await self._session_at(opened, app, opening=listing)
             if listing:
                 with call_time.paused():

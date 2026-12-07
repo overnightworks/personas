@@ -19,6 +19,10 @@ class Clock(Protocol):
 
     async def sleep(self, seconds: float) -> None: ...
 
+    def timeout(self, seconds: float) -> asyncio.Timeout:
+        """A bound that ends the block it wraps once ``seconds`` have passed."""
+        ...
+
 
 class SystemClock:
     def now(self) -> float:
@@ -29,3 +33,6 @@ class SystemClock:
 
     async def sleep(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
+
+    def timeout(self, seconds: float) -> asyncio.Timeout:
+        return asyncio.timeout(seconds)
