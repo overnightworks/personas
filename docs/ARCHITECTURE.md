@@ -83,7 +83,7 @@ flowchart LR
   content, and the parts of people's words it holds with their stamps (what was said over him, the entries a held call
   tells, a lookup's hits, and the act that recorded a relayed call, whose answer an app gives); only the builders of
   `present.py` make one and the gate renders it as the backend's outcome. The gate alone says whose words and views a
-  request held (`derived_from`): `present.derived_from` reads the stamp of every part, and the gate keeps the union over
+  request held (`derived_from`): `present.derived_from` reads the stamp of every part and a sentence's own set, and the gate keeps the union over
   the request's `Told` and every answer it has shown, which each handler and each reader of the request's events gets as
   it was when the model made its call or said its sentence.
 - **A sender** (`voice.py`) is a task of the loop's serving group at each place where a turn spoke, on the loop's

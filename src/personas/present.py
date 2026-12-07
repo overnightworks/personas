@@ -370,16 +370,16 @@ def _persons_it_names(part: AnswerPart) -> tuple[Principal, ...] | None:
     known here; a view needs its audience and present; a sentence of his own needs the same of its stamp and a known
     set of its own, which it adds; a call of his counts as unknown whatever its stamp, as do the sentences of his that
     a hold left unsaid and the call of his that waits."""
-    if isinstance(part, HeldPart | KeptLine):
-        stamp, needed = part.stamp, (part.stamp.speaker, part.stamp.audience, part.stamp.present)
-        return None if None in needed or stamp.made_by_an_agent() else stamp.persons()
+    if isinstance(part, HeldPart | KeptLine | SaidAloud):
+        stamp = part.stamp
+        if None in (stamp.speaker, stamp.audience, stamp.present):
+            return None
+        if isinstance(part, SaidAloud):
+            return None if part.derived_from is None else (*stamp.persons(), *part.derived_from)
+        return None if stamp.made_by_an_agent() else stamp.persons()
     if isinstance(part, ViewSeen):
         needed = (part.stamp.audience, part.stamp.present)
         return None if None in needed else part.stamp.persons()
-    if isinstance(part, SaidAloud) and part.derived_from is not None:
-        stamp = part.stamp
-        needed = (stamp.speaker, stamp.audience, stamp.present)
-        return None if None in needed else (*stamp.persons(), *part.derived_from)
     return None
 
 
