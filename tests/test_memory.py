@@ -54,7 +54,7 @@ from tests.support.history import (
     history_of,
     url_of,
 )
-from tests.support.hopin import LIMIT_SECONDS, until_reached
+from tests.support.hopin import LIMIT_SECONDS
 from tests.support.logs import formatted
 from tests.support.memory_search import (
     AGENT,
@@ -79,6 +79,7 @@ from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited, line, paused, window_of
 from tests.support.voice import ended_by
+from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -120,13 +121,15 @@ class ObservedStore(PostgresLineStore):
             self._finishing.set()
 
     async def until_finished(self, count: int) -> None:
-        await until_reached(self._finishing, lambda: self.finished >= count)
+        await until_changed(self._finishing, lambda: self.finished >= count, f"{count} keep(s) finished", LIMIT_SECONDS)
 
     async def until_finished_for(self, client_id: str) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while not self._finished_by_client_id[client_id]:
-                self._finishing.clear()
-                await self._finishing.wait()
+        await until_changed(
+            self._finishing,
+            lambda: bool(self._finished_by_client_id[client_id]),
+            f"a keep finished for client {client_id}",
+            LIMIT_SECONDS,
+        )
 
 
 @pytest.fixture

@@ -54,6 +54,7 @@ from tests.support.hopin_voice import CONTINUE_DECLARATION, SPEAK_DECLARATION, S
 from tests.support.loopback import serving
 from tests.support.pictures import base64_of
 from tests.support.standings import GENERATION, NO_PLACE
+from tests.support.waiting import until_changed, until_notified, until_set
 from tests.support.wire import ConnectionCutError, Handler, Reply, Rpc
 
 if TYPE_CHECKING:
@@ -63,14 +64,6 @@ if TYPE_CHECKING:
 
 
 LIMIT_SECONDS = 10
-
-
-async def until_reached(changed: asyncio.Event, reached: Callable[[], bool]) -> None:
-    """Returns once ``reached`` holds, looking again each time ``changed`` is set; fails after the limit."""
-    async with asyncio.timeout(LIMIT_SECONDS):
-        while not reached():
-            changed.clear()
-            await changed.wait()
 
 
 _SUBJECT_KEY = "test.subject"
@@ -164,10 +157,9 @@ class RequestLog:
 
     async def until(self, entry: str, count: int = 1) -> None:
         """Returns once the entry was seen this many times; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while self.count(entry) < count:
-                self._added.clear()
-                await self._added.wait()
+        await until_changed(
+            self._added, lambda: self.count(entry) >= count, f"{entry} seen {count} time(s)", LIMIT_SECONDS
+        )
 
 
 _SET_TURN_STATE_DECLARATION = ToolDeclaration(
@@ -456,15 +448,13 @@ class FakeApp(AppVoice):
         return ToolOutcome("said", is_error=False)
 
     async def until_window_read_held(self) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS):
-            await self.window_read_held.wait()
+        await until_set(self.window_read_held, "a window read to be held", LIMIT_SECONDS)
 
     async def until_read(self, uri: str, count: int = 1) -> None:
         """Returns once the resource was read this many times, answered or not; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while self.reads.get(uri, 0) < count:
-                self.read_added.clear()
-                await self.read_added.wait()
+        await until_changed(
+            self.read_added, lambda: self.reads.get(uri, 0) >= count, f"{uri} read {count} time(s)", LIMIT_SECONDS
+        )
 
     async def until_window_read(self, place_id: str, count: int = 1, kind: str = "call") -> None:
         await self.until_read(place_window_uri(PlaceRef(kind=kind, id=place_id)), count)
@@ -485,38 +475,33 @@ class FakeApp(AppVoice):
         return self.reads.get(place_window_uri(PlaceRef(kind=kind, id=place_id)), 0)
 
     async def until_read_held(self) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS):
-            await self.read_held.wait()
+        await until_set(self.read_held, "a read to be held", LIMIT_SECONDS)
 
     async def said_count(self, count: int) -> None:
         """Returns once this many lines were said through the tool; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while len(self.said) < count:
-                self.said_added.clear()
-                await self.said_added.wait()
+        await until_changed(self.said_added, lambda: len(self.said) >= count, f"{count} line(s) said", LIMIT_SECONDS)
 
     async def until_called(self, count: int) -> None:
         """Returns once this many calls of tools arrived; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while len(self.calls) < count:
-                self.call_added.clear()
-                await self.call_added.wait()
+        await until_changed(self.call_added, lambda: len(self.calls) >= count, f"{count} tool call(s)", LIMIT_SECONDS)
 
     async def spoken_count(self, count: int) -> None:
         """Returns once this many sentences were spoken through the tool; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while len(self.spoken) < count:
-                self.spoken_added.clear()
-                await self.spoken_added.wait()
+        await until_changed(
+            self.spoken_added, lambda: len(self.spoken) >= count, f"{count} sentence(s) spoken", LIMIT_SECONDS
+        )
 
     async def until_choices_waited(self, count: int) -> None:
         """Returns once this many decisions waited for the talk-over to end; fails after the limit."""
-        await until_reached(self.choice_waited, lambda: self.choices_waited >= count)
+        await until_changed(
+            self.choice_waited, lambda: self.choices_waited >= count, f"{count} choice(s) waited", LIMIT_SECONDS
+        )
 
     async def until_turn_states(self, count: int) -> None:
         """Returns once the app took this many statements; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS), self.turn_state_taken:
-            await self.turn_state_taken.wait_for(lambda: len(self.turn_states) >= count)
+        await until_notified(
+            self.turn_state_taken, lambda: len(self.turn_states) >= count, f"{count} statement(s) taken", LIMIT_SECONDS
+        )
 
     async def _set_turn_state(self, request: PersonRequest, arguments: JsonObject) -> ToolOutcome:
         """Takes the statement of a member who holds a seat, active or paused, at its place."""
