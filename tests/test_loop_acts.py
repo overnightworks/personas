@@ -24,7 +24,7 @@ from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import CANCELLED_TURN, HeldCallTimes
+from tests.support.fakes import CANCELLED_TURN, HangsPast, HeldCallTimes
 from tests.support.gateway import Gateway, reading, says_after_a_hold
 from tests.support.history import (
     OTHER_CALL_ID,
@@ -277,18 +277,17 @@ async def test_calls_past_a_tools_only_apps_own_bound_enter_no_act(runner, songm
 
 
 @pytest.mark.parametrize(
-    ("hangs_past_the_call_time", "code"),
-    [(False, status_code(500)), (True, NETWORK_FAILURE_CODE)],
+    ("handler", "code"),
+    [
+        (refuses_with_a_server_error, status_code(500)),
+        (HangsPast(TOOLS_ONLY_CALL_SECONDS), NETWORK_FAILURE_CODE),
+    ],
     ids=["an error of the app", "a hang past the call time"],
 )
 async def test_a_tools_only_call_that_fails_is_told_as_not_answered_with_the_failures_code_never_cancelled(
-    runner, songmaker, hangs_past_the_call_time, code
+    runner, songmaker, handler, code
 ):
-    call_times = HeldCallTimes(runner.clock)
-    songmaker.script(
-        CALL,
-        call_times.hangs_past(TOOLS_ONLY_CALL_SECONDS) if hangs_past_the_call_time else refuses_with_a_server_error,
-    )
+    songmaker.script(CALL, HeldCallTimes(runner.clock).served(handler))
     runner.bound_tools_only_calls_to(TOOLS_ONLY_CALL_SECONDS)
     runner.gateway = Gateway(song_round(1), say_round(ANSWER), completion("done"), completion("again"))
     await restarted_in_the_call(runner)
