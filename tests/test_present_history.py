@@ -44,8 +44,8 @@ from tests.support.history import (
     an_act,
     said,
 )
-from tests.support.told import read_message
 from tests.support.standings import party
+from tests.support.told import read_message
 
 if TYPE_CHECKING:
     from personas.entries import Entry
