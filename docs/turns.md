@@ -407,8 +407,7 @@ Decided by the head.
   string or too long, or `store_unavailable`.
 - TURNS-138: A `hold_decision` and a `lookup` are found by no lookup; `memory list` shows their kinds, and `memory erase`
   and the sweep past `keep_days` remove them. Without `[memory]` nothing is kept.
-- TURNS-151: Each act of his, a call, a sentence, a skill read, a tool load, a `turn_state`, a `hold_decision` and a
-  `lookup`, is kept with him as speaker and origin and the `present` the app served for the place when it went out as
-  audience and present.
+- TURNS-151: Each act of his (a call, sentence, skill read, tool load, `turn_state`, `hold_decision`, `lookup`) is kept
+  with him as speaker and origin, and the `present` served for its place when it went out as audience and present.
 - TURNS-152: Those parts are unknown where the app served no `present`, the place's window was lost, or the place was
   joined or resumed and not read since; his own are unknown until a token is granted.
