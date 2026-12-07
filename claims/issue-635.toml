@@ -1,8 +1,0 @@
-claim_id = "ab47c8fa79ae4f92805167878261413a"
-agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
-role = "builder"
-base = "90cc4b92e43751acdeca9eed856331946e519eeb"
-branch = "claude/issue-635-pin-quality-v0-36-0-and-pin-the-fleet-pa"
-scope = [".github/dependabot.yml", ".github/workflows", "pyproject.toml", "quality/config.toml", "uv.lock"]
-opened_commit = "5194a852c78403ce005de477b897f3a0c2705433"
-whole_reason = "The gate's pin, the fleet pins it now judges and the Dependabot entry it checks change together, or the gate at the new pin fails."
