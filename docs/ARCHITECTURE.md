@@ -208,7 +208,7 @@ sentence, a skill read, a tool load, a `turn_state`, a `hold_decision` and a loo
 and origin and the `present` the app served at the latest read of the place's visit, as served, as its audience and
 present; the read, and so the visit a call or a sentence is kept in, is the one current when the act went out. Both
 stay unknown where the window served none or the place was lost, joined or resumed and not read since, and his party
-where no token was granted yet. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
+where no turn-taking app of his was granted a token yet. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
 never the account.
 
 Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the people

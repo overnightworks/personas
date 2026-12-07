@@ -25,7 +25,7 @@ from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, bounded_history, serving, url_of
 from tests.support.logs import formatted
-from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_record, people_by_subject
+from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_record, people_by_subject
 from tests.support.skills import skilled
 from tests.support.songmaker import a_song
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -276,15 +276,16 @@ async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_
     ]
 
 
-async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_person_is_kept(
+async def test_as_a_caller_the_app_serves_no_party_its_lines_carry_null_columns_and_no_account_it_named_is_kept(
     recording_runner, postgres_histories, database
 ):
     await restarted_in_the_call(recording_runner)
 
     await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
+    await kept_stamps(postgres_histories, database, "turn_state")
 
     assert kept_lines(database, *STAMP_COLUMNS) == [(None, None, None, None)]
-    assert kept_people(database, "id") == []
+    assert set(people_by_subject(database)) == {SUBJECT}
 
 
 @pytest.mark.parametrize("serves_parties", [True], ids=["parties served"])
