@@ -23,7 +23,7 @@ from personas.present import EMPTY_SKILL_TEXT, ROUND_CALL_PREFIX
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import HeldCallTimes, SweepClock
+from tests.support.fakes import HangsPast, HeldCallTimes, SweepClock
 from tests.support.gateway import BUDGET_SPENT, ERROR_MARK, Gateway, loading, play, reading, referenced
 from tests.support.history import OTHER_TABLE, TABLE, bounded_history, entries_at, serving, told_line_bytes, url_of
 from tests.support.hopin import PLAY_TOOL, SAY_TOOL, SKILLS_GET
@@ -368,10 +368,8 @@ async def test_a_refused_skill_of_a_present_app_enters_no_read_logs_its_code_sti
 @pytest.mark.parametrize(
     ("handler", "code"),
     [
-        pytest.param(lambda _: refuses_with_a_server_error, NO_ANSWER_REASON, id="a server error"),
-        pytest.param(
-            lambda call_times: call_times.hangs_past(CALL_SECONDS), NETWORK_FAILURE_CODE, id="a hang past the call time"
-        ),
+        pytest.param(refuses_with_a_server_error, NO_ANSWER_REASON, id="a server error"),
+        pytest.param(HangsPast(CALL_SECONDS), NETWORK_FAILURE_CODE, id="a hang past the call time"),
     ],
 )
 async def test_a_block_read_that_fails_or_times_out_at_the_own_app_is_left_out_and_the_turn_goes_on_with_its_load(
@@ -379,7 +377,7 @@ async def test_a_block_read_that_fails_or_times_out_at_the_own_app_is_left_out_a
 ):
     """TURNS-19, LOG-13."""
     runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
-    runner.app.script(SKILLS_GET, handler(HeldCallTimes(runner.clock)))
+    runner.app.script(SKILLS_GET, HeldCallTimes(runner.clock).served(handler))
     runner.bound_listening_calls_to(CALL_SECONDS)
     await after_a_first_turn(runner)
 
