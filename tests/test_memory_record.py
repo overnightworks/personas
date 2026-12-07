@@ -17,12 +17,14 @@ from sqlalchemy import Text, cast, column, literal_column, text
 
 from personas.entries import (
     NO_TURNS_KEPT,
+    UNSTAMPED,
     ActDone,
     Answered,
     HistoryDelta,
     KeptLine,
     Room,
     SaidAloud,
+    Stamp,
     ToldEntry,
     UntoldEntry,
     ViewSeen,
@@ -445,6 +447,82 @@ async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_
     assert [each["people_id"] for each in present][:2] == [ids[ada], ids[bo]]
     assert origin == {"people_id": ids[bo], "kind": "agent"}
     assert ada not in str(kept_lines(database, cast(literal_column("lines"), Text))) + str(kept_lines(database, "text"))
+
+
+async def test_a_search_gives_a_kept_line_the_stamp_its_row_names_and_no_derived_from(store):
+    ada, bo = two_people()
+    stamped = a_circle_of(ada, bo)
+    await store.keep(a_read_in(a_visit(VISIT), stamped))
+
+    (hit,) = await store.search(a_search())
+
+    assert hit.stamp == stamp_of(stamped)
+    assert hit.derived_from is None
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        pytest.param(("anna", "peter"), id="of the two people a request held"),
+        pytest.param((), id="of no people, as a request that held none of their words yields"),
+        pytest.param(None, id="of none known, as a request that held a part of unknown stamp yields"),
+    ],
+)
+async def test_a_search_gives_a_recorded_entry_the_stamp_and_the_derived_from_its_row_names(histories, store, named):
+    anna, peter = two_people()
+    people = {"anna": party(anna), "peter": party(peter)}
+    derived_from = None if named is None else tuple(people[each].principal for each in named)
+    stamped = stamp_of(a_circle_of(anna, peter))
+    await recorded(histories, replace(A_CALL, stamp=stamped, derived_from=derived_from))
+
+    (hit,) = await store.search(a_search())
+
+    assert hit.stamp == stamped
+    assert hit.derived_from == derived_from
+
+
+async def test_a_search_reads_a_row_written_before_its_stamp_columns_existed_as_unstamped_and_unknown(
+    histories, store, database
+):
+    anna, peter = two_people()
+    stamped = stamp_of(a_circle_of(anna, peter))
+    await recorded(histories, replace(A_CALL, stamp=stamped, derived_from=(party(anna).principal,)))
+    run_sql(
+        database,
+        "UPDATE kept_entries SET speaker_id = NULL, audience = NULL, present = NULL, origin = NULL, "
+        "derived_from = NULL",
+    )
+
+    (hit,) = await store.search(a_search())
+
+    assert hit.stamp == UNSTAMPED
+    assert hit.derived_from is None
+
+
+@pytest.mark.parametrize(
+    "gone",
+    [
+        pytest.param(0, id="the speaker"),
+        pytest.param(1, id="a listener"),
+        pytest.param(2, id="a person present"),
+        pytest.param(3, id="the origin"),
+        pytest.param(4, id="a person the request was derived from"),
+    ],
+)
+async def test_a_search_over_a_row_naming_a_person_that_is_gone_is_a_store_defect_that_names_no_account(
+    histories, store, database, gone
+):
+    subjects = [secrets.token_hex(8) for _ in range(5)]
+    speaker, listener, present, origin, derived = (party(subject) for subject in subjects)
+    stamped = Stamp(speaker, (speaker, listener), (speaker, listener, present), origin)
+    await recorded(histories, replace(A_CALL, stamp=stamped, derived_from=(derived.principal,)))
+    run_sql(database, "DELETE FROM people WHERE sub = :sub", {"sub": subjects[gone]})
+
+    with pytest.raises(StoreDefectError) as defect:
+        await store.search(a_search())
+
+    assert subjects[gone] not in str(defect.value)
+    assert defect.value.__cause__ is None
 
 
 async def test_a_line_the_app_stamped_nothing_on_is_kept_with_no_stamp_and_names_no_person(store, database):

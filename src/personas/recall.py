@@ -13,6 +13,7 @@ from agents.turn import MAX_EVENT_BYTES
 
 from personas.entries import (
     ENTRY_SEPARATOR,
+    UNSTAMPED,
     ActDone,
     KeptLine,
     SaidAloud,
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
 
     from agents.turn import JsonObject
 
-    from personas.entries import History, ToldEntry
+    from personas.entries import DerivedFrom, History, Stamp, ToldEntry
 
 SECONDS_PER_MINUTE: Final = 60
 SECONDS_PER_DAY: Final = 24 * 3600
@@ -162,10 +163,13 @@ def text_refused_text(longest_bytes: int) -> str:
 
 @dataclass(frozen=True)
 class Hit:
-    """An entry a search found and the id of the record's row that holds it."""
+    """An entry a search found and the id of the record's row that holds it, with the ``stamp`` and the
+    ``derived_from`` the row names, which no word of a lookup's result tells."""
 
     id: int
     entry: ToldEntry
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
+    derived_from: DerivedFrom = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

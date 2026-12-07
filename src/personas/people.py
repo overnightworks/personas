@@ -1,8 +1,9 @@
 """The people table's one owner: the accounts an agent's entries name, once per agent, and how the stamps name them.
 
 A stamp names a person by the id of her row here, never by her account, so the record holds no account and deleting her
-rows leaves none in it. Every statement locks people rows in ``(iss, sub)`` order, so a keep and an erase that meet at
-the same people cannot deadlock.
+rows leaves none in it. ``party_columns`` and ``derived_column`` write a row's names, ``stamps_read`` reads them back.
+Every statement that writes locks people rows in ``(iss, sub)`` order, so a keep and an erase that meet at the same
+people cannot deadlock.
 """
 
 from __future__ import annotations
@@ -10,20 +11,22 @@ from __future__ import annotations
 from itertools import batched
 from typing import TYPE_CHECKING, Final
 
+from agents.member_party import Parties, Party, PartyKind
+from agents.turn import Principal
 from sqlalchemy import and_, delete, exists, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
+from personas.entries import Stamp
+from personas.failures import STORE_DEFECT_CODE, StoreDefectError
 from personas.tables import KEPT_ENTRIES, PEOPLE, without_nul
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping, Sequence
 
-    from agents.member_party import Parties, Party
-    from agents.turn import Principal
     from sqlalchemy import ColumnElement
     from sqlalchemy.ext.asyncio import AsyncConnection
 
-    from personas.entries import DerivedFrom, Stamp
+    from personas.entries import DerivedFrom
 
 ACCOUNTS_PER_STATEMENT: Final = 1000
 """The most accounts one statement adds, which keeps its parameters below the driver's limit."""
@@ -84,17 +87,78 @@ async def people_deleted(connection: AsyncConnection, owned: ColumnElement[bool]
     await connection.execute(delete(PEOPLE).where(PEOPLE.c.id.in_(locked)))
 
 
+type PartyRecord = Mapping[str, int | str]
+"""A party as ``party_columns`` wrote it."""
+
+type StampColumns = tuple[
+    PartyRecord | None,
+    Iterable[PartyRecord] | None,
+    Iterable[PartyRecord] | None,
+    PartyRecord | None,
+    Iterable[int] | None,
+]
+"""A row's ``speaker_id``, ``audience``, ``present``, ``origin`` and ``derived_from``, in ``people_named``'s order."""
+
+
 def people_named(
-    speaker_id: Mapping[str, int] | None,
-    audience: Iterable[Mapping[str, int]] | None,
-    present: Iterable[Mapping[str, int]] | None,
-    origin: Mapping[str, int] | None,
+    speaker_id: PartyRecord | None,
+    audience: Iterable[PartyRecord] | None,
+    present: Iterable[PartyRecord] | None,
+    origin: PartyRecord | None,
     derived_from: Iterable[int] | None,
 ) -> set[int]:
     """The ids of the people a row's party columns and ``derived_from`` name, as ``party_columns`` and
     ``derived_column`` wrote them."""
     parties = [speaker_id, origin, *(audience or ()), *(present or ())]
-    return {party["people_id"] for party in parties if party is not None} | set(derived_from or ())
+    return {int(party["people_id"]) for party in parties if party is not None} | set(derived_from or ())
+
+
+async def stamps_read(
+    connection: AsyncConnection, client_id: str, rows: Sequence[StampColumns]
+) -> tuple[tuple[Stamp, DerivedFrom], ...]:
+    """The stamp and the ``derived_from`` each row of the agent's record names, as ``party_columns`` and
+    ``derived_column`` wrote them, reading the ``people`` rows of all of them in one statement. A row with null columns
+    reads as unstamped and unknown. It raises ``StoreDefectError`` when a column names a person that has no row, and
+    ``ValueError`` when a column is not one of theirs."""
+    named = set[int]().union(*(people_named(*row) for row in rows))
+    principals = await _principals_of(connection, client_id, named)
+    return tuple((_stamp_read(row, principals), _derived_read(row[4], principals)) for row in rows)
+
+
+async def _principals_of(connection: AsyncConnection, client_id: str, ids: Collection[int]) -> dict[int, Principal]:
+    if not ids:
+        return {}
+    statement = select(PEOPLE.c.id, PEOPLE.c.iss, PEOPLE.c.sub).where(
+        PEOPLE.c.client_id == client_id, PEOPLE.c.id.in_(ids)
+    )
+    principals = {
+        person: Principal(iss=iss, sub=sub) for person, iss, sub in (await connection.execute(statement)).all()
+    }
+    if len(principals) < len(ids):
+        raise StoreDefectError(STORE_DEFECT_CODE)
+    return principals
+
+
+def _stamp_read(columns: StampColumns, principals: Mapping[int, Principal]) -> Stamp:
+    speaker_id, audience, present, origin, _ = columns
+    return Stamp(
+        None if speaker_id is None else _party_read(speaker_id, principals),
+        _parties_read(audience, principals),
+        _parties_read(present, principals),
+        None if origin is None else _party_read(origin, principals),
+    )
+
+
+def _party_read(record: PartyRecord, principals: Mapping[int, Principal]) -> Party:
+    return Party(principal=principals[int(record["people_id"])], kind=PartyKind(record["kind"]))
+
+
+def _parties_read(records: Iterable[PartyRecord] | None, principals: Mapping[int, Principal]) -> Parties | None:
+    return None if records is None else tuple(_party_read(record, principals) for record in records)
+
+
+def _derived_read(derived_from: Iterable[int] | None, principals: Mapping[int, Principal]) -> DerivedFrom:
+    return None if derived_from is None else tuple(principals[person] for person in derived_from)
 
 
 def _named_by_a_row(person: ColumnElement[int]) -> ColumnElement[bool]:

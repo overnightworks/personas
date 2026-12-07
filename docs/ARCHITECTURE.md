@@ -229,6 +229,11 @@ is unknown where the window gave none. The keep resolves every account of a batc
 rows in `(iss, sub)` order, as the erase does, so the two cannot deadlock. A line keep also share-locks the agent's
 owner row first, so an erase of the agent waits for every keep in flight and deletes the `people` rows each added.
 
+A lookup reads the party columns and `derived_from` of the rows it finds back, in one read of the agent's `people`,
+and hands each hit the `Stamp` and the `derived_from` they name; a row whose columns are null reads as unstamped and
+unknown, and one that names a `people` id with no row is a store defect, as a row that holds no entry is. What the
+lookup tells is unchanged.
+
 The record is written in the same transaction as his history, under his generation, in every runner: every entry his
 history takes is a row of it while his history holds it, a skill read and a tool load included, with the entry's stored
 form in `history_json`, which holds the `stamp` and `derived_from` only as `null` (their values live in the party columns and `derived_from`).
