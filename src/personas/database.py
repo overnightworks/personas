@@ -164,9 +164,10 @@ class PostgresStore:
         self._schema_checked = False
 
     @asynccontextmanager
-    async def _bounded_transaction(self) -> AsyncGenerator[AsyncConnection]:
+    async def _bounded_transaction(self, *, repeatable_read: bool = False) -> AsyncGenerator[AsyncConnection]:
         """A transaction on a schema at its head, whose failure leaves as ``StoreUnavailableError`` or
-        ``StoreDefectError``.
+        ``StoreDefectError``. With ``repeatable_read`` all its statements read one snapshot, which a transaction that
+        only reads never fails to serialize at.
 
         ``write_seconds`` bounds taking a connection, connecting and the statement against a store that answers. A
         connection that goes dark in the middle of the statement is given up only after the driver's own cancel
@@ -175,7 +176,10 @@ class PostgresStore:
         try:
             async with asyncio.timeout(self._write_bound):
                 with _as_store_failure():
-                    async with self._engine.begin() as connection:
+                    engine = self._engine
+                    if repeatable_read:
+                        engine = engine.execution_options(isolation_level="REPEATABLE READ")
+                    async with engine.begin() as connection:
                         await self._require_head(connection)
                         yield connection
         except TimeoutError:

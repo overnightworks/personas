@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Numeric, and_, exists, func, or_, select, true
 from sqlalchemy import cast as sql_cast
 
+from personas.people import STAMP_COLUMNS
 from personas.record_words import LINE_KIND, entry_seq, entry_words
 from personas.tables import KEPT_ENTRIES, without_nul
 
@@ -56,15 +57,7 @@ def recorded_entries(
     )
     not_swept = KEPT_ENTRIES.c.at >= search.not_older_than if search.not_older_than is not None else true()
     return (
-        select(
-            KEPT_ENTRIES.c.id,
-            KEPT_ENTRIES.c.entry,
-            KEPT_ENTRIES.c.speaker_id,
-            KEPT_ENTRIES.c.audience,
-            KEPT_ENTRIES.c.present,
-            KEPT_ENTRIES.c.origin,
-            KEPT_ENTRIES.c.derived_from,
-        )
+        select(KEPT_ENTRIES.c.id, KEPT_ENTRIES.c.entry, *STAMP_COLUMNS)
         .where(
             KEPT_ENTRIES.c.client_id == search.client_id,
             KEPT_ENTRIES.c.app == search.app,

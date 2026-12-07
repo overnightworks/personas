@@ -24,7 +24,7 @@ from personas.database import PostgresStore
 from personas.entries import ReadMark, Visit, WindowRead, lines_past
 from personas.failures import STORE_DEFECT_CODE, StoreDefectError
 from personas.history_store import history_aged, renewed, turns_carried
-from personas.people import people_deleted, people_ids, stamps_read
+from personas.people import people_deleted, people_ids, stamp_columns_of, stamps_read
 from personas.recall import Hit
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
 from personas.record_search import line_seq, recorded_entries
@@ -193,13 +193,9 @@ class PostgresLineStore(PostgresStore):
         """
         words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(without_nul(search.text), Text))
         try:
-            async with self._bounded_transaction() as connection:
+            async with self._bounded_transaction(repeatable_read=True) as connection:
                 stored = (await connection.execute(recorded_entries(search, words))).all()
-                stamps = await stamps_read(
-                    connection,
-                    search.client_id,
-                    [(row.speaker_id, row.audience, row.present, row.origin, row.derived_from) for row in stored],
-                )
+                stamps = await stamps_read(connection, search.client_id, [stamp_columns_of(row) for row in stored])
             return tuple(
                 Hit(row.id, cast("ToldEntry", entry_from_stored(row.entry)), stamp, derived_from)
                 for row, (stamp, derived_from) in zip(stored, stamps, strict=True)

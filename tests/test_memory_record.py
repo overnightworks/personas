@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.member import PlaceEntry, PlaceRef, PlaceView, Spoken
 from agents.member_party import PartyKind
-from sqlalchemy import Text, cast, column, literal_column, text
+from sqlalchemy import Text, cast, column, event, literal_column, text
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from personas.entries import (
     NO_TURNS_KEPT,
@@ -523,6 +524,29 @@ async def test_a_search_over_a_row_naming_a_person_that_is_gone_is_a_store_defec
 
     assert subjects[gone] not in str(defect.value)
     assert defect.value.__cause__ is None
+
+
+async def test_a_search_reads_the_people_of_its_rows_as_they_stood_when_it_read_the_rows(histories, database):
+    subject = secrets.token_hex(8)
+    stamped = Stamp(party(subject), None, None, None)
+    await recorded(histories, replace(A_CALL, stamp=stamped))
+
+    def erase_after_the_rows_are_read(_connection, _cursor, statement, *_rest):
+        if statement.startswith("SELECT kept_entries.id"):
+            run_sql(database, "DELETE FROM people WHERE sub = :sub", {"sub": subject})
+
+    def engine_erasing(*arguments, **keywords):
+        engine = create_async_engine(*arguments, **keywords)
+        event.listen(engine.sync_engine, "after_cursor_execute", erase_after_the_rows_are_read)
+        return engine
+
+    store = PostgresLineStore(database, engine_factory=engine_erasing)
+    try:
+        (hit,) = await store.search(a_search())
+    finally:
+        await store.close()
+
+    assert hit.stamp == stamped
 
 
 async def test_a_line_the_app_stamped_nothing_on_is_kept_with_no_stamp_and_names_no_person(store, database):

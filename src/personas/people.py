@@ -9,7 +9,7 @@ people cannot deadlock.
 from __future__ import annotations
 
 from itertools import batched
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from agents.member_party import Parties, Party, PartyKind
 from agents.turn import Principal
@@ -99,6 +99,20 @@ type StampColumns = tuple[
 ]
 """A row's ``speaker_id``, ``audience``, ``present``, ``origin`` and ``derived_from``, in ``people_named``'s order."""
 
+STAMP_COLUMNS: Final = (
+    KEPT_ENTRIES.c.speaker_id,
+    KEPT_ENTRIES.c.audience,
+    KEPT_ENTRIES.c.present,
+    KEPT_ENTRIES.c.origin,
+    KEPT_ENTRIES.c.derived_from,
+)
+"""The columns of a ``StampColumns``, in its order: every statement that reads them selects these."""
+
+
+def stamp_columns_of(row: Sequence[object]) -> StampColumns:
+    """The ``StampColumns`` of a row whose select ended with ``STAMP_COLUMNS``."""
+    return cast("StampColumns", tuple(row[-len(STAMP_COLUMNS) :]))
+
 
 def people_named(
     speaker_id: PartyRecord | None,
@@ -119,10 +133,17 @@ async def stamps_read(
     """The stamp and the ``derived_from`` each row of the agent's record names, as ``party_columns`` and
     ``derived_column`` wrote them, reading the ``people`` rows of all of them in one statement. A row with null columns
     reads as unstamped and unknown. It raises ``StoreDefectError`` when a column names a person that has no row, and
-    ``ValueError`` when a column is not one of theirs."""
-    named = set[int]().union(*(people_named(*row) for row in rows))
-    principals = await _principals_of(connection, client_id, named)
-    return tuple((_stamp_read(row, principals), _derived_read(row[4], principals)) for row in rows)
+    ``ValueError`` when a column is not one of theirs.
+
+    A person missing from the ``people`` read is a defect only when the rows and the people come from one snapshot, so
+    the connection's transaction must be ``REPEATABLE READ``: at ``READ COMMITTED`` a delete that commits between the
+    two statements would make an intact store read as a defect."""
+    try:
+        named = set[int]().union(*(people_named(*row) for row in rows))
+        principals = await _principals_of(connection, client_id, named)
+        return tuple((_stamp_read(row, principals), _derived_read(row[4], principals)) for row in rows)
+    except (KeyError, TypeError) as error:
+        raise ValueError("A column is not one party_columns and derived_column write") from error
 
 
 async def _principals_of(connection: AsyncConnection, client_id: str, ids: Collection[int]) -> dict[int, Principal]:
