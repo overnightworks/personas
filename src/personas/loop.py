@@ -353,7 +353,8 @@ class AgentLoop:
             granted = await self._boundaries.tokens.fetch(self._agent, self._app.scope)
             expires_at = self._boundaries.clock.now() + granted.lifetime_seconds
             self._token = Token(granted.value, expires_at)
-            self._mind.known_as(facts_of(granted.value).principal)
+            if self._turn_setup is not None:  # only a turn-taking app acts, and only its tokens are read for facts
+                self._mind.known_as(facts_of(granted.value).principal)
         return self._token
 
     def _served(self) -> None:
