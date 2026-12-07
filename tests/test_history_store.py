@@ -32,6 +32,7 @@ from personas.entries import (
 )
 from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreDefectError
 from personas.memory import PostgresMemory
+from personas.people import people_named
 from personas.stored import entry_from_stored, stored_entry
 from tests.support.history import (
     APP,
@@ -614,11 +615,7 @@ async def test_a_delta_written_again_after_a_lost_acknowledgement_leaves_the_row
 
 def named_by_rows(database: DatabaseTarget) -> set[int]:
     """The people ids the rows of the record name, in their party columns and ``derived_from``."""
-    named: set[int] = set()
-    for speaker, audience, present, origin, derived_from in kept_record(database, *STAMP_COLUMNS, "derived_from"):
-        parties = [speaker, origin, *(audience or ()), *(present or ())]
-        named |= {each["people_id"] for each in parties if each is not None} | set(derived_from or ())
-    return named
+    return set[int]().union(*(people_named(*row) for row in kept_record(database, *STAMP_COLUMNS, "derived_from")))
 
 
 async def test_a_cut_frees_the_people_only_the_rows_it_deleted_named_and_keeps_those_a_row_left_names(
