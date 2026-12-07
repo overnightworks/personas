@@ -3,6 +3,6 @@ agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
 role = "builder"
 base = "a600f653fdc2869248e8ad370cea796f1a2f1573"
 branch = "claude/issue-618-tools-only-hang-case-flake"
-scope = ["src/personas", "tests/support", "tests/test_loop_acts.py"]
+scope = ["src/personas", "tests/support", "tests/test_clock.py", "tests/test_loop_acts.py", "tests/test_main.py"]
 opened_commit = "1fc21080a4096b4e8568bc8f9abbff341928f599"
 whole_reason = "The cause is not yet known: the test's arrangement in tests or the runner's keeping of an act under a call's bound."
