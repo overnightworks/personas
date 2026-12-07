@@ -16,7 +16,8 @@ updates:
   - package-ecosystem: uv
     directory: /
     schedule:
-      interval: daily
+      interval: cron
+      cronjob: "0 5 * * *"
     cooldown:
       default-days: 7
       exclude:
