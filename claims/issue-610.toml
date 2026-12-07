@@ -1,8 +1,0 @@
-claim_id = "8a7821496f1a4ceda3a50eb237d252dc"
-agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
-role = "builder"
-base = "b1289b6204a88d854e0abd611c595da67f028326"
-branch = "claude/issue-610-lines-leaves-the-code"
-scope = ["docs", "src/personas/main.py", "src/personas/memory.py", "src/personas/migrations/versions", "src/personas/record_columns.py", "src/personas/reporting.py", "src/personas/sweep.py", "src/personas/tables.py", "tests"]
-opened_commit = "0618bacc9dd697a8a478833e86abbaa4e2c8e22d"
-whole_reason = "One table leaves every layer at once: migration, schema, the two deleters, the report, the CLI and their docs and tests."
