@@ -214,37 +214,23 @@ def named_by_id(database, circle) -> list[dict[str, object]]:
 
 @OWN_ACTS
 @pytest.mark.parametrize("serves_parties", [True])
-async def test_every_act_of_his_is_kept_with_him_as_speaker_and_origin_and_the_circle_the_place_served(
-    recording_runner, postgres_histories, database, arrange, kinds
-):
-    """TURNS-151."""
-    circle = his_circle(Subjects())
-    recording_runner.app.present[PLACE_ID] = circle
-
-    await arrange(recording_runner)
-
-    for kind in kinds:
-        stamps = await kept_stamps(postgres_histories, database, kind)
-        him = named_by_id(database, circle[-1:])[0]
-        assert stamps
-        assert all(
-            stamp == (him, named_by_id(database, circle), named_by_id(database, circle), him) for stamp in stamps
-        )
-
-
-@OWN_ACTS
-@pytest.mark.parametrize("serves_parties", [True])
-async def test_every_act_of_his_in_a_window_that_serves_no_circle_is_kept_with_him_and_no_audience_or_present(
-    recording_runner, postgres_histories, database, arrange, kinds
+@pytest.mark.parametrize("window_serves_circle", [True, False], ids=["a circle served", "no circle served"])
+async def test_every_act_of_his_is_kept_with_him_as_speaker_and_origin_and_the_circle_the_place_served_if_any(
+    recording_runner, postgres_histories, database, arrange, kinds, window_serves_circle
 ):
     """TURNS-151, TURNS-152."""
+    circle = his_circle(Subjects())
+    if window_serves_circle:
+        recording_runner.app.present[PLACE_ID] = circle
+
     await arrange(recording_runner)
 
     for kind in kinds:
         stamps = await kept_stamps(postgres_histories, database, kind)
-        (him,) = named_by_id(database, [party(SUBJECT, PartyKind.AGENT)])
+        (him,) = named_by_id(database, circle[-1:])
+        served = named_by_id(database, circle) if window_serves_circle else None
         assert stamps
-        assert all(stamp == (him, None, None, him) for stamp in stamps)
+        assert all(stamp == (him, served, served, him) for stamp in stamps)
 
 
 @pytest.mark.parametrize("serves_parties", [True])
