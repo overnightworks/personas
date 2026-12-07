@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import secrets
 
 import pytest
@@ -28,6 +27,7 @@ from tests.support.history import REMARK, SPEAKER, TABLE, entry, serving, url_of
 from tests.support.hopin import CALL, DISCOVER, PLAY_TOOL
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
+from tests.support.told import read_result
 from tests.support.voice import in_a_voice_call_and_at_a_table
 from tests.support.wire import cuts
 
@@ -300,7 +300,7 @@ async def test_an_act_line_of_someone_else_at_his_table_holds_the_first_call_of_
     await other.said_count(1)
     await runner.gateway.until_requested(3)
 
-    (held,) = json.loads(runner.gateway.tool_results(2)[0])["arrived"]["entries"]
+    (held,) = read_result(runner.gateway.tool_results(2)[0])["arrived"]["entries"]
     assert held == entry(url_of(runner, 1), TABLE.id, REMARK, place_kind=TABLE.kind, act=True)
     assert [text for _, _, text in other.said] == [ANSWER]
 

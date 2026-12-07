@@ -12,10 +12,9 @@ from agents.backend.fake_gateway import completion, tool_round
 from agents.member_outcomes import INVALID_ANSWER_CODE, status_code
 from agents.skills import SkillRefusal, implicit_skill_name
 from agents.turn import MAX_EVENT_BYTES
-from agents.voice.reply import REPLY_RULES
 
 from personas.decision import READ_SKILL_CALLS, READ_SKILL_TOOL
-from personas.entries import SkillRead
+from personas.entries import FORM_TEXT, SkillRead
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import HeldCallTimes
@@ -60,7 +59,7 @@ async def test_a_turn_tells_the_skill_lines_of_the_apps_it_lists_after_the_reply
     await a_turn(runner, 2)
 
     first, second = (runner.gateway.body_of(number) for number in (1, 2))
-    _, _, lines = first["messages"][0]["content"].partition(REPLY_RULES)
+    _, _, lines = first["messages"][0]["content"].partition(FORM_TEXT)
     assert lines == f"\n\n{HOPIN}: {HOPIN_DESCRIPTION}\n{SONGMAKER}: {SONG_DESCRIPTION}"
     assert runner.gateway.offered_tools(1, reading=True).count(READ_SKILL_TOOL) == 1
     assert second["messages"][: len(first["messages"])] == first["messages"]

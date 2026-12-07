@@ -12,11 +12,11 @@ from agents.skills import LOAD_METADATA_KEY, SKILLS_EXTENSION, SkillLoad, skill_
 from mcp_types import ReadResourceResult, TextResourceContents
 
 from personas.entries import ActDone
-from tests.support.call import ADDRESSED, PLACE_ID, a_turn, restarted, restarted_in_the_call
+from tests.support.call import ADDRESSED, a_turn, restarted, restarted_in_the_call
 from tests.support.gateway import Gateway
 from tests.support.history import bounded_history, told_line_bytes
 from tests.support.hopin import DISCOVER, READ, SKILLS_GET, SKILLS_LIST, discovering
-from tests.support.songmaker import CREATE_SONG, GENERATE_SONG, a_song, songmaker_url
+from tests.support.songmaker import CREATE_SONG, GENERATE_SONG, a_song
 
 if TYPE_CHECKING:
     import asyncio
@@ -152,7 +152,7 @@ async def turns_past_a_cut_of_a_round(runner, songmaker, call, entry_bytes: int)
     """A turn whose first reply is ``call``, whose entry weighs ``entry_bytes``, and five more turns over a history that
     holds only two lines and that entry: the request that arrives as 3 tells the round, the ones as 5 and 6 do not."""
     skilled(runner, songmaker)
-    line_bytes = told_line_bytes(songmaker_url(runner), PLACE_ID, f"{ADDRESSED} {secrets.token_hex(3)}")
+    line_bytes = told_line_bytes(f"{ADDRESSED} {secrets.token_hex(3)}")
     runner.config = bounded_history(runner.config, 2 * line_bytes + entry_bytes)
     replies = [tool_round(call), *(completion(text) for text in ("done", "again", "later", "last", "end"))]
     runner.gateway = Gateway(*replies)
@@ -188,4 +188,4 @@ async def assert_a_round_beside_a_relayed_call_holds_only_itself(
     assert assistant["content"] is None
     told = runner.gateway.told_in(3)
     assert spoken not in told
-    assert '"entry": "act"' in told
+    assert '["act",' in told

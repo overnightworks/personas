@@ -22,6 +22,7 @@ from personas.entries import (
     ViewSeen,
     told_bytes,
     told_entry,
+    told_json,
 )
 from personas.recall import (
     RECALL_DECLARATION,
@@ -45,6 +46,7 @@ from tests.support.history import (
     result_of_lookup,
     said,
 )
+from tests.support.told import read_entries
 
 CLIENT = "mozart-client"
 CUTOFF = LATER - timedelta(days=30)
@@ -153,6 +155,12 @@ def _told(count: int, text: str = "x") -> list[dict[str, object]]:
     ]
 
 
+def _result(text: str) -> dict[str, object]:
+    """A result as parsed, its entries read."""
+    result = json.loads(text)
+    return result | {"entries": read_entries(result["entries"])}
+
+
 def _envelope(entries: list[dict[str, object]], *, older_dropped: bool = False, too_large: int = 0):
     return {"scope": SCOPE_TEXT, "older_dropped": older_dropped, "too_large": too_large, "entries": entries}
 
@@ -178,9 +186,9 @@ def test_a_result_holds_the_newest_entries_that_fit_and_says_when_more_matched()
     """TURNS-89, CONFIG-37."""
     whole = len(result_of_lookup(_lines_said(5), 100_000).text.encode())
 
-    all_fit = json.loads(result_of_lookup(_lines_said(5), whole).text)
+    all_fit = _result(result_of_lookup(_lines_said(5), whole).text)
     one_byte_short = result_of_lookup(_lines_said(5), whole - 1).text
-    kept = json.loads(one_byte_short)
+    kept = _result(one_byte_short)
 
     assert all_fit["entries"] == _told(5)
     assert not all_fit["older_dropped"]
@@ -203,7 +211,7 @@ def test_a_result_that_says_more_matched_holds_the_newest_entry_when_it_fits_tha
 
     result = result_of_lookup([newest, older], bound).text
 
-    assert json.loads(result) == _envelope(_told(2)[:1], older_dropped=True)
+    assert _result(result) == _envelope(_told(2)[:1], older_dropped=True)
     assert len(result.encode()) == bound
 
 
@@ -213,8 +221,18 @@ def test_a_result_never_passes_what_the_wire_carries_in_one_result_whatever_look
     result = result_of_lookup(lines, MAX_EVENT_BYTES * 10).text
 
     assert len(result.encode()) <= MAX_EVENT_BYTES
-    assert json.loads(result)["entries"] == _told(4, "x" * (MAX_EVENT_BYTES // 3))[:2]
+    assert _result(result)["entries"] == _told(4, "x" * (MAX_EVENT_BYTES // 3))[:2]
     assert json.loads(result)["older_dropped"]
+
+
+def test_a_result_of_lines_that_escape_to_three_times_their_size_holds_no_more_than_lookup_bytes():
+    lines = _lines_said(6, "\x85" * 100)
+    bound = SMALLEST_RESULT_BYTES + 3 * len(told_json(told_entry(lines[0])).encode())
+
+    result = result_of_lookup(lines, bound).text
+
+    assert len(result.encode()) <= bound
+    assert 0 < len(json.loads(result)["entries"]) < len(lines)
 
 
 def test_a_hit_too_large_for_the_result_on_its_own_is_counted_and_the_others_are_still_given():

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import math
 import secrets
 import time
@@ -78,6 +77,7 @@ from tests.support.postgres import (
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited, line, paused, window_of
+from tests.support.told import read_result
 from tests.support.voice import ended_by
 from tests.support.waiting import until_changed
 
@@ -732,7 +732,7 @@ async def test_a_line_a_window_held_at_a_restart_and_one_said_in_a_pause_are_tol
     await runner.reports.until_a_turn_completed()
 
     (opening,) = runner.gateway.openings()
-    found = json.loads(runner.gateway.tool_results(2)[0])
+    found = read_result(runner.gateway.tool_results(2)[0])
     assert [each["text"] for each in found["entries"]] == [PAUSE_LINE, RESTART_LINE]
     assert told_lines(opening) == [ADDRESSED]
 
@@ -759,6 +759,6 @@ async def test_a_lookup_gives_none_of_the_lines_kept_in_a_pause_while_the_first_
     await runner.reports.until_a_turn_completed(count=2)
 
     _first, second = runner.gateway.openings()
-    found = json.loads(runner.gateway.tool_results(4)[0])
+    found = read_result(runner.gateway.tool_results(4)[0])
     assert [each["text"] for each in found["entries"]] == [RESTART_LINE]
     assert PAUSE_LINE not in told_lines(second)
