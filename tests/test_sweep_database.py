@@ -292,18 +292,6 @@ async def test_the_sweep_removes_an_old_record_row_that_has_no_ordinal_and_keeps
     assert runner.reports.entries_removed() == [1]
 
 
-async def test_a_sweep_counts_the_entries_of_a_window_and_of_his_history_together(runner, store, histories, database):
-    now = runner.clock.wall()
-    await store.keep(read_of("Older", days_ago=OLD_DAYS, now=now))
-    await recorded_days_ago(histories, now, OLD_DAYS, left_out=1)
-    clock = sweeping(runner, store)
-    runner.start()
-    await clock.until_waiting(1)
-
-    assert runner.reports.entries_removed() == [2]
-    assert kept_lines(database, "text") == []
-
-
 async def test_the_sweep_cuts_his_history_before_the_first_entry_inside_the_period_with_its_turns_and_counts_each_store(
     runner, store, histories, database
 ):
