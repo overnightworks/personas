@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final, TypeIs
+from typing import TYPE_CHECKING, Annotated, Final, TypeIs
 
 from agents.floor import HoldEnding  # noqa: TC002 - pydantic resolves the fields' types at run time
 from agents.member import (
@@ -30,6 +30,7 @@ from agents.member_party import Parties, Party, PartyKind, without_parties
 from agents.turn import JsonObject, Principal
 from agents.voice.conversation import told_hold as agents_told_hold
 from agents.voice.conversation import told_went_on as agents_told_went_on
+from pydantic import Field
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -187,7 +188,9 @@ class SaidAloud:
     outcome: SpeechOutcome
     at: datetime
     generation: str | None = None
-    derived_from: DerivedFrom = field(default=None, repr=False)
+    # Stored under a key a sentence kept as ``derived_from`` lacks: that set came from the rule that named agent
+    # accounts, so such a sentence loads as unknown.
+    derived_from: Annotated[DerivedFrom, Field(alias="derived_persons")] = field(default=None, repr=False)
     stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 

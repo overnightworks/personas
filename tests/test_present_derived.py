@@ -11,6 +11,7 @@ from agents.member_party import PartyKind
 
 from personas.entries import HeldPart, Stamp, held_part
 from personas.present import derived_from
+from personas.stored import entry_from_stored, stored_entry
 from tests.support.history import a_sentence, a_view_seen, an_act, said
 from tests.support.standings import party
 
@@ -112,3 +113,16 @@ def test_a_request_is_derived_from_the_people_its_parts_name(parts, people):
 )
 def test_a_request_that_held_a_part_unknown_for_its_kind_is_derived_from_unknown_never_from_fewer_people(unknown):
     assert derived_from((a_line(SPOKEN), unknown)) is None
+
+
+def test_a_sentence_kept_with_the_set_an_earlier_rule_built_is_derived_from_unknown_though_it_names_an_agent():
+    kept = stored_entry(a_sentence_of_his(HIS_OWN, None))
+    kept["derived_from"] = [{"iss": HIM.principal.iss, "sub": HIM.principal.sub}]
+
+    assert derived_from((entry_from_stored(kept),)) is None
+
+
+def test_a_sentence_kept_with_its_persons_comes_back_with_them_and_a_request_after_it_names_them():
+    kept = stored_entry(a_sentence_of_his(HIS_OWN, (CY.principal,)))
+
+    assert derived_from((entry_from_stored(kept),)) == (ANNA.principal, BO.principal, CY.principal)

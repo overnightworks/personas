@@ -83,7 +83,7 @@ _STORED_TURNS: Final = TypeAdapter(KeptTurns)
 def stored_entry(entry: Entry) -> JsonObject:
     """The entry as a JSON object, its kind under ``STORED_KIND_KEY``, which ``entry_from_stored`` turns back into an
     equal entry."""
-    return {STORED_KIND_KEY: KIND_OF_ENTRY[type(entry)]} | _ANY_ENTRY.dump_python(entry, mode="json")
+    return {STORED_KIND_KEY: KIND_OF_ENTRY[type(entry)]} | _ANY_ENTRY.dump_python(entry, mode="json", by_alias=True)
 
 
 def stored_untold(entry: UntoldEntry) -> JsonObject:
