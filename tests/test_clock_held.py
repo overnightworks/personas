@@ -12,7 +12,7 @@ from tests.support.fakes import FakeClock, HeldCallTimes
 if TYPE_CHECKING:
     from tests.support.wire import Reply
 
-pytestmark = pytest.mark.anyio
+pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 CALL_SECONDS = 5.0
 
