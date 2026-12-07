@@ -562,7 +562,7 @@ class Turning:
         if listed is None:
             return told_refusal(NO_SUCH_SKILL_TEXT)
         app = self._app_at[listed.app]
-        stamp = self._skills.stamp_at(at)
+        stamp = self._mind.own_act(at)[1]
         read = await self._skill_read(app, listed.skill, app_calls[listed.app], session, hold, record)
         if isinstance(read, ToolAnswer):
             return hold.telling_went_on(read)

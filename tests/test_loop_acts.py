@@ -417,8 +417,8 @@ async def test_a_call_keeps_the_visit_and_circle_it_went_out_in_when_they_change
     assert act.stamp == Stamp(him, circle, circle, him)
 
 
-def a_read_of_songmakers_skill(runner) -> list[SkillRead]:
-    return [each for each in runner.histories.entries() if isinstance(each, SkillRead) and each.name == SONGMAKER]
+def skill_reads_named(runner, name: str) -> list[SkillRead]:
+    return [each for each in runner.histories.entries() if isinstance(each, SkillRead) and each.name == name]
 
 
 @CHANGES
@@ -435,7 +435,7 @@ async def test_a_skill_read_the_model_asks_for_keeps_the_circle_it_went_out_in_w
 
     await changed_while_in_flight(runner, changes, entered, released)
 
-    [read] = a_read_of_songmakers_skill(runner)
+    [read] = skill_reads_named(runner, SONGMAKER)
     assert read.stamp == Stamp(him, circle, circle, him)
 
 
@@ -454,7 +454,7 @@ async def test_a_skill_read_of_a_turns_block_keeps_the_circle_it_went_out_in_whe
 
     await changed_while_in_flight(runner, changes, entered, released)
 
-    [read] = [each for each in runner.histories.entries() if isinstance(each, SkillRead) and each.name == OTHER_SKILL]
+    [read] = skill_reads_named(runner, OTHER_SKILL)
     assert read.stamp == Stamp(him, circle, circle, him)
 
 

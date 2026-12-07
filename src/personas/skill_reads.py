@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from personas.admission import Admitted
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
-    from personas.decision import AppPlace
     from personas.entries import DerivedFrom, SkillRead, Stamp, ToolsLoaded
     from personas.held_tools import TurnOffer
     from personas.mind import Mind
@@ -91,10 +90,6 @@ class SkillReads:
             return None
         return answer
 
-    def stamp_at(self, at: AppPlace) -> Stamp:
-        """The stamp an act of his going out now at ``at`` carries: a read takes it before its request is awaited."""
-        return self._mind.own_act(at)[1]
-
     def entered(self, stamp: Stamp, app: str, skill: Skill, derived_from: DerivedFrom) -> SkillRead | None:
         """The entry a skill read joins his history as, under the ``stamp`` it went out with, or ``None`` when its text
         is past one result's bound."""
@@ -118,7 +113,7 @@ class SkillReads:
         at = self._app.at(admitted.place)
         reads: list[tuple[BlockDue, Stamp, Skill | None]] = []
         for due in blocks_due(offered.offers, present, offered.deferred, admitted.history):
-            stamp = self.stamp_at(at)
+            stamp = self._mind.own_act(at)[1]
             reads.append((due, stamp, await self._read(session, due, record) if due.read else None))
         entries: list[SkillRead | ToolsLoaded] = []
         for due, stamp, skill in reads:
