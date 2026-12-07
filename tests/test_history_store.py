@@ -756,8 +756,8 @@ async def test_a_history_an_older_release_cut_and_wrote_beside_the_record_holds_
     run_sql(
         database,
         "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
-        " VALUES (:client_id, 3, :at, 'line', 'app', false, CAST(:entry AS jsonb))",
-        {"client_id": AGENT, "at": LATER, "entry": json.dumps(stored_entry(said(4, "d")))},
+        " VALUES (:client_id, 3, :at, 'line', :app, false, CAST(:entry AS jsonb))",
+        {"client_id": AGENT, "at": LATER, "app": APP, "entry": json.dumps(stored_entry(said(4, "d")))},
     )
 
     await histories.take_over(AGENT)
