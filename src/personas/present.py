@@ -7,7 +7,6 @@ Within the pure chain it imports ``entries`` and ``decision`` and is imported by
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from enum import StrEnum
 from itertools import chain
@@ -19,9 +18,11 @@ from agents.turn import MAX_EVENT_BYTES, RoundCall, ToolRound, TurnMessage, Turn
 
 from personas.decision import LOAD_TOOLS_TOOL, READ_SKILL_TOOL
 from personas.entries import (
+    ENTRY_SEPARATOR,
     ActDone,
     DerivedFrom,
     Entry,
+    Frame,
     HeldPart,
     History,
     HistoryDelta,
@@ -45,6 +46,7 @@ from personas.entries import (
     told_bytes,
     told_entry,
     told_hold,
+    told_json,
     told_place,
     told_time,
     told_went_on,
@@ -253,7 +255,7 @@ def held_told(arrived: Arrived) -> ToolAnswer:
     entries = [entry for entry in arrived.entries if is_told(entry)]
     told = [told_entry(entry) for entry in entries]
     empty = _held_json([], older_dropped=False)
-    separator = len(", ")
+    separator = len(ENTRY_SEPARATOR)
     sizes = reversed([told_bytes(each) + separator for each in told])
     fitting = newest_that_fit(sizes, MAX_EVENT_BYTES - len(empty.encode()) + separator)
     older_dropped = arrived.older_dropped or fitting < len(told)
@@ -264,10 +266,8 @@ def held_told(arrived: Arrived) -> ToolAnswer:
     )
 
 
-def _held_json(entries: list[dict[str, object]], *, older_dropped: bool) -> str:
-    return json.dumps(
-        {"sent": False, "arrived": {"older_dropped": older_dropped, "entries": entries}}, ensure_ascii=False
-    )
+def _held_json(entries: list[list[object]], *, older_dropped: bool) -> str:
+    return told_json({"sent": False, "arrived": {"older_dropped": older_dropped, "entries": entries}})
 
 
 def _told_wake(turn: TurnTold) -> dict[str, object]:
@@ -293,18 +293,19 @@ def _told_wake(turn: TurnTold) -> dict[str, object]:
 def told_header(you: str, history: History) -> str:
     """The header message: his name and whether older entries have left the history. It holds no instruction; those
     live in the persona."""
-    return json.dumps({"you": you, "older_dropped": history.left_out > 0}, ensure_ascii=False)
+    return told_json({"you": you, "older_dropped": history.left_out > 0})
 
 
 def told_turn(turn: TurnTold, entries: Iterable[Entry]) -> str:
     """The message of a turn: when it was admitted, what woke him and every entry taken since the message before it,
     the facts in the order things happened. A turn for lines is told when its answer is heard aloud."""
+    frame = Frame(turn.at, turn.app, turn.place)
     told = {
         "at": told_time(turn.at),
         "woke": _told_wake(turn),
-        "entries": [told_entry(entry) for entry in entries if is_told(entry)],
+        "entries": [told_entry(entry, frame) for entry in entries if is_told(entry)],
     }
-    return json.dumps(told, ensure_ascii=False)
+    return told_json(told)
 
 
 def _naming_told_lines(turn: TurnTold, history: History) -> TurnTold:
@@ -325,9 +326,7 @@ def user_message(text: str) -> TurnMessage:
 
 def _told_entries(entries: Iterable[Entry]) -> TurnMessage:
     """The message of the entries that came before a round in a turn's span: the entries alone."""
-    return user_message(
-        json.dumps({"entries": [told_entry(entry) for entry in entries if is_told(entry)]}, ensure_ascii=False)
-    )
+    return user_message(told_json({"entries": [told_entry(entry) for entry in entries if is_told(entry)]}))
 
 
 def _told_in_turn(turn: TurnTold, entries: Iterable[Entry], deferred: Deferred) -> list[TurnMessage | ToolRound]:
@@ -586,7 +585,7 @@ def skill_text(body: str) -> str:
 def skill_round(entry: SkillRead) -> ToolRound:
     """The round that tells a skill the agent read: one ``read_skill`` call under the entry's call id, answered with
     what the model was shown."""
-    arguments = json.dumps({_SKILL_ARGUMENT: entry.name}, ensure_ascii=False)
+    arguments = told_json({_SKILL_ARGUMENT: entry.name})
     call = RoundCall(call_id=entry.call_id, tool=READ_SKILL_TOOL, arguments=arguments, result=skill_text(entry.body))
     return ToolRound(calls=(call,))
 
@@ -596,7 +595,7 @@ def load_round(entry: ToolsLoaded, deferred: Deferred) -> ToolRound:
     references to the tools its app still sends deferred in this turn, or, when it sends none, a text that loads
     nothing."""
     loads = tuple(name for name in entry.tools if name in deferred.get(entry.app, ()))
-    arguments = json.dumps({_SKILL_ARGUMENT: entry.skill}, ensure_ascii=False)
+    arguments = told_json({_SKILL_ARGUMENT: entry.skill})
     result = "" if loads else NOT_OFFERED_TEXT
     call = RoundCall(call_id=entry.call_id, tool=LOAD_TOOLS_TOOL, arguments=arguments, result=result, loads=loads)
     return ToolRound(calls=(call,))

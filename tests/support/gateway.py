@@ -18,6 +18,7 @@ from personas.present import ROUND_CALL_PREFIX
 from tests.support.call import PLACE_ID
 from tests.support.history import TABLE
 from tests.support.hopin import LIMIT_SECONDS, PLAY_TOOL, SAY_TOOL
+from tests.support.told import read_message, read_result
 from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
@@ -183,6 +184,11 @@ class TurnOpening:
     def own(self) -> JsonObject:
         """The turn's own message, the last."""
         return self.messages[-1]
+
+    @property
+    def own_told(self) -> list[list[object]]:
+        """The entries of the turn's own message as the request carried them, arrays as told."""
+        return json.loads(self.texts[-1])["entries"]
 
     @property
     def room(self) -> JsonObject:
@@ -401,7 +407,7 @@ class Gateway(FakeGateway):
         return [
             TurnOpening(
                 body["messages"][0]["content"],
-                [json.loads(each["content"]) for each in _user_messages(body)],
+                [read_message(json.loads(each["content"])) for each in _user_messages(body)],
                 tuple(each["content"] for each in _user_messages(body)),
                 body["user"],
             )
@@ -422,7 +428,7 @@ class Gateway(FakeGateway):
         """Every line the request that arrived as this number (from one) told, as written, in order."""
         messages = json.loads(self.requests[request_number - 1].content)["messages"]
         return [
-            json.loads(each)
+            read_message(json.loads(each))
             for message in messages
             if message["role"] == "user"
             for each in message["content"].splitlines()
@@ -495,13 +501,13 @@ class Gateway(FakeGateway):
         return [
             each
             for each in self.tool_results(request_number)
-            if isinstance(each, str) and each.startswith('{"sent": false')
+            if isinstance(each, str) and each.startswith('{"sent":false')
         ]
 
     def held_results(self, request_number: int) -> list[dict]:
         """The tool results of the request that arrived as this number (from one) that are a held call's, as the model
         read them."""
-        return [json.loads(each) for each in self.held_result_texts(request_number)]
+        return [read_result(each) for each in self.held_result_texts(request_number)]
 
     def offered_tools(self, request_number: int = 1, *, speaking: bool = False, reading: bool = False) -> list[str]:
         """The names of the tools the request that arrived as this number (from one) offered, in the order offered;

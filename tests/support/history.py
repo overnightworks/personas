@@ -58,26 +58,15 @@ def a_state() -> dict[str, str]:
     return {"hand": secrets.token_hex(8)}
 
 
-STATE_BYTES = len('{"hand": "0123456789abcdef"}')
+STATE_BYTES = len('{"hand":"0123456789abcdef"}')
 """The size of every state ``waits`` shows, as a history counts it."""
 
 
-def told_line_bytes(
-    app_url: str,
-    place_id: str,
-    text: str,
-    *,
-    seq: int = 1,
-    name: str = SPEAKER,
-    own: bool = False,
-    spoken: bool = False,
-) -> int:
-    """The bytes a line of a call is told as in the history, its text with no escape."""
-    told = (
-        f'{{"entry": "line", "app": "{app_url}", "place": {{"kind": "call", "id": "{place_id}"}}, "at": "{AT}",'
-        f' "seq": {seq}, "name": "{name}", "kind": "message", "text": "{text}", "own": {str(own).lower()},'
-        f' "spoken": {str(spoken).lower()}}}'
-    )
+def told_line_bytes(text: str, *, seq: int = 1, name: str = SPEAKER, own: bool = False, spoken: bool = False) -> int:
+    """The bytes a line counts in the history's bound: its array without app, place and age, its text as given, with no
+    further escape."""
+    marks = ",".join(f'"{mark}":true' for mark, held in (("own", own), ("spoken", spoken)) if held)
+    told = f'["line",{seq},"{name}","message","{text}"' + (f",{{{marks}}}]" if marks else "]")
     return len(told.encode())
 
 

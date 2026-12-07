@@ -23,6 +23,7 @@ from personas.holds import DECISION_CALLS, GONE_TEXT
 from personas.reporting import Event
 from tests.support.app_driving import settled, window_read_after
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
+from tests.support.fakes import HeldCallTimes
 from tests.support.voice import (
     FIRST,
     HOLD_ID,
@@ -331,6 +332,7 @@ async def test_a_retry_after_an_expired_call_replaces_the_decision_that_still_wa
     runner.app.count_worded_changes()
     runner.app.choices_wait = True
     runner.bound_listening_calls_to(SHORT_CALL_SECONDS)
+    call_times = HeldCallTimes(runner.clock)
     await held_in_the_first_sentence(
         runner,
         completion(TWO_SENTENCES),
@@ -338,6 +340,8 @@ async def test_a_retry_after_an_expired_call_replaces_the_decision_that_still_wa
         deciding(CONTINUE_SPEAKING_TOOL, time=2),
         completion(),
     )
+    await runner.app.until_choices_waited(1)
+    call_times.pass_the_call_time(SHORT_CALL_SECONDS)
     await runner.app.until_choices_waited(2)
     runner.app.talk_over_ends(PLACE_ID)
 
