@@ -27,7 +27,7 @@ from tests.support.call import (
     restarted_in_the_call,
     say_in_the_call,
 )
-from tests.support.fakes import CANCELLED_TURN
+from tests.support.fakes import CANCELLED_TURN, HeldCallTimes
 from tests.support.gateway import Gateway
 from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTEN, SAY_TOOL
 from tests.support.logs import formatted, lines_of
@@ -43,12 +43,11 @@ from tests.support.openers import (
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG, SCOPE, ToolsOnlyApp, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.voice import ended_by, leaf_names_of
-from tests.support.wire import cuts, hangs, hangs_once_entered, refuses_with_a_server_error
+from tests.support.wire import cuts, hangs_once_entered, refuses_with_a_server_error
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 SHORT_CALL_SECONDS = 0.3
-WHOLE_CALL_SECONDS = 1.0
 
 
 def calling(*names: str, prefix: str = "call") -> object:
@@ -91,25 +90,26 @@ async def test_each_app_sees_only_the_bearers_issued_for_its_own_scope(runner, s
 
 
 @pytest.mark.parametrize(
-    ("arrange", "code", "call_seconds"),
+    ("arrange", "code"),
     [
         (
-            lambda app: setattr(app, "refuse_with", HTTPStatus.INTERNAL_SERVER_ERROR),
+            lambda app, _: setattr(app, "refuse_with", HTTPStatus.INTERNAL_SERVER_ERROR),
             status_code(HTTPStatus.INTERNAL_SERVER_ERROR),
-            None,
         ),
-        (lambda app: app.script(LIST_TOOLS, cuts), NETWORK_FAILURE_CODE, None),
-        (lambda app: app.script(LIST_TOOLS, hangs), NETWORK_FAILURE_CODE, SHORT_CALL_SECONDS),
+        (lambda app, _: app.script(LIST_TOOLS, cuts), NETWORK_FAILURE_CODE),
+        (
+            lambda app, call_times: app.script(LIST_TOOLS, call_times.hangs_past(SHORT_CALL_SECONDS)),
+            NETWORK_FAILURE_CODE,
+        ),
     ],
     ids=["failing", "cut", "hanging"],
 )
 async def test_a_tools_only_app_whose_listing_fails_at_turn_start_is_absent_and_the_turn_answers_in_its_place(
-    runner, songmaker, arrange, code, call_seconds
+    runner, songmaker, arrange, code
 ):
-    arrange(songmaker)
+    arrange(songmaker, HeldCallTimes(runner.clock))
     songmaker.refused_method = LIST_TOOLS
-    if call_seconds is not None:
-        runner.bound_tools_only_calls_to(call_seconds)
+    runner.bound_tools_only_calls_to(SHORT_CALL_SECONDS)
     runner.gateway = Gateway(saying(ANSWER), completion("done"))
 
     await addressed_in_the_call(runner)
@@ -243,10 +243,8 @@ async def test_a_name_two_apps_offer_goes_to_the_first_app_and_the_later_app_is_
         assert len(runner.reports.changes_of(Event.TOOLS_LEFT_OUT)) == 1
 
 
-async def a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, code, *, call_seconds=None):
+async def a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, code):
     """The model calls one tool of the tools-only app, whose call is scripted to fail, and then says."""
-    if call_seconds is not None:
-        runner.bound_tools_only_calls_to(call_seconds)
     runner.gateway = Gateway(calling(CREATE_SONG), saying(ANSWER), completion("done"))
     second_round = runner.gateway.hold_request(2)
     await addressed_in_the_call(runner)
@@ -268,20 +266,21 @@ async def a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, code, *, 
 
 
 @pytest.mark.parametrize(
-    ("handler", "code", "call_seconds"),
+    ("handler", "code"),
     [
-        (refuses_with_a_server_error, status_code(500), None),
-        (cuts, NETWORK_FAILURE_CODE, None),
-        (hangs, NETWORK_FAILURE_CODE, SHORT_CALL_SECONDS),
+        (lambda _: refuses_with_a_server_error, status_code(500)),
+        (lambda _: cuts, NETWORK_FAILURE_CODE),
+        (lambda call_times: call_times.hangs_past(SHORT_CALL_SECONDS), NETWORK_FAILURE_CODE),
     ],
     ids=["a server error", "a cut connection", "a hang past the call time"],
 )
 async def test_a_tools_only_call_that_fails_shows_the_model_an_error_and_the_turn_goes_on_and_answers(
-    runner, songmaker, handler, code, call_seconds
+    runner, songmaker, handler, code
 ):
-    songmaker.script(CALL, handler)
+    songmaker.script(CALL, handler(HeldCallTimes(runner.clock)))
+    runner.bound_tools_only_calls_to(SHORT_CALL_SECONDS)
 
-    await a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, code, call_seconds=call_seconds)
+    await a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, code)
 
 
 async def test_a_session_of_a_tools_only_call_whose_sdk_child_is_lost_shows_the_model_an_error_and_the_runner_goes_on(
@@ -377,25 +376,23 @@ async def test_a_child_lost_while_a_calls_session_discovers_shows_the_model_an_e
 async def test_a_hang_past_the_call_time_whose_close_gives_late_answers_leaves_the_app_absent_and_the_turn_answers(
     runner, songmaker, hung
 ):
-    songmaker.script(hung, hangs)
+    songmaker.script(hung, HeldCallTimes(runner.clock).hangs_past(SHORT_CALL_SECONDS))
     runner.bound_tools_only_calls_to(SHORT_CALL_SECONDS)
     opener = opener_whose_close_adds_a_late_answer(only_close=1)
 
     await a_loss_while_the_app_session_opens_and_a_turn_that_answers(runner, songmaker, opener)
 
 
-async def test_a_hang_in_the_listing_apps_discovery_holds_the_turn_for_one_call_time_only(runner, songmaker):
-    songmaker.script(DISCOVER, hangs)
-    runner.bound_tools_only_calls_to(WHOLE_CALL_SECONDS)
+async def test_a_hang_in_the_listing_apps_discovery_is_entered_once_and_the_turn_answers(runner, songmaker):
+    songmaker.script(DISCOVER, HeldCallTimes(runner.clock).hangs_past(SHORT_CALL_SECONDS))
+    runner.bound_tools_only_calls_to(SHORT_CALL_SECONDS)
     runner.gateway = Gateway(saying(ANSWER), completion("done"))
-    loop = asyncio.get_running_loop()
     await restarted_in_the_call(runner)
 
-    started = loop.time()
     say_in_the_call(runner, ADDRESSED)
     await runner.app.said_count(1)
 
-    assert loop.time() - started < WHOLE_CALL_SECONDS * 1.5
+    assert songmaker.log.count(DISCOVER) == 1
 
 
 async def test_a_token_the_realm_refuses_in_mid_turn_for_the_tools_only_scope_is_an_error_and_no_reaction(
@@ -488,12 +485,16 @@ async def test_a_defect_in_a_tools_only_request_whose_close_outlasts_the_apps_ca
     defect = ValueError("a defect")
     raising_in_the_tools_only_request(runner, where, defect)
     runner.bound_tools_only_calls_to(SHORT_CALL_SECONDS)
+    call_times = HeldCallTimes(runner.clock)
     closing = ClosingHold()
     nth = 1 if where == "listing" else 2
     runner.open_session = closing.opener(nth=nth, of_url=songmaker_url(runner), inner=runner.open_session)
     runner.gateway = Gateway(calling(CREATE_SONG), saying(ANSWER), completion("done"))
     await addressed_in_the_call(runner)
     try:
+        async with asyncio.timeout(LIMIT_SECONDS):
+            await closing.closing.wait()
+        call_times.pass_the_call_time(SHORT_CALL_SECONDS)
         async with asyncio.timeout(LIMIT_SECONDS):
             await closing.cancelled.wait()
     finally:

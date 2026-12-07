@@ -18,6 +18,7 @@ from personas.decision import READ_SKILL_CALLS, READ_SKILL_TOOL
 from personas.entries import SkillRead
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, a_turn, restarted_in_the_call, say_in_the_call
+from tests.support.fakes import HeldCallTimes
 from tests.support.gateway import ERROR_MARK, Gateway, reading
 from tests.support.hopin import CALL, LIST_TOOLS, READ, SKILLS_GET, SKILLS_LIST
 from tests.support.logs import formatted, lines_of
@@ -38,10 +39,11 @@ from tests.support.skills import (
 )
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG, OWN_DESCRIPTION, a_song, lists_only, songmaker_url
 from tests.support.voice import a_voice_call
-from tests.support.wire import hangs, refuses_with_a_server_error
+from tests.support.wire import refuses_with_a_server_error
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
+CALL_SECONDS = 0.5
 LARGE_BODY_BYTES = 5000
 
 
@@ -239,8 +241,8 @@ async def test_a_malformed_skill_listing_leaves_its_apps_lines_out_and_logs_the_
 
 async def test_a_skills_listing_that_times_out_leaves_its_apps_lines_out_and_its_tools_held(runner, songmaker):
     skilled(runner, songmaker)
-    songmaker.script(SKILLS_LIST, hangs)
-    runner.bound_tools_only_calls_to(0.5)
+    songmaker.script(SKILLS_LIST, HeldCallTimes(runner.clock).hangs_past(CALL_SECONDS))
+    runner.bound_tools_only_calls_to(CALL_SECONDS)
     await restarted_in_the_call(runner)
 
     await a_turn(runner, 1)

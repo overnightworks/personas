@@ -23,7 +23,7 @@ from personas.present import EMPTY_SKILL_TEXT, ROUND_CALL_PREFIX
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import SweepClock
+from tests.support.fakes import HeldCallTimes, SweepClock
 from tests.support.gateway import BUDGET_SPENT, ERROR_MARK, Gateway, loading, play, reading, referenced
 from tests.support.history import OTHER_TABLE, TABLE, bounded_history, entries_at, serving, told_line_bytes, url_of
 from tests.support.hopin import PLAY_TOOL, SAY_TOOL, SKILLS_GET
@@ -41,10 +41,11 @@ from tests.support.voice import (
     held_in_the_first_sentence,
     holding_sentence_ends,
 )
-from tests.support.wire import hangs, refuses_with_a_server_error
+from tests.support.wire import refuses_with_a_server_error
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
+CALL_SECONDS = 0.3
 OTHER = "other"
 TURN_ANSWERS = 5
 
@@ -365,20 +366,21 @@ async def test_a_refused_skill_of_a_present_app_enters_no_read_logs_its_code_sti
 
 
 @pytest.mark.parametrize(
-    ("handler", "code", "call_seconds"),
+    ("handler", "code"),
     [
-        pytest.param(refuses_with_a_server_error, NO_ANSWER_REASON, None, id="a server error"),
-        pytest.param(hangs, NETWORK_FAILURE_CODE, 0.3, id="a hang past the call time"),
+        pytest.param(lambda _: refuses_with_a_server_error, NO_ANSWER_REASON, id="a server error"),
+        pytest.param(
+            lambda call_times: call_times.hangs_past(CALL_SECONDS), NETWORK_FAILURE_CODE, id="a hang past the call time"
+        ),
     ],
 )
 async def test_a_block_read_that_fails_or_times_out_at_the_own_app_is_left_out_and_the_turn_goes_on_with_its_load(
-    runner, caplog, handler, code, call_seconds
+    runner, caplog, handler, code
 ):
     """TURNS-19, LOG-13."""
     runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
-    runner.app.script(SKILLS_GET, handler)
-    if call_seconds is not None:
-        runner.bound_listening_calls_to(call_seconds)
+    runner.app.script(SKILLS_GET, handler(HeldCallTimes(runner.clock)))
+    runner.bound_listening_calls_to(CALL_SECONDS)
     await after_a_first_turn(runner)
 
     assert told(runner.gateway.appended_rounds(1)) == [(LOAD_TOOLS_TOOL, HOPIN, [SAY_TOOL])]
