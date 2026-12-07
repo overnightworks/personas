@@ -11,6 +11,7 @@ from personas.entries import Entry, HistoryDelta, KeptHistory, KeptTurns, Untold
 from personas.failures import StaleGenerationError
 from personas.ownership import taken_over
 from tests.support.hopin import LIMIT_SECONDS
+from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -34,10 +35,7 @@ class KeptHistories:
 
     async def until_written(self, holds: Callable[[], bool]) -> None:
         """Returns once ``holds`` is true after a write, or at once when it already is."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while not holds():
-                self._wrote.clear()
-                await self._wrote.wait()
+        await until_changed(self._wrote, holds, "the written histories to hold", LIMIT_SECONDS)
 
     def entries(self) -> list[Entry]:
         """Every entry written, in order."""

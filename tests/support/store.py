@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from tests.support.history import hits_found
 from tests.support.hopin import LIMIT_SECONDS
+from tests.support.waiting import until_notified, until_set
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -36,12 +37,12 @@ class ScriptedStore:
         self._attempted = asyncio.Condition()
 
     async def until_waiting(self) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS):
-            await self.waiting.wait()
+        await until_set(self.waiting, "the store to wait", LIMIT_SECONDS)
 
     async def until_attempts(self, count: int) -> None:
-        async with asyncio.timeout(LIMIT_SECONDS), self._attempted:
-            await self._attempted.wait_for(lambda: self.attempts >= count)
+        await until_notified(
+            self._attempted, lambda: self.attempts >= count, f"{count} attempt(s) to keep", LIMIT_SECONDS
+        )
 
     async def keep(self, read: WindowRead) -> None:
         async with self._attempted:

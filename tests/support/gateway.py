@@ -17,7 +17,8 @@ from personas.decision import LOAD_TOOLS_CALLS, LOAD_TOOLS_TOOL, READ_SKILL_CALL
 from personas.present import ROUND_CALL_PREFIX
 from tests.support.call import PLACE_ID
 from tests.support.history import TABLE
-from tests.support.hopin import LIMIT_SECONDS, PLAY_TOOL, SAY_TOOL, until_reached
+from tests.support.hopin import LIMIT_SECONDS, PLAY_TOOL, SAY_TOOL
+from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -348,22 +349,20 @@ class Gateway(FakeGateway):
 
     async def until_requested(self, count: int) -> None:
         """Returns once this many requests arrived; fails after the limit."""
-        await until_reached(self._arrived, lambda: self._arrivals >= count)
+        await until_changed(self._arrived, lambda: self._arrivals >= count, f"{count} arrival(s)", LIMIT_SECONDS)
 
     async def until_answered(self, count: int) -> None:
         """Returns once this many requests were answered; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while len(self.requests) < count:
-                self._answered.clear()
-                await self._answered.wait()
+        await until_changed(
+            self._answered, lambda: len(self.requests) >= count, f"{count} request(s) answered", LIMIT_SECONDS
+        )
 
     async def until_turns(self, count: int, why: str | None = None) -> None:
         """Returns once this many turns (of this kind, when told: ``lines`` or ``view``) have been answered their first
         round; fails after the limit."""
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while len(self.turns(why)) < count:
-                self._answered.clear()
-                await self._answered.wait()
+        await until_changed(
+            self._answered, lambda: len(self.turns(why)) >= count, f"{count} turn(s) opened", LIMIT_SECONDS
+        )
 
     def turns(self, why: str | None = None) -> list[TurnOpening]:
         """The turns' first requests in arrival order, all or those whose message says they woke for this reason; a
@@ -387,10 +386,14 @@ class Gateway(FakeGateway):
                 None,
             )
 
-        async with asyncio.timeout(LIMIT_SECONDS):
-            while (found := for_the_line()) is None:
-                self._answered.clear()
-                await self._answered.wait()
+        await until_changed(
+            self._answered,
+            lambda: for_the_line() is not None,
+            f"the first round of the turn that woke at {place_id} for line {seq}",
+            LIMIT_SECONDS,
+        )
+        found = for_the_line()
+        assert found is not None
         return found
 
     def openings(self) -> list[TurnOpening]:

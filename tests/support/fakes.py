@@ -37,6 +37,7 @@ from personas.secret import Secret
 from personas.tokens import GrantedToken
 from tests.support.hopin_places import ISSUER
 from tests.support.realm import AGENT_NAME, API_GROUP, jwt_of
+from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -91,10 +92,9 @@ class SweepClock(FakeClock):
 
     async def until_waiting(self, count: int, *, limit_seconds: float = 10.0) -> None:
         """Returns once the gated sleep has been entered this many times."""
-        async with asyncio.timeout(limit_seconds):
-            while self._waiting < count:
-                self._arrived.clear()
-                await self._arrived.wait()
+        await until_changed(
+            self._arrived, lambda: self._waiting >= count, f"the sleep gated {count} time(s)", limit_seconds
+        )
 
     def open_gate(self) -> None:
         self._opened.set()
@@ -363,22 +363,25 @@ class Reports:
 
     async def until(self, event: Event, *, count: int = 1, limit_seconds: float = 10.0) -> None:
         """Returns once this many changes of this event have been reported; fails after the limit."""
-        async with asyncio.timeout(limit_seconds):
-            while sum(change.event is event for change in self.changes) < count:
-                self._added.clear()
-                await self._added.wait()
+        await until_changed(
+            self._added,
+            lambda: sum(change.event is event for change in self.changes) >= count,
+            f"{count} change(s) of {event}",
+            limit_seconds,
+        )
 
     async def until_a_turn_ended(self, *, count: int = 1, limit_seconds: float = 10.0) -> None:
-        async with asyncio.timeout(limit_seconds):
-            while len(self.turn_endings) < count:
-                self._added.clear()
-                await self._added.wait()
+        await until_changed(
+            self._added, lambda: len(self.turn_endings) >= count, f"{count} turn(s) ended", limit_seconds
+        )
 
     async def until_a_turn_completed(self, *, count: int = 1, limit_seconds: float = 10.0) -> None:
-        async with asyncio.timeout(limit_seconds):
-            while self.turn_endings.count(COMPLETED_TURN) < count:
-                self._added.clear()
-                await self._added.wait()
+        await until_changed(
+            self._added,
+            lambda: self.turn_endings.count(COMPLETED_TURN) >= count,
+            f"{count} turn(s) completed",
+            limit_seconds,
+        )
 
 
 def unstored_mind() -> Mind:
