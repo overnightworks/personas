@@ -246,12 +246,41 @@ def test_a_record_row_of_a_call_has_the_room_it_was_made_in_else_its_target_app(
     assert kept_room == room
 
 
-def test_the_record_keeps_what_a_turn_is_told_and_every_row_has_the_ordinal_its_entry_has_in_the_history():
+def test_the_record_keeps_a_row_of_every_entry_at_the_ordinal_the_entry_has_in_the_history():
     entries = (said(1, "a"), a_skill_read(), an_act(), a_tools_load(), a_sentence())
 
     rows = record_rows(10, entries)
 
-    assert [(row.ordinal, row.kind) for row in rows] == [(10, "line"), (12, "act"), (14, "speech")]
+    assert [(row.ordinal, row.kind) for row in rows] == [
+        (10, "line"),
+        (11, "skill"),
+        (12, "act"),
+        (13, "load"),
+        (14, "speech"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "entry_of",
+    [
+        lambda stamp, derived_from: replace(a_skill_read(), stamp=stamp, derived_from=derived_from),
+        lambda stamp, derived_from: replace(a_tools_load(), stamp=stamp, derived_from=derived_from),
+    ],
+    ids=["a skill read", "a tools load"],
+)
+def test_a_record_row_of_a_skill_or_a_load_is_his_own_in_its_app_with_no_place_and_names_the_stamp_only_in_columns(
+    entry_of,
+):
+    secret = secrets.token_hex(8)
+    who = party(secret)
+    entry = entry_of(Stamp(who, (who,), (who,), who), (who.principal,))
+
+    (row,) = record_rows(3, (entry,))
+
+    assert (row.app, row.place, row.generation, row.own, row.speaker) == (APP, None, None, True, None)
+    assert (row.stamp, row.derived_from) == (entry.stamp, entry.derived_from)
+    assert secret not in json.dumps(row.entry)
+    assert entry_from_stored(row.entry) == entry_of(Stamp(), None)
 
 
 @pytest.mark.parametrize(

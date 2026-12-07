@@ -51,7 +51,7 @@ def test_migrating_a_database_to_the_floors_own_revision_makes_that_revision_the
 @pytest.mark.parametrize("floor", ["0001", None], ids=["the first", "the migrated head"])
 async def test_a_store_on_a_database_whose_floor_its_release_has_works(database, floor):
     with_a_release_floor(database, floor or revision_of(database))
-    store = PostgresHistoryStore(database)
+    store = PostgresHistoryStore(database, keeping_record=False)
 
     try:
         generation = await store.take_over("agent")

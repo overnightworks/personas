@@ -41,13 +41,21 @@ REFUSALS_BEFORE_A_LONG_PAUSE = 4
 
 
 @pytest.fixture
-async def pods(files, database) -> AsyncIterator[Pods]:
+def keeping_record() -> bool:
+    """Whether the pods' configuration has a ``[memory]``."""
+    return False
+
+
+@pytest.fixture
+async def pods(files, database, keeping_record) -> AsyncIterator[Pods]:
     files.use_database(database)
     table = (
         f"[ownership]\ncontend_seconds = {TIMINGS.contend_seconds}\n"
         f"heartbeat_timeout_seconds = {TIMINGS.heartbeat_timeout_seconds}\n"
         f"cancel_margin_seconds = {TIMINGS.cancel_margin_seconds}\ngrace_seconds = {TIMINGS.grace_seconds}\n"
     )
+    if keeping_record:
+        table += files.memory_table()
     async with serving_pods(files, database, table) as world:
         yield world
 
@@ -165,6 +173,7 @@ async def test_a_line_that_a_killed_holder_answered_gets_no_second_turn_from_the
     assert (pods.calls_of("first", "say"), pods.calls_of("second", "say")) == (1, 1)
 
 
+@pytest.mark.parametrize("keeping_record", [False, True], ids=["without a memory", "with a memory"])
 async def test_after_a_sigkill_of_the_holder_the_takers_next_turn_carries_the_earlier_answered_messages_byte_for_byte(
     pods, database
 ):

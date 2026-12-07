@@ -13,9 +13,6 @@ import pytest
 from agents.member import PlaceRef
 
 from personas.config import (
-    DEFAULT_BUDGET_PAUSE_CAP_SECONDS,
-    DEFAULT_HISTORY_BYTES,
-    DEFAULT_HISTORY_KEEP_BYTES,
     MemoryTarget,
 )
 from personas.entries import NO_TURNS_KEPT, HistoryDelta, KeptHistory, SaidAloud, TurnTold, Waiting, WindowRead
@@ -27,8 +24,7 @@ from personas.failures import (
     leaves_of,
 )
 from personas.memory import PostgresLineStore
-from personas.mind import Mind
-from personas.present import aged_out, history_delta, present_of, told
+from personas.present import aged_out, present_of, told
 from personas.recall import swept_before
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -37,6 +33,8 @@ from tests.support.gateway import Gateway, says
 from tests.support.history import APP, LATER, TABLE, a_sentence, a_skill_read
 from tests.support.logs import formatted, lines_of
 from tests.support.postgres import (
+    HISTORY_JSON_IS_NULL,
+    kept_history,
     kept_lines,
     kept_record,
     run_sql,
@@ -221,15 +219,13 @@ async def recorded_days_ago(
     *days_ago: float,
     left_out: int = 0,
     told_through: tuple[int, ...] = (),
-    recorded: bool = True,
 ) -> int:
-    """The record takes one sentence per age, each as old as given, unless ``recorded`` is false, and his history the
-    answered turns that ended at these ordinals, while it drops the first ``left_out`` entries; returns the generation
-    that wrote them."""
+    """The record takes one sentence per age, each as old as given, and his history the answered turns that ended at
+    these ordinals, while it drops the first ``left_out`` entries; returns the generation that wrote them."""
     entries = tuple(a_sentence(text=f"sentence {age}", at=now - timedelta(days=age)) for age in days_ago)
     told = tuple(an_answered_turn(through) for through in told_through)
     generation = await histories.take_over(AGENT)
-    delta = HistoryDelta(0, entries, 0, told, left_out, kept_first=0, kept=entries if recorded else ())
+    delta = HistoryDelta(0, entries, 0, told, left_out, kept_first=0, kept=entries)
     await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
     return generation
 
@@ -281,8 +277,8 @@ async def test_the_sweep_removes_an_old_record_row_that_has_no_ordinal_and_keeps
         run_sql(
             database,
             "INSERT INTO kept_entries (client_id, at, kind, app, own, entry)"
-            " VALUES (:client_id, :at, 'act', 'app', true, '{}')",
-            {"client_id": AGENT, "at": now - timedelta(days=days_ago)},
+            " VALUES (:client_id, :at, 'act', :app, true, '{}')",
+            {"client_id": AGENT, "at": now - timedelta(days=days_ago), "app": APP},
         )
     clock = sweeping(runner, store)
     runner.start()
@@ -334,32 +330,53 @@ async def test_a_pod_that_loads_a_history_swept_inside_an_answered_message_tells
     assert messages_told_after(restarted, now) == messages_told_after(uninterrupted, now)
 
 
-async def test_a_history_written_without_a_record_keeps_the_entries_inside_the_period_of_an_aged_message_for_the_record(
-    runner, store, histories, database
+async def test_a_sweep_cuts_the_aged_entries_a_runner_without_a_record_took_and_stops_before_the_one_inside_the_period(
+    runner, store, histories, other_histories, database
 ):
     """CONFIG-34, TURNS-150."""
     now = runner.clock.wall()
-    generation = await recorded_days_ago(
-        histories, now, OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 3), recorded=False
+    await recorded_days_ago(other_histories, now, OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 3))
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    assert kept_history(database, "ordinal") == [(2,), (3,)]
+    assert kept_record(database, "ordinal", "kept", HISTORY_JSON_IS_NULL) == [(2, False, False), (3, False, False)]
+    await histories.take_over(AGENT)
+    assert kept_record(database, "ordinal", "kept", HISTORY_JSON_IS_NULL) == [(2, True, False), (3, True, False)]
+
+
+async def test_a_sweep_after_a_takeover_with_a_record_cuts_the_entries_of_the_message_and_keeps_their_rows(
+    runner, store, histories, other_histories, database
+):
+    """CONFIG-34, TURNS-150."""
+    now = runner.clock.wall()
+    await recorded_days_ago(other_histories, now, OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 3))
+    await histories.take_over(AGENT)
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    assert kept_history(database, "ordinal") == [(3,)]
+    assert kept_record(database, "ordinal", "kept", HISTORY_JSON_IS_NULL) == [(2, True, True), (3, True, False)]
+
+
+async def test_a_sweep_that_ages_a_skill_read_and_a_sentence_out_leaves_the_record_only_what_is_inside_the_period(
+    runner, store, histories, database
+):
+    """CONFIG-34."""
+    now = runner.clock.wall()
+    old, young = now - timedelta(days=OLD_DAYS), now - timedelta(days=YOUNG_DAYS)
+    entries = (a_sentence(text="aged", at=old), a_skill_read(at=old), a_sentence(at=young))
+    generation = await histories.take_over(AGENT)
+    await histories.write(
+        AGENT, generation, HistoryDelta(0, entries, 0, (), 0, kept_first=0, kept=entries), NO_TURNS_KEPT
     )
     clock = sweeping(runner, store)
     runner.start()
     await clock.until_waiting(1)
 
-    loaded = await histories.load(AGENT)
-    mind = Mind(
-        DEFAULT_HISTORY_BYTES,
-        DEFAULT_HISTORY_KEEP_BYTES,
-        DEFAULT_BUDGET_PAUSE_CAP_SECONDS,
-        present_of(loaded),
-        keeping_record=True,
-    )
-    mind.aged_out(swept_before(now, KEEP_DAYS))
-    kept_first, kept = mind.unrecorded()
-    delta = history_delta(present_of(loaded), mind.present, kept_first, kept)
-    await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
-
-    assert ordinals_of_the_record(database) == [2, 3]
+    assert kept_record(database, "ordinal", "kind", HISTORY_JSON_IS_NULL) == [(2, "speech", False)]
 
 
 async def test_a_skill_read_inside_the_period_stays_when_no_answered_turn_ends_with_the_aged_entry_before_it(

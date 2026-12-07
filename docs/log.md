@@ -57,7 +57,7 @@ Decided by the head.
 | LOG-20 | `store.failed`, `store.resumed` | once per store outage, and when it answers again | `reason` `store_unreachable`, `store_timeout` or `store_conflict` (the store ended a write itself, as a deadlock or a serialization failure; a later write may win) |
 | LOG-21 | `memory.swept` | a sweep that erased record entries, history entries or answered turns | `entry_count`, `history_count`, `turn_count`; no agent or app |
 | LOG-22 | `agent.taken` | a pod holds an agent's lock | the agent only |
-| LOG-23 | `agent.lost` | a pod stops an agent it served | `reason`: `hold_lost`, `generation_stale` or the store's code |
+| LOG-23 | `agent.lost` | a pod stops an agent it served or was taking over | `reason`: `hold_lost`, `generation_stale` or the store's code |
 | LOG-24 | `agent.stop_overran` | an agent took longer than `cancel_margin_seconds` to stop | the agent only |
 | LOG-25 | `runner.stop_cut` | the runner had not stopped `stop_seconds` after a SIGTERM and ends at once | none; no agent or app |
 | LOG-34 | `turn_state.failed` | the app refused or failed a statement of his turns at a place | `reason` (the app's refusal code, the failed call's reason, `invalid_params` for a tool it does not serve); `status` and `mcp_method` when a call failed |
