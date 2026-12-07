@@ -54,7 +54,7 @@ flowchart LR
   his due places in the order they are claimed, his pause, one turn at a time across all his apps, and per place a speech record, in
   memory only: the request in flight, the sentences released and not yet sent, each with its turn's time bound, the
   hold that stands there with what was said over him and whether a turn was told it, and
-  the id of the hold decided last. It also holds his party, which the loop sets from each granted token, and per
+  the id of the hold decided last. It also holds his party, which the loop of a turn-taking app sets from each token it is granted, and per
   window place the `present` of the latest read of its current visit, dropped with the place's checkpoint; every act
   of his is stamped from them by `Mind.own_act`, which returns the visit and the stamp from one read. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record
   outlives the turn.
