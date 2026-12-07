@@ -559,6 +559,7 @@ def delta_that_lets_go(first: int, left_out: int) -> HistoryDelta:
 
 
 async def test_the_cut_deletes_the_rows_nothing_keeps_and_a_skill_and_a_load_and_the_others_lose_their_json(
+@BOTH_SETTINGS
     histories, database, keeping_record
 ):
     mine = await histories.take_over(AGENT)
