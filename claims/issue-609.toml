@@ -1,0 +1,8 @@
+claim_id = "9535ffbbabd54a65abec1c78bae131ef"
+agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
+role = "builder"
+base = "efa4bf489a9320671f913e080ce264c79e47e476"
+branch = "claude/issue-609-test-waits-on-postgres-end-within-a-boun"
+scope = ["tests/support"]
+opened_commit = "5e5c7a96afaa77df18772946f2c0608f7a550f85"
+whole_reason = "Wait helpers across the test support share one bounded form."
