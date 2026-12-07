@@ -3,6 +3,6 @@ agent = "Claude c75b8756-d88d-4b69-be31-c33ec5dc8af2"
 role = "builder"
 base = "da89a7ea86083bd034271ce254e276d7fd006dcd"
 branch = "claude/issue-614-event-driven-test-waits-share-one-form"
-scope = ["tests/support"]
+scope = ["quality/baseline.toml", "tests/support", "tests/test_memory.py"]
 opened_commit = "0bd7c5dd78676aad73ef640d5ef672d2e2974040"
 whole_reason = "One wait form replaces its copies across the test support modules."
