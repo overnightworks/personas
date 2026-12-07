@@ -27,9 +27,10 @@ from tests.support.hopin import CALL, READ, FakeApp
 from tests.support.loopback import over_http, serving
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
 from tests.support.standings import AGENT_SUBJECT
+from tests.support.waiting import WAIT_LIMIT_SECONDS
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Iterator
+    from collections.abc import AsyncIterator, Iterator
     from typing import Any
 
     from agents.backend.fake_gateway import Reply
@@ -41,9 +42,7 @@ SECOND_AGENT = "agent-ada"
 SECOND_SUBJECT = "ada-subject"
 ENTRY_POINT_CALL = "from personas.main import command_line; command_line()"
 """What the console script `personas` runs; the test environment does not install the project's scripts."""
-POLL_SECONDS = 0.05
-PROCESS_LIMIT_SECONDS = 60
-"""A process imports the runner and talks to Postgres before it logs anything, which a loaded machine slows."""
+PROCESS_LIMIT_SECONDS = WAIT_LIMIT_SECONDS
 
 
 class TracedApp(FakeApp):
@@ -136,18 +135,6 @@ class Runner:
         """SIGTERMs the process and returns its exit code; the app and the gateway it may still ask answer meanwhile."""
         self.process.send_signal(signal.SIGTERM)
         return await asyncio.to_thread(self.process.wait, PROCESS_LIMIT_SECONDS)
-
-
-async def until(condition: Callable[[], bool], why: str) -> None:
-    """Returns once the condition holds; fails after the limit, naming what was waited for."""
-    try:
-        async with asyncio.timeout(PROCESS_LIMIT_SECONDS):
-            while True:
-                if condition():
-                    return
-                await asyncio.sleep(POLL_SECONDS)
-    except TimeoutError:
-        raise AssertionError(f"never happened: {why}") from None
 
 
 @dataclass

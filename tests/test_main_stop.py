@@ -23,8 +23,9 @@ from personas.config import CONFIG_ENVIRONMENT_VARIABLE, OwnershipTimings
 from personas.failures import STORE_UNREACHABLE_CODE
 from personas.main import STOP_CUT_EXIT_CODE, main
 from tests.support.configfiles import Files
-from tests.support.pods import SECOND_AGENT, serving_pods, until
+from tests.support.pods import SECOND_AGENT, serving_pods
 from tests.support.postgres import Forwarder
+from tests.support.waiting import until
 
 if TYPE_CHECKING:
     from typing import TextIO
