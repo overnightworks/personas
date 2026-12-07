@@ -405,5 +405,9 @@ Decided by the head.
   the lookup took it and the ids of the record's rows its result showed, newest first.
 - TURNS-137: A lookup that gave no result is kept with why: `deciding_first`, `spent`, `text` for a text that was no
   string or too long, or `store_unavailable`.
-- TURNS-138: A `hold_decision` and a `lookup` carry no stamp and are found by no lookup; `memory list` shows their
-  kinds, and `memory erase` and the sweep past `keep_days` remove them. Without `[memory]` nothing is kept.
+- TURNS-138: Each act of his, a call, a sentence, a skill read, a tool load, a `turn_state`, a `hold_decision` and a
+  `lookup`, is kept with a stamp: he is its speaker and origin, and the `present` the app served at the latest read of
+  the place's visit when the act went out, as served, is its audience and present. Each is unknown where the app served
+  none, where the place's window was lost, or where it was joined or resumed and not read since; his own is unknown
+  until a token is granted. A `hold_decision` and a `lookup` are found by no lookup; `memory list` shows their kinds,
+  and `memory erase` and the sweep past `keep_days` remove them. Without `[memory]` nothing is kept.

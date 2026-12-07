@@ -196,6 +196,7 @@ layers = [
     "personas.outcomes",
     "personas.speech",
     "personas.recall | personas.stored",
+    "personas.circles",
     "personas.entries",
 ]
 
@@ -210,6 +211,7 @@ source_modules = [
     "personas.present",
     "personas.due",
     "personas.recall",
+    "personas.circles",
     "personas.entries",
     "personas.stored",
     "personas.mind",

@@ -3,16 +3,22 @@ their owner's generation and position, listed by kind and found by no recall."""
 
 from __future__ import annotations
 
+import json
+import secrets
+from dataclasses import replace
+
 import pytest
 from agents.floor import HoldEnding
 from agents.member import SetTurnStateRefusal
+from agents.member_party import PartyKind
 
-from personas.entries import NO_TURNS_KEPT, HistoryDelta, HoldAnswer, Unanswered
+from personas.entries import NO_TURNS_KEPT, HistoryDelta, HoldAnswer, Stamp, Unanswered
 from personas.failures import StaleGenerationError
 from personas.memory import PostgresMemory
 from personas.stored import entry_from_stored
 from tests.support.history import TABLE, a_hold_decision, a_lookup, a_statement, said
-from tests.support.postgres import STAMP_COLUMNS, kept_record
+from tests.support.postgres import STAMP_COLUMNS, kept_record, people_by_subject
+from tests.support.standings import party
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
@@ -118,26 +124,32 @@ async def test_a_decision_is_listed_by_its_kind_beside_the_told_entries_and_is_n
         entry_from_stored(untold)
 
 
-async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_no_stamp_and_their_own_kind(
+async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_their_stamp_and_their_own_kind(
     histories, database
 ):
     """TURNS-133, TURNS-136, TURNS-138."""
     mine = await histories.take_over(AGENT)
+    him, ada = party(secrets.token_hex(8), PartyKind.AGENT), party(secrets.token_hex(8))
+    stamp = Stamp(him, (him, ada), (him, ada), him)
     said_line = a_hold_decision(ending=HoldEnding.SAID_THEN_CONTINUED, line="One moment.", style="calm")
     unanswered = a_hold_decision(ending=HoldEnding.DROPPED, outcome=Unanswered("network_failure"))
+    decisions = [replace(each, stamp=stamp) for each in (said_line, unanswered, a_lookup(hits=(3, 5)))]
 
-    await histories.write(AGENT, mine, stated(0, said_line, unanswered, a_lookup(hits=(3, 5))), NO_TURNS_KEPT)
+    await histories.write(AGENT, mine, stated(0, *decisions), NO_TURNS_KEPT)
 
     rows = sorted(kept_record(database, "untold_seq", "kind", "ordinal", "own", *STAMP_COLUMNS, "entry"))
+    ids = people_by_subject(database)
+    himself, ada_too = ({"people_id": ids[each.principal.sub], "kind": each.kind.value} for each in (him, ada))
     assert [row[1:8] for row in rows] == [
-        ("hold_decision", None, True, None, None, None, None),
-        ("hold_decision", None, True, None, None, None, None),
-        ("lookup", None, True, None, None, None, None),
+        ("hold_decision", None, True, himself, [himself, ada_too], [himself, ada_too], himself),
+        ("hold_decision", None, True, himself, [himself, ada_too], [himself, ada_too], himself),
+        ("lookup", None, True, himself, [himself, ada_too], [himself, ada_too], himself),
     ]
     first, second, lookup = (row[8] for row in rows)
     assert (first["line"], first["style"], first["outcome"]) == ("One moment.", "calm", HoldAnswer.DECIDED.value)
     assert second["outcome"] == {"code": "network_failure"}
     assert (lookup["text"], lookup["hits"], lookup["refusal"]) == ("red fox", [3, 5], None)
+    assert not any(each.principal.sub in json.dumps(entry) for entry in (first, second, lookup) for each in (him, ada))
     assert [kept.kind for kept in await histories.kept_records(AGENT)] == ["hold_decision", "lookup"]
 
 

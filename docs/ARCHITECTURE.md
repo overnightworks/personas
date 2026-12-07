@@ -31,7 +31,7 @@ flowchart LR
     loop["loop.py: one loop per agent and listening app"] -- "standings, windows, views" --> mind
     mind["mind.py: one agent's present and turns"] -- "one due place at a time" --> turning
     turning["turning.py, voice.py, holds.py: one turn"] -- "relayed calls, spoken sentences" --> mind
-    loop -. "pure decisions" .-> decision["entries, recall, outcomes, decision, present, due"]
+    loop -. "pure decisions" .-> decision["entries, circles, recall, outcomes, decision, present, due"]
     mind -- "write-through, fenced by generation" --> histories["PostgresHistoryStore"]
     loop -- "every window read, with [memory]" --> lines["PostgresLineStore"]
     turning -- "recall" --> lines
@@ -54,7 +54,9 @@ flowchart LR
   his due places in the order they are claimed, his pause, one turn at a time across all his apps, and per place a speech record, in
   memory only: the request in flight, the sentences released and not yet sent, each with its turn's time bound, the
   hold that stands there with what was said over him and whether a turn was told it, and
-  the id of the hold decided last. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record
+  the id of the hold decided last. It also holds his party, which the loop sets from each granted token, and per
+  window place the `present` of the latest read of its current visit, dropped with the place's checkpoint; every act
+  of his is stamped from them by `Mind.own_act`, which returns the visit and the stamp from one read. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record
   outlives the turn.
 - **A turn** (`turning.py`) runs on its loop's session at its own app, lists the tools of every configured app, whether the agent holds a place there or not (the place's own
   app's list is kept on the loop's session while a stream that carries the tools notice is open, and a notice, an
@@ -66,7 +68,8 @@ flowchart LR
   bounds the turn's waits and the sentences it released, `holds.py` decides a hold (the round beside the parked run, the
   decision of a turn told it and the end of the hold in the app), `held_tools.py` and `turn_sessions.py` reach the other
   apps a turn holds, and `held_tools.py` also loads a turn's deferred tools. `skill_reads.py` reads a listed skill from
-  its app and enters it, for the model's `read_skill` and for the block a turn appends at the end of its request. His
+  its app and enters it, for the model's `read_skill` and for the block a turn appends at the end of its request, and
+  `lookups.py` answers the lookup tool and keeps each lookup. His
   text while a hold is undecided answers it: `voice.py` sends the first sentence to `speak` naming the hold, on a
   session of its own, and puts the rest into the record.
 - **The model gate** (`model_gate.py`) is the one place the model is reached: it builds each request from the persona
@@ -86,8 +89,8 @@ flowchart LR
 - **A sender** (`voice.py`) is a task of the loop's serving group at each place where a turn spoke, on the loop's
   session: it sends the record's unsent sentences to `speak`, one request at a time, also after the turn, and
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
-- **Decisions** (`entries` <- `recall` <- `speech` <- `outcomes` <- `decision` <- `present` <- `due`) are pure: no process, network or
-  clock. `config.py` alone owns the TOML's fields and refusals. `stored.py` is pure too: it owns the form the stores keep
+- **Decisions** (`entries` <- `circles` <- `recall` <- `speech` <- `outcomes` <- `decision` <- `present` <- `due`) are pure: no process, network or
+  clock. `circles.py` owns the stamp of his own acts. `config.py` alone owns the TOML's fields and refusals. `stored.py` is pure too: it owns the form the stores keep
   entries, decisions, turns and the record's rows in, above `entries` and imported by the stores alone.
 - **The stores** (`memory.py` for the lines and the erase, `history_store.py` for each agent's history and the
   generation that fences it, `database.py` for the connection and `migrate`, `record_columns.py` for a record row's
@@ -162,7 +165,7 @@ release path is in [the release runbook](runbooks/release.md).
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
 | `lines`, with `[memory]` | nothing is written or read: its rows were copied into the record, and a release before the fold may still write it during a rollout | a sweep past `keep_days`, or `memory erase`, until a later release drops it |
-| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, and every line no turn was told, each with its app, place and visit, and a line's or view's party records by `people` id, and a call's, a sentence's, a lookup's and a hold decision's `derived_from` (a list of `people` ids, or null; a skill read's and a tool load's is in his history's JSON only, since no row keeps them), and every `set_turn_state` stated for him with its arguments and the app's refusal or failure code (`turn_state`), every `continue_speaking` and `stop_speaking` sent for him with its hold, line, style and the app's answer or failure code (`hold_decision`) and every lookup of his with its text and the ids of the rows its result showed, or its refusal (`lookup`), which no history holds and no turn is told, with no ordinal, under his generation and its position among those his mind took, so one handed over again is kept once; `recall` finds by words in it what his history no longer holds | a sweep past `keep_days` once his history no longer holds it, which the sweep sees to first, or `memory erase` |
+| `kept_entries`, with `[memory]` | the record: every line, view revision, call with its result and spoken sentence his history took, and every line no turn was told, each with its app, place and visit, and a party record by `people` id of every line, view, call, sentence, turn state, hold decision and lookup, and a call's, a sentence's, a lookup's and a hold decision's `derived_from` (a list of `people` ids, or null; a skill read's and a tool load's is in his history's JSON only, since no row keeps them), and every `set_turn_state` stated for him with its arguments and the app's refusal or failure code (`turn_state`), every `continue_speaking` and `stop_speaking` sent for him with its hold, line, style and the app's answer or failure code (`hold_decision`) and every lookup of his with its text and the ids of the rows its result showed, or its refusal (`lookup`), which no history holds and no turn is told, with no ordinal, under his generation and its position among those his mind took, so one handed over again is kept once; `recall` finds by words in it what his history no longer holds | a sweep past `keep_days` once his history no longer holds it, which the sweep sees to first, or `memory erase` |
 | `people`, with `[memory]` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | `memory erase` |
 | `read_marks`, with `[memory]` | for each place he read, its visit and the highest line seq kept of it | a new visit replaces it; it stays across `memory erase` and the sweep |
 | `release_floor` | the one row that names the oldest schema revision a release may still run against | a migration that makes an older release unsafe raises it; nothing lowers it |
@@ -200,8 +203,12 @@ holds the mark. Without `[memory]` no sweep runs, so
 what was kept before stays until `memory erase`. No picture byte is kept anywhere.
 
 A line, and a view revision, is kept with who was there as the app gave it: who spoke, whom it reached, who
-was present and whose relayed call made it, each unknown where the app gave none; a call and a sentence are
-kept without. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
+was present and whose relayed call made it, each unknown where the app gave none. An act of his, that is a call, a
+sentence, a skill read, a tool load, a `turn_state`, a `hold_decision` and a lookup, is kept with him as its speaker
+and origin and the `present` the app served at the latest read of the place's visit, as served, as its audience and
+present; the read, and so the visit a call or a sentence is kept in, is the one current when the act went out. Both
+stay unknown where the window served none or the place was lost, joined or resumed and not read since, and his party
+where no token was granted yet. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
 never the account.
 
 Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the people
@@ -209,7 +216,8 @@ whose words or views the request held, as the `people` ids of the accounts the s
 (`Stamp.principals`), each once. A request holds the entries of the history it tells, what was said over him, and the
 parts of every answer it showed before the call or the sentence was made. A part whose stamp is unknown for its kind (a
 line or a sentence said needs its speaker, audience and present, a view its audience and present, and a call or a
-sentence of his own, the sentences a hold left unsaid and the call of his that waits carry no stamp yet) makes the
+sentence of his own, the sentences a hold left unsaid and the call of his that waits count as unknown whatever their
+stamp) makes the
 request's `derived_from` unknown, null, and never a smaller set. A request that held no part of people names nobody, an
 empty list. An entry the runner makes without a model request is no request's yield and keeps `derived_from` unknown, null:
 the `turn_state` rows (the statements of `set_turn_state`, thinking before the first round and stopped after the turn),

@@ -15,6 +15,7 @@ from tests.support.standings import party
 
 ANNA, BO, CY = party("anna"), party("bo"), party("cy")
 SPOKEN = Stamp(ANNA, (ANNA, BO), (ANNA, BO, CY))
+HIS_OWN = Stamp(CY, (ANNA, BO, CY), (ANNA, BO, CY), CY)
 
 
 def a_line(stamp: Stamp):
@@ -69,8 +70,10 @@ def test_a_request_is_derived_from_the_people_its_parts_name(parts, people):
         pytest.param(
             held_part(PartialSpeech(name="Anna", text="wait")), id="what was said over him, named by no party"
         ),
-        pytest.param(an_act(), id="a call of his, which carries no stamp yet"),
-        pytest.param(a_sentence(), id="a sentence of his, which carries no stamp yet"),
+        pytest.param(an_act(), id="a call of his with no stamp"),
+        pytest.param(a_sentence(), id="a sentence of his with no stamp"),
+        pytest.param(replace(an_act(), stamp=HIS_OWN), id="a call of his, whatever its stamp"),
+        pytest.param(replace(a_sentence(), stamp=HIS_OWN), id="a sentence of his, whatever its stamp"),
     ],
 )
 def test_a_request_that_held_a_part_unknown_for_its_kind_is_derived_from_unknown_never_from_fewer_people(unknown):

@@ -368,7 +368,8 @@ type AnswerPart = HeldPart | ToldEntry | HoldStanding
 def _stamp_it_must_name(part: AnswerPart) -> Stamp | None:
     """The stamp of a part, or none where it does not name what its kind must: a line or a sentence somebody said
     needs its speaker, audience and present; a view needs its audience and present; a call and a sentence of his own
-    carry no stamp yet, nor do the sentences of his that a hold left unsaid and the call of his that waits."""
+    count as unknown whatever their stamp, as do the sentences of his that a hold left unsaid and the call of his that
+    waits."""
     if isinstance(part, HeldPart | KeptLine):
         stamp, needed = part.stamp, (part.stamp.speaker, part.stamp.audience, part.stamp.present)
     elif isinstance(part, ViewSeen):

@@ -451,7 +451,7 @@ class Turning:
             bounds.append(lookup.calls)
         app_calls = {app.mcp_url: Calls(limit) for app in self._apps if (limit := app.max_tool_calls) is not None}
         at = self._app.at(admitted.place)
-        reading = partial(self._read_skill, skills, app_calls, session, Calls(READ_SKILL_CALLS), hold, record)
+        reading = partial(self._read_skill, skills, app_calls, session, Calls(READ_SKILL_CALLS), hold, record, at)
         loads = ToolLoads(
             skills,
             deferred,
@@ -459,7 +459,7 @@ class Turning:
             Calls(LOAD_TOOLS_CALLS),
             hold,
             self._reached,
-            self._enter_load,
+            partial(self._enter_load, at),
         )
         tools.extend((AnswerTool(READ_SKILL_DECLARATION, reading), AnswerTool(LOAD_TOOLS_DECLARATION, loads.load)))
         bounds.extend((READ_SKILL_CALLS, LOAD_TOOLS_CALLS))
@@ -498,8 +498,10 @@ class Turning:
         own, listens = app == self._app.mcp_url, self._app_at[app].listens
         return app_reached(own=own, listens=listens, holds_place=self._mind.holds_place(app))
 
-    def _enter_load(self, app: str, skill: str, tools: tuple[str, ...], derived_from: DerivedFrom) -> None:
-        self._mind.tools_loaded(app, skill, tools, self._clock.wall(), derived_from)
+    def _enter_load(
+        self, at: AppPlace, app: str, skill: str, tools: tuple[str, ...], derived_from: DerivedFrom
+    ) -> None:
+        self._mind.tools_loaded(at, app, skill, tools, self._clock.wall(), derived_from)
 
     def _inbox_of(self, admitted: Admitted) -> HoldInbox:
         """What the spoken turn hears of a hold: the one that stands in the record, told at the turn's start or not."""
@@ -543,6 +545,7 @@ class Turning:
         calls: Calls,
         hold: HoldBack,
         record: TaskRecord,
+        at: AppPlace,
         _principal: Principal,
         arguments: JsonObject,
         derived_from: DerivedFrom,
@@ -562,7 +565,7 @@ class Turning:
         read = await self._skill_read(app, listed.skill, app_calls[listed.app], session, hold, record)
         if isinstance(read, ToolAnswer):
             return hold.telling_went_on(read)
-        if self._skills.entered(app.mcp_url, read, derived_from) is None:
+        if self._skills.entered(at, app.mcp_url, read, derived_from) is None:
             return hold.telling_went_on(told_refusal(_SKILL_TOO_LARGE_TEXT))
         return hold.telling_went_on(told_answer(skill_text(read.body)))
 
@@ -689,12 +692,14 @@ class Turning:
         request: Awaitable[Answer],
     ) -> tuple[Answer, tuple[ActDone, ...]]:
         """Awaits the request of a relayed call and records it as an act of the agent however it ends, made in the room
-        of the turn's place ``at``; with the answer, the act it recorded, which the answer shows the model."""
+        of the turn's place ``at`` as it stood when the call went out; with the answer, the act it recorded, which the
+        answer shows the model."""
         self._calls_in_flight += 1
+        generation, stamp = self._mind.own_act(at)
 
         def act_for(outcome: ActOutcome) -> ActDone:
-            room = Room(at.app, at.place, self._mind.generation_at(at))
-            return ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from)
+            room = Room(at.app, at.place, generation)
+            return ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from, stamp)
 
         try:
             answer = await request

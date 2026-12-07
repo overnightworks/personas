@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from personas.admission import Admitted
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
-    from personas.entries import DerivedFrom
+    from personas.entries import DerivedFrom, Stamp
     from personas.held_tools import Calls, HoldBack
     from personas.mind import Mind
     from personas.remembering import Recollection, Remembering
@@ -57,14 +57,15 @@ class Lookups:
         never held back by what arrived, only by a hold he has not decided. Each lookup is kept with its text, the ids
         of the hits its result shows or why it gave none."""
         place = admitted.place
+        stamp = self._mind.own_act(self._app.at(place))[1]
         lookup = memory.lookup
         if hold.deciding_first:
-            return self._refused(place, LookupRefusal.DECIDING_FIRST, DECIDING_FIRST_TEXT, derived_from)
+            return self._refused(place, stamp, LookupRefusal.DECIDING_FIRST, DECIDING_FIRST_TEXT, derived_from)
         if not calls.take():
-            return self._refused(place, LookupRefusal.SPENT, LOOKUPS_SPENT_TEXT, derived_from)
+            return self._refused(place, stamp, LookupRefusal.SPENT, LOOKUPS_SPENT_TEXT, derived_from)
         text = search_text(arguments, lookup.result_bytes)
         if text is None:
-            return self._refused(place, LookupRefusal.TEXT, text_refused_text(lookup.result_bytes), derived_from)
+            return self._refused(place, stamp, LookupRefusal.TEXT, text_refused_text(lookup.result_bytes), derived_from)
         search = line_search(
             self._agent.client_id,
             self._app.mcp_url,
@@ -78,24 +79,35 @@ class Lookups:
         with relaying():
             found = await self._remembering.search(memory, search)
         if found is None:
-            return self._refused(place, LookupRefusal.STORE_UNAVAILABLE, STORE_DID_NOT_ANSWER_TEXT, derived_from, text)
+            return self._refused(
+                place, stamp, LookupRefusal.STORE_UNAVAILABLE, STORE_DID_NOT_ANSWER_TEXT, derived_from, text
+            )
         result = lookup_result(found, lookup.result_bytes)
-        self._kept(place, derived_from, text, hits=tuple(hit.id for hit in result.hits))
+        self._kept(place, stamp, derived_from, text, hits=tuple(hit.id for hit in result.hits))
         return looked_up(result)
 
     def _kept(
         self,
         place: PlaceRef,
+        stamp: Stamp,
         derived_from: DerivedFrom,
         text: str | None,
         *,
         hits: tuple[int, ...] = (),
         refusal: LookupRefusal | None = None,
     ) -> None:
-        self._mind.decided(LookupMade(self._app.mcp_url, place, self._clock.wall(), text, hits, refusal, derived_from))
+        self._mind.decided(
+            LookupMade(self._app.mcp_url, place, self._clock.wall(), text, hits, refusal, derived_from, stamp)
+        )
 
     def _refused(
-        self, place: PlaceRef, refusal: LookupRefusal, why: str, derived_from: DerivedFrom, text: str | None = None
+        self,
+        place: PlaceRef,
+        stamp: Stamp,
+        refusal: LookupRefusal,
+        why: str,
+        derived_from: DerivedFrom,
+        text: str | None = None,
     ) -> ToolAnswer:
-        self._kept(place, derived_from, text, refusal=refusal)
+        self._kept(place, stamp, derived_from, text, refusal=refusal)
         return told_refusal(why)

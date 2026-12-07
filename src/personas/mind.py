@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from personas.circles import his_party, own_stamp
 from personas.decision import (
     AppPlace,
     backoff_delay,
@@ -83,10 +84,12 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from agents.member import PartialSpeech, PlaceEntry, PlaceRef, PlaceWindow, Standing
+    from agents.member_party import Parties, Party
+    from agents.turn import Principal
 
     from personas.decision import Checkpoint
     from personas.due import Due
-    from personas.entries import DerivedFrom, Entry, History, Occasion, TurnTold, UntoldEntry
+    from personas.entries import DerivedFrom, Entry, History, Occasion, Stamp, TurnTold, UntoldEntry
     from personas.present import Present
 
 
@@ -125,6 +128,8 @@ class Mind:
         self._cut_wanted = asyncio.Event()
         self._voice_apps = frozenset[str]()
         self._checkpoints = resumed.checkpoints
+        self._him: Party | None = None
+        self._served: dict[AppPlace, tuple[str, Parties | None]] = {}
         self._placed = frozenset[str]()
         self._parked = frozenset[str]()
         self._active: dict[str, frozenset[PlaceRef]] = {}
@@ -342,22 +347,43 @@ class Mind:
         return self._speech.get(at, NO_SPEECH).hold
 
     def skill_read(
-        self, app: str, name: str, uri: str, body: str, at: datetime, derived_from: DerivedFrom
+        self, place: AppPlace, app: str, name: str, uri: str, body: str, at: datetime, derived_from: DerivedFrom
     ) -> SkillRead:
-        """Appends the entry of a skill the agent read, under the call id minted from its ordinal: the count of entries
-        ever appended, which no cut or resume lowers while an entry is kept, so no kept entry holds the id. It returns
-        the entry."""
-        entry = SkillRead(app, name, uri, body, at, round_call_id(self.history.taken), derived_from)
+        """Appends the entry of a skill the agent read in a turn at ``place``, under the call id minted from its
+        ordinal: the count of entries ever appended, which no cut or resume lowers while an entry is kept, so no kept
+        entry holds the id. It returns the entry."""
+        _, stamp = self.own_act(place)
+        entry = SkillRead(app, name, uri, body, at, round_call_id(self.history.taken), derived_from, stamp)
         self.take((entry,))
         return entry
 
     def tools_loaded(
-        self, app: str, skill: str, tools: tuple[str, ...], at: datetime, derived_from: DerivedFrom
+        self, place: AppPlace, app: str, skill: str, tools: tuple[str, ...], at: datetime, derived_from: DerivedFrom
     ) -> ToolsLoaded:
-        """Appends the entry of tools the agent loaded, under a call id minted as a read's is, and returns it."""
-        entry = ToolsLoaded(app, skill, tools, at, round_call_id(self.history.taken), derived_from)
+        """Appends the entry of tools the agent loaded in a turn at ``place``, under a call id minted as a read's is,
+        and returns it."""
+        _, stamp = self.own_act(place)
+        entry = ToolsLoaded(app, skill, tools, at, round_call_id(self.history.taken), derived_from, stamp)
         self.take((entry,))
         return entry
+
+    def known_as(self, principal: Principal) -> None:
+        """The realm granted a token for ``principal``: it is the account every act of his comes from."""
+        self._him = his_party(principal)
+
+    def window_read(self, at: AppPlace, generation: str, present: Parties | None) -> None:
+        """The window of the place, of the visit ``generation``, served ``present`` at its latest read."""
+        self._served[at] = (generation, present)
+
+    def window_present(self, at: AppPlace) -> Parties | None:
+        """Who the window's latest read of the place's current visit served as present, none where it served none, and
+        for a place joined, restarted or lost since."""
+        served = self._served.get(at)
+        return served[1] if served is not None and served[0] == self.generation_at(at) else None
+
+    def own_act(self, at: AppPlace) -> tuple[str | None, Stamp]:
+        """The visit an act of his going out now at the place belongs to, and the stamp it carries, from one read."""
+        return self.generation_at(at), own_stamp(self._him, self.window_present(at))
 
     def _set_speech(self, at: AppPlace, record: SpeechRecord) -> None:
         if record == self._speech.get(at, NO_SPEECH):
@@ -456,6 +482,7 @@ class Mind:
         self._set_checkpoints(others | {AppPlace(app, place): checkpoint for place, checkpoint in synced.items()})
 
     def _set_checkpoints(self, checkpoints: dict[AppPlace, Checkpoint]) -> None:
+        self._served = {at: read for at, read in self._served.items() if at in checkpoints}
         if checkpoints != self._checkpoints:
             self._checkpoints = checkpoints
             self._change()

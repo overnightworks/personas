@@ -9,14 +9,16 @@ import secrets
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.mcp_client import READ_SECONDS
+from agents.member import STANDING_URI
 from agents.member_outcomes import INVALID_ANSWER_CODE, Unreachable, jsonrpc_code, status_code
+from agents.member_party import PartyKind
 from agents.tools import ToolOutcome
 from agents.turn import TOOL_IMAGE_MEDIA_TYPE, Principal, person_fingerprint
 from mcp_types import INVALID_PARAMS, CallToolResult, TextContent
 
 from personas.app_session import open_app_session
 from personas.decision import BACKOFF_BASE_SECONDS, SUSPENDED_RETRY_SECONDS
-from personas.entries import ActDone, KeptLine, Room
+from personas.entries import ActDone, KeptLine, Room, Stamp
 from personas.failures import NETWORK_FAILURE_CODE
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
@@ -48,9 +50,10 @@ from tests.support.pictures import a_picture, a_real_picture, base64_of
 from tests.support.realm import AGENT_NAME
 from tests.support.songmaker import CALLS, CREATE_SONG, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active
+from tests.support.standings import GENERATION, active, party
 from tests.support.wire import (
     answers_invalid_params,
+    answers_once_released,
     cuts,
     hangs,
     hangs_once_entered,
@@ -347,11 +350,52 @@ async def test_a_call_cut_in_flight_because_its_place_left_is_told_cancelled_to_
     assert runner.reports.turn_endings == [CANCELLED_TURN]
 
 
-async def test_a_call_whose_relay_ends_after_its_place_left_is_kept_with_no_visit(runner, songmaker):
+async def test_a_call_whose_relay_ends_after_its_place_left_is_kept_with_the_visit_it_went_out_in(runner, songmaker):
     await a_call_waiting_for_its_app_while_its_place_leaves(runner, songmaker, tools_only=False)
 
     [act] = [each for each in runner.histories.entries() if isinstance(each, ActDone)]
-    assert act.room == Room(url_of(runner, 0), CALL_PLACE, None)
+    assert act.room == Room(url_of(runner, 0), CALL_PLACE, GENERATION)
+
+
+def the_visit_turns(runner) -> None:
+    runner.app.join(PLACE_ID)
+    runner.app.present[PLACE_ID] = (party(secrets.token_hex(8)),)
+    say_in_the_call(runner, AGAIN)
+
+
+def the_window_is_lost(runner) -> None:
+    runner.app.without_window.add(PLACE_ID)
+    say_in_the_call(runner, AGAIN)
+
+
+@pytest.mark.parametrize(
+    "changes", [the_visit_turns, the_window_is_lost], ids=["the visit turns", "the window is lost"]
+)
+async def test_a_call_keeps_the_visit_and_circle_it_went_out_in_when_they_change_while_its_request_is_in_flight(
+    runner, songmaker, changes
+):
+    entered, released = asyncio.Event(), asyncio.Event()
+    songmaker.script(CALL, answers_once_released(entered, released, "made"))
+    runner.app.serves_parties = True
+    him = party(SUBJECT, PartyKind.AGENT)
+    circle = (party(secrets.token_hex(8)), party(secrets.token_hex(8)), him)
+    runner.app.present[PLACE_ID] = circle
+    runner.gateway = Gateway(song_round(1), completion("done"))
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    async with asyncio.timeout(10):
+        await entered.wait()
+    reads = runner.app.reads[STANDING_URI]
+
+    changes(runner)
+    await runner.app.until_standing_read(reads + 1)
+    released.set()
+    await runner.reports.until_a_turn_completed()
+
+    [act] = [each for each in runner.histories.entries() if isinstance(each, ActDone)]
+    assert act.app == songmaker_url(runner)
+    assert act.room == Room(url_of(runner, 0), CALL_PLACE, GENERATION)
+    assert act.stamp == Stamp(him, circle, circle, him)
 
 
 async def test_a_call_cut_in_flight_whose_request_ends_as_a_transport_failure_is_told_cancelled_not_network(

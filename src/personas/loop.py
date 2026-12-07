@@ -90,7 +90,6 @@ if TYPE_CHECKING:
 
     from agents.mcp_client import MemberSession, MemberWake
     from agents.member import PlaceRef, PlaceWindow, Standing
-    from agents.member_party import Parties
 
     from personas.app_session import SessionOpener
     from personas.clock import Clock
@@ -307,8 +306,8 @@ class AgentLoop:
         began = self._boundaries.clock.now()
         standings = await self._take_standing(session)
         views = await self._read_views(session, standings)
-        window_lost, present = await self._read_windows(session, standings, began)
-        self._take_views(views, present, began)
+        window_lost = await self._read_windows(session, standings, began)
+        self._take_views(views, began)
         if window_lost:
             # A window the app lost dropped its place's checkpoint: the standing says where the place stands now.
             await self._take_standing(session)
@@ -354,6 +353,7 @@ class AgentLoop:
             granted = await self._boundaries.tokens.fetch(self._agent, self._app.scope)
             expires_at = self._boundaries.clock.now() + granted.lifetime_seconds
             self._token = Token(granted.value, expires_at)
+            self._mind.known_as(facts_of(granted.value).principal)
         return self._token
 
     def _served(self) -> None:
@@ -415,19 +415,16 @@ class AgentLoop:
                 Event.INVITATION_DECLINED, decline.reason.value, place_kind=decline.place.kind, held=decline.held
             )
 
-    async def _read_windows(
-        self, session: MemberSession, standings: tuple[Standing, ...], began: float
-    ) -> tuple[bool, dict[PlaceRef, Parties | None]]:
+    async def _read_windows(self, session: MemberSession, standings: tuple[Standing, ...], began: float) -> bool:
         """Reads the active window places' windows, a turn of his running or not, and takes their lines in. ``began`` is
         when the pass began, for the due it logs.
 
-        It says whether a window was lost, which dropped its place's checkpoint, and who was present at each place read.
+        It says whether a window was lost, which dropped its place's checkpoint.
         """
         if self._turn_setup is None:
-            return False, {}
+            return False
         serving_view = frozenset(active_view_places(standings))
         lost = False
-        present: dict[PlaceRef, Parties | None] = {}
         for place in active_window_places(standings):
             await self._renew_token()
             window = await session.read_place(place)
@@ -435,7 +432,6 @@ class AgentLoop:
                 self._mind.move_checkpoint(self._app.at(place), None)
                 lost = True
                 continue
-            present[place] = window.present
             read_at = self._boundaries.clock.wall()
             taken = self._take_lines(place, window, read_at, began, serves_view=place in serving_view)
             if await self._turning.hold(session, place, window):
@@ -444,7 +440,7 @@ class AgentLoop:
             await self._remembering.keep(
                 WindowRead(self._agent.client_id, self._app.mcp_url, place, window, read_at, taken)
             )
-        return lost, present
+        return lost
 
     async def _read_views(
         self, session: MemberSession, standings: tuple[Standing, ...]
@@ -462,9 +458,7 @@ class AgentLoop:
             )
         return read
 
-    def _take_views(
-        self, read: dict[PlaceRef, ViewSeen | None], present: dict[PlaceRef, Parties | None], began: float
-    ) -> None:
+    def _take_views(self, read: dict[PlaceRef, ViewSeen | None], began: float) -> None:
         """Takes each view read into the agent's history. A revision that waits for him and has no turn yet makes a turn
         due at its place; one that does not wait, and a view the app gives none of, take the place's due away. A
         revision waiting for him that has had its turn keeps a due that turn left behind by ending without an answer.
@@ -474,7 +468,7 @@ class AgentLoop:
             if seen is None:
                 self._mind.undue(partial(eq, at))
                 continue
-            self._mind.take((view_taken(seen, self._mind.generation_at(at), present.get(place)),))
+            self._mind.take((view_taken(seen, self._mind.generation_at(at), self._mind.window_present(at)),))
             if view_turn_due(self._turned_revisions.get(place), seen.view):
                 waiting = Waiting(seen.view.revision, seen.view.traceparent, missed=place in self._missed_at_views)
                 if self._mind.due(at, waiting, self._boundaries.clock.now()):
@@ -535,6 +529,7 @@ class AgentLoop:
         )
         perception = perceive(window, checkpoint)
         self._mind.move_checkpoint(at, perception.checkpoint)
+        self._mind.window_read(at, window.generation, window.present)
         self._mind.take(taken_lines(Visit(self._app.mcp_url, place, window.generation), perception.new, read_at))
         answerable = self._mind.answerable_lines(at, perception.new)
         if serves_view and perception.missed:

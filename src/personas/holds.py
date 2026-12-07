@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from personas.admission import Admitted
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
-    from personas.entries import DerivedFrom, HoldAnswer, Unanswered
+    from personas.entries import DerivedFrom, HoldAnswer, Stamp, Unanswered
     from personas.held_tools import HeldTools
     from personas.mind import Mind
     from personas.model_gate import AgentGate, TurnCall
@@ -267,14 +267,18 @@ def keep_decision(
     told_changes: int | None,
     outcome: HoldAnswer | NotDecided | Unanswered,
     *,
+    stamp: Stamp,
     line: str | None = None,
     style: str | None = None,
     derived_from: DerivedFrom = None,
 ) -> None:
     """Hands the record the decision of his that the app answered with ``outcome``, and whose words and views the
-    request that yielded it held; the runner's own stop of a hold yields none."""
+    request that yielded it held; the runner's own stop of a hold yields none. ``stamp`` is the circle of the place
+    when the decision went out."""
     mind.decided(
-        HoldDecisionSent(app, place, hold_id, ending, told_changes, outcome, clock.wall(), line, style, derived_from)
+        HoldDecisionSent(
+            app, place, hold_id, ending, told_changes, outcome, clock.wall(), line, style, derived_from, stamp
+        )
     )
 
 
@@ -622,6 +626,7 @@ class HoldDeciding:
             outcome,
             told_changes,
             derived_from=derived_from,
+            stamp=self._mind.own_act(at)[1],
         )
         with dropping(self._mind, at, self._inbox_at(place)) if drops else nullcontext():
             with unanswered_kept(keep):
@@ -679,7 +684,15 @@ class HoldDeciding:
         """The runner's own stop of a hold whose turn ended without deciding it, in the loop's session: it names no
         changes, so it acts at once, and drops the unsent sentences once the app took it."""
         keep = partial(
-            keep_decision, self._mind, self._clock, self._app.mcp_url, place, held.id, HoldEnding.DROPPED, None
+            keep_decision,
+            self._mind,
+            self._clock,
+            self._app.mcp_url,
+            place,
+            held.id,
+            HoldEnding.DROPPED,
+            None,
+            stamp=self._mind.own_act(self._app.at(place))[1],
         )
         with dropping(self._mind, self._app.at(place), None):
             with unanswered_kept(keep):
