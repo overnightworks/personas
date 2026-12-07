@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from tests.support.fakes import FakeClock, HeldCallTimes
-from tests.support.wire import Reply
+
+if TYPE_CHECKING:
+    from tests.support.wire import Reply
 
 pytestmark = pytest.mark.anyio
 
