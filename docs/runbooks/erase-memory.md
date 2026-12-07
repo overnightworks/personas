@@ -17,7 +17,9 @@ table and run under `write_seconds`.
 `personas memory list [--agent <client id>]` prints, tab-separated, one row per visit (client id, app,
 place, generation, lines of the record, first and last read), a blank line, one row per agent's history (client
 id, history entries, answered turns, first and last entry), a blank line, then one row per agent and kind of the
-record (client id, kind, kept entries, first and last time). It never prints content.
+record (client id, kind, kept entries, first and last time). It never prints content. The record lists every entry
+his history holds, skill reads and tool loads included, which stay in it only while his history holds them, and
+without `[memory]` the rest leave it with his history.
 
 ## Fix
 

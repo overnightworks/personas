@@ -317,8 +317,7 @@ its owner's generation and its position among the ones his mind took."""
 
 
 ROUND_ENTRIES: Final = (SkillRead, ToolsLoaded)
-"""The types of the entries a turn's round tells, never its message; they take an ordinal in his history but no row of
-the record."""
+"""The types of the entries a turn's round tells, never its message."""
 
 
 def is_told(entry: Entry) -> TypeIs[ToldEntry]:
@@ -326,10 +325,10 @@ def is_told(entry: Entry) -> TypeIs[ToldEntry]:
     return not isinstance(entry, ROUND_ENTRIES)
 
 
-def is_his_own(entry: ToldEntry) -> bool:
-    """Whether he said or did the entry: his own line, a call he made or a sentence he spoke; a view and another's line
-    are told to him."""
-    return entry.own if isinstance(entry, KeptLine) else isinstance(entry, ActDone | SaidAloud)
+def is_his_own(entry: Entry) -> bool:
+    """Whether he said or did the entry: his own line, a call he made, a sentence he spoke, a skill he read or tools he
+    loaded; a view and another's line are told to him."""
+    return entry.own if isinstance(entry, KeptLine) else not isinstance(entry, ViewSeen)
 
 
 @dataclass(frozen=True)

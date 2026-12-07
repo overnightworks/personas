@@ -114,8 +114,8 @@ class Mind:
         self._unanswered_turns = resumed.unanswered
         self._present = present
         self._keeping_record = keeping_record
-        self._unrecorded_first = present.history.left_out
-        self._unrecorded = present.history.entries if keeping_record else ()
+        self._unrecorded_first = present.history.taken
+        self._unrecorded: tuple[Entry, ...] = ()
         self._untold_first = 0
         self._untold: tuple[UntoldEntry, ...] = ()
         self._changed = asyncio.Event()
@@ -153,14 +153,13 @@ class Mind:
         taken = tuple(entries)
         if not taken:
             return
-        if self._keeping_record:
-            self._unrecorded = (*self._unrecorded, *appended_by(self._present.history.entries, taken))
+        self._unrecorded = (*self._unrecorded, *appended_by(self._present.history.entries, taken))
         self._present = taken_into(self._present, taken, self._history_bytes, self._history_keep_bytes)
         self._change()
 
     def unrecorded(self) -> tuple[int, tuple[Entry, ...]]:
-        """The entries taken and not yet kept in the record, the ordinal of the first of them and the entries: every
-        entry his loaded history holds until a write keeps it, and none when he keeps no record."""
+        """The entries taken since the takeover and not yet written to the record, the ordinal of the first of them and
+        the entries: what his history held when it was loaded is in the record already."""
         return self._unrecorded_first, self._unrecorded
 
     def aged_out(self, cutoff: datetime | None) -> None:
@@ -182,9 +181,8 @@ class Mind:
 
     def _unrecorded_through(self, through: int) -> None:
         """No entry before the ordinal ``through`` waits to be recorded; one that no longer waits stays gone."""
-        if self._keeping_record:
-            self._unrecorded = self._unrecorded[max(through - self._unrecorded_first, 0) :]
-            self._unrecorded_first = max(through, self._unrecorded_first)
+        self._unrecorded = self._unrecorded[max(through - self._unrecorded_first, 0) :]
+        self._unrecorded_first = max(through, self._unrecorded_first)
 
     def decided(self, decision: UntoldEntry) -> None:
         """He made a decision no turn is told: it waits for the record to keep it, and no history ever holds it. Without

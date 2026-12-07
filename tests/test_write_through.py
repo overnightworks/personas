@@ -38,8 +38,10 @@ def texts(recorded) -> list[str]:
     return [entry.text for _, entry in recorded if isinstance(entry, KeptLine)]
 
 
-async def test_with_a_memory_every_entry_taken_is_handed_the_store_to_keep_once(runner):
-    runner.remember_in(ScriptedStore())
+@pytest.mark.parametrize("memory", [pytest.param(True, id="with a memory"), pytest.param(False, id="without a memory")])
+async def test_every_entry_taken_is_handed_the_store_to_keep_once(runner, memory):
+    if memory:
+        runner.remember_in(ScriptedStore())
     await restarted_in_the_call(runner)
 
     await said_and_taken(runner.app, PLACE_ID, REMARK)
@@ -48,15 +50,6 @@ async def test_with_a_memory_every_entry_taken_is_handed_the_store_to_keep_once(
     recorded = runner.histories.recorded()
     assert texts(recorded) == [REMARK, "Again."]
     assert [ordinal for ordinal, _ in recorded] == list(range(len(recorded)))
-
-
-async def test_without_a_memory_no_entry_is_handed_the_store_to_keep(runner):
-    await restarted_in_the_call(runner)
-
-    await said_and_taken(runner.app, PLACE_ID, REMARK)
-
-    assert runner.histories.entries()
-    assert runner.histories.recorded() == []
 
 
 async def test_an_entry_the_store_did_not_take_is_handed_again_with_the_next_write(runner):
@@ -70,17 +63,19 @@ async def test_an_entry_the_store_did_not_take_is_handed_again_with_the_next_wri
     assert texts(runner.histories.recorded()) == [REMARK]
 
 
-async def test_the_first_write_after_a_load_hands_the_store_every_entry_the_loaded_history_holds_from_its_first(runner):
+async def test_the_first_write_after_a_load_hands_the_store_only_the_entries_taken_since_the_load(runner):
+    first = 4
     held = (said(8, "kept before"), said(9, "also"))
     agent = runner.config.agents[0].client_id
-    runner.histories.kept[agent] = KeptHistory(4, held, 0, ())
+    runner.histories.kept[agent] = KeptHistory(first, held, 0, ())
     runner.remember_in(ScriptedStore())
 
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
 
-    assert runner.histories.recorded()[:2] == [(4, held[0]), (5, held[1])]
-    assert texts(runner.histories.recorded()) == ["kept before", "also", REMARK]
+    recorded = runner.histories.recorded()
+    assert recorded[0][0] == first + len(held)
+    assert texts(recorded) == [REMARK]
 
 
 async def test_a_decision_the_store_did_not_take_is_handed_again_with_the_next_write_and_kept_once(runner):

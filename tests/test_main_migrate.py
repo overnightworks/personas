@@ -289,6 +289,21 @@ def test_migrating_a_database_at_the_ninth_revision_keeps_its_rows_with_the_peop
 
 @pytest.mark.postgres
 @pytest.mark.usefixtures("restored_logging")
+def test_migrating_a_database_at_the_twelfth_revision_keeps_its_rows_as_kept_with_no_history_json(
+    files, unmigrated_database, monkeypatch
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0012")
+    legacy_rows(target, "call", (1, None), own=True)
+
+    migrate(files, monkeypatch)
+
+    assert kept_record(target, "ordinal", "kept", "history_json") == [(1, True, None), (None, True, None)]
+
+
+@pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
 def test_migrating_a_database_at_a_revision_it_does_not_know_changes_nothing_and_stops_with_no_error(
     files, database, monkeypatch
 ):

@@ -70,7 +70,8 @@ class Owned:
 
 
 async def taken_over(histories: AgentHistories, client_id: str) -> Owned:
-    """Takes the agent over and loads his history after it, so every write before the takeover is in what loads."""
+    """Takes the agent over and loads his history after it, so every write before the takeover is in what loads. The
+    takeover has put what his history holds into the record."""
     generation = await histories.take_over(client_id)
     history = await histories.load(client_id)
     return Owned(client_id, history, partial(histories.write, client_id, generation))
@@ -206,6 +207,9 @@ class LockedOwnership:
                 owned = await taken_over(self._histories, client_id)
             except StoreUnavailableError as outage:
                 self._report(StateChange(Event.LOST, client_id, None, outage.code))
+                return
+            except OrdinalReusedError:
+                self._report(StateChange(Event.LOST, client_id, None, STORE_DEFECT_CODE))
                 return
             try:
                 await serve_agent(replace(owned, write=partial(_noting_refusal, owned.write, stop)))

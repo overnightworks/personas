@@ -11,8 +11,9 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import PlaceRef, VoiceState
+from agents.member import PlaceRef, PlaceView, VoiceState
 from agents.member_party import PartyKind
+from sqlalchemy import text
 
 from personas import record_columns
 from personas.entries import (
@@ -31,12 +32,14 @@ from personas.entries import (
 )
 from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreDefectError
 from personas.memory import PostgresMemory
-from personas.stored import stored_entry
+from personas.people import people_named
+from personas.stored import entry_from_stored, stored_entry
 from tests.support.history import (
     APP,
     LATER,
     MORNING,
     TABLE,
+    a_hold_decision,
     a_sentence,
     a_skill_read,
     a_tools_load,
@@ -44,7 +47,18 @@ from tests.support.history import (
     an_act,
     said,
 )
-from tests.support.postgres import kept_record, run_sql, uncommitted_behind_a_lock, until_a_statement_waits
+from tests.support.postgres import (
+    HISTORY_JSON_IS_NULL,
+    STAMP_COLUMNS,
+    kept_history,
+    kept_people,
+    kept_record,
+    people_by_subject,
+    run_sql,
+    uncommitted,
+    uncommitted_behind_a_lock,
+    until_a_statement_waits,
+)
 from tests.support.standings import party
 
 if TYPE_CHECKING:
@@ -71,6 +85,19 @@ def appended(first: int, *entries, told=(), first_told: int = 0, left_out: int =
 def recorded(first: int, *entries, left_out: int = 0) -> HistoryDelta:
     """A delta that appends the entries to his history, from the ordinal ``first``, and hands them to the record."""
     return HistoryDelta(first, tuple(entries), 0, (), left_out, kept_first=first, kept=tuple(entries))
+
+
+def written_by_an_older_release(database: DatabaseTarget, first: int, *entries) -> None:
+    """Entries in his history that a release before the record's ``history_json`` wrote, from the ordinal ``first``."""
+    for ordinal, each in enumerate(entries, start=first):
+        run_sql(
+            database,
+            "INSERT INTO history_entries VALUES (:client_id, :ordinal, now(), :stored)",
+            {"client_id": AGENT, "ordinal": ordinal, "stored": json.dumps(stored_entry(each))},
+        )
+
+
+STAMPED = Stamp(HIM, (HIM, ADA), (HIM, ADA), HIM)
 
 
 async def test_a_new_owner_gets_the_next_generation_and_reading_it_gives_the_same(histories):
@@ -269,7 +296,7 @@ async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none
 ROW_COLUMNS = ("ordinal", "kind", "app", "place_kind", "place_id", "generation", "own", "speaker")
 
 
-async def test_every_told_entry_is_kept_with_its_ordinal_its_kind_the_room_it_was_taken_in_and_who_said_or_did_it(
+async def test_every_entry_is_kept_with_its_ordinal_its_kind_the_room_it_was_taken_in_and_who_said_or_did_it(
     histories, database
 ):
     mine = await histories.take_over(AGENT)
@@ -286,6 +313,7 @@ async def test_every_told_entry_is_kept_with_its_ordinal_its_kind_the_room_it_wa
         (7, "view", APP, "table", "table-1", "morning", False, None),
         (8, "act", APP, "table", "table-1", "evening", True, None),
         (9, "speech", APP, "call", "room-7", "morning", True, None),
+        (10, "skill", APP, None, None, None, True, None),
     ]
 
 
@@ -431,27 +459,6 @@ async def test_a_write_the_generation_refuses_keeps_nothing(histories, database)
     assert kept_record(database, "ordinal") == []
 
 
-async def test_entries_an_older_release_wrote_are_kept_when_a_load_hands_them_over_and_its_cut_leaves_the_record_alone(
-    histories, database
-):
-    mine = await histories.take_over(AGENT)
-    for ordinal, text in enumerate(("old", "older")):
-        stored = json.dumps(stored_entry(said(ordinal, text)))
-        run_sql(
-            database,
-            "INSERT INTO history_entries VALUES (:client_id, :ordinal, now(), :stored)",
-            {"client_id": AGENT, "ordinal": ordinal, "stored": stored},
-        )
-    loaded = await histories.load(AGENT)
-
-    await histories.write(
-        AGENT, mine, HistoryDelta(2, (), 0, (), 0, kept_first=loaded.first, kept=loaded.entries), NO_TURNS_KEPT
-    )
-    run_sql(database, "DELETE FROM history_entries WHERE ordinal < 1")
-
-    assert [ordinal for ordinal, *_ in kept_record(database, "ordinal")] == [0, 1]
-
-
 async def test_kept_records_count_each_agents_entries_by_kind_with_their_first_and_last_time(histories):
     mine, others = await histories.take_over(AGENT), await histories.take_over(OTHER_AGENT)
     await histories.write(AGENT, mine, recorded(0, said(1, "a"), an_act(), said(2, "b")), NO_TURNS_KEPT)
@@ -463,3 +470,371 @@ async def test_kept_records_count_each_agents_entries_by_kind_with_their_first_a
     assert (kept[0].first_at, kept[0].last_at) == (an_act().at, an_act().at)
     assert (kept[1].first_at, kept[1].last_at) == (LATER, LATER)
     assert [each.client_id for each in await histories.kept_records(None)] == [OTHER_AGENT, AGENT, AGENT]
+
+
+BOTH_SETTINGS = pytest.mark.parametrize("keeping_record", [True, False], ids=["with a memory", "without a memory"])
+
+
+def one_of_each_kind():
+    return (
+        said(1, "line"),
+        ViewSeen(APP, TABLE, a_view(1), LATER),
+        an_act(),
+        a_sentence(),
+        a_skill_read(),
+        a_tools_load(),
+    )
+
+
+@BOTH_SETTINGS
+async def test_a_takeover_writes_back_every_entry_his_history_holds_as_a_row_that_holds_its_json_though_nothing_changed(
+    histories, database, keeping_record
+):
+    entries = one_of_each_kind()
+    written_by_an_older_release(database, 3, *entries)
+
+    await histories.take_over(AGENT)
+
+    rows = kept_record(database, "ordinal", "kind", "kept", "history_json")
+    assert [(ordinal, kind, kept) for ordinal, kind, kept, _ in rows] == [
+        (3, "line", keeping_record),
+        (4, "view", keeping_record),
+        (5, "act", keeping_record),
+        (6, "speech", keeping_record),
+        (7, "skill", False),
+        (8, "load", False),
+    ]
+    assert [entry_from_stored(json.loads(stored)) for *_, stored in rows] == list(entries)
+
+
+async def test_the_json_of_a_row_is_the_text_his_history_holds_whatever_its_keys_numbers_and_characters(
+    histories, database
+):
+    state = {"z": 1e20, "a": ["b\x00c", {"y": 1, "x": 2}], "n\x00": None}
+    entries = (
+        ViewSeen(APP, TABLE, PlaceView(revision=1, awaits_you=True, state=state), LATER),
+        an_act(arguments=state),
+        said(1, "ä\x00 \ud800 ♠"),
+    )
+    written_by_an_older_release(database, 0, *entries)
+
+    await histories.take_over(AGENT)
+
+    stored = kept_record(database, "history_json")
+    assert stored == kept_history(database, "entry")
+    assert [entry_from_stored(json.loads(str(text))) for (text,) in stored] == list(entries)
+
+
+async def test_the_json_of_a_row_names_no_account_though_the_entry_carried_a_stamp_and_a_request(histories, database):
+    mine = await histories.take_over(AGENT)
+    call = replace(an_act(), stamp=STAMPED, derived_from=(ADA.principal,))
+
+    await histories.write(AGENT, mine, recorded(0, call), NO_TURNS_KEPT)
+
+    ((stored, entry),) = kept_record(database, "history_json", "entry")
+    assert ADA.principal.sub not in str(stored)
+    assert ADA.principal.sub not in json.dumps(entry)
+    assert json.loads(str(stored)) == entry
+
+
+@BOTH_SETTINGS
+async def test_taking_an_entry_after_a_takeover_keeps_its_row_unless_it_is_a_skill_a_load_or_nothing_is_kept(
+    histories, database, keeping_record
+):
+    mine = await histories.take_over(AGENT)
+
+    await histories.write(AGENT, mine, recorded(0, *one_of_each_kind()), NO_TURNS_KEPT)
+
+    assert kept_record(database, "kind", "kept", HISTORY_JSON_IS_NULL) == [
+        ("line", keeping_record, False),
+        ("view", keeping_record, False),
+        ("act", keeping_record, False),
+        ("speech", keeping_record, False),
+        ("skill", False, False),
+        ("load", False, False),
+    ]
+
+
+def delta_that_lets_go(first: int, left_out: int) -> HistoryDelta:
+    return HistoryDelta(first, (), 0, (), left_out)
+
+
+@BOTH_SETTINGS
+async def test_the_cut_deletes_the_rows_nothing_keeps_and_a_skill_and_a_load_and_the_others_lose_their_json(
+    histories, database, keeping_record
+):
+    mine = await histories.take_over(AGENT)
+    entries = (said(1, "a"), said(2, "b"), a_skill_read(), a_tools_load(), said(3, "c"), said(4, "d"))
+    await histories.write(AGENT, mine, recorded(0, *entries), NO_TURNS_KEPT)
+
+    await histories.write(AGENT, mine, delta_that_lets_go(6, 5), NO_TURNS_KEPT)
+
+    left = [0, 1, 4, 5] if keeping_record else [5]
+    assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == [(ordinal, ordinal < 5) for ordinal in left]
+
+
+async def test_what_the_cut_leaves_a_row_that_holds_no_json_is_no_concern_of_it(histories, database):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, recorded(0, said(1, "a"), said(2, "b")), NO_TURNS_KEPT)
+    run_sql(database, "UPDATE kept_entries SET history_json = NULL, kept = false")
+
+    await histories.write(AGENT, mine, delta_that_lets_go(2, 2), NO_TURNS_KEPT)
+
+    assert [ordinal for ordinal, *_ in kept_record(database, "ordinal")] == [0, 1]
+
+
+@BOTH_SETTINGS
+async def test_an_entry_that_entered_and_left_between_two_writes_leaves_a_row_only_when_the_record_is_kept(
+    histories, database, keeping_record
+):
+    mine = await histories.take_over(AGENT)
+    entries = (said(1, "a"), said(2, "b"), said(3, "c"))
+
+    await histories.write(AGENT, mine, recorded(0, *entries, left_out=2), NO_TURNS_KEPT)
+
+    assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == (
+        [(0, True), (1, True), (2, False)] if keeping_record else [(2, False)]
+    )
+
+
+@BOTH_SETTINGS
+async def test_a_delta_written_again_after_a_lost_acknowledgement_leaves_the_rows_and_people_of_the_first_write(
+    histories, database, keeping_record
+):
+    mine = await histories.take_over(AGENT)
+    entries = (replace(said(1, "a"), stamp=STAMPED), said(2, "b"))
+    delta = recorded(0, *entries)
+    await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
+    people = kept_people(database, "id")
+
+    await histories.write(AGENT, mine, replace(delta, left_out=1), NO_TURNS_KEPT)
+
+    assert [ordinal for ordinal, *_ in kept_record(database, "ordinal")] == ([0, 1] if keeping_record else [1])
+    assert kept_people(database, "id") == (people if keeping_record else [])
+
+
+def named_by_rows(database: DatabaseTarget) -> set[int]:
+    """The people ids the rows of the record name, in their party columns and ``derived_from``."""
+    return set[int]().union(*(people_named(*row) for row in kept_record(database, *STAMP_COLUMNS, "derived_from")))
+
+
+async def test_a_cut_frees_the_people_only_the_rows_it_deleted_named_and_keeps_those_a_row_left_names(
+    histories, database
+):
+    only_him = replace(said(1, "a"), stamp=Stamp(HIM, (HIM,), (HIM,), HIM))
+    both = replace(said(2, "b"), stamp=Stamp(ADA, (HIM, ADA), (HIM, ADA), None))
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, recorded(0, only_him, both, said(3, "c")), NO_TURNS_KEPT)
+    run_sql(database, "UPDATE kept_entries SET kept = false")
+
+    await histories.write(AGENT, mine, delta_that_lets_go(3, 1), NO_TURNS_KEPT)
+
+    assert set(people_by_subject(database).values()) == named_by_rows(database)
+    assert set(people_by_subject(database)) == {HIM.principal.sub, ADA.principal.sub}
+
+
+async def test_a_cut_keeps_a_person_a_decision_with_no_ordinal_names_and_frees_the_others(histories, database):
+    mine = await histories.take_over(AGENT)
+    decision = replace(a_hold_decision(), stamp=Stamp(ADA, None, None, None))
+    entries = (
+        replace(said(1, "a"), stamp=Stamp(ADA, (HIM,), None, None)),
+        replace(said(2, "b"), stamp=Stamp(HIM, None, None, None)),
+    )
+    delta = replace(recorded(0, *entries), untold_first=0, untold=(decision,))
+    await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
+    run_sql(database, "UPDATE kept_entries SET kept = false WHERE ordinal IS NOT NULL")
+
+    await histories.write(AGENT, mine, delta_that_lets_go(2, 2), NO_TURNS_KEPT)
+
+    assert set(people_by_subject(database)) == {ADA.principal.sub}
+    assert named_by_rows(database) == set(people_by_subject(database).values())
+
+
+async def test_a_line_keep_that_names_a_person_a_cut_frees_ends_with_the_person_kept(histories, database):
+    mine = await histories.take_over(AGENT)
+    await histories.write(
+        AGENT, mine, recorded(0, replace(said(1, "a"), stamp=Stamp(ADA, None, None, None)), said(2, "b")), NO_TURNS_KEPT
+    )
+    run_sql(database, "UPDATE kept_entries SET kept = false")
+    ada = people_by_subject(database)[ADA.principal.sub]
+    keep = [
+        text("SELECT client_id FROM agent_owner WHERE client_id = :agent FOR SHARE").bindparams(agent=AGENT),
+        text(
+            "INSERT INTO kept_entries (client_id, at, kind, app, own, entry, speaker_id) VALUES (:agent, now(),"
+            " 'line', :app, false, '{}', CAST(:speaker AS jsonb))"
+        ).bindparams(agent=AGENT, app=APP, speaker=json.dumps({"people_id": ada, "kind": "person"})),
+    ]
+
+    with uncommitted(database, keep) as commit:
+        cutting = asyncio.create_task(histories.write(AGENT, mine, delta_that_lets_go(2, 1), NO_TURNS_KEPT))
+        async with asyncio.timeout(LIMIT_SECONDS):
+            await until_a_statement_waits(database)
+        commit()
+        await cutting
+
+    assert people_by_subject(database) == {ADA.principal.sub: ada}
+    assert named_by_rows(database) == {ada}
+
+
+async def written_by_a_runner_without_a_memory(other_histories, *entries) -> int:
+    generation = await other_histories.take_over(AGENT)
+    await other_histories.write(AGENT, generation, recorded(0, *entries), NO_TURNS_KEPT)
+    return generation
+
+
+async def test_a_takeover_with_a_memory_keeps_every_row_a_runner_without_one_wrote_except_a_skill_and_a_load(
+    histories, other_histories, database
+):
+    await written_by_a_runner_without_a_memory(other_histories, *one_of_each_kind())
+    assert {kept for *_, kept in kept_record(database, "ordinal", "kept")} == {False}
+
+    await histories.take_over(AGENT)
+
+    assert kept_record(database, "kind", "kept") == [
+        ("line", True),
+        ("view", True),
+        ("act", True),
+        ("speech", True),
+        ("skill", False),
+        ("load", False),
+    ]
+
+
+async def test_what_a_runner_without_a_memory_wrote_stays_kept_once_a_takeover_with_one_took_it(
+    histories, other_histories, database
+):
+    await written_by_a_runner_without_a_memory(other_histories, said(1, "a"), said(2, "b"), said(3, "c"))
+    mine = await histories.take_over(AGENT)
+
+    await histories.write(AGENT, mine, delta_that_lets_go(3, 2), NO_TURNS_KEPT)
+
+    assert kept_record(database, "ordinal", "kept", HISTORY_JSON_IS_NULL) == [
+        (0, True, True),
+        (1, True, True),
+        (2, True, False),
+    ]
+
+
+@BOTH_SETTINGS
+async def test_a_takeover_cuts_the_json_below_the_first_entry_his_history_holds_a_history_an_older_release_cut(
+    histories, database, keeping_record
+):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, recorded(0, said(1, "a"), said(2, "b"), said(3, "c")), NO_TURNS_KEPT)
+    run_sql(database, "DELETE FROM history_entries WHERE ordinal < 2")
+
+    await histories.take_over(AGENT)
+
+    assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == (
+        [(0, True), (1, True), (2, False)] if keeping_record else [(2, False)]
+    )
+
+
+@BOTH_SETTINGS
+async def test_a_takeover_cuts_the_json_of_every_row_when_an_older_release_emptied_his_history(
+    histories, database, keeping_record
+):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, recorded(0, said(1, "a"), said(2, "b")), NO_TURNS_KEPT)
+    run_sql(database, "DELETE FROM history_entries")
+
+    await histories.take_over(AGENT)
+
+    assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == ([(0, True), (1, True)] if keeping_record else [])
+
+
+@BOTH_SETTINGS
+async def test_a_history_an_older_release_cut_and_wrote_beside_the_record_holds_json_for_every_entry_after_a_takeover(
+    histories, database
+):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, recorded(0, said(1, "a"), said(2, "b"), said(3, "c")), NO_TURNS_KEPT)
+    # An older release cuts his history and appends to it, and keeps a row without the json for each entry.
+    run_sql(database, "UPDATE kept_entries SET history_json = NULL")
+    run_sql(database, "DELETE FROM history_entries WHERE ordinal < 1")
+    written_by_an_older_release(database, 3, said(4, "d"))
+    run_sql(
+        database,
+        "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry)"
+        " VALUES (:client_id, 3, :at, 'line', :app, false, CAST(:entry AS jsonb))",
+        {"client_id": AGENT, "at": LATER, "app": APP, "entry": json.dumps(stored_entry(said(4, "d")))},
+    )
+
+    await histories.take_over(AGENT)
+
+    assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == [(0, True), (1, False), (2, False), (3, False)]
+
+
+def stored_without(key: str):
+    def shaped(stored: dict) -> dict:
+        return {name: value for name, value in stored.items() if name != key}
+
+    return shaped
+
+
+@pytest.mark.parametrize(
+    ("entry", "as_older_release_stored_it"),
+    [
+        (replace(an_act(room=Room(APP, TABLE, "evening")), stamp=STAMPED, derived_from=(ADA.principal,)), dict),
+        (an_act(room=Room(APP, TABLE, "evening")), stored_without("stamp")),
+        (an_act(), stored_without("room")),
+    ],
+    ids=["kept without history_json", "before the stamps", "before the room"],
+)
+async def test_a_takeover_brings_a_row_without_json_to_the_current_form_and_keeps_its_parties_and_requests(
+    histories, database, entry, as_older_release_stored_it
+):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, recorded(0, entry), NO_TURNS_KEPT)
+    older = json.dumps(as_older_release_stored_it(stored_entry(replace(entry, stamp=Stamp(), derived_from=None))))
+    run_sql(database, "UPDATE history_entries SET entry = :older", {"older": older})
+    run_sql(database, "UPDATE kept_entries SET history_json = NULL, entry = CAST(:older AS jsonb)", {"older": older})
+    held_as = kept_record(database, *STAMP_COLUMNS, "derived_from", "app", "own")
+
+    await histories.take_over(AGENT)
+
+    ((stored, brought),) = kept_record(database, "history_json", "entry")
+    assert json.loads(str(stored)) == brought
+    assert brought["entry"] == "act"
+    assert {"stamp", "room"} <= brought.keys()
+    assert kept_record(database, *STAMP_COLUMNS, "derived_from", "app", "own") == held_as
+
+
+@pytest.mark.parametrize(
+    "reused",
+    [
+        replace(said(1, "later"), first_read_at=LATER + timedelta(minutes=1)),
+        ViewSeen(APP, TABLE, a_view(1), LATER),
+    ],
+    ids=["another time", "another kind"],
+)
+async def test_a_takeover_over_a_record_that_holds_another_time_or_kind_at_an_ordinal_is_refused_and_takes_nothing(
+    histories, database, reused
+):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, HistoryDelta(0, (), 0, (), 0, kept_first=0, kept=(reused,)), NO_TURNS_KEPT)
+    run_sql(database, "UPDATE kept_entries SET history_json = NULL")
+    written_by_an_older_release(database, 0, said(1, "held"))
+
+    with pytest.raises(OrdinalReusedError) as defect:
+        await histories.take_over(AGENT)
+
+    assert str(defect.value) == STORE_DEFECT_CODE
+    assert await histories.generation(AGENT) == mine
+    assert kept_record(database, HISTORY_JSON_IS_NULL) == [(True,)]
+
+
+async def test_a_write_of_a_generation_a_takeover_renewed_is_refused_and_changes_nothing_of_what_it_wrote_back(
+    histories, database
+):
+    stale = await histories.take_over(AGENT)
+    await histories.write(AGENT, stale, recorded(0, said(1, "a")), NO_TURNS_KEPT)
+    await histories.take_over(AGENT)
+    held = kept_record(database, "ordinal", "history_json")
+
+    refused = recorded(1, said(2, "b"), left_out=1)
+
+    with pytest.raises(StaleGenerationError):
+        await histories.write(AGENT, stale, refused, NO_TURNS_KEPT)
+
+    assert kept_record(database, "ordinal", "history_json") == held

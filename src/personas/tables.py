@@ -67,6 +67,10 @@ KEPT_ENTRIES: Final = Table(
     # unknown, which an entry no request yielded also is.
     Column("derived_from", JSONB(none_as_null=True)),
     *_stamp_columns(),
+    # The entry as his history holds it, without the stamp and ``derived_from``, null once his history lets it go.
+    Column("history_json", Text),
+    # Whether the record keeps the row once his history lets it go.
+    Column("kept", Boolean),
 )
 ANSWERED_TURNS: Final = Table(
     "answered_turns",

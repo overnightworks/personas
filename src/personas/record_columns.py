@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import TYPE_CHECKING, Final
 
@@ -41,8 +42,16 @@ def _nullable_text(value: str | None) -> str | None:
 
 
 def record_values(
-    client_id: str, row: RecordRow, ids: Mapping[Principal, int], owner_generation: int | None = None
+    client_id: str,
+    row: RecordRow,
+    ids: Mapping[Principal, int],
+    owner_generation: int | None = None,
+    *,
+    kept: bool,
+    in_history: bool,
 ) -> dict[str, object]:
+    """The row's columns: ``kept`` says whether the record keeps it once his history lets it go, and ``in_history``
+    whether his history holds the entry now, which its ``history_json`` then carries."""
     return {
         "client_id": client_id,
         "ordinal": row.ordinal,
@@ -58,4 +67,6 @@ def record_values(
         "owner_generation": owner_generation,
         "untold_seq": row.untold_seq,
         "derived_from": derived_column(row.derived_from, ids),
+        "history_json": json.dumps(row.entry) if in_history else None,
+        "kept": kept,
     } | party_columns(row.stamp, ids)

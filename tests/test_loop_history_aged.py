@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from personas.config import MemoryTarget
-from personas.entries import KeptHistory
+from personas.entries import KeptHistory, KeptLine
 from tests.support.app_driving import said_and_taken, waits
 from tests.support.call import PLACE_ID, restarted_in_the_call
 from tests.support.history import histories, said, serving
@@ -22,8 +22,6 @@ from tests.support.store import ScriptedStore
 
 if TYPE_CHECKING:
     from datetime import datetime
-
-    from personas.entries import KeptLine
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -79,7 +77,7 @@ async def test_a_pod_that_runs_past_the_period_tells_the_next_turn_no_line_older
     assert await first_view_turn(runner) == (["within the period"], True)
 
 
-async def test_a_history_loaded_past_the_period_tells_no_aged_line_and_its_first_write_keeps_none_in_the_record(runner):
+async def test_a_history_loaded_past_the_period_tells_no_aged_line_and_its_first_write_hands_the_record_no_line(runner):
     """CONFIG-34, TURNS-150."""
     remembering_for_a_period(runner)
     client_id = taken_over_with(
@@ -94,10 +92,7 @@ async def test_a_history_loaded_past_the_period_tells_no_aged_line_and_its_first
     await runner.histories.until_written(lambda: runner.histories.kept[client_id].first > FIRST_ORDINAL)
 
     assert told == (["within", "too"], True)
-    assert [(ordinal, each.text) for ordinal, each in runner.histories.recorded()[:2]] == [
-        (FIRST_ORDINAL + 2, "within"),
-        (FIRST_ORDINAL + 3, "too"),
-    ]
+    assert [each for _, each in runner.histories.recorded() if isinstance(each, KeptLine)] == []
     assert runner.histories.kept[client_id].first == FIRST_ORDINAL + 2
 
 

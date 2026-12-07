@@ -171,7 +171,12 @@ class PostgresLineStore(PostgresStore):
             ids = await people_ids(connection, read.client_id, chain.from_iterable(row.principals() for row in rows))
             for rows_of_statement in batched(rows, RECORD_ROWS_PER_STATEMENT, strict=False):
                 await connection.execute(
-                    insert(KEPT_ENTRIES).values([record_values(read.client_id, row, ids) for row in rows_of_statement])
+                    insert(KEPT_ENTRIES).values(
+                        [
+                            record_values(read.client_id, row, ids, kept=True, in_history=False)
+                            for row in rows_of_statement
+                        ]
+                    )
                 )
             more = len(batch) < len(pending)
             await connection.execute(_marked(place, window.generation, (batch if more else past)[-1].seq))
