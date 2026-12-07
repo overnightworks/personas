@@ -94,6 +94,10 @@ def test_a_request_is_derived_from_the_people_its_parts_name(parts, people):
         pytest.param(an_act(), id="a call of his with no stamp"),
         pytest.param(a_sentence_of_his(Stamp(), ()), id="a sentence of his with no stamp"),
         pytest.param(
+            a_sentence_of_his(replace(HIS_OWN, speaker=None, origin=None), ()),
+            id="a sentence of his without its speaker",
+        ),
+        pytest.param(
             a_sentence_of_his(replace(HIS_OWN, audience=None), ()), id="a sentence of his without its audience"
         ),
         pytest.param(
