@@ -17,7 +17,7 @@ from agents.turn_events import FinalEvent, ToolCallEvent
 from logline import StepTimer
 
 from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, app_reached, turn_call_bound
-from personas.entries import ActDone, LookupMade, LookupRefusal, OwnMessage, Room, TurnTold, WentOn
+from personas.entries import ActDone, OwnMessage, Room, TurnTold, WentOn
 from personas.failures import leaves_of, raise_if_cancelled, task_is_being_cancelled
 from personas.held_tools import NO_ACTIVE_PLACE_TEXT, Calls, HeldTools, HoldBack, ToolLoads, TurnOffer
 from personas.holds import (
@@ -31,6 +31,7 @@ from personas.holds import (
     close_when_over,
     decision_calls,
 )
+from personas.lookups import Lookups
 from personas.model_gate import TurnCall
 from personas.outcomes import act_outcome
 from personas.present import (
@@ -45,22 +46,12 @@ from personas.present import (
     answer_of,
     listed_skill_named,
     loaded_by,
-    looked_up,
     skill_text,
     told,
     told_answer,
     told_refusal,
 )
-from personas.recall import (
-    LOOKUPS_SPENT_TEXT,
-    RECALL_DECLARATION,
-    STORE_DID_NOT_ANSWER_TEXT,
-    line_search,
-    lookup_result,
-    search_text,
-    swept_before,
-    text_refused_text,
-)
+from personas.recall import RECALL_DECLARATION
 from personas.reporting import LOG, LoopReport, TurnTally, agent_app_fields, report_failed, stepping
 from personas.sizing import Sizing
 from personas.skill_reads import SkillReads
@@ -94,7 +85,7 @@ if TYPE_CHECKING:
     from personas.mind import Mind
     from personas.model_gate import AgentGate, ModelRun
     from personas.present import AppSkill, Told
-    from personas.remembering import Recollection, Remembering
+    from personas.remembering import Remembering
     from personas.task_record import TaskRecord
     from personas.tokens import TokenSource
     from personas.voice import Answering
@@ -162,6 +153,7 @@ class Turning:
         self._voicing = Voicing(self._sessions, app, report, clock, mind, report_dropped)
         self._left_out_reported: set[str] = set()
         self._remembering = remembering
+        self._lookups = Lookups(agent, app, mind, clock, remembering)
         self._holds = HoldDeciding(agent, app, self._sessions, mind, clock, report, report_dropped)
         self._aloud_at: PlaceRef | None = None
         self._calls_in_flight = 0
@@ -454,12 +446,12 @@ class Turning:
         if memory is not None:
             lookup = memory.lookup
             tools.append(
-                AnswerTool(RECALL_DECLARATION, partial(self._look, memory, Calls(lookup.calls), admitted, hold))
+                AnswerTool(RECALL_DECLARATION, partial(self._lookups.look, memory, Calls(lookup.calls), admitted, hold))
             )
             bounds.append(lookup.calls)
         app_calls = {app.mcp_url: Calls(limit) for app in self._apps if (limit := app.max_tool_calls) is not None}
         at = self._app.at(admitted.place)
-        reading = partial(self._read_skill, skills, app_calls, session, Calls(READ_SKILL_CALLS), hold, record)
+        reading = partial(self._read_skill, skills, app_calls, session, Calls(READ_SKILL_CALLS), hold, record, at)
         loads = ToolLoads(
             skills,
             deferred,
@@ -467,7 +459,7 @@ class Turning:
             Calls(LOAD_TOOLS_CALLS),
             hold,
             self._reached,
-            self._enter_load,
+            partial(self._enter_load, at),
         )
         tools.extend((AnswerTool(READ_SKILL_DECLARATION, reading), AnswerTool(LOAD_TOOLS_DECLARATION, loads.load)))
         bounds.extend((READ_SKILL_CALLS, LOAD_TOOLS_CALLS))
@@ -506,8 +498,10 @@ class Turning:
         own, listens = app == self._app.mcp_url, self._app_at[app].listens
         return app_reached(own=own, listens=listens, holds_place=self._mind.holds_place(app))
 
-    def _enter_load(self, app: str, skill: str, tools: tuple[str, ...], derived_from: DerivedFrom) -> None:
-        self._mind.tools_loaded(app, skill, tools, self._clock.wall(), derived_from)
+    def _enter_load(
+        self, at: AppPlace, app: str, skill: str, tools: tuple[str, ...], derived_from: DerivedFrom
+    ) -> None:
+        self._mind.tools_loaded(at, app, skill, tools, self._clock.wall(), derived_from)
 
     def _inbox_of(self, admitted: Admitted) -> HoldInbox:
         """What the spoken turn hears of a hold: the one that stands in the record, told at the turn's start or not."""
@@ -543,65 +537,6 @@ class Turning:
         """The loop's app session starts: a name left out is reported again."""
         self._left_out_reported.clear()
 
-    async def _look(
-        self,
-        memory: Recollection,
-        calls: Calls,
-        admitted: Admitted,
-        hold: HoldBack,
-        _principal: Principal,
-        arguments: JsonObject,
-        derived_from: DerivedFrom,
-    ) -> ToolAnswer:
-        """Looks up what the agent's own place held before its history: nothing enters the history, and a lookup is
-        never held back by what arrived, only by a hold he has not decided. Each lookup is kept with its text, the ids
-        of the hits its result shows or why it gave none."""
-        place = admitted.place
-        lookup = memory.lookup
-        if hold.deciding_first:
-            return self._lookup_refused(place, LookupRefusal.DECIDING_FIRST, DECIDING_FIRST_TEXT, derived_from)
-        if not calls.take():
-            return self._lookup_refused(place, LookupRefusal.SPENT, LOOKUPS_SPENT_TEXT, derived_from)
-        text = search_text(arguments, lookup.result_bytes)
-        if text is None:
-            return self._lookup_refused(place, LookupRefusal.TEXT, text_refused_text(lookup.result_bytes), derived_from)
-        search = line_search(
-            self._agent.client_id,
-            self._app.mcp_url,
-            place,
-            admitted.history,
-            text,
-            lookup.result_bytes,
-            admitted.at,
-            swept_before(admitted.at, memory.keep_days),
-        )
-        with relaying():
-            found = await self._remembering.search(memory, search)
-        if found is None:
-            return self._lookup_refused(
-                place, LookupRefusal.STORE_UNAVAILABLE, STORE_DID_NOT_ANSWER_TEXT, derived_from, text
-            )
-        result = lookup_result(found, lookup.result_bytes)
-        self._lookup_kept(place, derived_from, text, hits=tuple(hit.id for hit in result.hits))
-        return looked_up(result)
-
-    def _lookup_kept(
-        self,
-        place: PlaceRef,
-        derived_from: DerivedFrom,
-        text: str | None,
-        *,
-        hits: tuple[int, ...] = (),
-        refusal: LookupRefusal | None = None,
-    ) -> None:
-        self._mind.decided(LookupMade(self._app.mcp_url, place, self._clock.wall(), text, hits, refusal, derived_from))
-
-    def _lookup_refused(
-        self, place: PlaceRef, refusal: LookupRefusal, why: str, derived_from: DerivedFrom, text: str | None = None
-    ) -> ToolAnswer:
-        self._lookup_kept(place, derived_from, text, refusal=refusal)
-        return told_refusal(why)
-
     async def _read_skill(
         self,
         skills: Mapping[str, ListedSkill],
@@ -610,6 +545,7 @@ class Turning:
         calls: Calls,
         hold: HoldBack,
         record: TaskRecord,
+        at: AppPlace,
         _principal: Principal,
         arguments: JsonObject,
         derived_from: DerivedFrom,
@@ -626,10 +562,11 @@ class Turning:
         if listed is None:
             return told_refusal(NO_SUCH_SKILL_TEXT)
         app = self._app_at[listed.app]
+        stamp = self._mind.own_act(at)[1]
         read = await self._skill_read(app, listed.skill, app_calls[listed.app], session, hold, record)
         if isinstance(read, ToolAnswer):
             return hold.telling_went_on(read)
-        if self._skills.entered(app.mcp_url, read, derived_from) is None:
+        if self._skills.entered(stamp, app.mcp_url, read, derived_from) is None:
             return hold.telling_went_on(told_refusal(_SKILL_TOO_LARGE_TEXT))
         return hold.telling_went_on(told_answer(skill_text(read.body)))
 
@@ -756,12 +693,14 @@ class Turning:
         request: Awaitable[Answer],
     ) -> tuple[Answer, tuple[ActDone, ...]]:
         """Awaits the request of a relayed call and records it as an act of the agent however it ends, made in the room
-        of the turn's place ``at``; with the answer, the act it recorded, which the answer shows the model."""
+        of the turn's place ``at`` as it stood when the call went out; with the answer, the act it recorded, which the
+        answer shows the model."""
         self._calls_in_flight += 1
+        generation, stamp = self._mind.own_act(at)
 
         def act_for(outcome: ActOutcome) -> ActDone:
-            room = Room(at.app, at.place, self._mind.generation_at(at))
-            return ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from)
+            room = Room(at.app, at.place, generation)
+            return ActDone(app.mcp_url, name, arguments, outcome, self._clock.wall(), room, derived_from, stamp)
 
         try:
             answer = await request

@@ -243,6 +243,7 @@ class Answering:
             line=line,
             style=style,
             derived_from=derived_from,
+            stamp=self._mind.own_act(self._at)[1],
         )
         with unanswered_kept(keep):
             answer = await self._speak_naming(told, line, HoldEnding.SAID_THEN_CONTINUED, style, derived_from)
@@ -272,6 +273,7 @@ class Answering:
         however the app answered."""
         hold = told.held
         self._tally.sentence_released()
+        generation, stamp = self._mind.own_act(self._at)
         answer = await self._speak(
             first, hold.id, style, hold.worded_changes, keeps_queue=ended_as is HoldEnding.SAID_THEN_CONTINUED
         )
@@ -284,8 +286,9 @@ class Answering:
                     first,
                     outcome,
                     self._clock.wall(),
-                    self._mind.generation_at(self._at),
+                    generation,
                     derived_from,
+                    stamp,
                 ),
             )
         )
@@ -506,6 +509,7 @@ class Sender:
         Whether the sender is being cancelled is asked once the request and every scope inside it have exited.
         """
         ended: SpeakAnswer | SpeakRefusal | BaseException | None = None
+        generation, stamp = self._mind.own_act(self._at)
         try:
             answer = await self._answered_before_its_bound(sentence, self._session.speak(self._place, sentence.text))
             ended = answer
@@ -528,8 +532,9 @@ class Sender:
                             sentence.text,
                             outcome,
                             self._clock.wall(),
-                            self._mind.generation_at(self._at),
+                            generation,
                             sentence.derived_from,
+                            stamp,
                         ),
                     )
                 )

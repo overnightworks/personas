@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
+from agents.member_party import PartyKind
 
 from personas.recall import RECALL_TOOL
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call
@@ -18,7 +19,8 @@ from tests.support.history import url_of
 from tests.support.postgres import kept_history, kept_record, people_by_subject
 from tests.support.skills import HOPIN, SONGMAKER, Shelf, a_skill_file, skilled
 from tests.support.songmaker import a_song, songmaker_url
-from tests.support.standings import Subjects
+from tests.support.standings import AGENT_SUBJECT as SUBJECT
+from tests.support.standings import Subjects, party
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, continuing, deciding
 
 if TYPE_CHECKING:
@@ -58,6 +60,11 @@ async def history_accounts(histories, database: DatabaseTarget, kind: str, app: 
     history's JSON keeps the accounts themselves."""
     entries = await history_entries(histories, database, kind, app)
     return [sorted(account["sub"] for account in each["derived_from"]) for each in entries]
+
+
+def account(who) -> dict[str, object]:
+    """A party as the history's JSON keeps it."""
+    return who.model_dump(mode="json")
 
 
 def people_of(database: DatabaseTarget, people: Subjects) -> list[int]:
@@ -223,6 +230,32 @@ async def test_a_skill_read_and_a_tool_load_are_kept_with_the_people_their_reque
 
     kept = await history_accounts(postgres_histories, database, kind, songmaker_url(recording_runner))
     assert kept == [sorted(people.all())]
+
+
+@pytest.mark.parametrize(
+    ("call", "kind"),
+    [
+        pytest.param(reading(SONGMAKER), "skill", id="a skill read"),
+        pytest.param(loading(SONGMAKER), "load", id="a load"),
+    ],
+)
+async def test_a_skill_read_and_a_tool_load_are_kept_in_the_history_with_him_and_the_circle_of_the_turns_place(
+    songmaker, recording_runner, postgres_histories, database, call, kind
+):
+    """TURNS-151."""
+    skilled(recording_runner, songmaker)
+    people = Subjects()
+    him = party(SUBJECT, PartyKind.AGENT)
+    circle = [party(people.ada), party(people.bo), him]
+    recording_runner.app.present[PLACE_ID] = tuple(circle)
+    recording_runner.gateway = Gateway(tool_round(call), completion("done"))
+    await restarted_in_the_call(recording_runner)
+
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
+
+    [kept] = await history_entries(postgres_histories, database, kind, songmaker_url(recording_runner))
+    named = [account(each) for each in circle]
+    assert kept["stamp"] == {"speaker": account(him), "audience": named, "present": named, "origin": account(him)}
 
 
 async def test_a_turn_state_statement_and_the_skill_read_of_a_block_are_unknown_though_the_turn_call_names_people(

@@ -61,8 +61,8 @@ class Visit:
 
 @dataclass(frozen=True)
 class Room:
-    """Where a call was made: the app and place of the turn that made it and that place's visit, which is none where
-    the entry entered while no window of the place was read."""
+    """Where a call was made: the app and place of the turn that made it and that place's visit as it stood when the
+    call went out, which is none where no window of the place was read then."""
 
     app: str
     place: PlaceRef
@@ -160,6 +160,7 @@ class ActDone:
     at: datetime
     room: Room | None = None
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 type SpeechOutcome = SpeakAnswer | SpeakRefusal | Unanswered
@@ -176,6 +177,7 @@ class SaidAloud:
     at: datetime
     generation: str | None = None
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 @dataclass(frozen=True)
@@ -191,6 +193,7 @@ class SkillRead:
     at: datetime
     call_id: str
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 @dataclass(frozen=True)
@@ -204,6 +207,7 @@ class ToolsLoaded:
     at: datetime
     call_id: str
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 type ToldEntry = KeptLine | ViewSeen | ActDone | SaidAloud
@@ -220,6 +224,7 @@ class TurnStateStated:
     statement: SetTurnStateArguments
     outcome: SetTurnStateRefusal | Unanswered | None
     at: datetime
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
     @property
     def place(self) -> PlaceRef:
@@ -264,6 +269,7 @@ class HoldDecisionSent:
     line: str | None = field(default=None, repr=False)
     style: str | None = field(default=None, repr=False)
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 class LookupRefusal(StrEnum):
@@ -288,6 +294,7 @@ class LookupMade:
     hits: tuple[int, ...] = ()
     refusal: LookupRefusal | None = None
     derived_from: DerivedFrom = field(default=None, repr=False)
+    stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
 type UntoldEntry = TurnStateStated | HoldDecisionSent | LookupMade

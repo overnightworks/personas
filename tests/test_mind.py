@@ -10,6 +10,7 @@ from functools import partial
 
 import pytest
 from agents.member import PlaceRef, PlaceView
+from agents.member_party import PartyKind
 
 from personas.decision import (
     BACKOFF_BASE_SECONDS,
@@ -19,6 +20,7 @@ from personas.decision import (
     Paused,
     Restarted,
 )
+from personas.due import TurnState
 from personas.entries import (
     ActDone,
     Entry,
@@ -29,6 +31,7 @@ from personas.entries import (
     Reading,
     SaidAloud,
     SkillRead,
+    Stamp,
     ToolsLoaded,
     TurnTold,
     Unanswered,
@@ -42,6 +45,7 @@ from personas.outcomes import TURN_CANCELLED_CODE
 from personas.present import present_of, round_call_id, told
 from personas.speech import Answered, HoldKey
 from tests.support.history import message_texts
+from tests.support.standings import party
 
 READ_AT = datetime(2026, 11, 11, 20, 0, tzinfo=UTC)
 CALL = Visit("https://app.test/mcp", PlaceRef(kind="call", id="room-7"), "generation-1")
@@ -206,6 +210,116 @@ def test_the_visit_of_an_entry_is_the_generation_of_the_places_last_read_and_non
     mind.move_checkpoint(at, checkpoint)
 
     assert mind.generation_at(at) == generation
+
+
+HIM = secrets.token_hex(8)
+ADA = secrets.token_hex(8)
+BO = secrets.token_hex(8)
+THE_CALL = AppPlace(CALL.app, CALL.place)
+HIS_PARTY = party(HIM, PartyKind.AGENT)
+THE_CIRCLE = (party(ADA), party(BO), HIS_PARTY)
+
+
+def after_a_read_of(mind: Mind, *, present=THE_CIRCLE, generation="generation-3") -> None:
+    mind.known_as(HIS_PARTY.principal)
+    mind.move_checkpoint(THE_CALL, Reading(generation, 5))
+    mind.window_read(THE_CALL, generation, present)
+
+
+def with_a_lost_window(mind: Mind) -> None:
+    after_a_read_of(mind)
+    mind.move_checkpoint(THE_CALL, None)
+
+
+def with_a_new_visit_not_read_yet(mind: Mind) -> None:
+    after_a_read_of(mind)
+    mind.move_checkpoint(THE_CALL, Joined())
+
+
+def with_a_new_visit_read_by_nobody(mind: Mind) -> None:
+    after_a_read_of(mind)
+    mind.move_checkpoint(THE_CALL, Reading("generation-4", 1))
+
+
+def with_no_grant_yet(mind: Mind) -> None:
+    mind.move_checkpoint(THE_CALL, Reading("generation-3", 5))
+    mind.window_read(THE_CALL, "generation-3", THE_CIRCLE)
+
+
+@pytest.mark.parametrize(
+    ("arranged", "generation", "stamp"),
+    [
+        (after_a_read_of, "generation-3", Stamp(HIS_PARTY, THE_CIRCLE, THE_CIRCLE, HIS_PARTY)),
+        (
+            partial(after_a_read_of, present=None),
+            "generation-3",
+            Stamp(speaker=HIS_PARTY, origin=HIS_PARTY),
+        ),
+        (
+            partial(after_a_read_of, present=(party(ADA), party(BO))),
+            "generation-3",
+            Stamp(HIS_PARTY, (party(ADA), party(BO)), (party(ADA), party(BO)), HIS_PARTY),
+        ),
+        (with_a_lost_window, None, Stamp(speaker=HIS_PARTY, origin=HIS_PARTY)),
+        (with_a_new_visit_not_read_yet, None, Stamp(speaker=HIS_PARTY, origin=HIS_PARTY)),
+        (with_a_new_visit_read_by_nobody, "generation-4", Stamp(speaker=HIS_PARTY, origin=HIS_PARTY)),
+        (with_no_grant_yet, "generation-3", Stamp(None, THE_CIRCLE, THE_CIRCLE, None)),
+    ],
+    ids=[
+        "a read window serves his circle",
+        "a window that serves none leaves the circle unknown",
+        "a circle served without him is recorded as served",
+        "a lost window",
+        "a joined place not read since",
+        "a new visit nothing has read yet",
+        "no grant yet",
+    ],
+)
+def test_an_act_of_his_goes_out_in_the_visit_and_with_the_circle_of_the_places_latest_read(arranged, generation, stamp):
+    """TURNS-151, TURNS-152."""
+    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
+    arranged(mind)
+
+    assert mind.own_act(THE_CALL) == (generation, stamp)
+
+
+def test_an_act_of_his_after_a_restart_names_no_circle_until_the_place_is_read_again():
+    resumed = TurnState(checkpoints={THE_CALL: Reading("generation-3", 5)})
+    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS, resumed=resumed)
+    mind.known_as(HIS_PARTY.principal)
+
+    before = mind.own_act(THE_CALL)
+    mind.window_read(THE_CALL, "generation-3", THE_CIRCLE)
+
+    assert before == ("generation-3", Stamp(speaker=HIS_PARTY, origin=HIS_PARTY))
+    assert mind.own_act(THE_CALL)[1].present == THE_CIRCLE
+
+
+def test_each_place_of_his_serves_its_own_circle_and_an_act_at_one_names_only_its_people():
+    cy, dee = party(secrets.token_hex(8)), party(secrets.token_hex(8))
+    second_in_a = AppPlace(CALL.app, PlaceRef(kind="call", id="room-9"))
+    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
+    mind.known_as(HIS_PARTY.principal)
+    for at, circle in ((THE_CALL, THE_CIRCLE), (second_in_a, (cy, HIS_PARTY)), (CALL_AT_B, (dee, HIS_PARTY))):
+        mind.move_checkpoint(at, Reading("generation-1", 1))
+        mind.window_read(at, "generation-1", circle)
+
+    stamps = [mind.own_act(at)[1] for at in (THE_CALL, second_in_a, CALL_AT_B)]
+
+    assert [stamp.principals() for stamp in stamps] == [
+        (HIS_PARTY.principal, party(ADA).principal, party(BO).principal),
+        (HIS_PARTY.principal, cy.principal),
+        (HIS_PARTY.principal, dee.principal),
+    ]
+
+
+def test_a_later_read_of_the_visit_replaces_the_circle_its_acts_name():
+    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
+    after_a_read_of(mind)
+
+    mind.window_read(THE_CALL, "generation-3", (party(ADA), HIS_PARTY))
+
+    assert mind.own_act(THE_CALL)[1].present == (party(ADA), HIS_PARTY)
 
 
 TABLE_AT_A = AppPlace(CALL.app, PlaceRef(kind="table", id="table-1"))
@@ -629,6 +743,7 @@ def test_a_place_claimed_in_another_app_is_named_as_held_until_released_or_read_
         (
             lambda mind: partial(
                 mind.skill_read,
+                AppPlace(CALL.app, CALL.place),
                 CALL.app,
                 "greeting",
                 "skill://greeting/SKILL.md",
@@ -638,7 +753,12 @@ def test_a_place_claimed_in_another_app_is_named_as_held_until_released_or_read_
             ),
             SkillRead,
         ),
-        (lambda mind: partial(mind.tools_loaded, CALL.app, "greeting", ("say", "play"), READ_AT, None), ToolsLoaded),
+        (
+            lambda mind: partial(
+                mind.tools_loaded, AppPlace(CALL.app, CALL.place), CALL.app, "greeting", ("say", "play"), READ_AT, None
+            ),
+            ToolsLoaded,
+        ),
     ],
     ids=["a skill read", "a tools load"],
 )

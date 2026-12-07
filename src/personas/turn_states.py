@@ -16,7 +16,7 @@ from personas.decision import (
     sync_seat_ends,
     turn_end_state,
 )
-from personas.entries import TurnStateStated, Unanswered
+from personas.entries import UNSTAMPED, TurnStateStated, Unanswered
 from personas.failures import NETWORK_FAILURE_CODE, failure_reason, task_is_being_cancelled, within_call_time
 from personas.outcomes import unanswered_by
 from personas.reporting import Event
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from personas.clock import Clock
     from personas.config import AppTarget
     from personas.decision import TurnEnding
+    from personas.entries import Stamp
     from personas.mind import Mind
 
 
@@ -191,16 +192,18 @@ class TurnStates:
         """States one statement; says whether the app answered it, taken or refused, or none was due at its seat."""
         if statement.place in self._unserved:
             return True
+        stamp = UNSTAMPED
         try:
             async with within_call_time(self._clock.timeout, self._app.call_seconds):
                 await self._renew_token()
+                stamp = self._mind.own_act(self._app.at(statement.place))[1]
                 refusal = await session.set_turn_state(statement)
         except asyncio.CancelledError as cancelled:
-            self._kept(statement, unanswered_by(cancelled, cancelling=task_is_being_cancelled()))
+            self._kept(statement, unanswered_by(cancelled, cancelling=task_is_being_cancelled()), stamp)
             raise
         except CallFailure as failure:
             lost = session is self._ended_session
-            self._kept(statement, unanswered_by(failure, cancelling=lost or task_is_being_cancelled()))
+            self._kept(statement, unanswered_by(failure, cancelling=lost or task_is_being_cancelled()), stamp)
             if lost:
                 self._report(Event.TURN_STATE_LOST, None, None, None)
                 return False
@@ -208,10 +211,12 @@ class TurnStates:
                 self._unserved.add(statement.place)
             self._report(Event.TURN_STATE_FAILED, failure_reason(failure), None, failure)
             return False
-        self._kept(statement, refusal)
+        self._kept(statement, refusal, stamp)
         if refusal is not None:
             self._report(Event.TURN_STATE_FAILED, refusal.value, None, None)
         return True
 
-    def _kept(self, statement: SetTurnStateArguments, outcome: SetTurnStateRefusal | Unanswered | None) -> None:
-        self._mind.decided(TurnStateStated(self._app.mcp_url, statement, outcome, self._clock.wall()))
+    def _kept(
+        self, statement: SetTurnStateArguments, outcome: SetTurnStateRefusal | Unanswered | None, stamp: Stamp
+    ) -> None:
+        self._mind.decided(TurnStateStated(self._app.mcp_url, statement, outcome, self._clock.wall(), stamp))

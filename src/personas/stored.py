@@ -147,11 +147,11 @@ class RecordRow:
 
 
 def _record_row(ordinal: int | None, entry: ToldEntry) -> RecordRow:
-    stamp, derived_from = UNSTAMPED, None
+    stamp = entry.stamp
     if isinstance(entry, KeptLine | ViewSeen):
-        stamp, entry = entry.stamp, replace(entry, stamp=UNSTAMPED)
+        derived_from, entry = None, replace(entry, stamp=UNSTAMPED)
     else:
-        derived_from, entry = entry.derived_from, replace(entry, derived_from=None)
+        derived_from, entry = entry.derived_from, replace(entry, stamp=UNSTAMPED, derived_from=None)
     stored = stored_entry(entry)
     room = entry_room(entry)
     # Only a call a release before the room took has none: it keeps its target app, and no place.
@@ -183,8 +183,11 @@ def record_rows(first: int, entries: Iterable[Entry]) -> tuple[RecordRow, ...]:
 
 def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
     # No model request yields a turn-state statement, so its column is unknown.
-    derived_from = None if isinstance(decision, TurnStateStated) else decision.derived_from
-    stored = stored_untold(decision if derived_from is None else replace(decision, derived_from=None))
+    if isinstance(decision, TurnStateStated):
+        derived_from, stripped = None, replace(decision, stamp=UNSTAMPED)
+    else:
+        derived_from, stripped = decision.derived_from, replace(decision, stamp=UNSTAMPED, derived_from=None)
+    stored = stored_untold(stripped)
     return RecordRow(
         None,
         decision.at,
@@ -195,6 +198,7 @@ def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
         own=True,
         speaker=None,
         entry=stored,
+        stamp=decision.stamp,
         derived_from=derived_from,
         untold_seq=seq,
     )
@@ -202,9 +206,8 @@ def _untold_row(seq: int, decision: UntoldEntry) -> RecordRow:
 
 def untold_rows(first: int, decisions: Iterable[UntoldEntry]) -> tuple[RecordRow, ...]:
     """The rows the record takes of the ``decisions`` no turn is told, the first of them at the position ``first``
-    among those his mind took: his own, in the place and app they were made at, with no stamp, since the wire names no
-    party for them, and with the ``derived_from`` of the request that yielded one; a statement of the runner's own has
-    none."""
+    among those his mind took: his own, in the place and app they were made at, with the stamp each carries and the
+    ``derived_from`` of the request that yielded one; a statement of the runner's own has none."""
     return tuple(_untold_row(seq, decision) for seq, decision in enumerate(decisions, start=first))
 
 
