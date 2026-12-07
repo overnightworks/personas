@@ -1,7 +1,0 @@
-claim_id = "a362e372a90d449485008c3a09626a3b"
-agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
-role = "builder"
-base = "347f36afc4f9a9934e1581eba09001c6901baa5a"
-branch = "docs/turns-125-decline-invitation"
-scope = ["docs/turns.md"]
-opened_commit = "9616fa703d8cd3c5bafb3884bb611ade0573d249"
