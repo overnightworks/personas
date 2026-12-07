@@ -1,0 +1,7 @@
+claim_id = "ea4e08cc4b19420f89612425431b7753"
+agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
+role = "builder"
+base = "347f36afc4f9a9934e1581eba09001c6901baa5a"
+branch = "claude/issue-625-the-figure-check-takes-the-figure-releas"
+scope = ["scripts/check_figures.sh"]
+opened_commit = "669098f164b75e387330ff7c83c8f68928271a3c"
