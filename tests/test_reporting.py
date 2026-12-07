@@ -131,11 +131,10 @@ def test_a_change_is_one_literal_event_with_ids_the_host_of_the_app_and_closed_c
 
 def test_the_sweep_belongs_to_no_agent_and_no_app_and_says_the_count_of_each_store(written):
     """LOG-21."""
-    line = written(StateChange(Event.SWEPT, None, None, lines=7, entries=3, history=5, turns=2))
+    line = written(StateChange(Event.SWEPT, None, None, entries=3, history=5, turns=2))
 
-    assert {key: line[key] for key in ("event", "line_count", "entry_count", "history_count", "turn_count")} == {
+    assert {key: line[key] for key in ("event", "entry_count", "history_count", "turn_count")} == {
         "event": "memory.swept",
-        "line_count": 7,
         "entry_count": 3,
         "history_count": 5,
         "turn_count": 2,

@@ -79,7 +79,7 @@ class Event(Enum):
 class StateChange:
     """One change of an agent's loop for one app, with the refusal or failure code if any.
 
-    The sweep belongs to no agent and no app, and says how many lines, record entries, history entries and answered
+    The sweep belongs to no agent and no app, and says how many record entries, history entries and answered
     turns it removed. A stop that its deadline cut belongs to the runner alone. The lock of an agent taken, lost or
     slow to stop belongs to no app. The start says the model the agent's turns run on, when it has a persona. An
     invitation the loop leaves out says its place's kind and the reason as the code. A call declined as busy says
@@ -93,7 +93,6 @@ class StateChange:
     client_id: str | None
     app: str | None
     code: str | None = None
-    lines: int | None = None
     entries: int | None = None
     history: int | None = None
     turns: int | None = None
@@ -179,8 +178,6 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
     elif change.client_id is not None:
         fields["agent_id"] = change.client_id
     fields |= _failure_fields(change)
-    if change.lines is not None:
-        fields["line_count"] = change.lines
     if change.entries is not None:
         fields["entry_count"] = change.entries
     if change.history is not None:

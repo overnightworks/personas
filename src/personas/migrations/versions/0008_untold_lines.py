@@ -6,7 +6,7 @@ from alembic import op
 revision = "0008"
 down_revision = "0007"
 
-_COPY_LINES_THE_RECORD_LACKS = sa.text(
+COPY_LINES_THE_RECORD_LACKS = sa.text(
     """
     INSERT INTO kept_entries
         (client_id, ordinal, at, kind, app, place_kind, place_id, generation, own, speaker, entry,
@@ -53,4 +53,4 @@ def upgrade() -> None:
     # A copy has the JSON of a line the record takes, its first read written as the record writes a time (no fraction
     # for a whole second), with its stamp columns copied as they are and that time as its time; a row the record
     # holds as a told line is not copied again.
-    op.execute(_COPY_LINES_THE_RECORD_LACKS)
+    op.execute(COPY_LINES_THE_RECORD_LACKS)

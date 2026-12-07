@@ -337,10 +337,6 @@ class Reports:
         """The changes that name no agent, the sweep's own, as their event and code."""
         return [(change.event, change.code) for change in self.changes if change.client_id is None]
 
-    def lines_removed(self) -> list[int | None]:
-        """The line count of each sweep that finished."""
-        return [change.lines for change in self.changes if change.event is Event.SWEPT]
-
     def entries_removed(self) -> list[int | None]:
         """The kept-entry count of each sweep that finished."""
         return [change.entries for change in self.changes if change.event is Event.SWEPT]
