@@ -211,15 +211,16 @@ stay unknown where the window served none or the place was lost, joined or resum
 where no turn-taking app of his was granted a token yet. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
 never the account.
 
-Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the people
-whose words or views the request held, as the `people` ids of the accounts the stamps of its parts name
-(`Stamp.principals`), each once. A request holds the entries of the history it tells, what was said over him, and the
-parts of every answer it showed before the call or the sentence was made. A part whose stamp is unknown for its kind (a
-line or a sentence said needs its speaker, audience and present, a view its audience and present, and a call or a
-sentence of his own, the sentences a hold left unsaid and the call of his that waits count as unknown whatever their
-stamp) makes the
-request's `derived_from` unknown, null, and never a smaller set. A request that held no part of people names nobody, an
-empty list. An entry the runner makes without a model request is no request's yield and keeps `derived_from` unknown, null:
+Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the persons
+whose words or views the request held, as the `people` ids of the accounts of the person parties the stamps of its parts
+name (`Stamp.persons`), each once; no agent party's account is in it. A request holds the entries of the history it
+tells, what was said over him, and the parts of every answer it showed before the call or the sentence was made. A part
+whose stamp is unknown for its kind (a line or a sentence said needs its speaker, audience and present, a view its
+audience and present), a line or a speech over him that an agent spoke or an agent's call made, a call of his, the
+sentences a hold left unsaid and the call of his that waits make the request's `derived_from` unknown, null, and never a
+smaller set. A sentence of his own is known when its stamp has its speaker, audience and present and its own
+`derived_from` is known: it adds the persons of its stamp and its own set. A request that held no part of people names
+nobody, an empty list. An entry the runner makes without a model request is no request's yield and keeps `derived_from` unknown, null:
 the `turn_state` rows (the statements of `set_turn_state`, thinking before the first round and stopped after the turn),
 the runner's own stop of a hold, and the skill reads and tool loads of a turn's block, even when the call rows of the
 same turn name people. The history's entry JSON holds the accounts in the field `derived_from` of a call, a sentence, a

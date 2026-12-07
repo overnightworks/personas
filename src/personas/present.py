@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from agents.tools import ToolImage, ToolOutcome
     from agents.turn import JsonObject, Principal
 
-    from personas.entries import Stamp, ToldEntry, UntoldEntry
+    from personas.entries import ToldEntry, UntoldEntry
     from personas.recall import LookedUp
 
 
@@ -365,27 +365,32 @@ class Told:
 type AnswerPart = HeldPart | ToldEntry | HoldStanding
 
 
-def _stamp_it_must_name(part: AnswerPart) -> Stamp | None:
-    """The stamp of a part, or none where it does not name what its kind must: a line or a sentence somebody said
-    needs its speaker, audience and present; a view needs its audience and present; a call and a sentence of his own
-    count as unknown whatever their stamp, as do the sentences of his that a hold left unsaid and the call of his that
-    waits."""
+def _persons_it_names(part: AnswerPart) -> tuple[Principal, ...] | None:
+    """The persons a part names, or none where it does not name what its kind must: a line or a sentence somebody said
+    needs its speaker, audience and present, and no agent party made it, since the set of the call that did is not
+    known here; a view needs its audience and present; a sentence of his own needs the same of its stamp and a known
+    set of its own, which it adds; a call of his counts as unknown whatever its stamp, as do the sentences of his that
+    a hold left unsaid and the call of his that waits."""
     if isinstance(part, HeldPart | KeptLine):
         stamp, needed = part.stamp, (part.stamp.speaker, part.stamp.audience, part.stamp.present)
-    elif isinstance(part, ViewSeen):
-        stamp, needed = part.stamp, (part.stamp.audience, part.stamp.present)
-    else:
-        return None
-    return None if None in needed else stamp
+        return None if None in needed or stamp.made_by_an_agent() else stamp.persons()
+    if isinstance(part, ViewSeen):
+        needed = (part.stamp.audience, part.stamp.present)
+        return None if None in needed else part.stamp.persons()
+    if isinstance(part, SaidAloud) and part.derived_from is not None:
+        stamp = part.stamp
+        needed = (stamp.speaker, stamp.audience, stamp.present)
+        return None if None in needed else (*stamp.persons(), *part.derived_from)
+    return None
 
 
 def derived_from(parts: Iterable[AnswerPart]) -> DerivedFrom:
-    """The accounts the ``parts`` name, each once, or ``None`` where any part's stamp is unknown for its kind: a request
-    that held what it cannot attribute is attributed to nobody smaller than everybody."""
-    stamps = [_stamp_it_must_name(part) for part in parts]
-    if any(stamp is None for stamp in stamps):
+    """The accounts of the persons the ``parts`` name, each once, or ``None`` where any part's stamp is unknown for its
+    kind: a request that held what it cannot attribute is attributed to nobody smaller than everybody."""
+    named = [_persons_it_names(part) for part in parts]
+    if any(persons is None for persons in named):
         return None
-    return tuple(dict.fromkeys(principal for stamp in stamps if stamp for principal in stamp.principals()))
+    return tuple(dict.fromkeys(principal for persons in named if persons for principal in persons))
 
 
 @dataclass(frozen=True)
