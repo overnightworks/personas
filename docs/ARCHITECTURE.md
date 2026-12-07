@@ -220,15 +220,15 @@ audience and present), a line or a speech over him that an agent spoke or an age
 sentences a hold left unsaid and the call of his that waits make the request's `derived_from` unknown, null, and never a
 smaller set. A sentence of his own is known when its stamp has its speaker, audience and present and its own
 `derived_from` is known: it adds the persons of its stamp and its own set. A request that held no part of people names
-nobody, an empty list. An entry the runner makes without a model request is no request's yield and keeps `derived_from` unknown, null:
-the `turn_state` rows (the statements of `set_turn_state`, thinking before the first round and stopped after the turn),
-the runner's own stop of a hold, and the skill reads and tool loads of a turn's block, even when the call rows of the
-same turn name people. The history's entry JSON holds the accounts in the field `derived_from` of a call, a skill read and a tool load, and in
-the field `derived_persons` of a sentence. A call, skill read or tool load kept before requests named their people loads
-its set as unknown, and so does a sentence kept with its set under `derived_from`, since that set may name agent
-accounts; the record's JSON holds none. A view's present is the
-window's present united with the view's audience, since one who left between the two reads still received the view, and
-is unknown where the window gave none. The keep resolves every account of a batch in one call that locks the `people`
+nobody, an empty list. An entry the runner makes without a model request is no request's yield and keeps `derived_from`
+unknown, null: the `turn_state` rows (the statements of `set_turn_state`, thinking before the first round and stopped
+after the turn), the runner's own stop of a hold, and the skill reads and tool loads of a turn's block, even when the
+call rows of the same turn name people. The history's entry JSON holds the accounts in the field `derived_from` of a
+call, a skill read and a tool load, and in the field `derived_persons` of a sentence. A call, skill read or tool load
+kept before requests named their people loads its set as unknown, and so does a sentence kept with its set under
+`derived_from`, since that set may name agent accounts; the record's JSON holds none. A view's present is the window's
+present united with the view's audience, since one who left between the two reads still received the view, and is
+unknown where the window gave none. The keep resolves every account of a batch in one call that locks the `people`
 rows in `(iss, sub)` order, as the erase does, so the two cannot deadlock. A line keep also share-locks the agent's
 owner row first, so an erase of the agent waits for every keep in flight and deletes the `people` rows each added.
 
