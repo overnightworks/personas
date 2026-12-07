@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import STOP_SPEAKING_TOOL
+from agents.member_party import PartyKind
 
 from personas.entries import HoldDecisionSent, LookupMade
 from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailableError
@@ -24,10 +25,12 @@ from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, bounded_history, serving, url_of
 from tests.support.logs import formatted
-from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_people, kept_record, people_by_subject
+from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_record, people_by_subject
+from tests.support.skills import skilled
+from tests.support.songmaker import a_song
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import Subjects, party
-from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, deciding
+from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, continuing, deciding
 
 if TYPE_CHECKING:
     from personas.entries import WindowRead
@@ -133,6 +136,121 @@ async def test_a_hold_decision_of_his_is_kept_in_the_record_with_no_ordinal_and_
     assert (decision["hold_id"], decision["ending"], decision["outcome"]) == (HOLD_ID, "stopped", "decided")
 
 
+async def a_call_of_his_app(runner) -> None:
+    runner.gateway = Gateway(tool_round(say(secrets.token_hex(4))), completion("done"))
+    await restarted_in_the_call(runner)
+    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
+
+
+async def a_sentence_the_sender_sends(runner) -> None:
+    await a_voice_call(runner, completion(TWO_SENTENCES))
+    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True)
+
+
+async def a_stop_of_his(runner) -> None:
+    await a_voice_call(runner, deciding(STOP_SPEAKING_TOOL), completion(TWO_SENTENCES))
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+
+
+async def a_line_before_going_on(runner) -> None:
+    await a_voice_call(runner, continuing({"line": "One moment."}), completion(TWO_SENTENCES))
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+
+
+async def an_answer_instead_of_the_hold(runner) -> None:
+    await a_voice_call(runner, completion("I hear you."), completion(TWO_SENTENCES))
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+
+
+async def a_stop_the_runner_makes(runner) -> None:
+    await a_voice_call(runner, completion("[silent]"))
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+
+
+async def a_turn_stated(runner) -> None:
+    runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(runner)
+    await a_turn(runner, 1)
+
+
+async def a_lookup_he_makes(runner) -> None:
+    runner.gateway = Gateway(
+        tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": "fox"})), completion("done")
+    )
+    await restarted_in_the_call(runner)
+    runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
+
+
+OWN_ACTS = pytest.mark.parametrize(
+    ("arrange", "kinds"),
+    [
+        pytest.param(a_call_of_his_app, ("act",), id="a call to his own app"),
+        pytest.param(a_sentence_the_sender_sends, ("speech",), id="a sentence the sender sends"),
+        pytest.param(a_stop_of_his, ("hold_decision",), id="his stop of a hold"),
+        pytest.param(a_line_before_going_on, ("hold_decision", "speech"), id="a line said before going on"),
+        pytest.param(an_answer_instead_of_the_hold, ("speech",), id="an answer instead of the hold"),
+        pytest.param(a_stop_the_runner_makes, ("hold_decision",), id="the stop the runner makes"),
+        pytest.param(a_turn_stated, ("turn_state",), id="a turn state"),
+        pytest.param(a_lookup_he_makes, ("lookup",), id="a lookup"),
+    ],
+)
+
+
+def his_circle(people: Subjects):
+    """What the window serves as present: Ada, Bo and him, whom the realm grants as the agent account."""
+    return (party(people.ada), party(people.bo), party(SUBJECT, PartyKind.AGENT))
+
+
+async def kept_stamps(histories, database, kind: str) -> list[tuple[object, ...]]:
+    """The stamp columns of each row of ``kind``, once one is in the record."""
+    await histories.until_written(lambda: any(row[0] == kind for row in kept_record(database, "kind")))
+    return [row[1:] for row in kept_record(database, "kind", *STAMP_COLUMNS) if row[0] == kind]
+
+
+def named_by_id(database, circle) -> list[dict[str, object]]:
+    ids = people_by_subject(database)
+    return [{"people_id": ids[each.principal.sub], "kind": each.kind.value} for each in circle]
+
+
+@OWN_ACTS
+@pytest.mark.parametrize("serves_parties", [True])
+@pytest.mark.parametrize("window_serves_circle", [True, False], ids=["a circle served", "no circle served"])
+async def test_every_act_of_his_is_kept_with_him_as_speaker_and_origin_and_the_circle_the_place_served_if_any(
+    recording_runner, postgres_histories, database, arrange, kinds, window_serves_circle
+):
+    """TURNS-151, TURNS-152."""
+    circle = his_circle(Subjects())
+    if window_serves_circle:
+        recording_runner.app.present[PLACE_ID] = circle
+
+    await arrange(recording_runner)
+
+    for kind in kinds:
+        stamps = await kept_stamps(postgres_histories, database, kind)
+        (him,) = named_by_id(database, circle[-1:])
+        served = named_by_id(database, circle) if window_serves_circle else None
+        assert stamps
+        assert all(stamp == (him, served, served, him) for stamp in stamps)
+
+
+@pytest.mark.parametrize("serves_parties", [True])
+async def test_a_call_to_another_app_is_kept_with_him_and_the_circle_of_the_place_it_was_made_in(
+    songmaker, recording_runner, postgres_histories, database
+):
+    """TURNS-151."""
+    skilled(recording_runner, songmaker)
+    circle = his_circle(Subjects())
+    recording_runner.app.present[PLACE_ID] = circle
+    recording_runner.gateway = Gateway(tool_round(a_song("model-song")), completion("done"))
+    await restarted_in_the_call(recording_runner)
+
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
+
+    stamps = await kept_stamps(postgres_histories, database, "act")
+    (him,), everyone = named_by_id(database, circle[-1:]), named_by_id(database, circle)
+    assert stamps == [(him, everyone, everyone, him)]
+
+
 async def said_in_the_call_and_taken(app, **stamps) -> None:
     """A stamped line said in the call, read by the loop and kept."""
     reads = app.window_reads(PLACE_ID)
@@ -158,15 +276,16 @@ async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_
     ]
 
 
-async def test_as_a_caller_the_app_serves_no_party_every_column_is_null_and_no_person_is_kept(
+async def test_as_a_caller_the_app_serves_no_party_its_lines_carry_null_columns_and_no_account_it_named_is_kept(
     recording_runner, postgres_histories, database
 ):
     await restarted_in_the_call(recording_runner)
 
     await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
+    await kept_stamps(postgres_histories, database, "turn_state")
 
     assert kept_lines(database, *STAMP_COLUMNS) == [(None, None, None, None)]
-    assert kept_people(database, "id") == []
+    assert set(people_by_subject(database)) == {SUBJECT}
 
 
 @pytest.mark.parametrize("serves_parties", [True], ids=["parties served"])
@@ -238,6 +357,27 @@ async def test_no_account_reaches_a_log_line_in_a_stamped_run_of_a_turn_and_a_ke
     await ended(recording_runner.reports)
 
     logged = formatted(caplog.get_records("call"))
+    assert not any(each in logged for each in people.all())
+
+
+@pytest.mark.parametrize("serves_parties", [True])
+async def test_no_account_of_the_circle_reaches_a_prompt_or_a_log_line_through_the_acts_of_his(
+    recording_runner, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    people = Subjects()
+    circle = his_circle(people)
+    recording_runner.app.present[PLACE_ID] = circle
+    recording_runner.gateway = Gateway(tool_round(say(secrets.token_hex(4))), completion("done"), completion("again"))
+    await restarted_in_the_call(recording_runner)
+
+    await a_turn(recording_runner, 1)
+    await recording_runner.reports.until_a_turn_completed()
+    await a_turn(recording_runner, 3)
+
+    prompts = " ".join(repr(each.messages) for each in recording_runner.gateway.turns())
+    logged = formatted(caplog.get_records("call"))
+    assert not any(each in prompts for each in (*people.all(), SUBJECT))
     assert not any(each in logged for each in people.all())
 
 

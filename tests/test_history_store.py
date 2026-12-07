@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef, VoiceState
+from agents.member_party import PartyKind
 
 from personas import record_columns
 from personas.entries import (
@@ -23,6 +25,7 @@ from personas.entries import (
     Lines,
     Reading,
     Room,
+    Stamp,
     TurnTold,
     ViewSeen,
 )
@@ -36,11 +39,13 @@ from tests.support.history import (
     TABLE,
     a_sentence,
     a_skill_read,
+    a_tools_load,
     a_view,
     an_act,
     said,
 )
 from tests.support.postgres import kept_record, run_sql, uncommitted_behind_a_lock, until_a_statement_waits
+from tests.support.standings import party
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
@@ -50,6 +55,8 @@ pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 AGENT = "agent-mozart"
 OTHER_AGENT = "agent-ada"
 LIMIT_SECONDS = 10
+HIM = party(secrets.token_hex(8), PartyKind.AGENT)
+ADA = party(secrets.token_hex(8))
 
 
 def a_turn(through: int, minutes: int = 0) -> TurnTold:
@@ -91,6 +98,25 @@ async def test_the_history_loads_every_appended_entry_and_answered_turn_in_order
     assert await histories.load(AGENT) == KeptHistory(
         0, (said(1, "first"), an_act(), view, a_sentence()), 0, (a_turn(2), a_turn(4, minutes=1))
     )
+
+
+async def test_an_act_of_his_loads_with_its_stamp_after_a_takeover_and_one_kept_before_the_stamps_loads_unstamped(
+    histories, database
+):
+    stamp = Stamp(HIM, (HIM, ADA), (HIM, ADA), HIM)
+    acts = [replace(each, stamp=stamp) for each in (an_act(), a_sentence(), a_skill_read(), a_tools_load())]
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, appended(0, *acts), NO_TURNS_KEPT)
+    stored = {key: value for key, value in stored_entry(an_act(tool="older")).items() if key != "stamp"}
+    run_sql(
+        database,
+        "INSERT INTO history_entries VALUES (:client_id, :ordinal, now(), :stored)",
+        {"client_id": AGENT, "ordinal": len(acts), "stored": json.dumps(stored)},
+    )
+
+    loaded = await histories.load(AGENT)
+
+    assert loaded.entries == (*acts, an_act(tool="older"))
 
 
 async def test_answered_turns_load_in_the_order_they_were_appended_whatever_their_wall_time(histories):
