@@ -1,8 +1,0 @@
-claim_id = "c3dcae002b0e44cb97069cab804636a7"
-agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
-role = "builder"
-base = "73e57eeada053b47df35340a066b97aaa96d366b"
-branch = "claude/issue-621-loop-tests-hold-every-hangs-call-time"
-scope = ["tests"]
-opened_commit = "518d62764c86b0f5e533c09e7658aaec12d5758a"
-whole_reason = "One test pattern replaces real-time hang bounds across six loop test modules."
