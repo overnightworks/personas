@@ -144,6 +144,7 @@ async def test_a_request_made_after_a_sentence_of_his_names_the_persons_of_its_s
     recording_runner.app.present[PLACE_ID] = (party(people.ada), party(seen_by_him.ada), him)
     await a_voice_call(recording_runner, completion(SAID_ALOUD), deciding(STOP_SPEAKING_TOOL))
     holding_sentence_ends(recording_runner)
+    recording_runner.app.partial_parties = people.said_over()
     recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, spoken=True, **people.said_over())
     await kept_rows(postgres_histories, database, "speech", 1)
 
