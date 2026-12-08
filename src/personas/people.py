@@ -8,6 +8,7 @@ people cannot deadlock.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from itertools import batched
 from typing import TYPE_CHECKING, Final, cast
 
@@ -21,7 +22,7 @@ from personas.failures import STORE_DEFECT_CODE, StoreDefectError
 from personas.tables import KEPT_ENTRIES, PEOPLE, without_nul
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping, Sequence
+    from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
 
     from sqlalchemy import ColumnElement
     from sqlalchemy.ext.asyncio import AsyncConnection
@@ -138,10 +139,17 @@ async def stamps_read(
     A person missing from the ``people`` read is a defect only when the rows and the people come from one snapshot, so
     the connection's transaction must be ``REPEATABLE READ``: at ``READ COMMITTED`` a delete that commits between the
     two statements would make an intact store read as a defect."""
-    try:
+    with _columns_of_ours():
         named = set[int]().union(*(people_named(*row) for row in rows))
-        principals = await _principals_of(connection, client_id, named)
+    principals = await _principals_of(connection, client_id, named)
+    with _columns_of_ours():
         return tuple((_stamp_read(row, principals), _derived_read(row[4], principals)) for row in rows)
+
+
+@contextmanager
+def _columns_of_ours() -> Generator[None]:
+    try:
+        yield
     except (KeyError, TypeError) as error:
         raise ValueError("A column is not one party_columns and derived_column write") from error
 

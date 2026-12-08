@@ -526,6 +526,30 @@ async def test_a_search_over_a_row_naming_a_person_that_is_gone_is_a_store_defec
     assert defect.value.__cause__ is None
 
 
+@pytest.mark.parametrize(
+    "column_written",
+    [
+        pytest.param("""speaker_id = '{"people_id": %(person)d, "kind": "bogus"}'""", id="a_kind_no_party_has"),
+        pytest.param("""speaker_id = '{"kind": "person"}'""", id="a_party_without_its_people_id"),
+        pytest.param("speaker_id = '[]'", id="a_list_where_a_party_belongs"),
+        pytest.param("audience = '5'", id="a_number_where_the_audience_belongs"),
+    ],
+)
+async def test_a_search_over_a_row_whose_party_column_no_write_made_is_a_store_defect_that_names_no_account(
+    histories, store, database, column_written
+):
+    subject = secrets.token_hex(8)
+    await recorded(histories, replace(A_CALL, stamp=Stamp(party(subject), None, None, None)))
+    (person,) = people_by_subject(database).values()
+    run_sql(database, "UPDATE kept_entries SET " + column_written % {"person": person})
+
+    with pytest.raises(StoreDefectError) as defect:
+        await store.search(a_search())
+
+    assert subject not in str(defect.value)
+    assert defect.value.__cause__ is None
+
+
 async def test_a_search_reads_the_people_of_its_rows_as_they_stood_when_it_read_the_rows(histories, database):
     subject = secrets.token_hex(8)
     stamped = Stamp(party(subject), None, None, None)
