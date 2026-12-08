@@ -83,7 +83,7 @@ flowchart LR
   content, and the parts of people's words it holds with their stamps (what was said over him, the entries a held call
   tells, a lookup's hits, and the act that recorded a relayed call, whose answer an app gives); only the builders of
   `present.py` make one and the gate renders it as the backend's outcome. The gate alone says whose words and views a
-  request held (`derived_from`): `present.derived_from` reads the stamp of every part, and the gate keeps the union over
+  request held (`derived_from`): `present.derived_from` reads the stamp of every part and a sentence's own set, and the gate keeps the union over
   the request's `Told` and every answer it has shown, which each handler and each reader of the request's events gets as
   it was when the model made its call or said its sentence.
 - **A sender** (`voice.py`) is a task of the loop's serving group at each place where a turn spoke, on the loop's
@@ -211,28 +211,33 @@ stay unknown where the window served none or the place was lost, joined or resum
 where no turn-taking app of his was granted a token yet. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
 never the account.
 
-Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the people
-whose words or views the request held, as the `people` ids of the accounts the stamps of its parts name
-(`Stamp.principals`), each once. A request holds the entries of the history it tells, what was said over him, and the
-parts of every answer it showed before the call or the sentence was made. A part whose stamp is unknown for its kind (a
-line or a sentence said needs its speaker, audience and present, a view its audience and present, and a call or a
-sentence of his own, the sentences a hold left unsaid and the call of his that waits count as unknown whatever their
-stamp) makes the
-request's `derived_from` unknown, null, and never a smaller set. A request that held no part of people names nobody, an
-empty list. An entry the runner makes without a model request is no request's yield and keeps `derived_from` unknown, null:
-the `turn_state` rows (the statements of `set_turn_state`, thinking before the first round and stopped after the turn),
-the runner's own stop of a hold, and the skill reads and tool loads of a turn's block, even when the call rows of the
-same turn name people. The history's entry JSON holds the accounts in the field `derived_from` of a call, a sentence, a
-skill read and a tool load, an entry kept before it as unknown; the record's `history_json` holds none. A view's present is the
-window's present united with the view's audience, since one who left between the two reads still received the view, and
-is unknown where the window gave none. The keep resolves every account of a batch in one call that locks the `people`
-rows in `(iss, sub)` order, as the erase does, so the two cannot deadlock. A line keep also share-locks the agent's
-owner row first, so an erase of the agent waits for every keep in flight and deletes the `people` rows each added.
+Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the persons
+whose words or views the request held, as the `people` ids of the accounts of the person parties the stamps of its parts
+name (`Stamp.persons`), each once; no agent party's account is in it. A request holds the entries of the history it
+tells, what was said over him, and the parts of every answer it showed before the call or the sentence was made. A part
+whose stamp is unknown for its kind (a line or a sentence said needs its speaker, audience and present, a view its
+audience and present), a line or a speech over him that an agent spoke or an agent's call made, a call of his, the
+sentences a hold left unsaid and the call of his that waits make the request's `derived_from` unknown, null, and never a
+smaller set. A sentence of his own is known when its stamp has its speaker, audience and present and its own
+`derived_from` is known: it adds the persons of its stamp and its own set. A request that held no part of people names
+nobody, an empty list. An entry the runner makes without a model request is no request's yield and keeps `derived_from`
+unknown, null: the `turn_state` rows (the statements of `set_turn_state`, thinking before the first round and stopped
+after the turn), the runner's own stop of a hold, and the skill reads and tool loads of a turn's block, even when the
+call rows of the same turn name people. The history's entry JSON holds the accounts in the field `derived_from` of a
+call, a skill read and a tool load, and in the field `derived_persons` of a sentence. A call, skill read or tool load
+kept before requests named their people loads its set as unknown, and so does a sentence kept with its set under
+`derived_from`, since that set may name agent accounts; the record's `history_json` holds none. A view's present is
+the window's present united with the view's audience, since one who left between the two reads still received the
+view, and is unknown where the window gave none. The keep resolves every account of a batch in one call that locks the
+`people` rows in `(iss, sub)` order, as the erase does, so the two cannot deadlock. A line keep also share-locks the
+agent's owner row first, so an erase of the agent waits for every keep in flight and deletes the `people` rows each
+added.
 
 The record is written in the same transaction as his history, under his generation, in every runner: every entry his
 history takes is a row of it while his history holds it, a skill read and a tool load included, with the entry's stored
-form in `history_json`, which holds the `stamp` and `derived_from` only as `null` (their values live in the party columns and `derived_from`).
-The write takes his owner row `FOR UPDATE`, so it waits for a takeover, a sweep, a second write of his and, with
+form in `history_json`, which holds the `stamp` and `derived_from` (a sentence's `derived_persons`) only as `null`
+(their values live in the party columns and `derived_from`). The write takes his owner row `FOR UPDATE`, so it waits
+for a takeover, a sweep, a second write of his and, with
 `[memory]`, the line keep of `PostgresLineStore`, the record's second writer, which adds rows and the people they name
 that this write's cut must see. A row is kept, that is, stays when his history lets the entry go, only with `[memory]`
 and only when it is no skill read and no tool load; a row of an entry his history took and let go between two writes

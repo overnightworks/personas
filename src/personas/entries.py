@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final, TypeIs
+from typing import TYPE_CHECKING, Annotated, Final, TypeIs
 
 from agents.floor import HoldEnding  # noqa: TC002 - pydantic resolves the fields' types at run time
 from agents.member import (
@@ -26,10 +26,11 @@ from agents.member import (
     VoiceState,
     Written,
 )
-from agents.member_party import Parties, Party, without_parties
+from agents.member_party import Parties, Party, PartyKind, without_parties
 from agents.turn import JsonObject, Principal
 from agents.voice.conversation import told_hold as agents_told_hold
 from agents.voice.conversation import told_went_on as agents_told_went_on
+from pydantic import Field
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -80,17 +81,28 @@ class Stamp:
     present: Parties | None = field(default=None, repr=False)
     origin: Party | None = field(default=None, repr=False)
 
+    def _named(self) -> tuple[Party, ...]:
+        named = (self.speaker, *(self.audience or ()), *(self.present or ()), self.origin)
+        return tuple(party for party in named if party is not None)
+
     def principals(self) -> tuple[Principal, ...]:
         """The accounts the stamp names, each once, in the order it names them."""
-        named = (self.speaker, *(self.audience or ()), *(self.present or ()), self.origin)
-        return tuple(dict.fromkeys(party.principal for party in named if party is not None))
+        return tuple(dict.fromkeys(party.principal for party in self._named()))
+
+    def persons(self) -> tuple[Principal, ...]:
+        """The accounts of the parties the stamp names that act as persons, each once, in the order it names them."""
+        return tuple(dict.fromkeys(party.principal for party in self._named() if party.kind is PartyKind.PERSON))
+
+    def made_by_an_agent(self) -> bool:
+        """Whether an agent party spoke it or its call made it."""
+        return any(party is not None and party.kind is PartyKind.AGENT for party in (self.speaker, self.origin))
 
 
 UNSTAMPED: Final = Stamp()
 
 type DerivedFrom = tuple[Principal, ...] | None
-"""The accounts whose words or views the request that yielded an entry held: none for a request that held no word of
-people, and ``None`` where the request held a part whose stamp is unknown, never a smaller set."""
+"""The accounts of the persons whose words or views the request that yielded an entry held: none for a request that held
+no word of people, and ``None`` where the request held a part whose stamp is unknown, never a smaller set."""
 
 
 def stamp_of(line: PlaceEntry) -> Stamp:
@@ -176,7 +188,9 @@ class SaidAloud:
     outcome: SpeechOutcome
     at: datetime
     generation: str | None = None
-    derived_from: DerivedFrom = field(default=None, repr=False)
+    # A sentence's own set is stored under ``derived_persons``: a set stored under ``derived_from`` may name agent
+    # accounts, so such a sentence loads as unknown.
+    derived_from: Annotated[DerivedFrom, Field(alias="derived_persons")] = field(default=None, repr=False)
     stamp: Stamp = field(default=UNSTAMPED, repr=False)
 
 
