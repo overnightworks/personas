@@ -571,6 +571,7 @@ async def test_a_search_reads_the_people_of_its_rows_as_they_stood_when_it_read_
         await store.close()
 
     assert hit.stamp == stamped
+    assert subject not in people_by_subject(database)
 
 
 async def test_a_line_the_app_stamped_nothing_on_is_kept_with_no_stamp_and_names_no_person(store, database):
