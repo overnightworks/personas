@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, NamedTuple, overload
 
-from agents.mcp_client import AppDiscovery, ResourceWake
+from agents.mcp_client import READ_SECONDS, AppDiscovery, ResourceWake
 from agents.member import (
     STANDING_URI,
     AcceptInvitationArguments,
@@ -83,6 +83,8 @@ class _HeldBound(asyncio.Timeout):
         self._running = False
         self._paused = False
         self._passed = False
+        self.claimed = False
+        """Whether a request that reached the app has taken this bound as its own."""
 
     @property
     def counting(self) -> bool:
@@ -136,20 +138,43 @@ class HeldCallTimes:
         for each in self._counting_under(seconds):
             each.pass_its_time()
 
-    def _pass_the_oldest_call_time(self, seconds: float) -> None:
-        """Ends the oldest request still running under a call time of this many seconds: the app cannot tell which
-        request is its own, and requests reach it in the order they were sent, so each hang ends one bound."""
-        for each in self._counting_under(seconds)[:1]:
-            each.pass_its_time()
+    def pass_the_stream_deadline(self) -> None:
+        """Ends every stream now open at its deadline. The socket's own read time is real and as long as the deadline,
+        minutes, which no test lasts, so the deadline is the only bound that passes."""
+        self.pass_the_call_time(READ_SECONDS)
+
+    def _claim_the_bound_of_a_request(self, seconds: float) -> _HeldBound | None:
+        """The bound of the request that reached the app now, which runs under a call time of this many seconds.
+
+        Requests reach the app in the order their calls were sent, so the oldest bound of its length that no earlier
+        request took is its own, and a request that answers takes its bound as a hang does.
+        """
+        for each in self._counting_under(seconds):
+            if not each.claimed:
+                each.claimed = True
+                return each
+        return None
 
     def hangs_past(self, seconds: float) -> Handler:
         """A request that never answers and whose call time of this many seconds is up once it is entered."""
 
         async def hang(reply: Reply) -> None:
-            self._pass_the_oldest_call_time(seconds)
+            own = self._claim_the_bound_of_a_request(seconds)
+            if own is not None:
+                own.pass_its_time()
             await asyncio.Event().wait()
 
         return hang
+
+    def answers_under(self, seconds: float, answers: Handler) -> Handler:
+        """A request that answers as ``answers`` does, under a call time of this many seconds, whose bound a
+        hang of another request of that length must not end."""
+
+        async def answer(reply: Reply) -> None:
+            self._claim_the_bound_of_a_request(seconds)
+            await answers(reply)
+
+        return answer
 
     def served(self, case: Handler | HangsPast) -> Handler:
         """The handler of a case that is either a ready handler or a hang past a call time."""

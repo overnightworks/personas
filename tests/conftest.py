@@ -14,7 +14,6 @@ import pytest
 from agents.agent_file import load_agent
 from agents.backend.fake_gateway import completion
 from agents.backend.gateway import GatewayBackend
-from agents.mcp_client import READ_SECONDS
 from agents.turn import Principal
 from logline.testing import configured
 
@@ -248,10 +247,10 @@ class Harness:
         log_state_change(change)
         self.on_report(change)
 
-    def start(self, *, stream_seconds: float = READ_SECONDS) -> None:
+    def start(self) -> None:
         boundaries = SweepingBoundaries(
             tokens=HttpTokenSource(TOKEN_ENDPOINT, self.token_client),
-            open_session=self.open_session or partial(open_app_session, stream_seconds=stream_seconds),
+            open_session=self.open_session or partial(open_app_session, stream_timeout=self.clock.timeout),
             clock=self.clock,
             report=self._report,
             ready=FileReadyMarker(self.ready_file),
