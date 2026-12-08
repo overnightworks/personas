@@ -1,0 +1,8 @@
+claim_id = "f0c797ca654f4ad28ee55585652388e8"
+agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
+role = "builder"
+base = "5e1ccb23ff2bb400ab5c17c6e5076065b73f8b5f"
+branch = "claude/issue-633-loop-tests-hold-the-stream-deadline-and"
+scope = ["pyproject.toml", "src/personas/app_session.py", "tests/support", "tests/test_loop_lifecycle.py", "tests/test_loop_memory.py", "uv.lock"]
+opened_commit = "2b1405cd6e53c11a828b5a4c0cce04978512b081"
+whole_reason = "The agents pin, the session's clock hand-over and the test support that holds the bounds change together."
