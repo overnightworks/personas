@@ -1,8 +1,0 @@
-claim_id = "b02bd0a006de4a18b94ce6befe96ed35"
-agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
-role = "builder"
-base = "347f36afc4f9a9934e1581eba09001c6901baa5a"
-branch = "claude/issue-628-derived-from-names-persons-and-counts-hi"
-scope = ["docs/ARCHITECTURE.md", "src/personas/entries.py", "src/personas/present.py", "tests"]
-opened_commit = "a87b550217591448169e98a77c0e76993da3aa89"
-whole_reason = "One set's rule changes in its one owner, with the tests that pin it and the document that states it."
