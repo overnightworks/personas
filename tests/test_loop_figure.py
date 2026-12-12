@@ -29,9 +29,15 @@ def brings(runner, figure: FigureRef) -> None:
     runner.config = load_config(runner.files.write())
 
 
-def the_figure_sent(app, subject: str = SUBJECT) -> dict | None:
+def the_look_sent(app, subject: str = SUBJECT) -> list[dict] | None:
+    """The accept's looks; the accept never carries a `figure` argument."""
     [wire] = [arguments for sender, arguments in app.accepted_on_the_wire if sender == subject]
-    return wire.get("figure")
+    assert "figure" not in wire
+    return wire.get("looks")
+
+
+def look_of(figure: FigureRef) -> list[dict]:
+    return [{"kind": "figure", "url": figure.url, "sha256": figure.sha256}]
 
 
 async def test_an_agent_with_a_figure_brings_it_to_a_call(runner):
@@ -41,7 +47,7 @@ async def test_an_agent_with_a_figure_brings_it_to_a_call(runner):
     runner.start()
     await runner.reports.until(Event.JOINED)
 
-    assert the_figure_sent(runner.app) == {"url": figure.url, "sha256": figure.sha256}
+    assert the_look_sent(runner.app) == look_of(figure)
 
 
 async def test_the_same_agent_brings_his_figure_to_a_table_of_a_second_app(runner, other):
@@ -51,7 +57,7 @@ async def test_the_same_agent_brings_his_figure_to_a_table_of_a_second_app(runne
     runner.start()
     await runner.reports.until(Event.JOINED)
 
-    assert the_figure_sent(other) == {"url": figure.url, "sha256": figure.sha256}
+    assert the_look_sent(other) == look_of(figure)
 
 
 async def test_an_agent_with_a_room_brings_it_in_the_look_of_his_figure(runner):
@@ -76,13 +82,14 @@ async def test_an_agent_with_a_room_brings_it_in_the_look_of_his_figure(runner):
     ]
 
 
-async def test_an_agent_without_a_figure_sends_no_figure_key(runner):
+async def test_an_agent_without_a_figure_sends_no_look(runner):
     runner.app.stand(SUBJECT, invited("room-7", "inv-3"))
     runner.start()
     await runner.reports.until(Event.JOINED)
 
     [(_, arguments)] = runner.app.accepted_on_the_wire
     assert "figure" not in arguments
+    assert "looks" not in arguments
 
 
 async def test_two_agents_each_bring_their_own_figure_or_none(runner):
@@ -97,5 +104,5 @@ async def test_two_agents_each_bring_their_own_figure_or_none(runner):
     runner.start()
     await runner.reports.until(Event.JOINED, count=2)
 
-    assert the_figure_sent(runner.app) == {"url": figure.url, "sha256": figure.sha256}
-    assert the_figure_sent(runner.app, SECOND_SUBJECT) is None
+    assert the_look_sent(runner.app) == look_of(figure)
+    assert the_look_sent(runner.app, SECOND_SUBJECT) is None

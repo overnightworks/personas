@@ -35,12 +35,15 @@ def test_a_room_without_a_figure_carries_no_look():
     assert accept_arguments(Accept(PLACE, "inv-3", 2, room=_room())).looks is None
 
 
-def test_a_figure_without_a_room_carries_no_look_and_travels_beside_it():
+def test_a_figure_without_a_room_carries_one_look_without_a_room_and_no_figure_argument():
     figure = _figure()
 
     arguments = accept_arguments(Accept(PLACE, "inv-3", 2, figure))
 
-    assert (arguments.figure, arguments.looks) == (figure, None)
+    assert arguments.figure is None
+    assert arguments.looks is not None
+    [look] = arguments.looks
+    assert (look.kind, look.url, look.sha256, look.room) == ("figure", figure.url, figure.sha256, None)
 
 
 def test_a_figure_with_a_room_carries_one_look_of_both():
@@ -50,7 +53,7 @@ def test_a_figure_with_a_room_carries_one_look_of_both():
 
     assert arguments.looks is not None
     [look] = arguments.looks
-    assert (look.url, look.sha256, look.room) == (figure.url, figure.sha256, room)
+    assert (arguments.figure, look.url, look.sha256, look.room) == (None, figure.url, figure.sha256, room)
 
 
 def test_voices_travel_as_listed():
