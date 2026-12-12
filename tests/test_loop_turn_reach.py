@@ -509,14 +509,18 @@ async def test_a_defect_in_a_tools_only_request_whose_close_outlasts_the_apps_ca
 
 
 @pytest.mark.parametrize("armed_at", ["listing", "call"])
-async def test_a_timeout_the_token_source_raises_itself_before_the_call_time_is_up_is_a_defect_ending_the_runner(
-    runner, songmaker, monkeypatch, armed_at
+@pytest.mark.parametrize(
+    "defect",
+    [TimeoutError("not the call time of the app"), ValueError("a defect")],
+    ids=["a timeout before the call time is up", "a value error"],
+)
+async def test_a_leaf_the_token_source_raises_that_is_no_call_failure_is_a_defect_ending_the_runner(
+    runner, songmaker, monkeypatch, armed_at, defect
 ):
     armed = asyncio.Event()
     if armed_at == "listing":
         armed.set()
     real_fetch = HttpTokenSource.fetch
-    defect = TimeoutError("not the call time of the app")
 
     async def fetching(self, agent, scope):
         if scope == SCOPE and armed.is_set():
@@ -603,35 +607,6 @@ async def test_calls_past_the_places_own_bound_are_errors_while_the_tools_only_a
 
     assert len(runner.app.said) == own_bound
     assert runner.gateway.tool_results(2)[-1].startswith("Error")
-
-
-@pytest.mark.parametrize("armed_at", ["listing", "call"])
-async def test_a_leaf_that_is_no_call_failure_ends_the_runner_though_a_tools_only_app_raised_it(
-    runner, songmaker, monkeypatch, armed_at
-):
-    armed = asyncio.Event()
-    if armed_at == "listing":
-        armed.set()
-    real_fetch = HttpTokenSource.fetch
-    defect = ValueError("a defect")
-
-    async def fetching(self, agent, scope):
-        if scope == SCOPE and armed.is_set():
-            raise defect
-        return await real_fetch(self, agent, scope)
-
-    monkeypatch.setattr(HttpTokenSource, "fetch", fetching)
-    runner.gateway = Gateway(calling(CREATE_SONG), saying(ANSWER), completion("done"))
-    first_round = runner.gateway.hold_request(1)
-    await addressed_in_the_call(runner)
-    if armed_at == "call":
-        await runner.gateway.until_requested(1)
-        armed.set()
-        first_round.set()
-
-    ended = await ended_by(runner.task)
-
-    assert defect in list(leaves_of(ended))
 
 
 async def test_a_tools_only_outcome_that_is_an_error_shows_the_model_its_text(runner, songmaker):
