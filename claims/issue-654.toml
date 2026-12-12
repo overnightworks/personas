@@ -1,0 +1,8 @@
+claim_id = "2079da570d4b4695a1b5f91558d590e3"
+agent = "Claude c89b1829-9688-49a5-b2e3-ab289048caaf"
+role = "builder"
+base = "8756b5e47b2c44f7aadc17d7cfb6d62c93527ff6"
+branch = "claude/issue-654-every-accept-carries-his-figure-as-a-loo"
+scope = ["README.md", "docs/configuration.md", "docs/log.md", "src/personas/decision.py", "tests/test_app_session_left_out.py", "tests/test_decision_arguments.py", "tests/test_loop_figure.py"]
+opened_commit = "7e8aeec95de807ae1c67018fe90516ac5f8f7281"
+whole_reason = "The accept's arguments, the tests that pin them and the three documents that name the figure argument change together."
