@@ -82,6 +82,20 @@ async def test_an_agent_with_a_room_brings_it_in_the_look_of_his_figure(runner):
     ]
 
 
+async def test_an_agent_with_his_own_gesture_clips_brings_them_in_the_look_of_his_figure(runner):
+    figure = a_figure()
+    clip = a_figure()
+    brings(runner, figure)
+    runner.files.text += f'[agents.figure.gestures.wave]\nurl = "{clip.url}"\nsha256 = "{clip.sha256}"\n'
+    runner.config = load_config(runner.files.write())
+    runner.app.stand(SUBJECT, invited("room-7", "inv-3"))
+    runner.start()
+    await runner.reports.until(Event.JOINED)
+
+    [look] = the_look_sent(runner.app) or []
+    assert look["gestures"] == {"wave": {"url": clip.url, "sha256": clip.sha256}}
+
+
 async def test_an_agent_without_a_figure_sends_no_look(runner):
     runner.app.stand(SUBJECT, invited("room-7", "inv-3"))
     runner.start()
