@@ -1,5 +1,5 @@
 claim_id = "1fdc8d413841432fa7fc68f56dce4838"
-agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
+agent = "Claude c89b1829-9688-49a5-b2e3-ab289048caaf"
 role = "builder"
 base = "55a0613873011647d85b21d2a3be45ebcff99f6f"
 branch = "claude/issue-634-a-search-hit-carries-its-stamp-and-its-d"
