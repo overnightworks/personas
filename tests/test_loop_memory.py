@@ -139,7 +139,7 @@ async def test_a_write_held_past_the_listens_deadline_cancels_the_running_turn_w
     say_in_the_call(runner, "A line the dark store holds")
     held_line_said.set()
     await store.until_waiting()
-    await runner.app.log.until(LISTEN, 3)
+    await runner.app.log.until(LISTEN, 2)
     call_times.pass_the_stream_deadline()
     await runner.reports.until_a_turn_ended()
     await runner.reports.until(Event.BACKOFF)
