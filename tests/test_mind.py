@@ -489,15 +489,6 @@ def test_the_wait_after_a_turn_without_an_answer_holds_every_claim_until_it_is_o
     assert _claimed(mind, CALL_AT_B.app, NOW + wait) == (CALL_AT_B, Waiting(1))
 
 
-def test_the_end_of_a_wait_wakes_every_loop_of_his():
-    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
-    events = [mind.wake_event(), mind.wake_event()]
-
-    mind.wake()
-
-    assert [event.is_set() for event in events] == [True, True]
-
-
 def test_the_wait_after_turns_without_an_answer_doubles_per_turn_in_a_row_and_starts_over_after_an_answer():
     """TURNS-37, TURNS-38."""
     mind = Mind(1_000, 1_000, BACKOFF_CAP_SECONDS * 4)
@@ -521,11 +512,12 @@ def test_the_wait_after_a_spent_budget_reaches_its_cap_and_after_any_other_stop_
     assert (max(other_stops), max(budget_stops)) == (BACKOFF_CAP_SECONDS, cap)
 
 
-def test_the_end_of_a_turn_wakes_every_loop_of_the_agent():
+@pytest.mark.parametrize("ending", [Mind.wake, Mind.release], ids=["the end of a wait", "the end of a turn"])
+def test_the_end_of_a_wait_or_a_turn_wakes_every_loop_of_the_agent(ending):
     mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
     events = [mind.wake_event(), mind.wake_event()]
 
-    mind.release()
+    ending(mind)
 
     assert [each.is_set() for each in events] == [True, True]
 
