@@ -69,7 +69,7 @@ flowchart LR
   decision of a turn told it and the end of the hold in the app), `held_tools.py` and `turn_sessions.py` reach the other
   apps a turn holds, and `held_tools.py` also loads a turn's deferred tools. `skill_reads.py` reads a listed skill from
   its app and enters it, for the model's `read_skill` and for the block a turn appends at the end of its request, and
-  `lookups.py` answers the lookup tool and keeps each lookup. His
+  `lookups.py` answers the model's `recall` tool and keeps each lookup. His
   text while a hold is undecided answers it: `voice.py` sends the first sentence to `speak` naming the hold, on a
   session of its own, and puts the rest into the record.
 - **The model gate** (`model_gate.py`) is the one place the model is reached: it builds each request from the persona
@@ -310,9 +310,9 @@ layers contract `stores-stand-on-one-base`, and keeps the model's backend behind
 `agents.voice.reply`), each with its allowed importers; the structure test `tests/test_model_gate.py` seals
 what no import contract sees, that only `present.py` builds a `Told` and only `model_gate.py` a `Turn`, a
 `TurnRequest`, a `HandTool` or a `ToolOutcome`; it finds constructors by call name, a tripwire for cooperative
-agents whose boundary is the import contracts; its `adapter-import` rule applies that contract to core unit
-tests and the support modules they import, and its `integration-marker` rule has every other test that reaches
-an adapter carry the `integration` mark.
+agents whose boundary is the import contracts. Quality's `adapter-import` rule, run by the shared gate, applies
+that contract to core unit tests and the support modules they import, and its `integration-marker` rule has every
+other test that reaches an adapter carry the `integration` mark.
 
 **Errors.** A failure that could corrupt the history, the store or ownership ends the runner loud. A refusal
 by the realm or an app suspends that loop, a network failure backs it off, and a store outage is logged
@@ -342,5 +342,5 @@ once and retried.
 - Every line heard costs a model call, except a spoken line the app marked as followed by more of the same
   speaker's speech; two agents in one call can keep each other talking, bounded only by the gateway's budget.
 - People are told apart by display name only.
-- Files over the size limit, functions over the complexity limit and near-identical pairs stand as debt in
-  `quality/baseline.toml`, which quality holds from growing.
+- The debt quality's ratchets allow (files over the size limit, functions over the complexity limit, near-identical
+  pairs) stands in `quality/baseline.toml`, which quality holds from growing and which only shrinks.
