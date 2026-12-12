@@ -204,7 +204,7 @@ def room_table() -> str:
 
 
 def test_an_agent_entry_may_name_the_room_he_brings_beside_his_figure(files):
-    """CONFIG-18."""
+    """CONFIG-39."""
     files.text += figure_table() + room_table()
 
     [agent] = load_config(files.write()).agents
@@ -214,7 +214,7 @@ def test_an_agent_entry_may_name_the_room_he_brings_beside_his_figure(files):
 
 
 def test_a_room_without_a_figure_stops_the_start_and_names_the_field(files, monkeypatch, capsys):
-    """CONFIG-18."""
+    """CONFIG-39."""
     files.text += room_table()
 
     error = fails_at_start(files.write(), monkeypatch, capsys)
