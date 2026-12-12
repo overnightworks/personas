@@ -49,7 +49,8 @@ async def test_an_agent_with_named_voices_brings_them_in_order_beside_his_figure
         wire = the_wire_sent(app)
         assert wire["voices"] == list(VOICE_NAMES)
         assert "voice" not in wire
-        assert wire["figure"] == {"url": figure.url, "sha256": figure.sha256}
+        assert "figure" not in wire
+        assert wire["looks"] == [{"kind": "figure", "url": figure.url, "sha256": figure.sha256}]
 
 
 @pytest.mark.parametrize("voice", [Voice(()), None], ids=["a table without names", "no table"])

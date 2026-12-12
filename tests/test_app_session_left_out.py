@@ -37,7 +37,7 @@ def left_out_events(caplog):
 
 @pytest.fixture
 async def app_that_predates_the_optional_arguments():
-    fake = FakeApp(undeclared_arguments=frozenset({"figure", "voices", "style", "interrupted", "thinking"}))
+    fake = FakeApp(undeclared_arguments=frozenset({"looks", "voices", "style", "interrupted", "thinking"}))
     async with served(fake):
         yield fake
 
@@ -66,7 +66,7 @@ async def test_optional_arguments_an_app_does_not_declare_are_left_out_and_each_
     assert app.speak_styles == [None] * 3
     assert app.speaks_naming_holds == [("hello", None), ("again", None), ("once more", None)]
     assert [(left["tool"], left["argument"]) for left in left_out_events(caplog)] == [
-        (ACCEPT_INVITATION_TOOL, "figure"),
+        (ACCEPT_INVITATION_TOOL, "looks"),
         (ACCEPT_INVITATION_TOOL, "voices"),
         (SPEAK_TOOL, "style"),
         (SPEAK_TOOL, "interrupted"),
