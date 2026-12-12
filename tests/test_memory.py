@@ -638,6 +638,9 @@ class _DriverAnsweringACancellationWithADefect:
     """An engine whose connection takes the cancellation of its task as a driver does on its cancel request, then
     fails with a database error that is no outage; the task still counts the cancellation."""
 
+    def execution_options(self, **_options: object) -> _DriverAnsweringACancellationWithADefect:
+        return self
+
     def begin(self) -> _DriverAnsweringACancellationWithADefect:
         return self
 
