@@ -107,20 +107,17 @@ def test_an_act_shows_no_arguments_and_no_answer_in_its_repr_nor_in_the_history_
     assert marker not in repr(history_holding((act,)))
 
 
-def test_a_spoken_sentence_shows_no_text_in_its_repr_nor_in_the_history_that_holds_it():
+@pytest.mark.parametrize(
+    "build",
+    [lambda marker: a_sentence(text=marker), lambda marker: a_skill_read(body=marker)],
+    ids=["a spoken sentence", "a skill read"],
+)
+def test_a_sentence_or_a_skill_read_shows_no_text_in_its_repr_nor_in_the_history_that_holds_it(build):
     marker = secrets.token_hex(8)
-    sentence = a_sentence(text=marker)
+    entry = build(marker)
 
-    assert marker not in repr(sentence)
-    assert marker not in repr(history_holding((sentence,)))
-
-
-def test_a_skill_read_shows_no_body_in_its_repr_nor_in_the_history_that_holds_it():
-    marker = secrets.token_hex(8)
-    skill = a_skill_read(body=marker)
-
-    assert marker not in repr(skill)
-    assert marker not in repr(history_holding((skill,)))
+    assert marker not in repr(entry)
+    assert marker not in repr(history_holding((entry,)))
 
 
 @pytest.mark.parametrize(

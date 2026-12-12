@@ -12,6 +12,7 @@ import signal
 import sys
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, NoReturn, Protocol, overload
 
 import httpx2
@@ -111,7 +112,7 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
         ):
             yield SweepingBoundaries(
                 tokens=HttpTokenSource(config.token_endpoint, token_client),
-                open_session=open_app_session,
+                open_session=partial(open_app_session, stream_timeout=clock.timeout),
                 clock=clock,
                 report=log_state_change,
                 ready=ready,

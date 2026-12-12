@@ -24,7 +24,7 @@ requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.uv.sources]
-overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.103.0" }
+overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.108.0" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.12.0" }
 
 [tool.uv]

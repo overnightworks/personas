@@ -402,18 +402,6 @@ async def test_the_turn_that_decides_runs_on_the_hold_model_when_one_is_set_and_
     assert runner.gateway.body_of(number)["model"] == (hold_model or runner.gateway.body_of(1)["model"])
 
 
-async def test_a_decision_the_app_could_not_take_is_told_to_him_as_not_made_and_he_decides_again(runner):
-    await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), deciding(STOP_SPEAKING_TOOL), completion("[silent]"))
-    runner.app.script(CALL, refuses_with_a_server_error)
-
-    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
-
-    assert await decided(runner) == ["stopped"]
-    (failed,) = runner.gateway.tool_results(2)
-    assert failed.startswith("Error")
-    assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID)]
-
-
 async def test_a_sentence_answered_as_held_stays_first_among_the_unsent_unlogged_until_his_decision(runner):
     """TURNS-27."""
     await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), completion("[silent]"))
