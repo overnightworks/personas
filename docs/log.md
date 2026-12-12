@@ -109,7 +109,8 @@ Ruled by the operator.
 - LOG-38: A written turn that ended at a safe point for a spoken place (TURNS-48) is `cancelled` and carries `cut`
   with the value `spoken`; no other turn carries `cut`.
 - LOG-29: `sentence_count` (released by the turn's reply, whether sent or not), `first_output_ms` (absent when none
-  was released), `silent_count` (rounds that opened with `[silent]`) and `tool_call_count`.
+  was released), `silent_count` (the rounds of a spoken turn that opened with `[silent]`; a written turn logs 0) and
+  `tool_call_count`.
 - LOG-30: Of a turn that sent a model request, its input bytes: `tools_bytes`, `told_bytes` (the messages and the
   calls and results of the rounds it was told), `results_bytes` and `told_new_bytes` (the part of `told_bytes` its own
   span of his history made).
