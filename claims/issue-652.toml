@@ -1,7 +1,0 @@
-claim_id = "a35d58a68c044714bfa6515b238cc6f0"
-agent = "Claude c89b1829-9688-49a5-b2e3-ab289048caaf"
-role = "builder"
-base = "53c18a9616d3a0c1dcb4fc078bcff38324c4a85f"
-branch = "claude/issue-652-architecture-md-says-the-gate-s-test-rul"
-scope = ["docs/ARCHITECTURE.md"]
-opened_commit = "1675ad879a5c83d78381d95c1426b3633ed221d1"
