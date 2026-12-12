@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from functools import partial
 from typing import TYPE_CHECKING
 
-from agents.mcp_client import READ_SECONDS, MemberSession, open_member_session
+from agents.mcp_client import MemberSession, open_member_session
 from agents.skills import Skill, implicit_skill, implicit_skill_name
 from pydantic import SecretStr
 
@@ -25,15 +26,20 @@ type SessionOpener = Callable[[AppTarget, Callable[[], Secret], str], AbstractAs
 
 
 def open_app_session(
-    app: AppTarget, bearer: Callable[[], Secret], agent_id: str, *, stream_seconds: float = READ_SECONDS
+    app: AppTarget,
+    bearer: Callable[[], Secret],
+    agent_id: str,
+    *,
+    stream_timeout: Callable[[float], asyncio.Timeout] = asyncio.timeout,
 ) -> AbstractAsyncContextManager[MemberSession]:
     """A member session at the app, under the bearer; its calls fail as ``MemberSession`` names. An argument the app's
-    tool does not declare, which a call leaves out, is reported once per session for ``agent_id``."""
+    tool does not declare, which a call leaves out, is reported once per session for ``agent_id``. The deadline of its
+    stream is ``stream_timeout``, the runner's clock."""
     return open_member_session(
         app.mcp_url,
         bearer=lambda: SecretStr(bearer().reveal()),
         on_argument_left_out=partial(report_argument_left_out, agent_id, app.mcp_url),
-        stream_seconds=stream_seconds,
+        stream_timeout=stream_timeout,
     )
 
 

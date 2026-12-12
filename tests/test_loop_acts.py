@@ -8,7 +8,6 @@ import secrets
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.mcp_client import READ_SECONDS
 from agents.member import STANDING_URI
 from agents.member_outcomes import INVALID_ANSWER_CODE, Unreachable, jsonrpc_code, status_code
 from agents.member_party import PartyKind
@@ -478,7 +477,7 @@ async def test_a_call_cut_in_flight_whose_request_ends_as_a_transport_failure_is
 
     @contextlib.asynccontextmanager
     async def opened(app, bearer, agent_id):
-        async with open_app_session(app, bearer, agent_id, stream_seconds=READ_SECONDS) as session:
+        async with open_app_session(app, bearer, agent_id) as session:
             yield EndsACutCallAsAFailure(session)
 
     act, second = await a_call_waiting_for_its_app_while_its_place_leaves(
