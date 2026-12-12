@@ -1,0 +1,8 @@
+claim_id = "7a318924daf24ce79ff43df70d1e677d"
+agent = "Claude c89b1829-9688-49a5-b2e3-ab289048caaf"
+role = "builder"
+base = "b338cac054222920d23b0f635545ea7918c3c9b2"
+branch = "claude/issue-655-delete-the-duplicated-voice-decision-tes"
+scope = ["tests/test_entries.py", "tests/test_loop_turn_reach.py", "tests/test_loop_voice_decide.py", "tests/test_loop_voice_hold.py", "tests/test_mind.py"]
+opened_commit = "61c62230e77e479ad3c50745af151f70d0443cd8"
+whole_reason = "Five test modules each lose a duplicate; no production code changes."
