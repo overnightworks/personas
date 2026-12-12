@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from agents.mcp_server import Caller, McpPersonFront, PersonRequest, PersonTool
+from agents.mcp_server import Caller, PersonRequest, PersonTool
+from agents.mcp_server.person import McpPersonFront
 from agents.mcp_wire import MCP_ENDPOINT_PATH, PROTOCOL_VERSION
 from agents.member import (
     ACCEPT_INVITATION_TOOL,

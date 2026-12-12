@@ -8,7 +8,7 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Any
 
-from agents.mcp_server import ResourceChanges
+from agents.mcp_server.listen import ResourceChanges
 from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from agents.member import STANDING_URI, PlaceView, Standing, place_view_uri, place_window_uri
 from agents.member_party import Parties, Party
