@@ -1,0 +1,7 @@
+claim_id = "771a0014723548a0b7dd6b399da05d42"
+agent = "Claude c89b1829-9688-49a5-b2e3-ab289048caaf"
+role = "builder"
+base = "e21c080bf9579a1874fd28a6044a13fca05d8bf1"
+branch = "dependabot/uv/httpx2-2.18.0"
+scope = ["uv.lock"]
+opened_commit = "ee5fc1c65426a06530b47efde1edfa788ab507a0"
