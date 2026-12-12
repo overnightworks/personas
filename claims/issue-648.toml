@@ -1,8 +1,0 @@
-claim_id = "75b16053fc7245dbb088d654519651c2"
-agent = "Claude c89b1829-9688-49a5-b2e3-ab289048caaf"
-role = "builder"
-base = "b338cac054222920d23b0f635545ea7918c3c9b2"
-branch = "claude/issue-648-agents-v0-108-0-imports"
-scope = ["pyproject.toml", "tests/support/hopin.py", "tests/support/hopin_places.py", "uv.lock"]
-opened_commit = "637f988e8556e3d53f7a5dbda7b40afe6c301208"
-whole_reason = "The agents pin, its lock and the two support modules whose imports the release moves change together."
