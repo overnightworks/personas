@@ -48,7 +48,7 @@ from tests.support.call import (
     restarted_in_the_call,
     say_in_the_call,
 )
-from tests.support.fakes import CANCELLED_TURN, failed_turn, memory_target
+from tests.support.fakes import CANCELLED_TURN, HeldCallTimes, failed_turn, memory_target
 from tests.support.gateway import Gateway, play, reads_and_loads_the_bounds_allow, say, says
 from tests.support.history import LATER, MORNING, TABLE, a_state, entry, said, serving, url_of
 from tests.support.hopin import LIST_TOOLS, LISTEN, PLAY_TOOL, SAY_TOOL
@@ -63,9 +63,6 @@ from tests.support.wire import lists_nothing
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 OUTAGE_EVENTS = {Event.BACKOFF, Event.SUSPENDED}
-SHORT_STREAM_SECONDS = 0.5
-"""The runner's deadline on a listen; the scripted app ends each listen once it has pulsed, so only a held write
-reaches it."""
 
 
 async def test_a_store_that_is_down_is_reported_once_and_costs_no_answer_and_the_lines_are_kept_when_it_is_back(runner):
@@ -126,13 +123,14 @@ async def test_a_write_that_ends_in_a_timeout_is_reported_by_its_code_and_the_tu
 async def test_a_write_held_past_the_listens_deadline_cancels_the_running_turn_with_no_store_failed(runner):
     """CONFIG-25."""
     addressed_said, held_line_said = asyncio.Event(), asyncio.Event()
+    call_times = HeldCallTimes(runner.clock)
     runner.app.script(LISTEN, pulses_the_window_once(addressed_said), pulses_the_window_once(held_line_said))
     store = ScriptedStore()
     stored_in(runner, store)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     runner.gateway.hold_request(1)
     runner.app.stand(SUBJECT, active(PLACE_ID))
-    runner.start(stream_seconds=SHORT_STREAM_SECONDS)
+    runner.start()
     await runner.app.until_window_read(PLACE_ID)
     say_in_the_call(runner, ADDRESSED)
     addressed_said.set()
@@ -141,6 +139,8 @@ async def test_a_write_held_past_the_listens_deadline_cancels_the_running_turn_w
     say_in_the_call(runner, "A line the dark store holds")
     held_line_said.set()
     await store.until_waiting()
+    await runner.app.log.until(LISTEN, 2)
+    call_times.pass_the_stream_deadline()
     await runner.reports.until_a_turn_ended()
     await runner.reports.until(Event.BACKOFF)
 

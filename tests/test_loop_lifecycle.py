@@ -38,6 +38,7 @@ from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.fakes import HeldCallTimes
 from tests.support.gateway import Gateway, reading
 from tests.support.hopin import (
     ACKNOWLEDGED,
@@ -59,12 +60,12 @@ from tests.support.openers import (
 from tests.support.skills import HOPIN, Shelf, a_skill_file
 from tests.support.standings import AGENT_SUBJECT, active, invited
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
+from tests.support.waiting import until
 from tests.support.wire import answers_invalid_params, cuts, refuses_the_token
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 REFUSALS_BEFORE_THE_FIX = 3
-SHORT_STREAM_SECONDS = 0.3
 
 
 async def drain(queue, count):
@@ -153,8 +154,11 @@ async def test_a_stream_lost_backs_off_and_is_reopened_and_read(runner, acknowle
 
 
 async def test_a_stream_that_never_completes_is_cut_at_the_runners_deadline_and_reopened_after_a_backoff(runner):
+    call_times = HeldCallTimes(runner.clock)
     runner.app.pulses_on_read = True
-    runner.start(stream_seconds=SHORT_STREAM_SECONDS)
+    runner.start()
+    await runner.app.until_standing_read()
+    call_times.pass_the_stream_deadline()
     await runner.reports.until(Event.BACKOFF)
     await runner.app.log.until(LISTEN, 2)
 
@@ -163,11 +167,14 @@ async def test_a_stream_that_never_completes_is_cut_at_the_runners_deadline_and_
 
 
 async def test_an_answer_that_lands_after_the_session_closed_backs_off_and_does_not_end_the_runner(runner):
+    call_times = HeldCallTimes(runner.clock)
     runner.open_session = opener_whose_close_adds_a_late_answer(
-        only_close=1, inner=partial(open_app_session, stream_seconds=SHORT_STREAM_SECONDS)
+        only_close=1, inner=partial(open_app_session, stream_timeout=runner.clock.timeout)
     )
     runner.app.pulses_on_read = True
-    runner.start(stream_seconds=SHORT_STREAM_SECONDS)
+    runner.start()
+    await runner.app.until_standing_read()
+    call_times.pass_the_stream_deadline()
     await runner.reports.until(Event.BACKOFF)
     await runner.app.log.until(LISTEN, 2)
 
@@ -182,8 +189,11 @@ async def test_a_stream_with_no_acknowledgement_until_past_the_deadline_backs_of
         await reply.open_stream()
         await reply.keep_alives_until_closed()
 
+    call_times = HeldCallTimes(runner.clock)
     runner.app.script(LISTEN, talks_without_acknowledging)
-    runner.start(stream_seconds=SHORT_STREAM_SECONDS)
+    runner.start()
+    await until(lambda: talked and talked[0].keep_alives > 1, "keep-alives on the open stream", LIMIT_SECONDS)
+    call_times.pass_the_stream_deadline()
     await runner.reports.until(Event.RESUMED)
 
     assert runner.reports.reported() == [
