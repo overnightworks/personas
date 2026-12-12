@@ -1,5 +1,5 @@
 claim_id = "f0c797ca654f4ad28ee55585652388e8"
-agent = "Claude f5776800-18fe-4146-9503-a96e025f2b85"
+agent = "Claude c89b1829-9688-49a5-b2e3-ab289048caaf"
 role = "builder"
 base = "5e1ccb23ff2bb400ab5c17c6e5076065b73f8b5f"
 branch = "claude/issue-633-loop-tests-hold-the-stream-deadline-and"
