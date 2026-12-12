@@ -1,7 +1,0 @@
-claim_id = "2e3c0e97dafe42b494ef4912898cc8f8"
-agent = "Claude c89b1829-9688-49a5-b2e3-ab289048caaf"
-role = "builder"
-base = "5e1ccb23ff2bb400ab5c17c6e5076065b73f8b5f"
-branch = "claude/issue-629-log-29-says-silent-count-counts-spoken-t"
-scope = ["docs/log.md"]
-opened_commit = "4127568fa5c14c489073c281705d93e0a5c47a71"
