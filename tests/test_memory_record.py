@@ -526,6 +526,26 @@ async def test_a_search_over_a_row_naming_a_person_that_is_gone_is_a_store_defec
     assert defect.value.__cause__ is None
 
 
+async def test_a_search_over_a_row_naming_a_person_of_another_agent_is_a_store_defect_that_names_no_account(
+    histories, store, database
+):
+    ours, theirs = secrets.token_hex(8), secrets.token_hex(8)
+    await recorded(histories, replace(A_CALL, stamp=Stamp(party(ours), None, None, None)))
+    await recorded(histories, replace(A_CALL, stamp=Stamp(party(theirs), None, None, None)), client_id=SECOND_AGENT)
+    run_sql(
+        database,
+        """UPDATE kept_entries SET speaker_id = jsonb_build_object('people_id', :person, 'kind', 'person')
+        WHERE client_id = :client_id""",
+        {"person": people_by_subject(database, SECOND_AGENT)[theirs], "client_id": AGENT},
+    )
+
+    with pytest.raises(StoreDefectError) as defect:
+        await store.search(a_search())
+
+    assert theirs not in str(defect.value)
+    assert defect.value.__cause__ is None
+
+
 @pytest.mark.parametrize(
     "column_written",
     [
@@ -533,6 +553,9 @@ async def test_a_search_over_a_row_naming_a_person_that_is_gone_is_a_store_defec
         pytest.param("""speaker_id = '{"kind": "person"}'""", id="a_party_without_its_people_id"),
         pytest.param("speaker_id = '[]'", id="a_list_where_a_party_belongs"),
         pytest.param("audience = '5'", id="a_number_where_the_audience_belongs"),
+        pytest.param("""speaker_id = '{"people_id": "%(person)d", "kind": "person"}'""", id="a_people_id_that_is_text"),
+        pytest.param("""speaker_id = '{"people_id": true, "kind": "person"}'""", id="a_people_id_that_is_a_flag"),
+        pytest.param("""speaker_id = '{"people_id": 1.5, "kind": "person"}'""", id="a_people_id_that_is_a_fraction"),
     ],
 )
 async def test_a_search_over_a_row_whose_party_column_no_write_made_is_a_store_defect_that_names_no_account(

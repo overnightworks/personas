@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, Final, cast
 
 from agents.member_party import Parties, Party, PartyKind
 from agents.turn import Principal
-from sqlalchemy import and_, delete, exists, func, literal_column, or_, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import BigInteger, and_, any_, bindparam, delete, exists, func, literal_column, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 
 from personas.entries import Stamp
 from personas.failures import STORE_DEFECT_CODE, StoreDefectError
@@ -125,7 +125,14 @@ def people_named(
     """The ids of the people a row's party columns and ``derived_from`` name, as ``party_columns`` and
     ``derived_column`` wrote them."""
     parties = [speaker_id, origin, *(audience or ()), *(present or ())]
-    return {int(party["people_id"]) for party in parties if party is not None} | set(derived_from or ())
+    return {_people_id(party) for party in parties if party is not None} | set(derived_from or ())
+
+
+def _people_id(party: PartyRecord) -> int:
+    person = party["people_id"]
+    if type(person) is not int:
+        raise TypeError("A people_id is not an integer")
+    return person
 
 
 async def stamps_read(
@@ -157,8 +164,10 @@ def _columns_of_ours() -> Generator[None]:
 async def _principals_of(connection: AsyncConnection, client_id: str, ids: Collection[int]) -> dict[int, Principal]:
     if not ids:
         return {}
+    # One array parameter, however many people the rows name, where one parameter each would pass the driver's limit.
+    wanted = bindparam("ids", list(ids), type_=ARRAY(BigInteger))
     statement = select(PEOPLE.c.id, PEOPLE.c.iss, PEOPLE.c.sub).where(
-        PEOPLE.c.client_id == client_id, PEOPLE.c.id.in_(ids)
+        PEOPLE.c.client_id == client_id, PEOPLE.c.id == any_(wanted)
     )
     principals = {
         person: Principal(iss=iss, sub=sub) for person, iss, sub in (await connection.execute(statement)).all()
@@ -179,7 +188,7 @@ def _stamp_read(columns: StampColumns, principals: Mapping[int, Principal]) -> S
 
 
 def _party_read(record: PartyRecord, principals: Mapping[int, Principal]) -> Party:
-    return Party(principal=principals[int(record["people_id"])], kind=PartyKind(record["kind"]))
+    return Party(principal=principals[_people_id(record)], kind=PartyKind(record["kind"]))
 
 
 def _parties_read(records: Iterable[PartyRecord] | None, principals: Mapping[int, Principal]) -> Parties | None:
