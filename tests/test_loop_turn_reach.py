@@ -287,7 +287,9 @@ async def test_a_session_of_a_tools_only_call_whose_sdk_child_is_lost_shows_the_
     runner, songmaker
 ):
     failing = asyncio.Event()
-    runner.open_session = opener_whose_session_loses_a_child(failing, nth=2, of_url=songmaker_url(runner))
+    runner.open_session = opener_whose_session_loses_a_child(
+        failing, nth=2, of_url=songmaker_url(runner), inner=runner.real_session
+    )
 
     async def loses_its_child(reply):
         failing.set()
@@ -342,7 +344,7 @@ async def test_a_child_lost_while_the_listing_session_discovers_leaves_the_app_a
         await asyncio.Event().wait()
 
     songmaker.script(DISCOVER, loses_its_child)
-    opener = opener_whose_session_loses_a_child(failing, nth=1, of_url=songmaker_url(runner))
+    opener = opener_whose_session_loses_a_child(failing, nth=1, of_url=songmaker_url(runner), inner=runner.real_session)
 
     await a_loss_while_the_app_session_opens_and_a_turn_that_answers(runner, songmaker, opener)
 
@@ -351,7 +353,9 @@ async def test_a_child_lost_while_a_calls_session_discovers_shows_the_model_an_e
     runner, songmaker
 ):
     failing = asyncio.Event()
-    runner.open_session = opener_whose_session_loses_a_child(failing, nth=2, of_url=songmaker_url(runner))
+    runner.open_session = opener_whose_session_loses_a_child(
+        failing, nth=2, of_url=songmaker_url(runner), inner=runner.real_session
+    )
     runner.gateway = Gateway(calling(CREATE_SONG), saying(ANSWER), completion("done"))
     first_round = runner.gateway.hold_request(1)
     await addressed_in_the_call(runner)
@@ -378,7 +382,7 @@ async def test_a_hang_past_the_call_time_whose_close_gives_late_answers_leaves_t
 ):
     songmaker.script(hung, HeldCallTimes(runner.clock).hangs_past(SHORT_CALL_SECONDS))
     runner.bound_tools_only_calls_to(SHORT_CALL_SECONDS)
-    opener = opener_whose_close_adds_a_late_answer(only_close=1)
+    opener = opener_whose_close_adds_a_late_answer(only_close=1, inner=runner.real_session)
 
     await a_loss_while_the_app_session_opens_and_a_turn_that_answers(runner, songmaker, opener)
 
@@ -433,7 +437,7 @@ async def test_a_turn_whose_place_left_during_a_tools_only_call_stops_with_no_fu
     runner, songmaker, cancelled_close_fails
 ):
     if cancelled_close_fails:
-        runner.open_session = opener_whose_cancelled_close_fails(only_close=1)
+        runner.open_session = opener_whose_cancelled_close_fails(only_close=1, inner=runner.real_session)
     await a_turn_inside_a_tools_only_call(runner, songmaker)
 
     runner.app.stand(SUBJECT)
@@ -452,7 +456,7 @@ async def test_a_defect_in_a_tools_only_request_whose_place_then_leaves_while_it
     runner, songmaker
 ):
     defect = ValueError("a defect")
-    runner.open_session = opener_whose_request_raises("invoke", defect)
+    runner.open_session = opener_whose_request_raises("invoke", defect, inner=runner.real_session)
     closing = ClosingHold()
     runner.open_session = closing.opener(nth=2, of_url=songmaker_url(runner), inner=runner.open_session)
     runner.gateway = Gateway(calling(CREATE_SONG), saying(ANSWER), completion("done"))
@@ -475,7 +479,9 @@ async def test_a_defect_in_a_tools_only_request_whose_place_then_leaves_while_it
 def raising_in_the_tools_only_request(runner, where, defect):
     """The listing session or the first call of the tools-only app raises ``defect`` once."""
     request = "declared_tools" if where == "listing" else "invoke"
-    runner.open_session = opener_whose_request_raises(request, defect, of_url=songmaker_url(runner), once=True)
+    runner.open_session = opener_whose_request_raises(
+        request, defect, of_url=songmaker_url(runner), once=True, inner=runner.real_session
+    )
 
 
 @pytest.mark.parametrize("where", ["listing", "call"])
@@ -687,7 +693,7 @@ async def test_a_tools_only_call_that_fails_whose_close_adds_a_defect_ends_the_r
     runner, songmaker
 ):
     songmaker.script(CALL, refuses_with_a_server_error)
-    runner.open_session = opener_whose_close_adds_a_defect(RuntimeError, only_close=1)
+    runner.open_session = opener_whose_close_adds_a_defect(RuntimeError, only_close=1, inner=runner.real_session)
     runner.gateway = Gateway(calling(CREATE_SONG), saying(ANSWER), completion("done"))
     await addressed_in_the_call(runner)
 

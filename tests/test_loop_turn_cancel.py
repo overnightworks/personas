@@ -89,7 +89,7 @@ async def test_while_a_cancelled_turn_still_unwinds_a_new_addressed_line_starts_
     runner,
 ):
     unwinding = ClosingHold()
-    runner.open_session = unwinding.opener_holding_cancelled("declared_tools")
+    runner.open_session = unwinding.opener_holding_cancelled("declared_tools", inner=runner.real_session)
     runner.gateway = Gateway(*says(OTHER_PLACE_ID, "There."))
     runner.app.stand(SUBJECT, active(PLACE_ID), active(OTHER_PLACE_ID))
     runner.start()
@@ -162,7 +162,9 @@ async def a_turn_whose_request_fails_as_its_place_leaves(runner, *, seam, error)
     """A turn whose app seam waits and raises ``error`` in place of the cancellation that reaches it; the place is
     then removed."""
     arrived = asyncio.Event()
-    runner.open_session = opener_whose_request_raises(seam, error, arrived=arrived, when_cancelled=True)
+    runner.open_session = opener_whose_request_raises(
+        seam, error, arrived=arrived, when_cancelled=True, inner=runner.real_session
+    )
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
@@ -295,7 +297,7 @@ async def a_turn_opening_a_tools_only_session(runner, songmaker, *, only_close):
         await release.wait()
         await reply.status(HTTPStatus.SERVICE_UNAVAILABLE)
 
-    runner.open_session = opener_whose_close_adds_a_late_answer(only_close=only_close)
+    runner.open_session = opener_whose_close_adds_a_late_answer(only_close=only_close, inner=runner.real_session)
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     songmaker.script(DISCOVER, held)

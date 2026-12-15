@@ -15,7 +15,6 @@ from agents.tools import ToolOutcome
 from agents.turn import TOOL_IMAGE_MEDIA_TYPE, Principal, person_fingerprint
 from mcp_types import INVALID_PARAMS, CallToolResult, TextContent
 
-from personas.app_session import open_app_session
 from personas.decision import BACKOFF_BASE_SECONDS, SUSPENDED_RETRY_SECONDS
 from personas.entries import ActDone, KeptLine, Room, SkillRead, Stamp
 from personas.failures import NETWORK_FAILURE_CODE
@@ -477,7 +476,7 @@ async def test_a_call_cut_in_flight_whose_request_ends_as_a_transport_failure_is
 
     @contextlib.asynccontextmanager
     async def opened(app, bearer, agent_id):
-        async with open_app_session(app, bearer, agent_id) as session:
+        async with runner.real_session(app, bearer, agent_id) as session:
             yield EndsACutCallAsAFailure(session)
 
     act, second = await a_call_waiting_for_its_app_while_its_place_leaves(

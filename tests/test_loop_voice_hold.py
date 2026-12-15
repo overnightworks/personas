@@ -541,7 +541,7 @@ async def test_a_round_refuses_a_call_of_his_that_is_no_decision_and_a_second_de
     ids=["a round", "a turn told the hold"],
 )
 async def test_a_decision_whose_call_fails_beside_a_defect_ends_the_runner_loud_with_both(runner, held):
-    runner.open_session = opener_whose_close_adds_a_defect(RuntimeError, only_close=1)
+    runner.open_session = opener_whose_close_adds_a_defect(RuntimeError, only_close=1, inner=runner.real_session)
     release = await held(runner, deciding(CONTINUE_SPEAKING_TOOL))
     runner.app.script(CALL, cuts)
     release()
@@ -559,7 +559,7 @@ async def test_a_decision_whose_call_fails_beside_a_speak_that_fails_ends_the_ru
         "continue_speaking": (KeyError("decision"), 0),
         "speak": (BrokenResourceError(), speak_turns_behind_the_decision),
     }
-    runner.open_session = opener_whose_requests_raise_together(defects)
+    runner.open_session = opener_whose_requests_raise_together(defects, inner=runner.real_session)
     await a_voice_call(runner, completion(TWO_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL))
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.gateway.until_requested(1)
@@ -573,7 +573,7 @@ async def test_a_decision_whose_call_fails_beside_a_speak_that_fails_ends_the_ru
 
 async def test_a_relayed_call_that_fails_beside_a_decision_that_fails_ends_the_runner_loud_with_both(runner):
     defects = {"continue_speaking": (BrokenResourceError(), 0), "invoke": (KeyError("call"), 6)}
-    runner.open_session = opener_whose_requests_raise_together(defects)
+    runner.open_session = opener_whose_requests_raise_together(defects, inner=runner.real_session)
     await a_voice_call(runner, tool_round(say("before", PLACE_ID), content=FIRST), deciding(CONTINUE_SPEAKING_TOOL))
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.gateway.until_answered(1)
@@ -606,7 +606,7 @@ async def test_a_relayed_call_that_fails_beside_a_speak_that_fails_ends_the_runn
         "invoke": (KeyError("call"), 0),
         "speak": (BrokenResourceError(), speak_turns_behind_the_call),
     }
-    runner.open_session = opener_whose_requests_raise_together(defects)
+    runner.open_session = opener_whose_requests_raise_together(defects, inner=runner.real_session)
     await a_voice_call(runner, *speaks_and_says(PLACE_ID, FIRST, "Written.", after="[silent]"))
     say_in_the_call(runner, ADDRESSED, spoken=True)
 

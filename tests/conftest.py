@@ -173,6 +173,11 @@ class Harness:
         self.backend_defect: Exception | None = None
         """The defect each turn's backend raises in place of the error that ended its turn, when a scenario chooses."""
 
+    @property
+    def real_session(self) -> SessionOpener:
+        """The real session at an app, its streams bounded by the clock of this harness."""
+        return partial(open_app_session, stream_timeout=lambda seconds: self.clock.timeout(seconds))
+
     def remember_in(self, store: LineStore, memory: MemoryTarget | None = None) -> None:
         """Gives the runner a memory: the store its loops keep and read lines through, and the table that names it.
 
@@ -250,7 +255,7 @@ class Harness:
     def start(self) -> None:
         boundaries = SweepingBoundaries(
             tokens=HttpTokenSource(TOKEN_ENDPOINT, self.token_client),
-            open_session=self.open_session or partial(open_app_session, stream_timeout=self.clock.timeout),
+            open_session=self.open_session or self.real_session,
             clock=self.clock,
             report=self._report,
             ready=FileReadyMarker(self.ready_file),

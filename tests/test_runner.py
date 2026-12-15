@@ -22,7 +22,7 @@ SECOND_SUBJECT = "ada-subject"
 
 async def test_a_loop_cancelled_by_nobody_ends_the_runner_loud_and_adds_no_other_leaf(runner):
     runner.add_agent(SECOND_AGENT, SECOND_SUBJECT)
-    runner.open_session = opener_cancelled_once()
+    runner.open_session = opener_cancelled_once(inner=runner.real_session)
     runner.app.stand(SUBJECT, active(PLACE_ID))
     runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
 

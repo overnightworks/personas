@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion
@@ -23,7 +24,7 @@ from personas.failures import (
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import FakeClock, SweepClock
+from tests.support.fakes import FakeClock, HeldCallTimes, SweepClock
 from tests.support.gateway import BUDGET_SPENT, Gateway, says, says_after_a_hold
 from tests.support.history import (
     OTHER_CALL_ID,
@@ -57,6 +58,9 @@ from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
 from tests.support.told import read_result
 from tests.support.voice import a_voice_call
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -320,13 +324,16 @@ async def test_a_turn_reaches_the_gateway_only_once_the_write_that_holds_its_cla
 @dataclass
 class HistoriesFailingOnTheStop(HistoriesHungOnTheRemark):
     """Histories whose first write that holds the remark hangs until it is cancelled, and whose every write after it
-    fails with ``failure``, or hangs too without one: a store that does not answer while the pod stops."""
+    fails with ``failure``, or hangs too without one, past its bound at once as ``hangs_past_its_bound`` says: a store
+    that does not answer while the pod stops."""
 
     failure: Exception | None = field(default_factory=lambda: StoreUnavailableError(STORE_TIMEOUT_CODE))
+    hangs_past_its_bound: Callable[[], None] = field(kw_only=True)
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
         if self.hung.is_set():
             if self.failure is None:
+                self.hangs_past_its_bound()
                 await asyncio.Event().wait()
             raise self.failure
         await super().write(client_id, generation, delta, turns)
@@ -345,8 +352,12 @@ class HistoriesFailingOnTheStop(HistoriesHungOnTheRemark):
 async def test_a_write_the_store_fails_while_the_pod_stops_is_reported_unless_fenced_and_the_agent_ends_cancelled(
     runner, failure, codes
 ):
-    runner.histories = HistoriesFailingOnTheStop(failure=failure)
-    runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=0.05))
+    margin = 0.05
+    held = HeldCallTimes(runner.clock)
+    runner.histories = HistoriesFailingOnTheStop(
+        failure=failure, hangs_past_its_bound=lambda: held.pass_the_call_time(margin)
+    )
+    runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=margin))
     await restarted_in_the_call(runner)
     await said_and_taken(runner.app, PLACE_ID, REMARK, act=True)
     await runner.histories.hung.wait()

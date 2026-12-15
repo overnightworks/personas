@@ -460,7 +460,7 @@ async def test_a_relayed_call_that_fails_ends_the_turn_after_one_round_and_leads
 
 
 async def test_a_relayed_call_beside_a_late_answer_gives_one_reaction_and_no_pause(runner):
-    runner.open_session = opener_whose_close_adds_a_late_answer(only_close=1)
+    runner.open_session = opener_whose_close_adds_a_late_answer(only_close=1, inner=runner.real_session)
     await relayed_say_fails(runner, cuts)
     await runner.reports.until(Event.RESUMED)
 
@@ -474,7 +474,7 @@ async def test_a_relayed_call_beside_a_late_answer_gives_one_reaction_and_no_pau
 
 
 async def test_a_relayed_call_that_fails_beside_a_defect_of_the_turns_teardown_ends_the_runner_loud_with_both(runner):
-    runner.open_session = opener_whose_close_adds_a_defect(RuntimeError, only_close=1)
+    runner.open_session = opener_whose_close_adds_a_defect(RuntimeError, only_close=1, inner=runner.real_session)
     await relayed_say_fails(runner, cuts)
     assert runner.task is not None
     async with asyncio.timeout(LIMIT_SECONDS):

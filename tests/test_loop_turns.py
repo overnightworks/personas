@@ -448,7 +448,7 @@ async def test_while_a_cancelled_turn_still_unwinds_no_turn_of_his_starts_at_ano
     runner.gateway = Gateway(completion("done"))
     runner.app.stand(SUBJECT, active(PLACE_ID))
     other.stand(SUBJECT, active(OTHER_CALL_ID))
-    runner.open_session = unwinding.opener_holding_cancelled("declared_tools")
+    runner.open_session = unwinding.opener_holding_cancelled("declared_tools", inner=runner.real_session)
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
     await other.until_window_read(OTHER_CALL_ID)

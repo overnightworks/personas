@@ -219,8 +219,10 @@ class World:
             assert config.gateway is not None
             return StopsAfterTheAnswer(GatewayBackend(config.gateway, tools=tools, transport=self.gateway))
 
+        clock = FakeClock()
+
         def open_at_the_app(app: AppTarget, bearer: Callable[[], Secret], agent_id: str):
-            return open_app_session(replace(app, mcp_url=app_url), bearer, agent_id)
+            return open_app_session(replace(app, mcp_url=app_url), bearer, agent_id, stream_timeout=clock.timeout)
 
         async with (
             self.app.serving() as app_url,
@@ -229,7 +231,7 @@ class World:
             yield SweepingBoundaries(
                 tokens=HttpTokenSource(config.token_endpoint, token_client),
                 open_session=open_at_the_app,
-                clock=FakeClock(),
+                clock=clock,
                 report=self._report,
                 ready=ready,
                 gate=ModelGate(gateway_backend),
