@@ -1,0 +1,8 @@
+claim_id = "f172b61cff6f4b0a9daafe72d62984dc"
+agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+role = "builder"
+base = "b63dba85a8bb8d0da94a33da657a2a81ef54225a"
+branch = "claude/issue-640-his-history-loads-from-the-record-lines"
+scope = ["README.md", "docs/ARCHITECTURE.md", "docs/runbooks", "src/personas/database.py", "src/personas/failures.py", "src/personas/history_store.py", "src/personas/main.py", "src/personas/memory.py", "src/personas/migrations/versions", "src/personas/ownership.py", "src/personas/people.py", "src/personas/remembering.py", "src/personas/stored.py", "tests/support/postgres.py", "tests/test_database_floor.py", "tests/test_history_store.py", "tests/test_main_memory.py", "tests/test_main_migrate.py", "tests/test_memory.py", "tests/test_memory_record.py", "tests/test_ownership.py", "tests/test_ownership_processes.py", "tests/test_stored.py", "tests/test_sweep_database.py"]
+opened_commit = "3c3548d3fd51b24efdfb811d09bd2e0d9516060e"
+whole_reason = "One material slice: the load, the takeover, the sweep's delete and migration 0014 change in one release because R1 and R2 must keep both tables agreeing; ten production files, within the material limit."
