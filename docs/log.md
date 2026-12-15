@@ -124,9 +124,8 @@ Ruled by the operator.
   or `limit_exceeded` (unsent at its bound, or a request not answered by it).
 - LOG-46: A `speech.dropped` has `reason` `stopped` (a hold's stop or dropped end, a runner stop) or `failed` (its turn
   ended without an answer, a `speak` failed as a call, the session ended).
-- LOG-48: The optional arguments are `voices`, `looks` and the `room` of each entry of `looks` of `accept_invitation`,
-  `style` and `interrupted` of `speak`, and `thinking` of `set_turn_state`. A required argument is never left out, so an
-  app that renamed an argument shows instead of losing the feature quietly.
+- LOG-48: The optional arguments are `voices`, `looks` and `looks[].room` of `accept_invitation`, `style` and
+  `interrupted` of `speak`, `thinking` of `set_turn_state`. A required argument is never left out.
 - LOG-49: An `accept_invitation` that carries `voices` or `looks` on a session with no tool list yet asks the app for
   its tools first, so an app whose list fails fails that accept with the list's failure.
 - LOG-31: Of a turn that got the final answer, when the gateway reported them for every round, the sums
