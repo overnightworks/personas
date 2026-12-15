@@ -91,33 +91,26 @@ def test_migrating_an_empty_database_creates_the_schema_and_migrating_again_chan
 
 
 @pytest.mark.postgres
+@pytest.mark.parametrize(
+    ("revision", "insert", "marks"),
+    [
+        ("0001", "INSERT INTO lines VALUES ('a','b','c','d','e',1,now(),'f','g','h',false,true)", ("spoken", "cut")),
+        ("0002", "INSERT INTO lines VALUES ('a','b','c','d','e',1,now(),'f','g','h',false,true,true)", ("cut", "act")),
+    ],
+    ids=["the first revision, as not cut", "the second revision, as no act"],
+)
 @pytest.mark.usefixtures("restored_logging")
-def test_migrating_a_database_at_the_first_revision_carries_its_lines_into_the_record_as_not_cut(
-    files, unmigrated_database, monkeypatch
+def test_migrating_a_database_at_an_early_revision_carries_its_lines_into_the_record_with_the_marks_it_lacked(
+    files, unmigrated_database, monkeypatch, revision, insert, marks
 ):
     target = unmigrated_database
     files.use_database(target)
-    migrated_to(target, "0001")
-    run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',1,now(),'f','g','h',false,true)")
+    migrated_to(target, revision)
+    run_sql(target, insert)
 
     migrate(files, monkeypatch)
 
-    assert kept_lines(target, "client_id", "spoken", "cut") == [("a", True, False)]
-
-
-@pytest.mark.postgres
-@pytest.mark.usefixtures("restored_logging")
-def test_migrating_a_database_at_the_second_revision_carries_its_lines_into_the_record_as_no_act(
-    files, unmigrated_database, monkeypatch
-):
-    target = unmigrated_database
-    files.use_database(target)
-    migrated_to(target, "0002")
-    run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',1,now(),'f','g','h',false,true,true)")
-
-    migrate(files, monkeypatch)
-
-    assert kept_lines(target, "client_id", "cut", "act") == [("a", True, False)]
+    assert kept_lines(target, "client_id", *marks) == [("a", True, False)]
 
 
 @pytest.mark.postgres
