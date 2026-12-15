@@ -1,0 +1,7 @@
+claim_id = "cd3e47d92e6648b598f1ff2ccbb05fc2"
+agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+role = "builder"
+base = "0fe4ac10ace7321eb77efd3d4dac2ee1a46a3417"
+branch = "claude/issue-677-the-release-runbook-reads-agents-order-f"
+scope = ["docs/runbooks/release.md"]
+opened_commit = "c31a17dcbe08820e9319c163888175e8f8404b3b"
