@@ -181,12 +181,14 @@ _SET_TURN_STATE_DECLARATION = ToolDeclaration(
 class ViewMove:
     """What an app does to a table's view once it accepted his move: it shows the next revision, which rests (or waits
     for him) and which it tells a listener of (or not), then shows him no view at all (``vanishes``), or answers each
-    later read of it with a server error (``fails_the_read``)."""
+    later read of it with a server error (``fails_the_read``), or answers the next read of it as ``hangs_the_read``
+    does."""
 
     awaits_you: bool = False
     signals: bool = True
     vanishes: bool = False
     fails_the_read: bool = False
+    hangs_the_read: Handler | None = None
 
 
 @dataclass
@@ -483,6 +485,8 @@ class FakeApp(AppVoice):
             self.viewless.add(place_id)
         if move.fails_the_read:
             self.failing_views.add(place_id)
+        if move.hangs_the_read is not None:
+            self.script(READ, move.hangs_the_read)
 
     async def until_window_read_held(self) -> None:
         await until_set(self.window_read_held, "a window read to be held", LIMIT_SECONDS)

@@ -10,10 +10,12 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_round
 from agents.tools import ToolOutcome
 
+from personas.failures import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, say_in_the_call
 from tests.support.configfiles import MAX_TOOL_CALLS
+from tests.support.fakes import HeldCallTimes
 from tests.support.gateway import Gateway, counted, loading, reading, recalling, say
 from tests.support.history import REMARK, TABLE, a_state, answered, serving
 from tests.support.hopin import SAY_TOOL, ViewMove
@@ -33,6 +35,7 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 RESTS = ViewMove()
 WAITS_AGAIN = ViewMove(awaits_you=True)
 REFUSED = ToolOutcome("refused", is_error=True)
+CALL_SECONDS = 0.3
 FIRST_REQUEST_TOKENS = (100, 40, 5)
 """The input, cached input and output tokens the first request of a turn counts."""
 
@@ -234,16 +237,25 @@ async def test_a_turn_a_view_woke_goes_on_when_the_last_call_loads_nothing(runne
     assert_the_turn_went_on(entry_log)
 
 
+@pytest.mark.parametrize(
+    ("hangs", "reason", "error_type"),
+    [
+        pytest.param(False, NO_ANSWER_REASON, "StatusFailure", id="a-server-error"),
+        pytest.param(True, NETWORK_FAILURE_CODE, "CallTimedOut", id="a-hang-past-the-call-time"),
+    ],
+)
 async def test_a_turn_a_view_woke_goes_on_when_the_read_of_its_view_fails_and_the_read_is_a_failed_step(
-    runner, entry_log
+    runner, entry_log, hangs, reason, error_type
 ):
     """TURNS-155, LOG-51."""
-    await wakes_a_turn_at_a_table(runner, at_the_table(), move=ViewMove(signals=False, fails_the_read=True))
+    runner.bound_listening_calls_to(CALL_SECONDS)
+    hang = HeldCallTimes(runner.clock).hangs_past(CALL_SECONDS)
+    move = ViewMove(signals=False, hangs_the_read=hang) if hangs else ViewMove(signals=False, fails_the_read=True)
+    await wakes_a_turn_at_a_table(runner, at_the_table(), move=move)
 
     assert_the_turn_went_on(entry_log)
     (read,) = entry_log.events("view_read.ended")
-    assert read["outcome"] == "failed"
-    assert {"reason", "error_type"} <= read.keys()
+    assert (read["outcome"], read["reason"], read["error_type"]) == ("failed", reason, error_type)
 
 
 async def test_the_read_of_the_view_after_a_call_is_a_step_that_ends_ok(runner, entry_log):
