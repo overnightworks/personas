@@ -313,7 +313,7 @@ class Turning:
                 StepTimer("turn_setup.ended", LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
             ) as hand_off:
                 lists = await listing
-                _, circle = self._mind.own_act(self._app.at(admitted.place))
+                _, stamp = self._mind.own_act(self._app.at(admitted.place))
                 turn = TurnTold(
                     admitted.at,
                     self._app.mcp_url,
@@ -321,7 +321,7 @@ class Turning:
                     admitted.occasion,
                     aloud=admitted.aloud,
                     through=admitted.history.taken,
-                    listeners=listeners(circle.speaker, circle.present),
+                    listeners=listeners(stamp.speaker, stamp.present),
                 )
                 offered = TurnOffer.of(self._apps, lists, self._tools_left_out)
                 own: list[OwnMessage] = [*await self._skills.block(session, admitted, offered, record)]
