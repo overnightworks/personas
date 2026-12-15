@@ -1,8 +1,0 @@
-claim_id = "044261f5a1c54550bd37826062366a61"
-agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
-role = "builder"
-base = "b6120d29b9673e7d9ff7aca1bb9999d22fb86b34"
-branch = "claude/issue-695-silent-count-and-the-hold-round-agree-wi"
-scope = ["docs/log.md", "src/personas/voice.py", "tests/test_loop_hold.py", "tests/test_voice.py"]
-opened_commit = "cc4826f87156bbd7963e9ea0737ed1104b085d98"
-whole_reason = "The counting step, its loop test and the log line it keeps true change together."
