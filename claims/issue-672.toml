@@ -1,0 +1,7 @@
+claim_id = "89abf4a405fb45588fcf266e4a830af1"
+agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+role = "builder"
+base = "0a6ce7524be6caa00b613394735e9cdd9f1182bf"
+branch = "claude/issue-672-personas-takes-logline-v1-21-0-a-malform"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "1cbf01f1cea01e125dcd86b83827fbe31b671ddb"
