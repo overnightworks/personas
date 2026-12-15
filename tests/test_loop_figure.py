@@ -58,7 +58,7 @@ async def test_the_same_agent_brings_his_figure_to_a_table_of_a_second_app(runne
 
 
 async def test_an_agent_with_a_room_brings_it_in_the_look_of_his_figure(runner):
-    """CONFIG-39."""
+    """CONFIG-18."""
     figure = a_figure()
     brings(runner, figure)
     runner.files.text += f'[agents.room]\nurl = "https://figures.test/room.glb"\nsha256 = "{secrets.token_hex(32)}"\n'
