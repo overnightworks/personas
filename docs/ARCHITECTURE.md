@@ -164,11 +164,11 @@ release path is in [the release runbook](runbooks/release.md).
 | Table | Holds | Kept until |
 |---|---|---|
 | `history_entries` | the same entries as the rows of the record that hold `history_json`: written and cut with them, and read by nothing; the age cut and the counts it reports read those rows | the cut past `history_bytes`, with `[memory]` the age past `keep_days`, or `memory erase` |
-| `answered_turns` | what each answered turn's message told | the entries it told left, or `memory erase` |
+| `answered_turns` | what each answered turn's message told, and who listened to it: the circle the place served at his latest read, without him, as party records by `people` id, null where unknown | the entries it told left, or `memory erase` |
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
 | `kept_entries` | the record: every entry his history takes, in every runner, a skill read and a tool load included, each as a row that holds the entry's stored JSON (`history_json`) while his history holds it, and with `[memory]` every line no turn was told, each with its app, place and visit, and a party record by `people` id of every line, view, call, sentence, turn state, hold decision and lookup, and a call's, a sentence's, a lookup's and a hold decision's `derived_from` (a list of `people` ids, or null), and every `set_turn_state` stated for him with its arguments and the app's refusal or failure code (`turn_state`), every `continue_speaking` and `stop_speaking` sent for him with its hold, line, style and the app's answer or failure code (`hold_decision`) and every lookup of his with its text and the ids of the rows its result showed, or its refusal (`lookup`), which no history holds and no turn is told, with no ordinal, under his generation and its position among those his mind took, so one handed over again is kept once; `recall` finds by words in it what his history no longer holds | with `[memory]`, a sweep past `keep_days` once his history no longer holds it, which the sweep sees to first, or `memory erase`; without it the cut deletes the row when his history lets the entry go, unless it was kept before, and a skill read's or a tool load's row leaves with the cut in every runner |
-| `people` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | the cut, once no row of his names the account; `memory erase` |
+| `people` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | the cut, once no row of his and no answered turn of his names the account; `memory erase` |
 | `read_marks`, with `[memory]` | for each place he read, its visit and the highest line seq kept of it | a new visit replaces it; it stays across `memory erase` and the sweep |
 | `release_floor` | the one row that names the oldest schema revision a release may still run against | a migration that makes an older release unsafe raises it; nothing lowers it |
 
@@ -237,7 +237,9 @@ added.
 
 The load and a lookup read the party columns and `derived_from` of the rows they find back through one reader, in one
 read of the agent's `people` and in one `REPEATABLE READ` snapshot with the rows, and hand each entry or hit the `Stamp`
-and the `derived_from` they name; a row whose columns are null reads as unstamped and unknown. A hole among the rows
+and the `derived_from` they name; a row whose columns are null reads as unstamped and unknown. The load reads the
+listeners of his answered turns in that same read of `people` and hands each turn its own, none for a turn written
+before they were kept. A hole among the rows
 that hold his history, a row above them without its JSON, a `people` id with no row, a `derived_from` that is no list and
 a value no write made are an `AgentRowsDefectError`: that agent alone stops on this pod (LOG-23) and is tried again at
 the next round, at his takeover and in a lookup alike, while any other store defect ends the runner. What the lookup
@@ -253,7 +255,8 @@ that this write's cut must see. A row is kept, that is, stays when his history l
 and only when it is no skill read and no tool load; a row of an entry his history took and let go between two writes
 is inserted below its history's first entry only when it is kept. The cut of his history (a write's and the sweep's)
 touches only rows that hold `history_json`: it deletes those not kept, with the `people` that no row
-of his names any longer, decisions and lines with no ordinal included, and clears `history_json` of the rest. A
+of his and no answered turn of his names any longer, decisions and lines with no ordinal included, and clears
+`history_json` of the rest. A
 row holds its ordinal in his history, its time, its kind, the app, place and visit it was taken in, whether he said
 or did it and the speaker of another's line. A call that a release before the room took has its target app and no
 place, and a view or a sentence such a release took has no visit; a skill read and a tool load have an app and no
@@ -298,7 +301,8 @@ views, calls and results of the record, which holds each entry his history holds
 (issuer and subject) of the people at each entry an app serves them for; an app serves them only to an agent
 account, and Postgres holds them once per agent in `people` and, until the cut, in the history's entries (a stamp's
 parties and the `derived_from` of what a request yielded). Without `[memory]` the cut deletes the rows and the people only they name when his history lets an entry go. The record names them by `people` id only, in its party
-columns and in `derived_from`, and they reach no prompt, log line, error or repr. Whoever holds the
+columns and in `derived_from`, and an answered turn names its listeners by `people` id only, in its `listeners` column;
+no turn's JSON holds an account, and they reach no prompt, log line, error or repr. Whoever holds the
 database password reads it. The runner sets no TLS mode, so the driver's defaults apply;
 encryption at rest and network access to the database are the platform's and unknown here. The model
 gateway sees the persona and everything a turn is told. The log carries ids, numbers and closed codes, never

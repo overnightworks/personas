@@ -1,9 +1,11 @@
-"""The people table's one owner: the accounts an agent's entries name, once per agent, and how the stamps name them.
+"""The people table's one owner: the accounts an agent's entries and answered turns name, once per agent, and how they
+name them.
 
-A stamp names a person by the id of her row here, never by her account, so the record holds no account and deleting her
-rows leaves none in it. ``party_columns`` and ``derived_column`` write a row's names, ``stamps_read`` reads them back.
-Every statement that writes locks people rows in ``(iss, sub)`` order, so a keep and an erase that meet at the same
-people cannot deadlock.
+A stamp and a turn's listeners name a person by the id of her row here, never by her account, so neither the record nor
+a turn holds an account and deleting her rows leaves none in them. ``party_columns``, ``derived_column`` and
+``parties_column`` write the names, ``stamps_read`` and ``parties_read`` read them back, and a person is freed only once
+no row of the record and no answered turn names her. Every statement that writes locks people rows in ``(iss, sub)``
+order, so a keep and an erase that meet at the same people cannot deadlock.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, insert
 
 from personas.entries import Stamp
 from personas.failures import STORE_DEFECT_CODE, AgentRowsDefectError
-from personas.tables import KEPT_ENTRIES, PEOPLE, without_nul
+from personas.tables import ANSWERED_TURNS, KEPT_ENTRIES, PEOPLE, without_nul
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
@@ -57,8 +59,8 @@ def party_columns(stamp: Stamp, ids: Mapping[Principal, int]) -> dict[str, objec
     """The four stamp columns of a row: each party as ``{"people_id", "kind"}``, null where the app gave none."""
     return {
         "speaker_id": None if stamp.speaker is None else _party_record(stamp.speaker, ids),
-        "audience": _party_records(stamp.audience, ids),
-        "present": _party_records(stamp.present, ids),
+        "audience": parties_column(stamp.audience, ids),
+        "present": parties_column(stamp.present, ids),
         "origin": None if stamp.origin is None else _party_record(stamp.origin, ids),
     }
 
@@ -72,7 +74,8 @@ def _party_record(party: Party, ids: Mapping[Principal, int]) -> dict[str, objec
     return {"people_id": ids[party.principal], "kind": party.kind.value}
 
 
-def _party_records(parties: Parties | None, ids: Mapping[Principal, int]) -> list[dict[str, object]] | None:
+def parties_column(parties: Parties | None, ids: Mapping[Principal, int]) -> list[dict[str, object]] | None:
+    """A column of party records, one per party, null where they are unknown."""
     return None if parties is None else [_party_record(party, ids) for party in parties]
 
 
@@ -125,8 +128,15 @@ def people_named(
     """The ids of the people a row's party columns and ``derived_from`` name, as ``party_columns`` and
     ``derived_column`` wrote them; a column they did not write raises a ``ValueError``."""
     with _columns_of_ours():
-        parties = [speaker_id, origin, *(audience or ()), *(present or ())]
-        return {_people_id(party) for party in parties if party is not None} | set(_derived_ids(derived_from))
+        singles = {_people_id(party) for party in (speaker_id, origin) if party is not None}
+        return singles | people_listed(audience) | people_listed(present) | set(_derived_ids(derived_from))
+
+
+def people_listed(records: Iterable[PartyRecord] | None) -> set[int]:
+    """The ids of the people a column of party records names, as ``parties_column`` wrote it; a column it did not write
+    raises a ``ValueError``."""
+    with _columns_of_ours():
+        return {_people_id(record) for record in records or ()}
 
 
 def _people_id(party: PartyRecord) -> int:
@@ -160,9 +170,22 @@ async def stamps_read(
     the connection's transaction must be ``REPEATABLE READ``: at ``READ COMMITTED`` a delete that commits between the
     two statements would make an intact store read as a defect."""
     named = set[int]().union(*(people_named(*row) for row in rows))
-    principals = await _principals_of(connection, client_id, named)
+    return stamps_mapped(rows, await principals_read(connection, client_id, named))
+
+
+def stamps_mapped(
+    rows: Sequence[StampColumns], principals: Mapping[int, Principal]
+) -> tuple[tuple[Stamp, DerivedFrom], ...]:
+    """The stamp and the ``derived_from`` of each row, whose people ``principals`` holds; a column that is not one of
+    ``party_columns`` and ``derived_column``'s raises a ``ValueError``."""
     with _columns_of_ours():
         return tuple((_stamp_read(row, principals), _derived_read(row[4], principals)) for row in rows)
+
+
+def parties_read(records: Iterable[PartyRecord] | None, principals: Mapping[int, Principal]) -> Parties | None:
+    """The parties a column of party records names, whose people ``principals`` holds; null stays unknown."""
+    with _columns_of_ours():
+        return _parties_read(records, principals)
 
 
 @contextmanager
@@ -173,7 +196,9 @@ def _columns_of_ours() -> Generator[None]:
         raise ValueError("A column is not one party_columns and derived_column write") from error
 
 
-async def _principals_of(connection: AsyncConnection, client_id: str, ids: Collection[int]) -> dict[int, Principal]:
+async def principals_read(connection: AsyncConnection, client_id: str, ids: Collection[int]) -> dict[int, Principal]:
+    """The account of each person ``ids`` names, in one statement. It raises ``AgentRowsDefectError`` when one has no
+    row, so the connection's transaction must be ``REPEATABLE READ``, as ``stamps_read``'s must."""
     if not ids:
         return {}
     # One array parameter, however many people the rows name, where one parameter each would pass the driver's limit.
@@ -211,22 +236,36 @@ def _derived_read(derived_from: Iterable[int] | None, principals: Mapping[int, P
     return None if derived_from is None else tuple(principals[person] for person in _derived_ids(derived_from))
 
 
+def _is_party(column: ColumnElement[object], person: ColumnElement[int]) -> ColumnElement[bool]:
+    """Whether a column of one party record names the person."""
+    return column.contains(func.jsonb_build_object(literal_column("'people_id'"), person))
+
+
+def _lists_party(column: ColumnElement[object], person: ColumnElement[int]) -> ColumnElement[bool]:
+    """Whether a column of party records names the person."""
+    return column.contains(func.jsonb_build_array(func.jsonb_build_object(literal_column("'people_id'"), person)))
+
+
 def _named_by_a_row(person: ColumnElement[int]) -> ColumnElement[bool]:
     """Whether a row of the record names the person: in the party columns, or in ``derived_from``."""
-    as_party = func.jsonb_build_object(literal_column("'people_id'"), person)
     return or_(
-        KEPT_ENTRIES.c.speaker_id.contains(as_party),
-        KEPT_ENTRIES.c.origin.contains(as_party),
-        KEPT_ENTRIES.c.audience.contains(func.jsonb_build_array(as_party)),
-        KEPT_ENTRIES.c.present.contains(func.jsonb_build_array(as_party)),
+        _is_party(KEPT_ENTRIES.c.speaker_id, person),
+        _is_party(KEPT_ENTRIES.c.origin, person),
+        _lists_party(KEPT_ENTRIES.c.audience, person),
+        _lists_party(KEPT_ENTRIES.c.present, person),
         KEPT_ENTRIES.c.derived_from.contains(func.jsonb_build_array(person)),
     )
 
 
 async def people_freed(connection: AsyncConnection, client_id: str, people: set[int]) -> None:
-    """Deletes those of the agent's ``people`` that no row left in his record names, rows of decisions no turn is told
-    and lines no history took included."""
+    """Deletes those of the agent's ``people`` that no row left in his record and no answered turn names, rows of
+    decisions no turn is told and lines no history took included."""
     if not people:
         return
-    named = exists().where(KEPT_ENTRIES.c.client_id == client_id, _named_by_a_row(PEOPLE.c.id))
-    await people_deleted(connection, and_(PEOPLE.c.client_id == client_id, PEOPLE.c.id.in_(people), ~named))
+    named_by_a_row = exists().where(KEPT_ENTRIES.c.client_id == client_id, _named_by_a_row(PEOPLE.c.id))
+    listening = exists().where(
+        ANSWERED_TURNS.c.client_id == client_id, _lists_party(ANSWERED_TURNS.c.listeners, PEOPLE.c.id)
+    )
+    await people_deleted(
+        connection, and_(PEOPLE.c.client_id == client_id, PEOPLE.c.id.in_(people), ~named_by_a_row, ~listening)
+    )

@@ -21,7 +21,14 @@ from tests.support.call import ADDRESSED, PERSON, PLACE_ID, a_turn, restarted_in
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, bounded_history, serving, url_of
-from tests.support.postgres import PARTY_COLUMNS, kept_lines, kept_record, people_by_subject
+from tests.support.postgres import (
+    PARTY_COLUMNS,
+    answered_turn_rows,
+    kept_lines,
+    kept_record,
+    named_by_id,
+    people_by_subject,
+)
 from tests.support.skills import skilled
 from tests.support.songmaker import a_song
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -204,11 +211,6 @@ async def kept_stamps(histories, database, kind: str) -> list[tuple[object, ...]
     return [row[1:] for row in kept_record(database, "kind", *PARTY_COLUMNS) if row[0] == kind]
 
 
-def named_by_id(database, circle) -> list[dict[str, object]]:
-    ids = people_by_subject(database)
-    return [{"people_id": ids[each.principal.sub], "kind": each.kind.value} for each in circle]
-
-
 @OWN_ACTS
 @pytest.mark.parametrize("serves_parties", [True])
 @pytest.mark.parametrize("window_serves_circle", [True, False], ids=["a circle served", "no circle served"])
@@ -246,6 +248,26 @@ async def test_a_call_to_another_app_is_kept_with_him_and_the_circle_of_the_plac
     stamps = await kept_stamps(postgres_histories, database, "act")
     (him,), everyone = named_by_id(database, circle[-1:]), named_by_id(database, circle)
     assert stamps == [(him, everyone, everyone, him)]
+
+
+@pytest.mark.parametrize("serves_parties", [True])
+@pytest.mark.parametrize("window_serves_circle", [True, False], ids=["a circle served", "no circle served"])
+async def test_an_answered_turn_is_kept_with_the_circle_the_place_served_without_him_and_no_account_in_its_json(
+    recording_runner, postgres_histories, database, window_serves_circle
+):
+    circle = his_circle(Subjects())
+    if window_serves_circle:
+        recording_runner.app.present[PLACE_ID] = circle
+    recording_runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(recording_runner)
+
+    await a_turn(recording_runner, 1)
+    await recording_runner.reports.until_a_turn_completed()
+    await postgres_histories.until_written(lambda: bool(answered_turn_rows(database, "ordinal")))
+
+    ((listeners, stored),) = answered_turn_rows(database, "listeners", "turn")
+    assert listeners == (named_by_id(database, circle[:-1]) if window_serves_circle else None)
+    assert not any(account in str(stored) for account in (SUBJECT, *people_by_subject(database)))
 
 
 async def said_in_the_call_and_taken(app, **stamps) -> None:

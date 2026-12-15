@@ -79,6 +79,8 @@ ANSWERED_TURNS: Final = Table(
     Column("ordinal", BigInteger),
     Column("through", BigInteger),
     Column("turn", Text),
+    # Who the turn's circle held, as party records naming a ``people`` row, null where that is unknown.
+    Column("listeners", JSONB(none_as_null=True)),
     PrimaryKeyConstraint("client_id", "ordinal"),
 )
 AGENT_TURNS: Final = Table(
