@@ -1,0 +1,7 @@
+claim_id = "c1d9082eb1dd4459a5b6873e28ab949c"
+agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+role = "builder"
+base = "d1f3c8dba68314fcb61350c429af854a4dae539d"
+branch = "claude/issue-667-the-documents-name-pyright-s-private-imp"
+scope = ["docs/ARCHITECTURE.md", "tests/test_model_gate.py"]
+opened_commit = "f4165d49877244e16852961ea65f23be9831f6b1"
