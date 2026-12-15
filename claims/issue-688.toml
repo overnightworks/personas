@@ -1,8 +1,0 @@
-claim_id = "114ac0d5f7ef4505bbea6b41037524c1"
-agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
-role = "builder"
-base = "a2c3115da6f3a5a78b55d5a89ad375d21ff6fdde"
-branch = "claude/issue-688-personas-takes-logline-v1-22-0-logline-t"
-scope = ["pyproject.toml", "tests/conftest.py", "tests/support/entry_logs.py", "uv.lock"]
-opened_commit = "7c51c9c62cadc74f8015121551f91c7e4c100af3"
-whole_reason = "The dev pin and the one test support class it breaks change together; four paths, one change."
