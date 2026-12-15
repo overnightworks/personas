@@ -174,8 +174,9 @@ async def test_a_line_that_a_killed_holder_answered_gets_no_second_turn_from_the
 
 
 @pytest.mark.parametrize("keeping_record", [False, True], ids=["without a memory", "with a memory"])
-async def test_after_a_sigkill_of_the_holder_the_takers_next_turn_carries_the_earlier_answered_messages_byte_for_byte(
-    pods, database
+@pytest.mark.parametrize("signal", ["kill", "terminate"], ids=["a sigkill", "a sigterm"])
+async def test_after_the_holder_is_stopped_the_takers_next_turn_carries_the_earlier_answered_messages_byte_for_byte(
+    pods, database, signal
 ):
     pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
     pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
@@ -185,7 +186,7 @@ async def test_after_a_sigkill_of_the_holder_the_takers_next_turn_carries_the_ea
     await pods.app.said_count(1)
     await until_process(lambda: answered_turns_kept(database, AGENT) == 1, "the holder kept the answered turn")
 
-    await stopped_until_taken_over(pods, other, holder.kill())
+    await stopped_until_taken_over(pods, other, getattr(holder, signal)())
     pods.app.speak(PLACE_ID, PERSON, "Ada", LATER_LINE)
     await pods.app.said_count(2)
 
