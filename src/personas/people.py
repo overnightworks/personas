@@ -125,7 +125,9 @@ def people_named(
     """The ids of the people a row's party columns and ``derived_from`` name, as ``party_columns`` and
     ``derived_column`` wrote them."""
     parties = [speaker_id, origin, *(audience or ()), *(present or ())]
-    return {_people_id(party) for party in parties if party is not None} | {_person_id(id_) for id_ in derived_from or ()}
+    return {_people_id(party) for party in parties if party is not None} | {
+        _person_id(id_) for id_ in derived_from or ()
+    }
 
 
 def _people_id(party: PartyRecord) -> int:
