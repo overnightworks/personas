@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 
 import pytest
-from agents.backend.fake_gateway import completion, tool_call, tool_round
+from agents.backend.fake_gateway import completion, tool_round
 from agents.member import VoiceState
 from agents.turn import FailureCode
 
@@ -25,7 +25,7 @@ from tests.support.fakes import CANCELLED_TURN, failed_turn
 from tests.support.gateway import Gateway, play, say, says_after_a_hold, words
 from tests.support.history import REMARK, SPEAKER, TABLE, entry, serving, url_of
 from tests.support.hopin import CALL, DISCOVER, PLAY_TOOL, ViewMove
-from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG
+from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG, a_song
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.told import read_result
 from tests.support.voice import in_a_voice_call_and_at_a_table
@@ -34,10 +34,6 @@ from tests.support.wire import cuts
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 STARTED = (Event.STARTED, None)
-
-
-def song(name: str):
-    return tool_call(secrets.token_hex(4), name, {"title": "t"})
 
 
 async def at_the_table_with_news_to_come(runner, other, *replies, holds=(1,)):
@@ -141,9 +137,9 @@ async def test_two_calls_of_one_reply_after_news_hold_the_first_and_send_the_sec
 
 async def test_a_held_call_to_a_tools_only_app_opens_no_session_and_takes_nothing_from_its_bound(runner, songmaker):
     runner.gateway = Gateway(
-        tool_round(song(CREATE_SONG)),
-        tool_round(song(CREATE_SONG)),
-        tool_round(song(GENERATE_SONG)),
+        tool_round(a_song(secrets.token_hex(4), CREATE_SONG)),
+        tool_round(a_song(secrets.token_hex(4), CREATE_SONG)),
+        tool_round(a_song(secrets.token_hex(4), GENERATE_SONG)),
         completion("done"),
     )
     running = runner.gateway.hold_request(1)
@@ -183,7 +179,7 @@ async def test_a_turn_that_spends_every_apps_bound_after_a_hold_ends_normally(ru
     runner.gateway = Gateway(
         tool_round(say(ANSWER)),
         *(tool_round(say(ANSWER)) for _ in range(bound)),
-        *(tool_round(song(CREATE_SONG)) for _ in range(CALLS)),
+        *(tool_round(a_song(secrets.token_hex(4), CREATE_SONG)) for _ in range(CALLS)),
         completion("done"),
     )
     running = runner.gateway.hold_request(1)

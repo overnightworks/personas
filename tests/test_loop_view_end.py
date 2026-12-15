@@ -7,7 +7,7 @@ import secrets
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.backend.fake_gateway import completion, tool_call, tool_round
+from agents.backend.fake_gateway import completion, tool_round
 from agents.tools import ToolOutcome
 
 from personas.reporting import Event
@@ -18,7 +18,7 @@ from tests.support.gateway import Gateway, counted, loading, reading, recalling,
 from tests.support.history import REMARK, TABLE, a_state, answered, serving
 from tests.support.hopin import SAY_TOOL, ViewMove
 from tests.support.skills import SONGMAKER, skilled
-from tests.support.songmaker import CREATE_SONG
+from tests.support.songmaker import CREATE_SONG, a_song
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.store import ScriptedStore, stored_in
@@ -158,7 +158,7 @@ async def test_a_turn_a_view_woke_ends_after_a_round_whose_last_call_is_relayed_
     runner, entry_log, songmaker
 ):
     """TURNS-153, TURNS-157."""
-    await wakes_a_turn_at_a_table(runner, at_the_table(), tool_call(secrets.token_hex(4), CREATE_SONG, {"title": "t"}))
+    await wakes_a_turn_at_a_table(runner, at_the_table(), a_song(secrets.token_hex(4)))
 
     assert_the_turn_ended_after_its_round(runner, entry_log)
     assert songmaker.called == [(CREATE_SONG, SUBJECT)]
