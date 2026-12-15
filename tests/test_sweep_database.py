@@ -46,6 +46,7 @@ from tests.support.postgres import (
     kept_history,
     kept_lines,
     kept_record,
+    ordinals_his_history_holds,
     run_sql,
     table_locked,
     until_a_statement_waits,
@@ -339,17 +340,48 @@ async def test_a_pod_that_loads_a_history_swept_inside_an_answered_message_tells
     assert messages_told_after(restarted, now) == messages_told_after(uninterrupted, now)
 
 
-async def test_a_sweep_cuts_the_aged_entries_a_runner_without_a_record_took_and_stops_before_the_one_inside_the_period(
-    runner, store, histories, other_histories, database
+@pytest.mark.parametrize(
+    ("disagreement", "removed"),
+    [
+        pytest.param(None, 3, id="in agreement"),
+        pytest.param("DELETE FROM history_entries", 3, id="with history_entries emptied"),
+        pytest.param("DELETE FROM history_entries WHERE ordinal = 3", 3, id="with a hole at the first in-period entry"),
+        pytest.param("DELETE FROM kept_entries WHERE ordinal < 2", 1, id="with a stale prefix in history_entries"),
+    ],
+)
+async def test_the_age_cut_cuts_his_history_as_the_record_rows_that_hold_history_json_say_whatever_history_entries_hold(
+    runner, store, histories, database, disagreement, removed
 ):
-    """CONFIG-34, TURNS-150."""
-    now = runner.clock.wall()
-    await recorded_days_ago(other_histories, now, OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 3))
+    """CONFIG-34, LOG-21."""
+    await recorded_days_ago(histories, runner.clock.wall(), OLD_DAYS, OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS)
+    if disagreement:
+        run_sql(database, disagreement)
     clock = sweeping(runner, store)
     runner.start()
     await clock.until_waiting(1)
 
-    assert kept_history(database, "ordinal") == [(2,), (3,)]
+    assert ordinals_his_history_holds(database) == [3, 4]
+    assert (await histories.load(AGENT)).first == 3
+    assert runner.reports.history_removed() == [removed]
+
+
+@pytest.mark.parametrize(
+    "emptied", [False, True], ids=["with history_entries in agreement", "with history_entries emptied"]
+)
+async def test_a_sweep_cuts_the_aged_entries_a_runner_without_a_record_took_and_stops_before_the_one_inside_the_period(
+    runner, store, histories, other_histories, database, emptied
+):
+    """CONFIG-34, TURNS-150."""
+    now = runner.clock.wall()
+    await recorded_days_ago(other_histories, now, OLD_DAYS, OLD_DAYS, YOUNG_DAYS, YOUNG_DAYS, told_through=(1, 3))
+    if emptied:
+        run_sql(database, "DELETE FROM history_entries")
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    assert ordinals_his_history_holds(database) == [2, 3]
+    assert runner.reports.history_removed() == [2]
     assert kept_record(database, "ordinal", "kept", HISTORY_JSON_IS_NULL) == [(2, False, False), (3, False, False)]
     await histories.take_over(AGENT)
     assert kept_record(database, "ordinal", "kept", HISTORY_JSON_IS_NULL) == [(2, True, False), (3, True, False)]
@@ -554,25 +586,6 @@ async def test_a_second_sweep_of_a_history_already_cut_deletes_and_reports_nothi
     assert (kept.first, runner.reports.history_removed()) == (1, [1])
 
 
-async def test_the_sweeps_delete_of_the_record_reads_no_history_entries_it_keeps_the_aged_rows_his_history_holds(
-    runner, store, histories, database
-):
-    now = runner.clock.wall()
-    await recorded_days_ago(histories, now, OLD_DAYS, OLD_DAYS, OLD_DAYS)
-    run_sql(database, "DELETE FROM history_entries")
-    run_sql(database, "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 1")
-    run_sql(
-        database,
-        "INSERT INTO kept_entries (client_id, at, kind, app, own, entry)"
-        " VALUES (:client_id, :at, 'act', :app, true, '{}')",
-        {"client_id": AGENT, "at": now - timedelta(days=OLD_DAYS), "app": APP},
-    )
-
-    await store.erase_before(swept_before(now, KEEP_DAYS))
-
-    assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == [(0, False), (2, False)]
-
-
 @pytest.mark.parametrize("text", ["a\x00b", "a\ud800b"], ids=["U+0000", "a lone surrogate"])
 async def test_the_age_cut_reads_the_kind_of_an_entry_from_its_record_row_so_what_jsonb_refuses_stops_no_sweep(
     runner, store, histories, database, text
@@ -611,7 +624,7 @@ async def test_a_delta_written_again_after_a_sweep_cut_into_it_gives_the_rows_of
 
     await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
 
-    held = [ordinal for ordinal, no_json in kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) if not no_json]
+    held = ordinals_his_history_holds(database)
     assert held == [ordinal for (ordinal,) in kept_history(database, "ordinal")] == list(range(len(entries)))
     assert kept_record(database, "ordinal", *PEOPLE_COLUMNS) == columns
     assert (await histories.load(AGENT)).entries == entries

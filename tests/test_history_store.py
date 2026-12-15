@@ -59,6 +59,7 @@ from tests.support.postgres import (
     kept_history,
     kept_people,
     kept_record,
+    ordinals_his_history_holds,
     people_by_subject,
     run_sql,
     uncommitted,
@@ -811,5 +812,5 @@ async def test_after_writes_and_cuts_the_history_entries_and_the_rows_that_hold_
     await histories.write(AGENT, mine, appended(3, said(3, "c"), a_tools_load(), left_out=2), NO_TURNS_KEPT)
     await histories.write(AGENT, mine, delta_that_lets_go(5, 4), NO_TURNS_KEPT)
 
-    held = [ordinal for ordinal, no_json in kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) if not no_json]
+    held = ordinals_his_history_holds(database)
     assert held == [ordinal for (ordinal,) in kept_history(database, "ordinal")] == [4]
