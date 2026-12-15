@@ -22,6 +22,13 @@ if TYPE_CHECKING:
 NOTHING_KEPT = KeptHistory(0, (), 0, ())
 
 
+class SchemaAtHead:
+    """A database whose schema is at its head."""
+
+    async def require_head(self) -> None:
+        return None
+
+
 @dataclass
 class KeptHistories:
     """Each agent's history as a test sets it, his generation renewed at each takeover, every delta written, in order,

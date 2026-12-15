@@ -44,7 +44,7 @@ from tests.support.fakes import FakeClock, credentials
 from tests.support.gateway import Gateway, says
 from tests.support.hopin import SAY_TOOL, FakeApp, trace_id_of
 from tests.support.loopback import over_http, serving
-from tests.support.ownership import AllAgentsOwned
+from tests.support.ownership import AllAgentsOwned, SchemaAtHead
 from tests.support.realm import FakeRealm
 from tests.support.standings import AGENT_SUBJECT, active, invited
 
@@ -198,7 +198,7 @@ class World:
         self.app.stand(AGENT_SUBJECT, invited("room-7", "inv-3"))
         self.on_joined: Callable[[], None] = self._stop
         self.memory: Recollection | None = None
-        self.schema: SchemaChecked | None = None
+        self.schema: SchemaChecked = SchemaAtHead()
         self.events: list[Event] = []
 
     @staticmethod
@@ -625,7 +625,6 @@ def test_a_runner_with_a_memory_writes_no_info_line_of_alembic_and_its_warning_s
     @asynccontextmanager
     async def real_with_a_warning(config: Config, ready: ReadyMarker) -> AsyncGenerator[SweepingBoundaries]:
         async with real_boundaries(config, ready) as boundaries:
-            assert boundaries.schema is not None
             yield replace(boundaries, schema=WarnsAfterTheSchemaCheck(boundaries.schema))
 
     with pytest.raises(StopError):

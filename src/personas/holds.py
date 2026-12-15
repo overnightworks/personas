@@ -568,11 +568,11 @@ class HoldDeciding:
         hearing.cancel()
         return None if waiting is None else waiting.name
 
-    def stop_speech(self, place: PlaceRef, reason: DropReason = DropReason.STOPPED) -> tuple[str, ...]:
+    def stop_speech(self, place: PlaceRef) -> tuple[str, ...]:
         """The unsent sentences at the place drop; the sentences not said yet, which a request in flight may still
         answer."""
         unsaid, dropped = self._mind.speech_stopped(self._app.at(place))
-        self._report_dropped(reason, dropped)
+        self._report_dropped(DropReason.STOPPED, dropped)
         return unsaid
 
     def _report_told_hold_dropped(self, voiced: Voiced) -> None:

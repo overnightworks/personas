@@ -195,7 +195,7 @@ class Answering:
         self._inbox.answering()
         first, *rest = sentences
         with dropping(self._mind, self._at, self._inbox):
-            ended = await self._sent_naming(told, first, HoldEnding.ANSWERED, rest, derived_from)
+            ended = await self._sent_naming(told, first, rest, derived_from)
             if ended is NotDecided.STALE:
                 ended = await self._ended_undecided(told.held) or HoldEnding.DROPPED
         if ended is NotDecided.GONE:
@@ -254,17 +254,15 @@ class Answering:
         self,
         told: TurnHold,
         first: str,
-        ended_as: HoldEnding,
         rest: list[str] | tuple[str, ...],
         derived_from: DerivedFrom,
-        style: str | None = None,
     ) -> HoldEnding | NotDecided:
         """The sentence goes to ``speak`` naming the hold ``told`` and the changes he was told; once the app took it the
-        hold ends as ``ended_as``, what he had not said drops if his answer replaces it, and the rest follows; how the
-        hold ended."""
+        hold ends answered, what he had not said drops if his answer replaces it, and the rest follows; how the hold
+        ended."""
         hold = told.held
-        answer = await self._speak_naming(told, first, ended_as, style, derived_from)
-        return await self._ended_by(answer, hold, ended_as, rest, derived_from)
+        answer = await self._speak_naming(told, first, HoldEnding.ANSWERED, None, derived_from)
+        return await self._ended_by(answer, hold, HoldEnding.ANSWERED, rest, derived_from)
 
     async def _speak_naming(
         self, told: TurnHold, first: str, ended_as: HoldEnding, style: str | None, derived_from: DerivedFrom
