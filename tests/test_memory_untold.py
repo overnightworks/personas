@@ -9,8 +9,7 @@ from dataclasses import replace
 
 import pytest
 from agents.floor import HoldEnding
-from agents.member import SetTurnStateRefusal
-from agents.member_party import PartyKind
+from agents.member import PartyKind, SetTurnStateRefusal
 
 from personas.entries import NO_TURNS_KEPT, HistoryDelta, HoldAnswer, Stamp, Unanswered
 from personas.failures import StaleGenerationError

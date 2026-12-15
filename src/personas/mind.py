@@ -83,8 +83,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from datetime import datetime
 
-    from agents.member import PartialSpeech, PlaceEntry, PlaceRef, PlaceWindow, Standing
-    from agents.member_party import Parties, Party
+    from agents.member import PartialSpeech, Parties, Party, PlaceEntry, PlaceRef, PlaceWindow, Standing
     from agents.turn import Principal
 
     from personas.decision import Checkpoint

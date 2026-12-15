@@ -9,8 +9,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 
 import pytest
-from agents.member import PlaceRef, PlaceView
-from agents.member_party import PartyKind
+from agents.member import PartyKind, PlaceRef, PlaceView
 
 from personas.decision import (
     BACKOFF_BASE_SECONDS,

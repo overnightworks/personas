@@ -8,8 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.member import STOP_SPEAKING_TOOL
-from agents.member_party import PartyKind
+from agents.member import STOP_SPEAKING_TOOL, PartyKind
 
 from personas.entries import HoldDecisionSent, LookupMade
 from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailableError

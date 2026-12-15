@@ -11,8 +11,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import PlaceRef, PlaceView, VoiceState
-from agents.member_party import PartyKind
+from agents.member import PartyKind, PlaceRef, PlaceView, VoiceState
 from sqlalchemy import text
 
 from personas import record_columns

@@ -9,8 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
-from agents.member_party import PartyKind
+from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, PartyKind
 
 from personas.recall import RECALL_TOOL
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call

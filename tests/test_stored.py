@@ -10,11 +10,11 @@ from datetime import timedelta, timezone
 
 import pytest
 from agents.member import (
+    PartyKind,
     PlaceView,
     SpeakRefusal,
     Written,
 )
-from agents.member_party import PartyKind
 
 from personas.entries import (
     Answered,

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from agents.member_party import Party, PartyKind
+from agents.member import Party, PartyKind
 
 from personas.entries import Stamp
 
 if TYPE_CHECKING:
-    from agents.member_party import Parties
+    from agents.member import Parties
     from agents.turn import Principal
 
 

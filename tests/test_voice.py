@@ -7,8 +7,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 import pytest
-from agents.member import PlaceRef, SpeakAnswer, SpeakRefusal, Spoken, Written
-from agents.member_party import PartyKind
+from agents.member import PartyKind, PlaceRef, SpeakAnswer, SpeakRefusal, Spoken, Written
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 from agents.turn_events import AssistantTextEvent, FinalEvent

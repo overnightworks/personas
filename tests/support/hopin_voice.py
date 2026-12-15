@@ -29,8 +29,8 @@ from agents.member import (
     VoiceState,
     Written,
     has_words,
+    words_of,
 )
-from agents.member_speaking import words_of
 from agents.tools import ToolDeclaration, ToolEffect, ToolOutcome
 
 from tests.support.hopin_places import ACCEPTED_NAME, AppPlaces

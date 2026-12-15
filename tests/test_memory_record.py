@@ -11,8 +11,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import PlaceEntry, PlaceRef, PlaceView, Spoken
-from agents.member_party import PartyKind
+from agents.member import PartyKind, PlaceEntry, PlaceRef, PlaceView, Spoken
 from sqlalchemy import Text, cast, column, event, literal_column, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
