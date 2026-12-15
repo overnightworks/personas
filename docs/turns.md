@@ -208,7 +208,6 @@ Ruled by the operator.
   decision ends the hold `dropped`.
 - TURNS-23: In a call and at a table at once, a turn at either can answer in the call and act at the table, also
   when it is not his move; the table refuses what its rules do not allow.
-- TURNS-161: A turn a view woke writes in the call after its act only while TURNS-153 leaves it going.
 
 ## Spoken turns
 
@@ -344,6 +343,7 @@ Decided by the head.
 - TURNS-159: Once a call of the turn was held back the turn goes on, since the hold-back holds no later news and a later
   round could end without it; an error answer leaves only its round going.
 - TURNS-160: The turn's own view read enters nothing into his history: the loop's reads alone take views (TURNS-35).
+- TURNS-161: A turn a view woke writes in the call after its act only while TURNS-153 leaves it going.
 
 ## Pauses and retries
 
