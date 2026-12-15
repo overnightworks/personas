@@ -28,6 +28,7 @@ from agents.member import (
     STANDING_URI,
     AcceptInvitationArguments,
     DeclineInvitationArguments,
+    FigureRef,
     Interrupted,
     MemberStanding,
     PlaceEntry,
@@ -128,6 +129,11 @@ def a_traceparent() -> str:
 
 def trace_id_of(traceparent: str) -> str:
     return traceparent.split("-")[1]
+
+
+def look_of(figure: FigureRef) -> list[dict[str, str]]:
+    """The `looks` an accept carries on the wire for a figure without gestures or room."""
+    return [{"kind": "figure", "url": figure.url, "sha256": figure.sha256}]
 
 
 class RequestLog:

@@ -153,10 +153,10 @@ class Decline:
 
 
 def accept_arguments(accept: Accept) -> AcceptInvitationArguments:
-    """The accept tool's arguments. A room is drawn behind the figure, so a room without a figure gives no look; the
-    figure travels beside the look for an app that reads no looks."""
+    """The accept tool's arguments: his figure as the one look, drawn in front of his room when he has one. A room
+    without a figure gives no look."""
     looks = None
-    if accept.room is not None and accept.figure is not None:
+    if accept.figure is not None:
         figure = accept.figure
         looks = (
             FigureLook(kind="figure", url=figure.url, sha256=figure.sha256, gestures=figure.gestures, room=accept.room),
@@ -165,7 +165,6 @@ def accept_arguments(accept: Accept) -> AcceptInvitationArguments:
         place=accept.place,
         invitation=accept.invitation_id,
         epoch=accept.epoch,
-        figure=accept.figure,
         looks=looks,
         voices=accept.voices or None,
     )

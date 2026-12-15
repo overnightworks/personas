@@ -29,7 +29,7 @@ from tests.support.history import (
     view_entry,
     woke_at_table,
 )
-from tests.support.hopin import CALL, LIST_TOOLS, READ, SAY_TOOL, a_traceparent, trace_id_of
+from tests.support.hopin import CALL, LIST_TOOLS, READ, SAY_TOOL, a_traceparent, look_of, trace_id_of
 from tests.support.hopin_places import WINDOW_LINES
 from tests.support.logs import lines_named, lines_of, written_by_the_runner
 from tests.support.realm import AGENT_NAME
@@ -126,7 +126,8 @@ async def test_a_table_that_serves_no_view_yet_is_accepted_with_figure_and_voice
     told = waits(runner.app, 1)
     await runner.gateway.until_turns(1)
 
-    assert wire["figure"] == {"url": figure.url, "sha256": figure.sha256}
+    assert "figure" not in wire
+    assert wire["looks"] == look_of(figure)
     assert wire["voices"] == [voice_name]
     assert told_states(runner) == [told]
     assert runner.app.window_reads(TABLE.id, TABLE.kind) > 0
