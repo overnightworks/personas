@@ -392,7 +392,7 @@ async def test_a_write_in_flight_when_the_cancel_margin_ends_writes_no_overrun_l
     ],
     ids=["another pod took him", "the record holds another entry at an ordinal", "a row of his no write made"],
 )
-async def test_a_refused_write_stops_the_agent_and_a_later_round_that_holds_him_serves_him_under_a_new_generation(
+async def test_a_refusal_of_his_store_while_he_is_served_stops_him_and_a_later_round_that_holds_him_serves_him_again(
     clock, refusal, code
 ):
     pod = Pod(clock, ScriptedLocks(clock, {AGENT}, After((AGENT,), {AGENT}), {AGENT}), defect_of={AGENT: refusal})

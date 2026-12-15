@@ -160,7 +160,7 @@ release path is in [the release runbook](runbooks/release.md).
 
 | Table | Holds | Kept until |
 |---|---|---|
-| `history_entries` | the same entries as the rows of the record that hold `history_json`: written and cut with them, but read only by the age cut, until a later release removes it | the cut past `history_bytes`, with `[memory]` the age past `keep_days`, or `memory erase` |
+| `history_entries` | the same entries as the rows of the record that hold `history_json`: written and cut with them, but read only by the age cut | the cut past `history_bytes`, with `[memory]` the age past `keep_days`, or `memory erase` |
 | `answered_turns` | what each answered turn's message told | the entries it told left, or `memory erase` |
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |

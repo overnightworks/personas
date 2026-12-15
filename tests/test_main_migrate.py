@@ -154,6 +154,7 @@ LINES_THE_RECORD_LACKS: Final = [
     (6, "Ada", "with a replacement \ufffd", False, False, False, False, {}),
 ]
 HELD_SEQ: Final = 7
+HISTORY_CLIENT_ID: Final = "agent-x"
 LINE_COLUMNS: Final = (
     *("client_id", "app", "place_kind", "place_id", "generation", "seq", "first_read_at", "speaker", "kind", "text"),
     *("own", "spoken", "cut", "act"),
@@ -289,14 +290,14 @@ def a_row_of_his_history(
     stored = json.dumps({"entry": kind, **entry})
     run_sql(
         target,
-        "INSERT INTO history_entries VALUES ('agent', :ordinal, now(), :stored)",
-        {"ordinal": ordinal, "stored": stored},
+        "INSERT INTO history_entries VALUES (:client, :ordinal, now(), :stored)",
+        {"client": HISTORY_CLIENT_ID, "ordinal": ordinal, "stored": stored},
     )
     run_sql(
         target,
         "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json, derived_from)"
-        " VALUES ('agent', :ordinal, now(), :kind, 'app', true, '{}', :stored, CAST(:derived_from AS jsonb))",
-        {"ordinal": ordinal, "kind": kind, "stored": stored, "derived_from": derived_from},
+        " VALUES (:client, :ordinal, now(), :kind, 'app', true, '{}', :stored, CAST(:derived_from AS jsonb))",
+        {"client": HISTORY_CLIENT_ID, "ordinal": ordinal, "kind": kind, "stored": stored, "derived_from": derived_from},
     )
 
 
@@ -320,12 +321,12 @@ def test_migrating_a_database_at_the_thirteenth_revision_unknowns_the_sets_of_th
 
 LONE_ROWS: Final = {
     "a history entry without its row": (
-        "INSERT INTO history_entries VALUES ('agent', 5, now(), '{}')",
+        "INSERT INTO history_entries VALUES (:client, 5, now(), '{}')",
         "1 entries without a row, 0 rows without an entry",
     ),
     "a row without its history entry": (
         "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json)"
-        " VALUES ('agent', 5, now(), 'speech', 'app', true, '{}', '{}')",
+        " VALUES (:client, 5, now(), 'speech', 'app', true, '{}', '{}')",
         "0 entries without a row, 1 rows without an entry",
     ),
 }
@@ -341,7 +342,7 @@ def test_migrating_over_a_history_and_a_record_that_disagree_stops_with_the_stor
     files.use_database(target)
     migrated_to(target, "0013")
     a_row_of_his_history(target, 0, "speech", {"text": "secret words"})
-    run_sql(target, lone_row)
+    run_sql(target, lone_row, {"client": HISTORY_CLIENT_ID})
     before = (tables_of(target), revision_of(target), release_floor_of(target))
 
     with pytest.raises(SystemExit) as stopped:
@@ -350,7 +351,7 @@ def test_migrating_over_a_history_and_a_record_that_disagree_stops_with_the_stor
     assert stopped.value.code == STORE_ERROR_EXIT_CODE
     assert stopped.value.__cause__ is None
     error = capsys.readouterr().err
-    assert "agent" in error
+    assert HISTORY_CLIENT_ID in error
     assert counts in error
     assert "secret words" not in error
     assert (tables_of(target), revision_of(target), release_floor_of(target)) == before
