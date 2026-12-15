@@ -556,9 +556,9 @@ async def test_a_search_over_a_row_naming_a_person_of_another_agent_is_a_store_d
         pytest.param("""speaker_id = '{"people_id": "%(person)d", "kind": "person"}'""", id="a_people_id_that_is_text"),
         pytest.param("""speaker_id = '{"people_id": true, "kind": "person"}'""", id="a_people_id_that_is_a_flag"),
         pytest.param(
-            """speaker_id = '{"people_id": %(person)d.5, "kind": "person"}'""", id="a_people_id_that_is_a_fraction"
+            """speaker_id = '{"people_id": %(person)d.0, "kind": "person"}'""", id="a_people_id_that_is_a_whole_float"
         ),
-        pytest.param("derived_from = '[%(person)d.5]'", id="a_derived_from_person_that_is_a_fraction"),
+        pytest.param("derived_from = '[%(person)d.0]'", id="a_derived_from_person_that_is_a_whole_float"),
     ],
 )
 async def test_a_search_over_a_row_whose_party_column_no_write_made_is_a_store_defect_that_names_no_account(
