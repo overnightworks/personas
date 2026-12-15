@@ -15,9 +15,9 @@ from agents.member import (
     StopSpeakingRefusal,
     Written,
     has_words,
+    words_of,
 )
 from agents.member_outcomes import Delivery
-from agents.member_speaking import words_of
 
 from personas.entries import NotDecided
 from personas.failures import known

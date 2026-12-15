@@ -6,10 +6,10 @@ import secrets
 
 import pytest
 from agents.member import (
+    PartyKind,
     PlaceEntry,
     PlaceView,
 )
-from agents.member_party import PartyKind
 
 from personas.entries import (
     UNSTAMPED,

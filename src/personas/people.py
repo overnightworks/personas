@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from itertools import batched
 from typing import TYPE_CHECKING, Final, cast
 
-from agents.member_party import Parties, Party, PartyKind
+from agents.member import Parties, Party, PartyKind
 from agents.turn import Principal
 from sqlalchemy import BigInteger, and_, any_, bindparam, delete, exists, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY, insert

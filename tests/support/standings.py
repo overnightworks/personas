@@ -10,6 +10,9 @@ from datetime import UTC, datetime
 from agents.member import (
     Invitation,
     ParentPlace,
+    Parties,
+    Party,
+    PartyKind,
     PlaceEntry,
     PlaceRef,
     PlaceWindow,
@@ -17,7 +20,6 @@ from agents.member import (
     StandingState,
     hold_place,
 )
-from agents.member_party import Parties, Party, PartyKind
 from agents.turn import Principal
 
 from tests.support.hopin_places import ISSUER

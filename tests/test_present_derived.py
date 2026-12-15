@@ -6,8 +6,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-from agents.member import PartialSpeech
-from agents.member_party import PartyKind
+from agents.member import PartialSpeech, PartyKind
 
 from personas.entries import HeldPart, Stamp, held_part
 from personas.present import derived_from

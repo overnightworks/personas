@@ -14,6 +14,9 @@ from agents.floor import HoldEnding  # noqa: TC002 - pydantic resolves the field
 from agents.member import (
     HoldPlace,
     PartialSpeech,
+    Parties,
+    Party,
+    PartyKind,
     PlaceEntry,
     PlaceRef,
     PlaceView,
@@ -25,8 +28,8 @@ from agents.member import (
     Spoken,
     VoiceState,
     Written,
+    without_parties,
 )
-from agents.member_party import Parties, Party, PartyKind, without_parties
 from agents.turn import JsonObject, Principal
 from agents.voice.conversation import told_hold as agents_told_hold
 from agents.voice.conversation import told_went_on as agents_told_went_on
