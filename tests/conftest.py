@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import math
@@ -20,7 +21,7 @@ from logline.testing import LogStream, configured
 from personas.app_session import open_app_session
 from personas.config import MemoryTarget, Voice, load_config
 from personas.loop import AgentLoop, Boundaries
-from personas.main import ALEMBIC_LOGGER, SweepingBoundaries, run_with_sweep
+from personas.main import ALEMBIC_LOGGER, SweepingBoundaries, configure_logging, run_with_sweep
 from personas.model_gate import ModelGate
 from personas.readiness import FileReadyMarker
 from personas.remembering import Recollection
@@ -28,7 +29,6 @@ from personas.reporting import MCP_CLIENT_LOGGER, log_state_change
 from personas.secret import Secret
 from personas.tokens import HttpTokenSource
 from tests.support.configfiles import MAX_TOOL_CALLS, PERSONA_MAX_DURATION_SECONDS, Files
-from tests.support.entry_logs import configure_logging_into
 from tests.support.fakes import (
     FakeClock,
     FakeReadyMarker,
@@ -329,8 +329,12 @@ def undeclared_arguments() -> frozenset[str]:
 
 @pytest.fixture
 def entry_log(restored_logging: None, monkeypatch: pytest.MonkeyPatch) -> LogStream:
-    """The lines the entry point's logging writes during the test, as logline's reader queries them."""
-    return configure_logging_into(monkeypatch)
+    """The lines the entry point's logging writes during the test at DEBUG, as logline's reader queries them."""
+    monkeypatch.setenv("LOG_LEVEL", "debug")
+    logs = LogStream()
+    with contextlib.redirect_stdout(logs):
+        configure_logging()
+    return logs
 
 
 @pytest.fixture
