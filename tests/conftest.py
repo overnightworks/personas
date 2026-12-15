@@ -44,7 +44,7 @@ from tests.support.fakes import (
 from tests.support.gateway import Gateway, RoundBackend
 from tests.support.hopin import PLAY_TOOL, FakeApp
 from tests.support.hopin_places import ISSUER
-from tests.support.ownership import AllAgentsOwned, KeptHistories
+from tests.support.ownership import AllAgentsOwned, KeptHistories, SchemaAtHead
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
 from tests.support.songmaker import CALLS, ToolsOnlyApp
 from tests.support.songmaker import SCOPE as TOOLS_ONLY_SCOPE
@@ -262,6 +262,7 @@ class Harness:
             memory=self.memory,
             ownership=AllAgentsOwned(self.histories),
             swept=self.swept,
+            schema=SchemaAtHead(),
         )
         self.task = asyncio.create_task(run_with_sweep(self.config, boundaries))
 

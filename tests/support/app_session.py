@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef
@@ -46,7 +46,10 @@ def bearer(app: FakeApp) -> Secret:
     return token
 
 
-def opened(app: FakeApp, bearer: Secret, **keywords: Any):
+def opened(app: FakeApp, bearer: Secret):
     return open_app_session(
-        AppTarget(app.url, "scope"), lambda: bearer, "agent-one", stream_timeout=FakeClock().timeout, **keywords
+        AppTarget(app.url, "scope"),
+        lambda: bearer,
+        "agent-one",
+        stream_timeout=FakeClock().timeout,
     )

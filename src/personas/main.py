@@ -85,7 +85,7 @@ class SweepingBoundaries(Boundaries):
 
     ownership: Ownership
     swept: SweptStore | None = None
-    schema: SchemaChecked | None = None
+    schema: SchemaChecked
 
 
 @asynccontextmanager
@@ -148,8 +148,7 @@ async def _schema_at_head(schema: SchemaChecked, config: Config, boundaries: Swe
 async def run_with_sweep(config: Config, boundaries: SweepingBoundaries) -> NoReturn:
     """Once the database's schema is at its head, the loops, and beside them the sweep when the configuration has a
     memory; a defect of either ends both."""
-    if boundaries.schema is not None:
-        await _schema_at_head(boundaries.schema, config, boundaries)
+    await _schema_at_head(boundaries.schema, config, boundaries)
     async with asyncio.TaskGroup() as group:
         group.create_task(run_all(config, boundaries, boundaries.ownership))
         if config.memory is not None and boundaries.swept is not None:
