@@ -29,7 +29,7 @@ from personas.stored import entry_from_stored, stored_entry
 from tests.support.pods import ENTRY_POINT_CALL
 from tests.support.postgres import (
     LINES_FIRST_READ_AT,
-    STAMP_COLUMNS,
+    PARTY_COLUMNS,
     a_line_of_the_lines_table,
     at_an_unknown_revision,
     kept_lines,
@@ -130,7 +130,7 @@ def test_migrating_a_database_at_the_sixth_revision_keeps_its_rows_with_no_stamp
 
     migrate(files, monkeypatch)
 
-    assert kept_record(target, "ordinal", *STAMP_COLUMNS) == [
+    assert kept_record(target, "ordinal", *PARTY_COLUMNS) == [
         (1, None, None, None, None),
         (None, None, None, None, None),
     ]
@@ -158,7 +158,7 @@ HISTORY_CLIENT_ID: Final = "agent-x"
 LINE_COLUMNS: Final = (
     *("client_id", "app", "place_kind", "place_id", "generation", "seq", "first_read_at", "speaker", "kind", "text"),
     *("own", "spoken", "cut", "act"),
-    *STAMP_COLUMNS,
+    *PARTY_COLUMNS,
 )
 
 

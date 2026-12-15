@@ -75,7 +75,7 @@ from tests.support.postgres import (
 )
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active, invited, line, paused, window_of
+from tests.support.standings import GENERATION, active, invited, line, paused
 from tests.support.told import read_result
 from tests.support.voice import ended_by
 from tests.support.waiting import until_changed
@@ -135,7 +135,7 @@ async def store(database: DatabaseTarget) -> AsyncIterator[ObservedStore]:
 
 
 def a_read(*lines: PlaceEntry) -> WindowRead:
-    return WindowRead(AGENT, APP, PlaceRef(kind="call", id=PLACE_ID), window_of(*lines), WALL_START)
+    return a_read_in(a_visit(GENERATION), *lines)
 
 
 async def test_a_window_read_again_and_after_a_restart_keeps_each_line_once_with_the_time_of_its_first_read(

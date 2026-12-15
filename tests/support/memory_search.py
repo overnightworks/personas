@@ -30,8 +30,15 @@ def a_visit(generation: str) -> Visit:
     return Visit(APP, PlaceRef(kind="call", id=PLACE_ID), generation)
 
 
-def a_read_in(visit: Visit, *lines: PlaceEntry, client_id: str = AGENT, hours_after_start: float = 0.0) -> WindowRead:
-    read_at = WALL_START + timedelta(hours=hours_after_start)
+def a_read_in(
+    visit: Visit,
+    *lines: PlaceEntry,
+    client_id: str = AGENT,
+    hours_after_start: float = 0.0,
+    start: datetime = WALL_START,
+) -> WindowRead:
+    """The window of ``lines`` in ``visit``, read by ``client_id`` this many hours after ``start``."""
+    read_at = start + timedelta(hours=hours_after_start)
     return WindowRead(client_id, visit.app, visit.place, window_of(*lines, generation=visit.generation), read_at)
 
 

@@ -33,8 +33,9 @@ from personas.memory import PostgresLineStore
 from tests.support.configfiles import configured_for
 from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_sentence, an_act
+from tests.support.memory_search import AGENT, APP, a_read_in
 from tests.support.postgres import kept_lines, kept_people, kept_record, run_sql
-from tests.support.standings import party, window_of
+from tests.support.standings import party
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
@@ -42,9 +43,7 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.usefixtures("restored_logging"), pytest.mark.integration]
 
-APP = "https://app.test/mcp"
 OTHER_APP = "https://other.test/mcp"
-AGENT = "agent-mozart"
 OTHER_AGENT = "agent-ada"
 REMOVED_AGENT = "agent-gone"
 CLOSED_PORT = 1
@@ -91,11 +90,6 @@ class Spoken:
         )
 
 
-def a_read(client_id: str, visit: Visit, lines: tuple[PlaceEntry, ...], hours_after_start: float) -> WindowRead:
-    window = window_of(*lines, generation=visit.generation)
-    return WindowRead(client_id, visit.app, visit.place, window, WALL_START + timedelta(hours=hours_after_start))
-
-
 def kept_by_the_store(target: DatabaseTarget, *reads: WindowRead) -> None:
     async def keep_each() -> None:
         store = PostgresLineStore(target)
@@ -113,10 +107,10 @@ def three_visits_of_two_agents(target: DatabaseTarget, spoken: Spoken) -> None:
     first_lines = spoken.lines(1, 2)
     kept_by_the_store(
         target,
-        a_read(AGENT, FIRST_VISIT, first_lines, 0),
-        a_read(AGENT, FIRST_VISIT, (*first_lines, *spoken.lines(3, 1)), 1),
-        a_read(AGENT, SECOND_VISIT, spoken.lines(1, 1), 2),
-        a_read(OTHER_AGENT, OTHER_VISIT, spoken.lines(1, 2), 3),
+        a_read_in(FIRST_VISIT, *first_lines),
+        a_read_in(FIRST_VISIT, *first_lines, *spoken.lines(3, 1), hours_after_start=1),
+        a_read_in(SECOND_VISIT, *spoken.lines(1, 1), hours_after_start=2),
+        a_read_in(OTHER_VISIT, *spoken.lines(1, 2), client_id=OTHER_AGENT, hours_after_start=3),
     )
 
 
@@ -294,7 +288,7 @@ def test_the_list_shows_a_visit_whose_place_id_holds_a_tab_and_a_line_break_as_o
     files, database, monkeypatch, capsys
 ):
     visit = Visit(APP, PlaceRef(kind="call", id="room\t1\nforged"), "generation-1")
-    kept_by_the_store(database, a_read(AGENT, visit, Spoken().lines(1, 1), 0))
+    kept_by_the_store(database, a_read_in(visit, *Spoken().lines(1, 1)))
     configured_for(files, database, monkeypatch)
 
     main(arguments=list(LIST))
@@ -354,7 +348,7 @@ def test_erasing_all_removes_every_entry_and_a_later_write_through_the_store_is_
 
     assert capsys.readouterr().out == "0 history entries, 6 kept entries and 0 answered turns erased\n"
     assert agents_kept(database) == []
-    kept_by_the_store(database, a_read(AGENT, FIRST_VISIT, spoken.lines(1, 1), 4))
+    kept_by_the_store(database, a_read_in(FIRST_VISIT, *spoken.lines(1, 1), hours_after_start=4))
     assert agents_kept(database) == [AGENT]
 
 
@@ -503,7 +497,7 @@ def test_a_memory_command_on_a_schema_not_at_its_head_refuses_naming_the_migrati
 @pytest.mark.postgres
 def test_a_window_still_open_keeps_nothing_it_held_before_its_agent_was_erased(files, database, monkeypatch, capsys):
     spoken = Spoken()
-    in_the_call = a_read(AGENT, FIRST_VISIT, spoken.lines(1, 2), 0)
+    in_the_call = a_read_in(FIRST_VISIT, *spoken.lines(1, 2))
     kept_by_the_store(database, in_the_call)
     configured_for(files, database, monkeypatch)
     main(arguments=["memory", "erase", "--agent", AGENT])
