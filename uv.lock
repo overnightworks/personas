@@ -599,8 +599,8 @@ voice = [
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.19.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.19.0#1f30e98a4598d2154dae340b78185cf81ebd057f" }
+version = "1.21.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.21.0#7049f1c69cd3b6ecb131ca4d4b9da66925eec378" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -644,7 +644,7 @@ requires-dist = [
     { name = "anyio", specifier = ">=4.16.0" },
     { name = "httpx2", specifier = ">=2.16.0" },
     { name = "overnightworks-agents", extras = ["backend", "voice", "mcp-client"], git = "https://github.com/overnightworks/agents?tag=v0.108.0" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.19.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.12" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.6" },
