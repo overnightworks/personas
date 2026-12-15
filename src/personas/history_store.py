@@ -409,8 +409,8 @@ async def history_left(connection: AsyncConnection, client_id: str, before: int)
 async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int) -> int:
     """The ordinal at which the agent's answered message that holds the entry before ``ordinal`` ends, or ``ordinal``
     itself when no answered turn ends at or after it, but no later than the first row from ``ordinal`` on that his
-    history holds, the record keeps and no owner has marked kept: its owner keeps no record, so it waits for one that
-    does. A skill read and a tool load are never kept, so they do not stop it."""
+    history holds, of a kind a record keeps, and no owner with a record has marked kept: its owner keeps no record, so
+    it waits for one that does. A skill read and a tool load are never kept, so they do not stop it."""
     end = select(func.min(ANSWERED_TURNS.c.through)).where(
         ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through >= ordinal
     )
@@ -429,8 +429,8 @@ async def history_aged(connection: AsyncConnection, first_read_before: datetime)
     at or after the time, rounded up to the end of the answered message that holds the newest entry before it, with the
     answered turns it ended, and returns how many entries and turns left. His entries are the record's rows that hold
     ``history_json``. A pod that loads the history then tells the messages the pod that cut it by age told; the cut
-    stops short of an in-period entry whose row the record keeps and no owner has marked kept, which a runner without
-    a record wrote and its next owner keeps first. An aged entry leaves whatever its row.
+    stops short of an in-period entry whose row is of a kind a record keeps and that no owner with a record has marked
+    kept, which a runner without a record wrote and its next owner keeps first. An aged entry leaves whatever its row.
 
     The prefix is cut by ordinal, never by ``at`` alone, so an entry out of time order behind a newer one stays and the
     ordinals that stay have no gap; an agent whose every entry is older loses all of them.
