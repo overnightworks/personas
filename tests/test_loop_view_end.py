@@ -254,9 +254,17 @@ async def test_the_read_of_the_view_after_a_call_is_a_step_that_ends_ok(runner, 
     assert read["outcome"] == "ok"
 
 
-async def test_a_call_held_back_makes_no_read_of_the_view(runner, entry_log):
+@pytest.mark.parametrize(
+    ("news", "errors"),
+    [
+        pytest.param(True, [], id="a-call-is-held-back"),
+        pytest.param(False, [REFUSED], id="the-answer-is-an-error"),
+    ],
+)
+async def test_no_read_of_the_view_follows_a_call_held_back_or_an_error_answer(runner, entry_log, news, errors):
     """LOG-51, TURNS-159."""
-    await wakes_a_turn_at_a_table(runner, at_the_table(), news=True)
+    runner.app.say_outcomes.extend(errors)
+    await wakes_a_turn_at_a_table(runner, at_the_table(), news=news)
 
     assert entry_log.events("view_read.ended") == []
 
