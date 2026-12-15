@@ -58,6 +58,7 @@ KIND_OF_ENTRY: Final = {of_kind: kind for kind, of_kind in _ENTRY_KINDS}
 """The stored kind of each type of entry."""
 HISTORY_ONLY_KINDS: Final = tuple(KIND_OF_ENTRY[of_kind] for of_kind in ROUND_ENTRIES)
 """The stored kinds of the entries the record holds a row of only while his history holds the entry."""
+_WITHOUT_DERIVED_FROM: Final = (KeptLine, ViewSeen)
 _ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
 _ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
 _UNTOLD_KINDS: Final = (
@@ -104,7 +105,7 @@ def entry_restored(stored: object, stamp: Stamp, derived_from: DerivedFrom) -> E
     row's columns name; a line and a view have no ``derived_from``. A value ``stored_entry`` did not make raises a
     ``ValueError``."""
     entry = entry_from_stored(stored)
-    if isinstance(entry, KeptLine | ViewSeen):
+    if isinstance(entry, _WITHOUT_DERIVED_FROM):
         return replace(entry, stamp=stamp)
     return replace(entry, stamp=stamp, derived_from=derived_from)
 
@@ -171,7 +172,7 @@ class RecordRow:
 
 def _record_row(ordinal: int | None, entry: Entry) -> RecordRow:
     stamp = entry.stamp
-    if isinstance(entry, KeptLine | ViewSeen):
+    if isinstance(entry, _WITHOUT_DERIVED_FROM):
         derived_from, entry = None, replace(entry, stamp=UNSTAMPED)
     else:
         derived_from, entry = entry.derived_from, replace(entry, stamp=UNSTAMPED, derived_from=None)

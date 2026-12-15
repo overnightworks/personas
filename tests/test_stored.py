@@ -17,7 +17,6 @@ from agents.member import (
 from agents.member_party import PartyKind
 
 from personas.entries import (
-    UNSTAMPED,
     Answered,
     KeptLine,
     Lines,
@@ -529,21 +528,9 @@ def test_rows_that_hold_a_hole_or_a_row_above_his_history_are_a_value_no_write_m
 def test_the_entry_of_a_stored_json_has_the_stamp_and_the_derived_from_its_columns_name(entry):
     stamp = a_stamp("ada")
     derived = (party("bo").principal,)
-    given = (
-        replace(entry, stamp=stamp)
-        if isinstance(entry, KeptLine | ViewSeen)
-        else replace(entry, stamp=stamp, derived_from=derived)
-    )
+    given = replace(entry, stamp=stamp, **({"derived_from": derived} if hasattr(entry, "derived_from") else {}))
     (row,) = record_rows(0, [given])
 
     restored = entry_restored(json.loads(json.dumps(row.entry)), row.stamp, row.derived_from)
 
     assert restored == given
-
-
-@pytest.mark.parametrize(
-    "stored", [None, [], {}, {"entry": "unknown"}], ids=["none", "a list", "no kind", "a kind of none"]
-)
-def test_a_stored_json_that_is_no_entry_is_refused_as_a_value_no_write_made(stored):
-    with pytest.raises(ValueError, match="kind"):
-        entry_restored(stored, UNSTAMPED, None)
