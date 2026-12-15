@@ -1,0 +1,8 @@
+claim_id = "d0a4be8587284c0c9af16ed3f2f5a570"
+agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+role = "builder"
+base = "b8a297baa0cc5f33edf9794a877fc5ad24ee2a8b"
+branch = "claude/issue-682-personas-imports-agents-member-records-f"
+scope = ["src/personas", "tests"]
+opened_commit = "0288b33af4d2d2231d9f917f727ce4dcf3af5a04"
+whole_reason = "One mechanical import path across 19 modules; split, the old path would stay in half of them."
