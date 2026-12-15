@@ -7,7 +7,7 @@ Within the pure chain it imports ``entries`` and ``decision`` and is imported by
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from itertools import chain
 from typing import TYPE_CHECKING, Final
@@ -395,14 +395,16 @@ def derived_from(parts: Iterable[AnswerPart]) -> DerivedFrom:
 @dataclass(frozen=True)
 class ToolAnswer:
     """What a tool answers: the ``content`` the model is shown, whether the call failed, the ``parts`` of people's words
-    the content holds, each with its stamp, the one picture the model reads next to it and the deferred tools it
-    ``loads``. Only the builders of this module construct one; ``model_gate`` renders it as the backend's outcome."""
+    the content holds, each with its stamp, the one picture the model reads next to it, the deferred tools it ``loads``
+    and whether it asks the turn to end after its round. Only the builders of this module construct one; ``model_gate``
+    renders it as the backend's outcome."""
 
     content: str
     is_error: bool
     parts: tuple[AnswerPart, ...] = ()
     image: ToolImage | None = None
     loads: tuple[str, ...] = ()
+    ends_turn: bool = False
 
 
 type AnswerHandler = Callable[[Principal, JsonObject, DerivedFrom], Awaitable[ToolAnswer]]
@@ -451,8 +453,12 @@ def looked_up(result: LookedUp) -> ToolAnswer:
 
 def went_on_told(answer: ToolAnswer) -> ToolAnswer:
     """The answer of a call that went out, which says besides that a sound without words held him and he went on."""
-    content = f"{answer.content}\n{told_went_on()}"
-    return ToolAnswer(content, answer.is_error, answer.parts, answer.image, answer.loads)
+    return replace(answer, content=f"{answer.content}\n{told_went_on()}")
+
+
+def ending_turn(answer: ToolAnswer) -> ToolAnswer:
+    """The answer, which asks the turn to end after its round."""
+    return replace(answer, ends_turn=True)
 
 
 def _own_message(record: OwnMessage, deferred: Deferred) -> TurnMessage | ToolRound:

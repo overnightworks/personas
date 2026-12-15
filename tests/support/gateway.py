@@ -15,6 +15,7 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 
 from personas.decision import LOAD_TOOLS_CALLS, LOAD_TOOLS_TOOL, READ_SKILL_CALLS, READ_SKILL_TOOL
 from personas.present import ROUND_CALL_PREFIX
+from personas.recall import RECALL_TOOL
 from tests.support.call import PLACE_ID
 from tests.support.history import TABLE
 from tests.support.hopin import LIMIT_SECONDS, PLAY_TOOL, SAY_TOOL
@@ -68,6 +69,15 @@ BUDGET_SPENT = Reply(
 """The gateway's refusal once the agent's budget is spent."""
 
 
+def counted(prompt: int, cached: int, written: int, completed: int) -> dict[str, object]:
+    """A usage chunk as the gateway sends it."""
+    return {
+        "prompt_tokens": prompt,
+        "completion_tokens": completed,
+        "prompt_tokens_details": {"cached_tokens": cached, "cache_write_tokens": written},
+    }
+
+
 def says(place_id: str, *texts: str, tool: str = SAY_TOOL) -> list[Reply]:
     """A model that answers each turn with one call of the tool with the next text and then a closing word."""
     replies: list[Reply] = []
@@ -102,6 +112,11 @@ def reading(skill: str, call_id: str = "model-read"):
 def loading(skill: str, call_id: str = "model-load"):
     """A call of ``load_tools`` for the skill."""
     return tool_call(call_id, LOAD_TOOLS_TOOL, {"skill": skill})
+
+
+def recalling(text: str = "", **more):
+    """A call of the lookup."""
+    return tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": text, **more})
 
 
 def reads_and_loads_the_bounds_allow() -> list[Reply]:

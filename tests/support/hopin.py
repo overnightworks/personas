@@ -177,6 +177,18 @@ _SET_TURN_STATE_DECLARATION = ToolDeclaration(
 )
 
 
+@dataclass(frozen=True)
+class ViewMove:
+    """What an app does to a table's view once it accepted his move: it shows the next revision, which rests (or waits
+    for him) and which it tells a listener of (or not), then shows him no view at all (``vanishes``), or answers each
+    later read of it with a server error (``fails_the_read``)."""
+
+    awaits_you: bool = False
+    signals: bool = True
+    vanishes: bool = False
+    fails_the_read: bool = False
+
+
 @dataclass
 class FakeApp(AppVoice):
     """What a test scripts and reads of the app: who stands where, who is let in and what was accepted."""
@@ -223,6 +235,12 @@ class FakeApp(AppVoice):
     read_held: asyncio.Event = field(default_factory=asyncio.Event)
     presented: set[str] = field(default_factory=set[str])
     says_move_the_view: bool = False
+    view_move: ViewMove = ViewMove()
+    """How a place's view moves when ``says_move_the_view`` is set."""
+    viewless: set[str] = field(default_factory=set[str])
+    """Places whose view the app shows no member, as an app does for one who holds no chair."""
+    failing_views: set[str] = field(default_factory=set[str])
+    """Places whose view read the app answers with a server error."""
     line_tool: str = SAY_TOOL
     """The name of the tool that takes a line or a move at a place of this app; ``say`` as hopin declares it."""
     turn_states: list[tuple[str, SetTurnStateArguments]] = field(
@@ -393,7 +411,7 @@ class FakeApp(AppVoice):
 
     def _view(self, principal: Principal, place: PlaceRef) -> PlaceView | None:
         serving = any(each.place == place and each.serves_view for each in self.standings.get(principal.sub, []))
-        return self.views.get(place.id) if serving and place.id not in self.vanished else None
+        return self.views.get(place.id) if serving and place.id not in self.vanished | self.viewless else None
 
     def _snapshot(self, principal: Principal, place: PlaceRef) -> PlaceWindow | None:
         if place.id in self.vanished | self.without_window or not any(
@@ -440,19 +458,31 @@ class FakeApp(AppVoice):
         )
 
     async def _say(self, request: PersonRequest, arguments: JsonObject) -> ToolOutcome:
-        if self.say_outcomes:
-            return self.served(self.say_outcomes.pop(0))
         place_id, text = str(arguments["place"]), str(arguments["text"])
+        if self.say_outcomes:
+            self._move_the_view(place_id)
+            return self.served(self.say_outcomes.pop(0))
         if (held := self.held_say) is not None:
             self.held_say = None
             await held.wait()
         self.said.append((request.caller.principal.sub, place_id, text))
         self.said_added.set()
         self.speak(place_id, request.caller.principal.sub, ACCEPTED_NAME, text)
-        if self.says_move_the_view and place_id in self.views:
-            moved = self.views[place_id]
-            self.show_view(place_id, moved.revision + 1, {"hand": secrets.token_hex(8)}, awaits_you=False)
+        self._move_the_view(place_id)
         return ToolOutcome("said", is_error=False)
+
+    def _move_the_view(self, place_id: str) -> None:
+        if not self.says_move_the_view or place_id not in self.views:
+            return
+        move = self.view_move
+        revision = self.views[place_id].revision + 1
+        self.show_view(
+            place_id, revision, {"hand": secrets.token_hex(8)}, awaits_you=move.awaits_you, signals=move.signals
+        )
+        if move.vanishes:
+            self.viewless.add(place_id)
+        if move.fails_the_read:
+            self.failing_views.add(place_id)
 
     async def until_window_read_held(self) -> None:
         await until_set(self.window_read_held, "a window read to be held", LIMIT_SECONDS)
@@ -602,7 +632,7 @@ class FakeApp(AppVoice):
         elif self._refuses(method, document):
             self.refusals.put_nowait(self.refuse_with)
             await reply.status(self.refuse_with)
-        elif method == READ and self._fails_the_window_read(document):
+        elif method == READ and self._fails_the_read(document):
             await reply.status(HTTPStatus.SERVICE_UNAVAILABLE)
         elif self.scripted[key]:
             try:
@@ -630,9 +660,12 @@ class FakeApp(AppVoice):
         if method == LIST_TOOLS:
             self.list_bearers.append(bearer)
 
-    def _fails_the_window_read(self, document: dict[str, Any]) -> bool:
-        place = place_ref_from_window_uri((document.get("params") or {}).get("uri", ""))
-        return place is not None and place.id in self.failing_windows
+    def _fails_the_read(self, document: dict[str, Any]) -> bool:
+        uri = (document.get("params") or {}).get("uri", "")
+        window, view = place_ref_from_window_uri(uri), place_ref_from_view_uri(uri)
+        return (window is not None and window.id in self.failing_windows) or (
+            view is not None and view.id in self.failing_views
+        )
 
     def _take_in(self, call: dict[str, Any]) -> None:
         """Content a request carries counts as held before any scripted answer, refusal or status can ignore it; a

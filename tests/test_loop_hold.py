@@ -24,7 +24,7 @@ from tests.support.call import (
 from tests.support.fakes import CANCELLED_TURN, failed_turn
 from tests.support.gateway import Gateway, play, say, says_after_a_hold, words
 from tests.support.history import REMARK, SPEAKER, TABLE, entry, serving, url_of
-from tests.support.hopin import CALL, DISCOVER, PLAY_TOOL
+from tests.support.hopin import CALL, DISCOVER, PLAY_TOOL, ViewMove
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.told import read_result
@@ -265,6 +265,7 @@ def _reloaded(runner):
 
 async def test_the_table_state_his_own_card_caused_holds_none_of_his_calls(runner, other):
     other.says_move_the_view = True
+    other.view_move = ViewMove(awaits_you=True)
     card, remark = words(2)
     _, (first, second) = await at_the_table_with_news_to_come(
         runner,
@@ -277,7 +278,7 @@ async def test_the_table_state_his_own_card_caused_holds_none_of_his_calls(runne
     )
     first.set()
     await runner.gateway.until_requested(2)
-    await other.until_view_read(TABLE, 2)
+    await other.until_view_read(TABLE, 3)
     await settled(other)
     second.set()
     await other.said_count(2)

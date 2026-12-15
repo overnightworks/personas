@@ -118,13 +118,16 @@ class AppPlaces:
         awaits_you: bool = True,
         traceparent: str | None = None,
         audience: Parties | None = None,
+        signals: bool = True,
     ) -> None:
         """Sets a place's view, moved in ``traceparent`` and shown to the audience, for every member standing there and
-        signals it, as an app does once it is visible."""
+        signals it, as an app does once it is visible, unless it ``signals`` nothing."""
         self.views[place_id] = PlaceView(
             revision=revision, awaits_you=awaits_you, state=dict(state), traceparent=traceparent, audience=audience
         )
         self.content.update(value for value in state.values() if isinstance(value, str))
+        if not signals:
+            return
         for subject, standings in self.standings.items():
             for each in standings:
                 if each.place.id == place_id and each.serves_view:

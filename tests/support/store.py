@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from personas.remembering import Recollection
+from tests.support.fakes import memory_target
 from tests.support.history import hits_found
 from tests.support.hopin import LIMIT_SECONDS
 from tests.support.waiting import until_notified, until_set
@@ -67,3 +70,10 @@ class ScriptedStore:
 
     def seqs_kept(self) -> list[int]:
         return [line.seq for read in self.kept for line in read.window.entries]
+
+
+def stored_in(runner, store: ScriptedStore, **memory_fields) -> None:
+    """The runner keeps and looks up through the scripted store, as a configuration with a memory table does."""
+    target = replace(memory_target(), **memory_fields)
+    runner.memory = Recollection.of(store, target)
+    runner.config = replace(runner.config, memory=target)
