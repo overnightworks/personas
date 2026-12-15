@@ -7,7 +7,7 @@ Within the pure chain it imports ``entries`` and ``decision`` and is imported by
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import StrEnum
 from itertools import chain
 from typing import TYPE_CHECKING, Final
@@ -453,12 +453,13 @@ def looked_up(result: LookedUp) -> ToolAnswer:
 
 def went_on_told(answer: ToolAnswer) -> ToolAnswer:
     """The answer of a call that went out, which says besides that a sound without words held him and he went on."""
-    return replace(answer, content=f"{answer.content}\n{told_went_on()}")
+    content = f"{answer.content}\n{told_went_on()}"
+    return ToolAnswer(content, answer.is_error, answer.parts, answer.image, answer.loads, answer.ends_turn)
 
 
 def ending_turn(answer: ToolAnswer) -> ToolAnswer:
     """The answer, which asks the turn to end after its round."""
-    return replace(answer, ends_turn=True)
+    return ToolAnswer(answer.content, answer.is_error, answer.parts, answer.image, answer.loads, ends_turn=True)
 
 
 def _own_message(record: OwnMessage, deferred: Deferred) -> TurnMessage | ToolRound:
