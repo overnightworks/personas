@@ -220,6 +220,11 @@ def people_by_subject(target: DatabaseTarget, client_id: str | None = None) -> d
     return {str(sub): int(str(person)) for owner, sub, person in rows if client_id in (None, owner)}
 
 
+def answered_turn_rows(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
+    """The answered turns, read with plain SQL in the order of agent and ordinal."""
+    return _rows_of(target, _selected(columns, table("answered_turns"), "client_id", "ordinal"))
+
+
 def kept_marks(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The rows of the read-through marks, read with plain SQL in the order of agent and place."""
     return _rows_of(target, _selected(columns, table("read_marks"), "client_id", "place_id"))

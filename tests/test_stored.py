@@ -173,15 +173,29 @@ def test_an_entry_stored_without_its_room_or_visit_loads_with_none_and_is_told_a
     [
         TurnTold(LATER, APP, NOON.place, Lines("noon", frozenset({1, 2**65}), missed=True, traceparent="tp"), True, 7),
         TurnTold(LATER, APP, TABLE, Waiting(4), aloud=False, through=0),
+        TurnTold(LATER, APP, TABLE, Waiting(4), aloud=False, through=0, listeners=(party("ada"), party("bo"))),
+        TurnTold(LATER, APP, TABLE, Waiting(4), aloud=False, through=0, listeners=()),
     ],
-    ids=["for lines", "at a view"],
+    ids=["for lines", "at a view", "with listeners", "with an empty circle"],
 )
-def test_an_answered_turn_comes_back_from_its_stored_json_as_it_went_in(turn):
+def test_an_answered_turn_comes_back_from_its_stored_json_and_its_listeners_as_it_went_in(turn):
     stored = json.dumps(stored_turn(turn))
 
-    back = turn_from_stored(json.loads(stored))
+    back = turn_from_stored(json.loads(stored), turn.listeners)
 
     assert back == turn
+
+
+def test_the_stored_json_of_a_turn_names_no_listener_and_a_json_without_the_key_loads_with_those_it_is_given():
+    marker = secrets.token_hex(8)
+    turn = TurnTold(LATER, APP, TABLE, Waiting(4), aloud=False, through=0, listeners=(party(marker),))
+
+    stored = stored_turn(turn)
+
+    assert marker not in json.dumps(stored)
+    del stored["listeners"]
+    assert turn_from_stored(stored, None) == replace(turn, listeners=None)
+    assert turn_from_stored(stored, turn.listeners) == turn
 
 
 @pytest.mark.parametrize(

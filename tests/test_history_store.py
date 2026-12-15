@@ -11,7 +11,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import PartyKind, PlaceRef, PlaceView, VoiceState
+from agents.member import Parties, Party, PartyKind, PlaceRef, PlaceView, VoiceState
 from sqlalchemy import text
 
 from personas import record_columns
@@ -37,8 +37,8 @@ from personas.failures import (
     StoreDefectError,
 )
 from personas.memory import PostgresMemory
-from personas.people import people_named
-from personas.stored import stored_entry
+from personas.people import people_listed, people_named
+from personas.stored import stored_entry, stored_turn
 from tests.support.history import (
     APP,
     LATER,
@@ -55,6 +55,7 @@ from tests.support.history import (
 from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
     PEOPLE_COLUMNS,
+    answered_turn_rows,
     kept_history,
     kept_people,
     kept_record,
@@ -77,11 +78,20 @@ OTHER_AGENT = "agent-ada"
 LIMIT_SECONDS = 10
 HIM = party(secrets.token_hex(8), PartyKind.AGENT)
 ADA = party(secrets.token_hex(8))
+BO = party(secrets.token_hex(8))
 
 
-def a_turn(through: int, minutes: int = 0) -> TurnTold:
+def a_turn(through: int, minutes: int = 0, listeners: Parties | None = None) -> TurnTold:
     occasion = Lines(MORNING.generation, frozenset({through}), missed=False)
-    return TurnTold(LATER + timedelta(minutes=minutes), APP, MORNING.place, occasion, aloud=True, through=through)
+    return TurnTold(
+        LATER + timedelta(minutes=minutes),
+        APP,
+        MORNING.place,
+        occasion,
+        aloud=True,
+        through=through,
+        listeners=listeners,
+    )
 
 
 def appended(first: int, *entries, told=(), first_told: int = 0, left_out: int = 0) -> HistoryDelta:
@@ -702,8 +712,10 @@ async def test_a_delta_written_again_after_a_cut_into_it_gives_the_cut_rows_thei
 
 
 def named_by_rows(database: DatabaseTarget) -> set[int]:
-    """The people ids the rows of the record name, in their party columns and ``derived_from``."""
-    return set[int]().union(*(people_named(*row) for row in kept_record(database, *PEOPLE_COLUMNS)))
+    """The people ids the rows of the record name, in their party columns and ``derived_from``, and the answered turns
+    name as their listeners."""
+    named = set[int]().union(*(people_named(*row) for row in kept_record(database, *PEOPLE_COLUMNS)))
+    return named.union(*(people_listed(listeners) for (listeners,) in answered_turn_rows(database, "listeners")))
 
 
 async def test_a_cut_frees_the_people_only_the_rows_it_deleted_named_and_keeps_those_a_row_left_names(
@@ -735,6 +747,123 @@ async def test_a_cut_keeps_a_person_a_decision_with_no_ordinal_names_and_frees_t
     await histories.write(AGENT, mine, delta_that_lets_go(2, 2), NO_TURNS_KEPT)
 
     assert set(people_by_subject(database)) == {ADA.principal.sub}
+    assert named_by_rows(database) == set(people_by_subject(database).values())
+
+
+def named(ids: dict[str, int], who: Party) -> dict[str, object]:
+    return {"people_id": ids[who.principal.sub], "kind": who.kind.value}
+
+
+async def test_an_answered_turn_loads_with_its_listeners_and_stores_them_by_people_id_and_no_account_in_its_json(
+    histories, database
+):
+    mine = await histories.take_over(AGENT)
+    told = [a_turn(1, listeners=(ADA, HIM)), a_turn(2, listeners=()), a_turn(3), a_turn(4, listeners=(ADA,))]
+
+    await histories.write(AGENT, mine, appended(0, said(1, "a"), said(2, "b"), told=told), NO_TURNS_KEPT)
+
+    assert (await histories.load(AGENT)).told == tuple(told)
+    ids = people_by_subject(database)
+    stored = answered_turn_rows(database, "listeners", "turn")
+    assert [listeners for listeners, _ in stored] == [
+        [named(ids, ADA), named(ids, HIM)],
+        [],
+        None,
+        [named(ids, ADA)],
+    ]
+    assert not any(account in str(turn) for _, turn in stored for account in ids)
+
+
+async def test_a_turn_written_before_listeners_were_kept_loads_with_none(histories, database):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, appended(0, said(1, "a"), told=[a_turn(1)]), NO_TURNS_KEPT)
+    older = {key: value for key, value in stored_turn(a_turn(1)).items() if key != "listeners"}
+    run_sql(database, "UPDATE answered_turns SET turn = :turn, listeners = NULL", {"turn": json.dumps(older)})
+
+    assert (await histories.load(AGENT)).told == (a_turn(1),)
+
+
+async def test_a_turn_naming_a_person_no_row_holds_loads_as_a_defect_of_that_agent_that_names_no_account(
+    histories, database
+):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, appended(0, said(1, "a"), told=[a_turn(1, listeners=(ADA,))]), NO_TURNS_KEPT)
+    run_sql(database, "DELETE FROM people")
+
+    with pytest.raises(AgentRowsDefectError) as defect:
+        await histories.load(AGENT)
+
+    assert str(defect.value) == STORE_DEFECT_CODE
+    assert defect.value.__cause__ is None
+
+
+LISTENERS_NO_WRITE_MADE = pytest.mark.parametrize(
+    "listeners",
+    [
+        '{"people_id": 1, "kind": "person"}',
+        '[{"kind": "person"}]',
+        '[{"people_id": "x", "kind": "person"}]',
+        '[{"people_id": 1, "kind": "dream"}]',
+        "[1]",
+    ],
+    ids=[
+        "no list",
+        "a party without an id",
+        "an id that is no number",
+        "a party of no kind",
+        "a party that is no object",
+    ],
+)
+
+
+@LISTENERS_NO_WRITE_MADE
+async def test_listeners_no_write_made_load_as_a_defect_of_that_agent_that_names_no_account(
+    histories, database, listeners
+):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, appended(0, said(1, "a"), told=[a_turn(1, listeners=(ADA,))]), NO_TURNS_KEPT)
+    run_sql(database, "UPDATE answered_turns SET listeners = CAST(:listeners AS jsonb)", {"listeners": listeners})
+
+    with pytest.raises(AgentRowsDefectError) as defect:
+        await histories.load(AGENT)
+
+    assert str(defect.value) == STORE_DEFECT_CODE
+    assert defect.value.__cause__ is None
+
+
+@LISTENERS_NO_WRITE_MADE
+async def test_a_cut_that_deletes_a_turn_with_listeners_no_write_made_is_a_plain_defect_that_changes_nothing(
+    histories, database, listeners
+):
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, appended(0, said(1, "a"), told=[a_turn(1, listeners=(ADA,))]), NO_TURNS_KEPT)
+    run_sql(database, "UPDATE answered_turns SET listeners = CAST(:listeners AS jsonb)", {"listeners": listeners})
+    held = (answered_turn_rows(database, "ordinal"), kept_people(database, "id"))
+
+    with pytest.raises(StoreDefectError) as defect:
+        await histories.write(AGENT, mine, delta_that_lets_go(1, 1), NO_TURNS_KEPT)
+
+    assert type(defect.value) is StoreDefectError
+    assert str(defect.value) == STORE_DEFECT_CODE
+    assert held == (answered_turn_rows(database, "ordinal"), kept_people(database, "id"))
+
+
+@pytest.mark.parametrize(
+    ("left_out", "remaining"),
+    [(1, {ADA.principal.sub}), (2, set())],
+    ids=["a turn that stays names her", "every turn that named her is cut too"],
+)
+async def test_a_cut_frees_the_listeners_only_the_turns_it_deleted_named_and_keeps_those_a_remaining_turn_names(
+    histories, database, left_out, remaining
+):
+    mine = await histories.take_over(AGENT)
+    told = [a_turn(1, listeners=(ADA, BO)), a_turn(2, minutes=1, listeners=(ADA,))]
+    await histories.write(AGENT, mine, appended(0, said(1, "a"), said(2, "b"), told=told), NO_TURNS_KEPT)
+    run_sql(database, "UPDATE kept_entries SET kept = false")
+
+    await histories.write(AGENT, mine, delta_that_lets_go(2, left_out), NO_TURNS_KEPT)
+
+    assert set(people_by_subject(database)) == remaining
     assert named_by_rows(database) == set(people_by_subject(database).values())
 
 
