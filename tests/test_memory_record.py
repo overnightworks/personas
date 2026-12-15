@@ -37,18 +37,9 @@ from personas.memory import LINES_PER_KEEP, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.history import a_hold_decision, a_lookup, a_statement
-from tests.support.memory_search import (
-    AGENT,
-    APP,
-    SECOND_AGENT,
-    a_read_in,
-    a_search,
-    a_visit,
-    entries_found,
-    texts_found,
-)
+from tests.support.memory_search import a_read_in, a_search, a_visit, entries_found, texts_found
 from tests.support.postgres import (
-    STAMP_COLUMNS,
+    PARTY_COLUMNS,
     kept_lines,
     kept_marks,
     kept_people,
@@ -60,7 +51,7 @@ from tests.support.postgres import (
     uncommitted_session,
     until_a_statement_waits,
 )
-from tests.support.standings import line, party
+from tests.support.standings import AGENT, APP, SECOND_AGENT, line, party
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -440,7 +431,7 @@ async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
 
     ids = people_by_subject(database, AGENT)
-    ((speaker, audience, present, origin),) = kept_lines(database, *STAMP_COLUMNS)
+    ((speaker, audience, present, origin),) = kept_lines(database, *PARTY_COLUMNS)
 
     assert speaker == {"people_id": ids[ada], "kind": "person"}
     assert audience == [{"people_id": ids[ada], "kind": "person"}, {"people_id": ids[bo], "kind": "person"}]
@@ -604,7 +595,7 @@ async def test_a_search_reads_the_people_of_its_rows_as_they_stood_when_it_read_
 async def test_a_line_the_app_stamped_nothing_on_is_kept_with_no_stamp_and_names_no_person(store, database):
     await store.keep(a_read_in(a_visit(VISIT), line(1, "plain")))
 
-    assert kept_lines(database, *STAMP_COLUMNS) == [(None, None, None, None)]
+    assert kept_lines(database, *PARTY_COLUMNS) == [(None, None, None, None)]
     assert kept_people(database, "id") == []
 
 

@@ -9,24 +9,20 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import PlaceRef
 
-from personas.entries import WindowRead
 from personas.failures import STORE_TIMEOUT_CODE, StoreUnavailableError
 from personas.memory import PostgresLineStore
-from tests.support.call import PLACE_ID
-from tests.support.fakes import WALL_START
 from tests.support.hopin import LIMIT_SECONDS
+from tests.support.memory_search import a_read_in, a_visit
 from tests.support.postgres import Forwarder, table_locked, waiting_statements
-from tests.support.standings import line, window_of
+from tests.support.standings import GENERATION, line
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
+    from personas.entries import WindowRead
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
-AGENT = "agent-mozart"
-APP = "https://app.test/mcp"
 POOL_WITH_OVERFLOW = 15
 WRITES_BEYOND_THE_POOL = 5
 HOLD_SECONDS = 1.0
@@ -39,7 +35,7 @@ DARK_LIMIT_SECONDS = 30.0
 
 
 def a_read(seq: int) -> WindowRead:
-    return WindowRead(AGENT, APP, PlaceRef(kind="call", id=PLACE_ID), window_of(line(seq, f"Line {seq}")), WALL_START)
+    return a_read_in(a_visit(GENERATION), line(seq, f"Line {seq}"))
 
 
 async def until_waiting(target: DatabaseTarget, count: int) -> None:

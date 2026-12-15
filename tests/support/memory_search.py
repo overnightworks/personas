@@ -12,16 +12,13 @@ from personas.entries import KeptLine, ToldEntry, Visit, WindowRead
 from personas.recall import EntrySearch
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
-from tests.support.standings import window_of
+from tests.support.standings import AGENT, APP, window_of
 
 if TYPE_CHECKING:
     from agents.member import PlaceEntry
 
     from personas.memory import PostgresLineStore
 
-APP = "https://app.test/mcp"
-AGENT = "agent-mozart"
-SECOND_AGENT = "agent-ada"
 LATE_ORDINAL = 1000
 """An ordinal above every entry a test records, so that the record's bound lets all of them through."""
 
@@ -30,8 +27,15 @@ def a_visit(generation: str) -> Visit:
     return Visit(APP, PlaceRef(kind="call", id=PLACE_ID), generation)
 
 
-def a_read_in(visit: Visit, *lines: PlaceEntry, client_id: str = AGENT, hours_after_start: float = 0.0) -> WindowRead:
-    read_at = WALL_START + timedelta(hours=hours_after_start)
+def a_read_in(
+    visit: Visit,
+    *lines: PlaceEntry,
+    client_id: str = AGENT,
+    hours_after_start: float = 0.0,
+    start: datetime = WALL_START,
+) -> WindowRead:
+    """The window of ``lines`` in ``visit``, read by ``client_id`` this many hours after ``start``."""
+    read_at = start + timedelta(hours=hours_after_start)
     return WindowRead(client_id, visit.app, visit.place, window_of(*lines, generation=visit.generation), read_at)
 
 

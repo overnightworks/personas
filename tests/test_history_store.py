@@ -40,7 +40,6 @@ from personas.memory import PostgresMemory
 from personas.people import people_named
 from personas.stored import stored_entry
 from tests.support.history import (
-    APP,
     LATER,
     MORNING,
     TABLE,
@@ -65,15 +64,13 @@ from tests.support.postgres import (
     uncommitted_behind_a_lock,
     until_a_statement_waits,
 )
-from tests.support.standings import party
+from tests.support.standings import AGENT, APP, SECOND_AGENT, party
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
-AGENT = "agent-mozart"
-OTHER_AGENT = "agent-ada"
 LIMIT_SECONDS = 10
 HIM = party(secrets.token_hex(8), PartyKind.AGENT)
 ADA = party(secrets.token_hex(8))
@@ -101,16 +98,16 @@ async def test_a_new_owner_gets_the_next_generation_and_reading_it_gives_the_sam
 
     assert second > first
     assert await histories.generation(AGENT) == second
-    assert await histories.generation(OTHER_AGENT) is None
+    assert await histories.generation(SECOND_AGENT) is None
 
 
 async def test_the_history_loads_every_appended_entry_and_answered_turn_in_order_and_no_other_agents(histories):
     view = ViewSeen(APP, TABLE, a_view(3), LATER)
     mine = await histories.take_over(AGENT)
-    others = await histories.take_over(OTHER_AGENT)
+    others = await histories.take_over(SECOND_AGENT)
 
     await histories.write(AGENT, mine, appended(0, said(1, "first"), an_act(), told=[a_turn(2)]), NO_TURNS_KEPT)
-    await histories.write(OTHER_AGENT, others, appended(0, said(1, "not his")), NO_TURNS_KEPT)
+    await histories.write(SECOND_AGENT, others, appended(0, said(1, "not his")), NO_TURNS_KEPT)
     await histories.write(
         AGENT, mine, appended(2, view, a_sentence(), told=[a_turn(4, minutes=1)], first_told=1), NO_TURNS_KEPT
     )
@@ -557,16 +554,16 @@ async def test_a_write_the_generation_refuses_keeps_nothing(histories, database)
 
 
 async def test_kept_records_count_each_agents_entries_by_kind_with_their_first_and_last_time(histories):
-    mine, others = await histories.take_over(AGENT), await histories.take_over(OTHER_AGENT)
+    mine, others = await histories.take_over(AGENT), await histories.take_over(SECOND_AGENT)
     await histories.write(AGENT, mine, appended(0, said(1, "a"), an_act(), said(2, "b")), NO_TURNS_KEPT)
-    await histories.write(OTHER_AGENT, others, appended(0, a_sentence()), NO_TURNS_KEPT)
+    await histories.write(SECOND_AGENT, others, appended(0, a_sentence()), NO_TURNS_KEPT)
 
     kept = await histories.kept_records(AGENT)
 
     assert [(each.client_id, each.kind, each.entries) for each in kept] == [(AGENT, "act", 1), (AGENT, "line", 2)]
     assert (kept[0].first_at, kept[0].last_at) == (an_act().at, an_act().at)
     assert (kept[1].first_at, kept[1].last_at) == (LATER, LATER)
-    assert [each.client_id for each in await histories.kept_records(None)] == [OTHER_AGENT, AGENT, AGENT]
+    assert [each.client_id for each in await histories.kept_records(None)] == [SECOND_AGENT, AGENT, AGENT]
 
 
 def one_of_each_kind():

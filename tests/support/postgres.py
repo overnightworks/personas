@@ -39,7 +39,7 @@ LOOPBACK = "127.0.0.1"
 FORWARD_CHUNK_BYTES = 65536
 STATEMENT_WAIT_LIMIT_SECONDS = 10
 """A statement reaches its lock within moments; a longer wait means the lock is missing."""
-STAMP_COLUMNS = ("speaker_id", "audience", "present", "origin")
+PARTY_COLUMNS = ("speaker_id", "audience", "present", "origin")
 """The four columns of a kept row that name its parties."""
 PEOPLE_COLUMNS = tuple(each.name for each in PEOPLE_READ_COLUMNS)
 """The columns of a kept row that name people, in the order ``people_named`` takes them."""

@@ -21,7 +21,7 @@ from tests.support.call import ADDRESSED, PERSON, PLACE_ID, a_turn, restarted_in
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, bounded_history, serving, url_of
-from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_record, people_by_subject
+from tests.support.postgres import PARTY_COLUMNS, kept_lines, kept_record, people_by_subject
 from tests.support.skills import skilled
 from tests.support.songmaker import a_song
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -201,7 +201,7 @@ def his_circle(people: Subjects):
 async def kept_stamps(histories, database, kind: str) -> list[tuple[object, ...]]:
     """The stamp columns of each row of ``kind``, once one is in the record."""
     await histories.until_written(lambda: any(row[0] == kind for row in kept_record(database, "kind")))
-    return [row[1:] for row in kept_record(database, "kind", *STAMP_COLUMNS) if row[0] == kind]
+    return [row[1:] for row in kept_record(database, "kind", *PARTY_COLUMNS) if row[0] == kind]
 
 
 def named_by_id(database, circle) -> list[dict[str, object]]:
@@ -268,7 +268,7 @@ async def test_as_an_agent_account_every_kept_line_names_who_spoke_received_and_
     ids = people_by_subject(database)
     ada, bo, cy = (ids[each] for each in people.all())
     person, agent = (lambda who: {"people_id": who, "kind": "person"}), {"people_id": bo, "kind": "agent"}
-    assert kept_lines(database, *STAMP_COLUMNS) == [
+    assert kept_lines(database, *PARTY_COLUMNS) == [
         (person(ada), [person(ada), person(bo)], [person(ada), person(bo), person(cy)], agent)
     ]
 
@@ -281,7 +281,7 @@ async def test_as_a_caller_the_app_serves_no_party_its_lines_carry_null_columns_
     await said_in_the_call_and_taken(recording_runner.app, **Subjects().stamps())
     await kept_stamps(postgres_histories, database, "turn_state")
 
-    assert kept_lines(database, *STAMP_COLUMNS) == [(None, None, None, None)]
+    assert kept_lines(database, *PARTY_COLUMNS) == [(None, None, None, None)]
     assert set(people_by_subject(database)) == {SUBJECT}
 
 

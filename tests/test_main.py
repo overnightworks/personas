@@ -205,6 +205,11 @@ class World:
     def _stop() -> None:
         raise StopError
 
+    def addressed_once_joined(self) -> None:
+        """The agent stands in the room and a visitor addresses him."""
+        self.app.stand(AGENT_SUBJECT, active("room-7"))
+        self.app.speak("room-7", "visitor-subject", "Ada", "Mozart, are you there?")
+
     def _report(self, change: StateChange) -> None:
         log_state_change(change)
         self.events.append(change.event)
@@ -304,11 +309,7 @@ class StoreBehindHead:
 
 
 def test_a_runner_whose_memory_is_behind_its_head_stops_with_one_line_naming_memory(world, capsys):
-    def addressed_once_joined() -> None:
-        world.app.stand(AGENT_SUBJECT, active("room-7"))
-        world.app.speak("room-7", "visitor-subject", "Ada", "Mozart, are you there?")
-
-    world.on_joined = addressed_once_joined
+    world.on_joined = world.addressed_once_joined
     world.files.text += world.files.memory_table()
     world.files.write()
     world.memory = Recollection.of(StoreBehindHead(), MemoryTarget())
@@ -495,11 +496,7 @@ def test_an_addressed_line_gets_one_say_through_the_entry_point_and_nothing_secr
 ):
     answer = world.files.persona_prompt
 
-    def addressed_once_joined() -> None:
-        world.app.stand(AGENT_SUBJECT, active("room-7"))
-        world.app.speak("room-7", "visitor-subject", "Ada", "Mozart, are you there?")
-
-    world.on_joined = addressed_once_joined
+    world.on_joined = world.addressed_once_joined
 
     with pytest.raises(ExceptionGroup) as ended:
         world.start()
@@ -517,10 +514,6 @@ def test_the_real_boundaries_run_turns_through_the_gateway_exactly_when_the_conf
     world.files.text = world.files.valid_text(binds_tools=binds_tools)
     world.files.write()
     persona_models: list[str | None] = []
-
-    def addressed_once_joined() -> None:
-        world.app.stand(AGENT_SUBJECT, active("room-7"))
-        world.app.speak("room-7", "visitor-subject", "Ada", "Mozart, are you there?")
 
     def terminate() -> None:
         os.kill(os.getpid(), signal.SIGTERM)
@@ -544,7 +537,7 @@ def test_the_real_boundaries_run_turns_through_the_gateway_exactly_when_the_conf
                 finally:
                     waiting.cancel()
 
-    world.on_joined = addressed_once_joined if binds_tools else terminate
+    world.on_joined = world.addressed_once_joined if binds_tools else terminate
 
     main(compose_with_the_real_gate)
 
