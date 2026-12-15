@@ -125,13 +125,16 @@ def people_named(
     """The ids of the people a row's party columns and ``derived_from`` name, as ``party_columns`` and
     ``derived_column`` wrote them."""
     parties = [speaker_id, origin, *(audience or ()), *(present or ())]
-    return {_people_id(party) for party in parties if party is not None} | set(derived_from or ())
+    return {_people_id(party) for party in parties if party is not None} | {_person_id(id_) for id_ in derived_from or ()}
 
 
 def _people_id(party: PartyRecord) -> int:
-    person = party["people_id"]
+    return _person_id(party["people_id"])
+
+
+def _person_id(person: object) -> int:
     if type(person) is not int:
-        raise TypeError("A people_id is not an integer")
+        raise TypeError("A people id is not an integer")
     return person
 
 
@@ -196,7 +199,7 @@ def _parties_read(records: Iterable[PartyRecord] | None, principals: Mapping[int
 
 
 def _derived_read(derived_from: Iterable[int] | None, principals: Mapping[int, Principal]) -> DerivedFrom:
-    return None if derived_from is None else tuple(principals[person] for person in derived_from)
+    return None if derived_from is None else tuple(principals[_person_id(person)] for person in derived_from)
 
 
 def _named_by_a_row(person: ColumnElement[int]) -> ColumnElement[bool]:

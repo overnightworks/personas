@@ -555,7 +555,10 @@ async def test_a_search_over_a_row_naming_a_person_of_another_agent_is_a_store_d
         pytest.param("audience = '5'", id="a_number_where_the_audience_belongs"),
         pytest.param("""speaker_id = '{"people_id": "%(person)d", "kind": "person"}'""", id="a_people_id_that_is_text"),
         pytest.param("""speaker_id = '{"people_id": true, "kind": "person"}'""", id="a_people_id_that_is_a_flag"),
-        pytest.param("""speaker_id = '{"people_id": 1.5, "kind": "person"}'""", id="a_people_id_that_is_a_fraction"),
+        pytest.param(
+            """speaker_id = '{"people_id": %(person)d.5, "kind": "person"}'""", id="a_people_id_that_is_a_fraction"
+        ),
+        pytest.param("derived_from = '[%(person)d.5]'", id="a_derived_from_person_that_is_a_fraction"),
     ],
 )
 async def test_a_search_over_a_row_whose_party_column_no_write_made_is_a_store_defect_that_names_no_account(
@@ -564,6 +567,7 @@ async def test_a_search_over_a_row_whose_party_column_no_write_made_is_a_store_d
     subject = secrets.token_hex(8)
     await recorded(histories, replace(A_CALL, stamp=Stamp(party(subject), None, None, None)))
     (person,) = people_by_subject(database).values()
+    assert person == 1 or "true" not in column_written, "a flag reads as person 1, so the seeded person must be it"
     run_sql(database, "UPDATE kept_entries SET " + column_written % {"person": person})
 
     with pytest.raises(StoreDefectError) as defect:
