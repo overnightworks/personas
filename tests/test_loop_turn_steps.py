@@ -4,11 +4,8 @@ carry that trace to the app."""
 from __future__ import annotations
 
 import asyncio
-import logging
-from contextlib import contextmanager
 from datetime import datetime, timedelta
 from http import HTTPStatus
-from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import pytest
@@ -20,9 +17,6 @@ from tests.support.fakes import FakeClock, HeldCallTimes
 from tests.support.gateway import Gateway, says
 from tests.support.hopin import LIMIT_SECONDS, LIST_TOOLS, LISTEN, a_traceparent, trace_id_of
 from tests.support.wire import cuts
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -80,7 +74,6 @@ async def test_the_setup_of_a_turn_runs_from_its_answered_thinking_until_its_slo
 ):
     """LOG-13, LOG-33."""
     thought = asyncio.Event()
-    thinking_answered = LineSeen("thinking.ended")
 
     async def listed_once_thought(reply):
         await thought.wait()
@@ -89,39 +82,17 @@ async def test_the_setup_of_a_turn_runs_from_its_answered_thinking_until_its_slo
     songmaker.script(LIST_TOOLS, listed_once_thought)
     runner.gateway = Gateway(*says(PLACE_ID, "Here."))
     await restarted_in_the_call(runner)
-    with thinking_answered.watching(logging.getLogger()):
-        say_in_the_call(runner, ADDRESSED)
-        async with asyncio.timeout(LIMIT_SECONDS):
-            await thinking_answered.seen.wait()
-        thought.set()
-        await runner.reports.until_a_turn_ended()
+    say_in_the_call(runner, ADDRESSED)
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await entry_log.await_for("thinking.ended")
+    thought.set()
+    await runner.reports.until_a_turn_ended()
 
     lines = {line["event"]: line for line in entry_log.of_logger("personas")}
     setup_began = time_of(lines["turn_setup.ended"]) - timedelta(
         milliseconds=float(lines["turn_setup.ended"]["duration_ms"])
     )
     assert time_of(lines["thinking.ended"]) - CLOCK_SKEW <= setup_began < time_of(lines["tool_list.ended"])
-
-
-class LineSeen(logging.Handler):
-    """Sets ``seen`` once a record of the event was logged."""
-
-    def __init__(self, event: str) -> None:
-        super().__init__()
-        self.seen = asyncio.Event()
-        self._event = event
-
-    def emit(self, record: logging.LogRecord) -> None:
-        if record.getMessage() == self._event:
-            self.seen.set()
-
-    @contextmanager
-    def watching(self, logger: logging.Logger) -> Iterator[None]:
-        logger.addHandler(self)
-        try:
-            yield
-        finally:
-            logger.removeHandler(self)
 
 
 def time_of(line) -> datetime:
