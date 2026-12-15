@@ -1,8 +1,0 @@
-claim_id = "2bd9efc017f54531ab15924e92c86e40"
-agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
-role = "builder"
-base = "939857d34e4ec8c0d5c0da3f15fe1a7af3a7ca31"
-branch = "claude/issue-683-a-view-turn-ends-when-its-view-no-longer"
-scope = ["docs/ARCHITECTURE.md", "docs/log.md", "docs/turns.md", "pyproject.toml", "src/personas/decision.py", "src/personas/held_tools.py", "src/personas/model_gate.py", "src/personas/present.py", "src/personas/reporting.py", "src/personas/turning.py", "tests", "uv.lock"]
-opened_commit = "79ebf2d00751b51fce8b46ae2a434bff1a98a0f6"
-whole_reason = "The pin, the flag's rendering in the gate, the turn's view read and its log line, the docs and the loop tests change together: split, a pin whose field nothing sets or a flag the pinned agents lacks."
