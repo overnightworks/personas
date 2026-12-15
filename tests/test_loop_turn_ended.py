@@ -14,7 +14,7 @@ from tests.support.fakes import CANCELLED_TURN, COMPLETED_TURN, refused_turn
 from tests.support.gateway import Gateway, says
 from tests.support.hopin import CALL, LISTEN
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.voice import TWO_SENTENCES, a_voice_call, ended_by, holding_sentence_ends
+from tests.support.voice import TWO_SENTENCES, a_voice_call, calling_while_held, ended_by, holding_sentence_ends
 from tests.support.wire import cuts
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -68,6 +68,16 @@ async def test_a_silent_turn_counts_its_silent_round_and_has_no_sentence_or_firs
     (line,) = entry_log.events("turn.ended")
     assert (line["outcome"], counted(line)) == ("ok", (0, 1, 0))
     assert "first_output_ms" not in line
+
+
+async def test_a_hold_round_that_opens_silent_adds_one_to_the_silent_count_of_the_turn(runner, entry_log):
+    """LOG-29."""
+    await calling_while_held(runner, completion(SILENT), completion())
+
+    await runner.reports.until_a_turn_ended()
+
+    (line,) = entry_log.events("turn.ended")
+    assert line["silent_count"] == 1
 
 
 async def test_a_turn_the_gateway_refused_ends_refused_with_the_code_as_its_reason(runner, entry_log):
