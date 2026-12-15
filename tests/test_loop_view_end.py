@@ -3,10 +3,11 @@ no longer waits for him, and goes on in every other case."""
 
 from __future__ import annotations
 
+import secrets
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.backend.fake_gateway import completion, tool_round
+from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.tools import ToolOutcome
 
 from personas.reporting import Event
@@ -17,12 +18,14 @@ from tests.support.gateway import Gateway, counted, loading, reading, recalling,
 from tests.support.history import REMARK, TABLE, a_state, answered, serving
 from tests.support.hopin import SAY_TOOL, ViewMove
 from tests.support.skills import SONGMAKER, skilled
+from tests.support.songmaker import CREATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.store import ScriptedStore, stored_in
 from tests.support.voice import in_a_voice_call_and_at_a_table
 
 if TYPE_CHECKING:
+    from agents.backend.fake_gateway import Reply
     from agents.member import Standing
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -44,16 +47,23 @@ def counting_tokens(input_tokens: int, cached: int, output: int) -> dict[str, ob
 
 
 async def wakes_a_turn_at_a_table(
-    runner, *calls, move: ViewMove | None = RESTS, news: bool = False, standings: tuple[Standing, ...] = (serving(),)
+    runner,
+    *calls,
+    move: ViewMove | None = RESTS,
+    news: bool = False,
+    standings: tuple[Standing, ...] = (serving(),),
+    later_rounds: tuple[Reply, ...] = (),
 ) -> None:
-    """The runner with his table, whose view waits for him, wakes a turn whose first round makes these ``calls`` and
-    which then says ``done``, each request counting its tokens. Once a call of his is accepted the app moves the view
-    as ``move`` says, or moves nothing. With ``news``, a line of someone else's act arrives while the model thinks.
+    """The runner with his table, whose view waits for him, wakes a turn whose first round makes these ``calls``,
+    which goes on with the ``later_rounds`` and then says ``done``, each request counting its tokens. Once a call of
+    his is accepted the app moves the view as ``move`` says, or moves nothing. With ``news``, a line of someone else's
+    act arrives while the model thinks.
     Returns when the turn ended and the loop took what it read."""
     runner.app.says_move_the_view = move is not None
     runner.app.view_move = move or RESTS
     runner.gateway = Gateway(
         tool_round(*calls, usage=counting_tokens(*FIRST_REQUEST_TOKENS)),
+        *later_rounds,
         completion("done", usage=counting_tokens(150, 100, 3)),
     )
     thinking = runner.gateway.hold_request(1) if news else None
@@ -133,13 +143,38 @@ async def test_a_turn_a_view_woke_ends_after_a_round_whose_last_call_took_a_skil
         pytest.param(lambda: [say(ANSWER, PLACE_ID), at_the_table()], id="a-line-in-the-call-and-after-it-an-act"),
     ],
 )
-async def test_a_turn_a_view_woke_writes_in_the_call_beside_its_act_and_ends_after_that_round(runner, entry_log, calls):
+async def test_a_turn_a_view_woke_ends_after_a_round_of_two_calls_whatever_their_order_and_place(
+    runner, entry_log, calls
+):
     """TURNS-153, TURNS-161."""
     round_of = calls()
     await wakes_a_turn_at_a_table(runner, *round_of, standings=(active(PLACE_ID), serving()))
 
     assert_the_turn_ended_after_its_round(runner, entry_log)
     assert len(runner.app.said) == len(round_of)
+
+
+async def test_a_turn_a_view_woke_ends_after_a_round_whose_last_call_is_relayed_to_another_app(
+    runner, entry_log, songmaker
+):
+    """TURNS-153, TURNS-157."""
+    await wakes_a_turn_at_a_table(runner, at_the_table(), tool_call(secrets.token_hex(4), CREATE_SONG, {"title": "t"}))
+
+    assert_the_turn_ended_after_its_round(runner, entry_log)
+    assert songmaker.called == [(CREATE_SONG, SUBJECT)]
+
+
+async def test_a_turn_a_view_woke_ends_after_a_later_round_whose_earlier_round_answered_an_error(runner, entry_log):
+    """TURNS-159."""
+    runner.app.say_outcomes.append(REFUSED)
+    await wakes_a_turn_at_a_table(runner, at_the_table(), later_rounds=(tool_round(at_the_table()),))
+
+    (ended,) = entry_log.events("turn.ended")
+    assert (ended["outcome"], ended["ended_at_view"]) == ("ok", True)
+    assert len(runner.gateway.requests) == 2
+    assert Event.PAUSED not in {event for event, _ in runner.reports.reported()}
+    second = await the_next_turn(runner)
+    assert [each["outcome"] for each in second.told("act")] == [answered("refused", is_error=True), answered("said")]
 
 
 @pytest.mark.parametrize(
