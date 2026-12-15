@@ -219,26 +219,27 @@ async def test_a_turn_a_view_woke_writes_its_end_in_the_trace_the_view_moved_in(
 
 
 @pytest.mark.parametrize(
-    ("replies", "relay_fails"),
+    ("replies", "relay_fails", "reads_before_the_wake"),
     [
-        pytest.param(says(TABLE.id, ANSWER), False, id="the turn calls a tool that moves nothing"),
-        pytest.param([completion("done")], False, id="the turn makes no call"),
+        pytest.param(says(TABLE.id, ANSWER), False, 3, id="the turn calls a tool that moves nothing"),
+        pytest.param([completion("done")], False, 2, id="the turn makes no call"),
         pytest.param(
             [tool_round(tool_call("call-0", SAY_TOOL, {"place": TABLE.id, "text": ANSWER}))],
             True,
+            2,
             id="the relayed call fails",
         ),
     ],
 )
 async def test_a_turn_that_ends_and_leaves_its_revision_waiting_gets_no_second_turn_however_the_loop_wakes(
-    runner, replies, relay_fails
+    runner, replies, relay_fails, reads_before_the_wake
 ):
     """TURNS-7."""
     runner.gateway = Gateway(*replies)
     if relay_fails:
         runner.app.script(CALL, cuts)
     first = await seated_at_a_table_whose_view_waits(runner)
-    await runner.app.until_view_read(TABLE, 2)
+    await runner.app.until_view_read(TABLE, reads_before_the_wake)
     await wakes_at_the_same_revision(runner, first)
     second = waits(runner.app, 2)
     await runner.gateway.until_turns(2)

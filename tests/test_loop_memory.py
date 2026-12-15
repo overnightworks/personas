@@ -36,7 +36,6 @@ from personas.recall import (
     STORE_DID_NOT_ANSWER_TEXT,
     text_refused_text,
 )
-from personas.remembering import Recollection
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import (
@@ -48,13 +47,13 @@ from tests.support.call import (
     restarted_in_the_call,
     say_in_the_call,
 )
-from tests.support.fakes import CANCELLED_TURN, HeldCallTimes, failed_turn, memory_target
-from tests.support.gateway import Gateway, play, reads_and_loads_the_bounds_allow, say, says
+from tests.support.fakes import CANCELLED_TURN, HeldCallTimes, failed_turn
+from tests.support.gateway import Gateway, play, reads_and_loads_the_bounds_allow, recalling, say, says
 from tests.support.history import LATER, MORNING, TABLE, a_state, entry, said, serving, url_of
 from tests.support.hopin import LIST_TOOLS, LISTEN, PLAY_TOOL, SAY_TOOL
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
-from tests.support.store import ScriptedStore
+from tests.support.store import ScriptedStore, stored_in
 from tests.support.told import read_result
 from tests.support.voice import HOLD_ID, SAID, a_voice_call, deciding, ended_by
 from tests.support.wire import lists_nothing
@@ -151,18 +150,6 @@ async def test_a_write_held_past_the_listens_deadline_cancels_the_running_turn_w
 
 
 LATER_TOLD = "2026-11-10T18:00:00Z"
-
-
-def stored_in(runner, store: ScriptedStore, **memory_fields) -> None:
-    """The runner keeps and looks up through the scripted store, as a configuration with a memory table does."""
-    target = replace(memory_target(), **memory_fields)
-    runner.memory = Recollection.of(store, target)
-    runner.config = replace(runner.config, memory=target)
-
-
-def recalling(text: str = "", **more):
-    """A call of the lookup."""
-    return tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": text, **more})
 
 
 def told_said(seq: int, text: str) -> dict[str, object]:

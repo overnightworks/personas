@@ -11,7 +11,7 @@ from agents.turn import TOOL_IMAGE_MEDIA_TYPE
 
 from tests.support.app_driving import said_and_taken, settled
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
-from tests.support.gateway import Gateway, reading, say, words
+from tests.support.gateway import Gateway, counted, reading, say, words
 from tests.support.history import OTHER_TABLE, REMARK, serving
 from tests.support.pictures import a_picture, base64_of
 from tests.support.skills import SONGMAKER, skilled
@@ -19,15 +19,6 @@ from tests.support.standings import AGENT_SUBJECT, active
 from tests.support.voice import HOLD_ID, SAID, THREE_SENTENCES, a_voice_call, decided, holding_sentence_ends, play_out
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
-
-
-def counted(prompt: int, cached: int, written: int, completed: int) -> dict[str, object]:
-    """A usage chunk as the gateway sends it."""
-    return {
-        "prompt_tokens": prompt,
-        "completion_tokens": completed,
-        "prompt_tokens_details": {"cached_tokens": cached, "cache_write_tokens": written},
-    }
 
 
 _SIZE_FIELDS = ("tools_bytes", "told_bytes", "results_bytes", "images_bytes")

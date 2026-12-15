@@ -13,13 +13,31 @@ from agents.member_outcomes import CallFailure
 from agents.skills import Skill
 from agents.tools import ToolDeclaration, ToolOutcome
 from agents.turn import RejectionCode
-from agents.turn_events import FinalEvent, ToolCallEvent
+from agents.turn_events import FinalEvent, ToolCallEvent, ToolResultEvent
 from logline import StepTimer
 
-from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS, AppPlace, app_reached, turn_call_bound
-from personas.entries import ActDone, OwnMessage, Room, TurnTold, WentOn
-from personas.failures import leaves_of, raise_if_cancelled, task_is_being_cancelled
-from personas.held_tools import NO_ACTIVE_PLACE_TEXT, Calls, HeldTools, HoldBack, ToolLoads, TurnOffer
+from personas.decision import (
+    LOAD_TOOLS_CALLS,
+    LOAD_TOOLS_TOOL,
+    READ_SKILL_CALLS,
+    AppPlace,
+    app_reached,
+    turn_call_bound,
+    view_rests,
+)
+from personas.entries import ActDone, OwnMessage, Room, TurnTold, Waiting, WentOn
+from personas.failures import leaves_of, raise_if_cancelled, task_is_being_cancelled, within_call_time
+from personas.held_tools import (
+    NO_ACTIVE_PLACE_TEXT,
+    Calls,
+    HeldTools,
+    HoldBack,
+    ToolLoads,
+    TurnOffer,
+    ViewEnding,
+    any_answer,
+    loaded_something,
+)
 from personas.holds import (
     APP_FAILED_TEXT,
     DECIDING_FIRST_TEXT,
@@ -70,7 +88,7 @@ from personas.turn_sessions import TurnSessions
 from personas.voice import DropReporter, Voicing
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
+    from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable, Mapping
 
     from agents.backend import TurnEvent
     from agents.mcp_client import MemberSession
@@ -96,14 +114,30 @@ _SKILL_REFUSED_TEXT: Final = "this skill cannot be read"
 _SKILL_TOO_LARGE_TEXT: Final = "this skill is too large to read"
 
 
+def _ending_at_view(ending: ViewEnding | None, tools: Iterable[AnswerTool]) -> list[AnswerTool]:
+    """The tools of a turn a view woke, each asking the turn to end after its round once the answer enters his history
+    and the view rests; those of any other turn as they are. A load that found nothing waiting enters nothing."""
+    if ending is None:
+        return list(tools)
+    return [
+        ending.wrapping(each, loaded_something if each.declaration.name == LOAD_TOOLS_TOOL else any_answer)
+        for each in tools
+    ]
+
+
 async def _final_event_of(events: AsyncIterator[TurnEvent], tally: TurnTally) -> FinalEvent | None:
-    """Reads the turn's events to their end, counting its tool calls, and returns its final event, if it had one."""
+    """Reads the turn's events to their end, counting its tool calls, and returns its final event, if it had one. A
+    final event straight after a call's answer ends a turn that asked for it; every other turn's final round has text
+    (TURNS-26)."""
     final = None
+    previous = None
     async for event in events:
         if isinstance(event, ToolCallEvent):
             tally.tool_call_count += 1
         elif isinstance(event, FinalEvent):
             final = event
+            tally.ended_at_view = isinstance(previous, ToolResultEvent)
+        previous = event
     return final
 
 
@@ -420,6 +454,25 @@ class Turning:
             return self._mind.due_for_hold(at, window.generation, self._clock.now())
         return False
 
+    def _view_ending(self, session: MemberSession, admitted: Admitted, hold: HoldBack) -> ViewEnding | None:
+        """What asks a turn a view woke to end after its round; none for any other turn."""
+        if not isinstance(admitted.occasion, Waiting):
+            return None
+        return ViewEnding(hold, partial(self._view_rests, session, admitted.place))
+
+    async def _view_rests(self, session: MemberSession, place: PlaceRef) -> bool:
+        """Whether the table no longer waits for him, read now on the loop's session as the step ``view_read.ended``
+        within the app's call time. A read that fails or times out is no end: the turn goes on and the step says why."""
+        timer = StepTimer("view_read.ended", LOG, **agent_app_fields(self._agent.client_id, self._app.mcp_url))
+        try:
+            with stepping(timer, turn_goes_on=True):
+                async with within_call_time(self._clock.timeout, self._app.call_seconds):
+                    await self._renew_token()
+                    view = await session.read_view(place)
+        except CallFailure:
+            return False
+        return view_rests(view)
+
     def _hold_tools(
         self,
         session: MemberSession,
@@ -440,12 +493,13 @@ class Turning:
         """
         deciding = hold.told
         skills, deferred = offered.skills, offered.deferred
+        lookups: list[AnswerTool] = []
         tools: list[AnswerTool] = []
         bounds: list[int] = []
         memory = self._remembering.memory
         if memory is not None:
             lookup = memory.lookup
-            tools.append(
+            lookups.append(
                 AnswerTool(RECALL_DECLARATION, partial(self._lookups.look, memory, Calls(lookup.calls), admitted, hold))
             )
             bounds.append(lookup.calls)
@@ -471,7 +525,10 @@ class Turning:
                 bounds.append(calls.bound)
         tools.extend(self._decision_tools(admitted, record, bound, deciding, answering))
         bounds.append(decision_calls(deciding))
-        return HeldTools(tuple(tools), turn_call_bound(bounds), deferred, hold.inbox, deciding)
+        ending = self._view_ending(session, admitted, hold)
+        return HeldTools(
+            (*lookups, *_ending_at_view(ending, tools)), turn_call_bound(bounds), deferred, hold.inbox, deciding
+        )
 
     def _decision_tools(
         self,

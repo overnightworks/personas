@@ -11,9 +11,11 @@ from personas.decision import call_within_bound, offered_declarations
 from personas.holds import DECIDING_FIRST_TEXT, deciding_first
 from personas.present import (
     NO_SUCH_SKILL_TEXT,
+    AnswerTool,
     AppOffer,
     arrived_since,
     deferred_by_app,
+    ending_turn,
     held_told,
     listed_skill_named,
     listed_skills,
@@ -26,7 +28,7 @@ from personas.present import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Awaitable, Callable, Iterable, Mapping
     from contextlib import AbstractContextManager
 
     from agents.member import PartialSpeech
@@ -36,7 +38,7 @@ if TYPE_CHECKING:
     from personas.config import AppTarget
     from personas.entries import DerivedFrom, History
     from personas.holds import HoldInbox, TurnHold
-    from personas.present import AnswerTool, Arrived, Deferred, ListedSkill, ToolAnswer
+    from personas.present import Arrived, Deferred, ListedSkill, ToolAnswer
     from personas.tool_lists import Listed
 
 LOADS_SPENT_TEXT: Final = "no more tools can be loaded in this turn"
@@ -179,6 +181,39 @@ class ToolLoads:
         self.loaded.update(tools)
         self.enter(listed.app, listed.skill.name, tools, derived_from)
         return loading(tools)
+
+
+def loaded_something(answer: ToolAnswer) -> bool:
+    """Whether the answer of a ``load_tools`` call loaded tools, which enters his history; a load that found nothing
+    waiting enters nothing."""
+    return bool(answer.loads)
+
+
+def any_answer(_answer: ToolAnswer) -> bool:
+    """Whether the answer of any other call enters his history, which every answer that is no error does."""
+    return True
+
+
+@dataclass(frozen=True)
+class ViewEnding:
+    """Asks the turn a view woke to end after its round, once the answer that is the round's last enters his history
+    and the view no longer waits for him. ``rests`` reads the view. A call of the turn held back leaves the turn going:
+    the hold-back holds no later news, so a later round could end without it."""
+
+    hold: HoldBack
+    rests: Callable[[], Awaitable[bool]]
+
+    def wrapping(self, tool: AnswerTool, entering: Callable[[ToolAnswer], bool]) -> AnswerTool:
+        """The tool, whose answer asks for the turn's end when it is no error, ``entering`` says it enters his history,
+        no call of the turn was held back and the view rests after it; the view is not read otherwise."""
+
+        async def handler(principal: Principal, arguments: JsonObject, derived_from: DerivedFrom) -> ToolAnswer:
+            answer = await tool.handler(principal, arguments, derived_from)
+            if answer.is_error or self.hold.spent or not entering(answer) or not await self.rests():
+                return answer
+            return ending_turn(answer)
+
+        return AnswerTool(tool.declaration, handler)
 
 
 @dataclass(frozen=True)

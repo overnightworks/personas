@@ -41,7 +41,7 @@ def _hand_tool(tool: AnswerTool, shown: list[AnswerPart]) -> HandTool:
     async def handler(principal: Principal, arguments: JsonObject) -> ToolOutcome:
         answer: ToolAnswer = await tool.handler(principal, arguments, derived_from(shown))
         shown.extend(answer.parts)
-        return ToolOutcome(answer.content, answer.is_error, answer.image, answer.loads)
+        return ToolOutcome(answer.content, answer.is_error, answer.image, answer.loads, ends_turn=answer.ends_turn)
 
     return HandTool(tool.declaration, handler)
 

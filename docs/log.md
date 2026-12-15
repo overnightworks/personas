@@ -45,6 +45,7 @@ Decided by the head.
 | LOG-41 | `invitation.declined` | an invitation to a call declined as busy while the agent held an active place | `place_kind`, `reason` `busy`; `held_app_id` (the host of the holding app), `held_place_kind`, `held_place_id` of the place that made him busy |
 | LOG-12 | `turn.ended` | every turn, however it ends | see below |
 | LOG-13 | `turn_wait.ended`, `claim_write.ended`, `thinking.ended`, `session_open.ended`, `tool_list.ended`, `skill_list.ended`, `skill_read.ended`, `turn_setup.ended` | each step of a turn | `duration_ms`, `outcome`; `reason` and `error_type` of a failed `session_open`, `tool_list`, `skill_list`, `skill_read` or `turn_setup`, and `entry`, the index of the entry a malformed skills listing broke a rule at, never its text (`session_open` is a session the turn opens to another app, since the turn's own app is served on the loop's session; a place's own app that does not list its tools within its `call_seconds`, or lists one tool twice, fails the `tool_list` step and the turn goes on without them, and `tool_list` is written only for a listing that was sent, so a turn that uses the list its app's stream kept writes none; `skill_list` is written only for a `skills/list` that was sent, so an app that declares no skills extension writes none, and an app whose listing fails keeps its tools and has no skill lines and no block in that turn; `skill_read` is written for each read of a turn's block that is sent on the loop's session, and ends failed with `reason` and `error_type` when the read fails or times out, the turn going on without it, and with `reason` `too_large` for a text past one result's bound at any app, whose other failures stay `held_app.failed`; `turn_wait` ends when the turn starts and `claim_write` only waits for the store's writer, so neither fails; `thinking` is the statement that the turn is thinking, answered by the app; `turn_setup` is what the turn still waited for after its thinking was answered); `wait_reason` on `turn_wait.ended` |
+| LOG-51 | `view_read.ended` | a view turn's read of its view after an answer that is no error and entered his history, no call held back | `duration_ms`, `outcome`; `reason`, `error_type` (`CallTimedOut` past the call time) of a failed read, the turn going on |
 | LOG-14 | `token_request.ended` | each token request | `duration_ms`, `outcome`; `reason` and `error_type` of a failed request |
 | LOG-15 | `turns.paused` | a turn without an answer pauses his turns | `reason` (the turn's code, `budget_spent` among them), `pause_ms` |
 | LOG-16 | `speak.refused` | the app refused a sentence, which drops the unsent ones at its place; his own stop's or answer's refusal of a request it cut is not logged | `reason` (the app's code) |
@@ -88,6 +89,11 @@ Decided by the head.
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`
   and `session_open` may run beside `claim_write` and `thinking`: their overlap is read from each line's time
   minus its duration.
+
+- LOG-50: A turn TURNS-153 ended carries `ended_at_view` with the value `true`, and its `duration_ms` runs to the end of
+  its view read; no other turn carries it.
+- LOG-52: In a turn TURNS-153 ended, `results_bytes` and the tools LOG-43 counts include the last round, though no
+  request carried it.
 
 - LOG-37: A `turn.fell_due` is written once for a place that a pass makes due while it was not due: by a line that wakes
   him, by a view revision that waits for him, or by a hold that may be told. `read_ms` runs from the pass's start

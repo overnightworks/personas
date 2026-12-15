@@ -64,7 +64,10 @@ flowchart LR
   revision; a listening app whose loop is parked is skipped, its loop being the one owner of its refusal), tells the
   model gate the turn and relays each call, refusing a call to a listening app where he holds no active place
   (`decision.app_reached`); it ends when the backend's
-  events end, not when its sentences have played. `voice.py` reads an aloud turn's reply into sentences, `turn_bound.py`
+  events end, not when its sentences have played. A turn a view woke reads its view on the loop's session after each
+  answer that is no error and enters his history, while none of its calls was held back, and asks the backend
+  (`ToolOutcome.ends_turn`, set by the gate from the answer) to end the turn after the round once the view rests; the
+  loop alone takes views into his history. `voice.py` reads an aloud turn's reply into sentences, `turn_bound.py`
   bounds the turn's waits and the sentences it released, `holds.py` decides a hold (the round beside the parked run, the
   decision of a turn told it and the end of the hold in the app), `held_tools.py` and `turn_sessions.py` reach the other
   apps a turn holds, and `held_tools.py` also loads a turn's deferred tools. `skill_reads.py` reads a listed skill from
