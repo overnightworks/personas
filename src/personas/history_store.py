@@ -178,9 +178,7 @@ class PostgresHistoryStore(PostgresStore):
         rows = record_rows(first, entries)
         if not rows:
             return []
-        held = select(
-            KEPT_ENTRIES.c.ordinal, KEPT_ENTRIES.c.at, KEPT_ENTRIES.c.kind, KEPT_ENTRIES.c.history_json.is_not(None)
-        ).where(
+        held = select(KEPT_ENTRIES.c.ordinal, KEPT_ENTRIES.c.at, KEPT_ENTRIES.c.kind, _HISTORY_HELD).where(
             KEPT_ENTRIES.c.client_id == client_id,
             KEPT_ENTRIES.c.ordinal.between(first, first + len(rows) - 1),
         )
@@ -280,7 +278,7 @@ class PostgresHistoryStore(PostgresStore):
         """
         held = (
             select(KEPT_ENTRIES.c.ordinal, KEPT_ENTRIES.c.history_json, *STAMP_COLUMNS)
-            .where(KEPT_ENTRIES.c.client_id == client_id, KEPT_ENTRIES.c.history_json.is_not(None))
+            .where(KEPT_ENTRIES.c.client_id == client_id, _HISTORY_HELD)
             .order_by(KEPT_ENTRIES.c.ordinal)
         )
         record_last = select(func.max(KEPT_ENTRIES.c.ordinal)).where(KEPT_ENTRIES.c.client_id == client_id)
@@ -325,7 +323,7 @@ class PostgresHistoryStore(PostgresStore):
                 func.min(KEPT_ENTRIES.c.at),
                 func.max(KEPT_ENTRIES.c.at),
             )
-            .where(KEPT_ENTRIES.c.history_json.is_not(None))
+            .where(_HISTORY_HELD)
             .outerjoin(turns, turns.c.client_id == KEPT_ENTRIES.c.client_id)
             .group_by(KEPT_ENTRIES.c.client_id)
             .order_by(KEPT_ENTRIES.c.client_id)
@@ -360,7 +358,7 @@ _HISTORY_HELD: Final = KEPT_ENTRIES.c.history_json.is_not(None)
 """A row of the record whose entry his history holds."""
 
 _KEPT_UNMARKED: Final = and_(KEPT_ENTRIES.c.kind.not_in(HISTORY_ONLY_KINDS), ~KEPT_ENTRIES.c.kept)
-"""A row the record keeps once his history lets the entry go, which no owner with a record has marked kept yet."""
+"""A row of a kind a record keeps (not a skill read or a tool load) that no owner with a record has marked kept."""
 
 
 def _marked_kept(client_id: str) -> Update:
