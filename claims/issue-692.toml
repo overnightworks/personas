@@ -1,8 +1,0 @@
-claim_id = "c0f37defee814a63ba4d0e3c123069eb"
-agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
-role = "builder"
-base = "b6c7d7c80bc3faf7f5969e436179fe1eeeeaf529"
-branch = "claude/issue-692-one-holder-fixture-one-addressed-once-jo"
-scope = ["tests"]
-opened_commit = "4f5dd495de57497d4e7067b8d5d7580aec91f320"
-whole_reason = "One shared fixture, builder and export each across the test modules that repeat them; split, the copies stay in half of them."
