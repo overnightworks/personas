@@ -24,20 +24,19 @@ release changes the runner, its characters, their figures and their rooms togeth
    argument, result or record changes. A line that says
    `changed` and names nothing (its change is written in prose) is read by hand: it holds when a kept app
    uses the change its prose describes, judged against the previous release's notes.
-   The rollout order covers changed names only; the rules above for additions and for removed, renamed or newly
-   required arguments stay. A changed name holds when agents' `docs/connector.md`, "Rollout order", at the agents
-   version `pyproject.toml` pins on `main`, has apps take that change first without a condition on what each
-   app does or does not place it, and holds nothing when it has runners take it first. An entry that has a
-   runner take the change only once every app it serves does something (states a field, sends a value) holds
-   when a kept app's `main` lacks that behaviour, judged there and cited by path and line; an app that holds
-   no window the change touches (never does what the condition governs) meets it, and the agents pin decides
-   nothing for it. The section places a change only where it names that change (its
-   tool, record or field) with the side that takes it first; its general sentence that runners take each release
-   first places nothing on its own. Agents owns the order: read it there.
+   The ordering rule covers changed names only; the rules above for additions and for removed, renamed or newly
+   required arguments stay. Agents' `docs/releases.md` owns the order (REL-19, REL-20): the side that receives a
+   new field, value or tool takes the release first. A changed name holds when the release page's
+   `**Breaking changes:**` and `**Member-tool wire:**` lines, read at the agents version `pyproject.toml` pins on
+   `main`, make an app receive the change (an argument of a tool the runner calls, a value the runner sends), since
+   the app then takes it before the runner. It holds nothing when the runner receives the change (an answer, a
+   resource or relayed-call record), since the runner takes it first, nor for an optional, ignorable resource
+   field (REL-16, REL-20). A release that needs another order says so in its breaking paragraph, and that
+   paragraph decides. A change the release page does not place on a side is read by hand against the
+   changed schema and the breaking paragraph, and holds when an app receives it.
    For each name that holds, keep the served apps from the deployment's runner configuration
    (`apps/personas/personas.toml` in platform) that use the changed or removed tool, record or field, or every
-   served app for an added tool, then read each kept app's `main` for its agents pin, except for a name judged
-   by an app-behaviour condition, which is judged by that behaviour in each kept app's `main`.
+   served app for an added tool, then read each kept app's `main` for its agents pin.
 
 ## Fix
 
@@ -68,8 +67,7 @@ above the floor.
 ## Escalate
 
 A gate refusal is fixed on `main` first and dispatched again. A served app that pins an older agents version
-than a bump that holds a release under Check 2 (a changed name the app uses that the rollout order has apps
-take first without a behaviour condition or does not place, a changed name whose behaviour condition the
-app's `main` does not meet, a removed, renamed or newly required argument, a removed or renamed tool, record
+than a bump that holds a release under Check 2 (a changed name the app uses that agents' `docs/releases.md`
+has apps take first or does not place, a removed, renamed or newly required argument, a removed or renamed tool, record
 or field, or an added tool `docs/calling.md` requires it to serve) needs: the release waits, and the operator
 hears which app holds it.
