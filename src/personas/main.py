@@ -54,7 +54,7 @@ if TYPE_CHECKING:
 
 type Compose = Callable[[Config, ReadyMarker], AbstractAsyncContextManager[SweepingBoundaries]]
 
-# The token request keeps the five seconds httpx applied before the client followed the shared policy.
+# The token request is bounded at five seconds, which the realm answers well within.
 TOKEN_TIMEOUT_SECONDS: Final = 5.0
 CONFIGURATION_ERROR_EXIT_CODE: Final = 2
 READINESS_ERROR_EXIT_CODE: Final = 3
