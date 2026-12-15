@@ -4,8 +4,10 @@ floor its release lacks."""
 from __future__ import annotations
 
 import pytest
+from alembic.script import ScriptDirectory
 from sqlalchemy.exc import IntegrityError
 
+from personas.database import alembic_config
 from personas.history_store import PostgresHistoryStore
 from personas.main import STORE_ERROR_EXIT_CODE, main
 from tests.support.configfiles import configured_for
@@ -15,6 +17,7 @@ from tests.support.postgres import (
     release_floor_of,
     revision_of,
     run_sql,
+    tables_of,
     with_a_release_floor,
 )
 
@@ -46,6 +49,16 @@ def test_migrating_a_database_to_the_floors_own_revision_makes_that_revision_the
     migrated_to(unmigrated_database, "0011")
 
     assert release_floor_of(unmigrated_database) == revision_of(unmigrated_database)
+
+
+def test_a_database_migrated_to_the_revision_that_drops_the_lines_table_has_the_revision_before_it_as_its_floor(
+    unmigrated_database,
+):
+    migrated_to(unmigrated_database, "0014")
+
+    before_it = ScriptDirectory.from_config(alembic_config()).get_revision("0014").down_revision
+    assert release_floor_of(unmigrated_database) == before_it
+    assert "lines" not in tables_of(unmigrated_database)
 
 
 @pytest.mark.parametrize("floor", ["0001", None], ids=["the first", "the migrated head"])

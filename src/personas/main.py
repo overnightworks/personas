@@ -22,7 +22,13 @@ from personas.app_session import open_app_session
 from personas.clock import SystemClock
 from personas.config import Config, ConfigError, load_config
 from personas.database import migrate
-from personas.failures import SchemaNotAtHeadError, StoreDefectError, StoreUnavailableError, leaves_of
+from personas.failures import (
+    MigrationRefusedError,
+    SchemaNotAtHeadError,
+    StoreDefectError,
+    StoreUnavailableError,
+    leaves_of,
+)
 from personas.history_store import PostgresHistoryStore
 from personas.locks import PostgresAgentLocks
 from personas.loop import Boundaries
@@ -299,7 +305,7 @@ def _stopping_on_store_failure() -> Generator[None]:
     except (StoreUnavailableError, StoreDefectError) as error:
         sys.stderr.write(f"personas: memory: {error}\n")
         raise SystemExit(STORE_ERROR_EXIT_CODE) from None
-    except SchemaNotAtHeadError as error:
+    except (SchemaNotAtHeadError, MigrationRefusedError) as error:
         sys.stderr.write(f"personas: {error}\n")
         raise SystemExit(STORE_ERROR_EXIT_CODE) from None
 

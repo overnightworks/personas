@@ -15,7 +15,14 @@ import pytest
 
 from personas.config import OwnershipTimings
 from personas.entries import NO_TURNS_KEPT, HistoryDelta, KeptHistory, KeptTurns
-from personas.failures import STORE_DEFECT_CODE, OrdinalReusedError, StaleGenerationError, StoreUnavailableError
+from personas.failures import (
+    STORE_DEFECT_CODE,
+    AgentRowsDefectError,
+    OrdinalReusedError,
+    StaleGenerationError,
+    StoreDefectError,
+    StoreUnavailableError,
+)
 from personas.ownership import LockConnectionLostError, LockedOwnership
 from personas.reporting import Event
 from tests.support.fakes import FakeClock, Reports
@@ -378,8 +385,12 @@ async def test_a_write_in_flight_when_the_cancel_margin_ends_writes_no_overrun_l
 
 @pytest.mark.parametrize(
     ("refusal", "code"),
-    [(StaleGenerationError(), "generation_stale"), (OrdinalReusedError(STORE_DEFECT_CODE), STORE_DEFECT_CODE)],
-    ids=["another pod took him", "the record holds another entry at an ordinal"],
+    [
+        (StaleGenerationError(), "generation_stale"),
+        (OrdinalReusedError(STORE_DEFECT_CODE), STORE_DEFECT_CODE),
+        (AgentRowsDefectError(STORE_DEFECT_CODE), STORE_DEFECT_CODE),
+    ],
+    ids=["another pod took him", "the record holds another entry at an ordinal", "a row of his no write made"],
 )
 async def test_a_refused_write_stops_the_agent_and_a_later_round_that_holds_him_serves_him_under_a_new_generation(
     clock, refusal, code
@@ -428,28 +439,37 @@ async def test_an_agent_taken_over_is_served_with_the_history_kept_after_the_tak
 
 @dataclass
 class HistoriesRefusingATakeover(KeptHistories):
-    """Histories whose store refuses the takeover of one agent."""
+    """Histories whose store refuses the takeover of one agent, or the load that follows it."""
 
     refused: str = AGENT
     refusal: Exception = field(default_factory=lambda: StoreUnavailableError("store_unreachable"))
+    in_load: bool = False
 
     async def take_over(self, client_id: str) -> int:
-        if client_id == self.refused:
+        if client_id == self.refused and not self.in_load:
             raise self.refusal
         return await super().take_over(client_id)
 
+    async def load(self, client_id: str) -> KeptHistory:
+        if client_id == self.refused and self.in_load:
+            raise self.refusal
+        return await super().load(client_id)
+
 
 @pytest.mark.parametrize(
-    ("refusal", "code"),
+    ("refusal", "in_load", "code"),
     [
-        (StoreUnavailableError("store_unreachable"), "store_unreachable"),
-        (OrdinalReusedError(STORE_DEFECT_CODE), STORE_DEFECT_CODE),
+        (StoreUnavailableError("store_unreachable"), False, "store_unreachable"),
+        (StoreUnavailableError("store_unreachable"), True, "store_unreachable"),
+        (AgentRowsDefectError(STORE_DEFECT_CODE), True, STORE_DEFECT_CODE),
     ],
-    ids=["the store cannot be reached", "the record holds another entry at an ordinal"],
+    ids=["the store cannot be reached", "the store is lost at the load", "his rows are no state a write leaves"],
 )
-async def test_a_takeover_the_store_refuses_is_reported_and_that_agent_alone_is_not_served(clock, refusal, code):
+async def test_a_takeover_the_store_refuses_is_reported_and_that_agent_alone_is_not_served(
+    clock, refusal, in_load, code
+):
     """LOG-23."""
-    histories = HistoriesRefusingATakeover(refusal=refusal)
+    histories = HistoriesRefusingATakeover(refusal=refusal, in_load=in_load)
     pod = Pod(clock, ScriptedLocks(clock, {AGENT, OTHER_AGENT}), agents=(AGENT, OTHER_AGENT), histories=histories)
     task = pod.start()
     await pod.until_spent(OTHER_AGENT)
@@ -519,9 +539,24 @@ async def test_an_outage_of_the_lock_connection_is_reported_once_and_so_is_its_e
     assert pod.reports.reported() == [(Event.STORE_FAILED, "store_unreachable"), (Event.STORE_RESUMED, None)]
 
 
-async def test_a_defect_of_one_agent_ends_the_pod_and_stops_the_other_agents(clock):
-    defect = ValueError("a defect")
-    pod = Pod(clock, ScriptedLocks(clock, {AGENT, OTHER_AGENT}), agents=(AGENT, OTHER_AGENT), defect_of={AGENT: defect})
+@pytest.mark.parametrize(
+    ("defect", "in_load"),
+    [
+        (ValueError("a defect"), False),
+        (StoreDefectError(STORE_DEFECT_CODE), False),
+        (StoreDefectError(STORE_DEFECT_CODE), True),
+    ],
+    ids=["a bug while he is served", "a store defect while he is served", "a store defect at his load"],
+)
+async def test_a_defect_of_one_agent_ends_the_pod_and_stops_the_other_agents(clock, defect, in_load):
+    histories = HistoriesRefusingATakeover(refusal=defect, in_load=True) if in_load else KeptHistories()
+    pod = Pod(
+        clock,
+        ScriptedLocks(clock, {AGENT, OTHER_AGENT}),
+        agents=(AGENT, OTHER_AGENT),
+        defect_of={} if in_load else {AGENT: defect},
+        histories=histories,
+    )
     task = pod.start()
 
     async with asyncio.timeout(LIMIT_SECONDS):

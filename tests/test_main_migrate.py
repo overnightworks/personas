@@ -38,6 +38,7 @@ from tests.support.postgres import (
     kept_record,
     legacy_lines,
     migrated_to,
+    release_floor_of,
     revision_of,
     run_sql,
     tables_of,
@@ -76,23 +77,15 @@ def test_migrating_an_empty_database_creates_the_schema_and_migrating_again_chan
     target = unmigrated_database
     files.use_database(target)
     migrate(files, monkeypatch)
-    run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',1,now(),'f','g','h',false,false,false,false)")
-    after_the_first = (
-        tables_of(target),
-        revision_of(target),
-        legacy_lines(target, "client_id", "seq", "first_read_at"),
-    )
+    after_the_first = (tables_of(target), revision_of(target), release_floor_of(target))
 
     migrate(files, monkeypatch)
 
-    after_the_second = (
-        tables_of(target),
-        revision_of(target),
-        legacy_lines(target, "client_id", "seq", "first_read_at"),
-    )
+    after_the_second = (tables_of(target), revision_of(target), release_floor_of(target))
 
     tables, revision, _ = after_the_first
-    assert {"alembic_version", "lines"} <= set(tables)
+    assert {"alembic_version", "kept_entries"} <= set(tables)
+    assert "lines" not in tables
     assert revision is not None
     assert after_the_second == after_the_first
 
@@ -125,14 +118,6 @@ def test_migrating_a_database_at_the_second_revision_carries_its_lines_into_the_
     migrate(files, monkeypatch)
 
     assert kept_lines(target, "client_id", "cut", "act") == [("a", True, False)]
-    with pytest.raises(IntegrityError):
-        run_sql(target, "INSERT INTO lines VALUES ('a','b','c','d','e',2,now(),'f','g','h',false,true,true,NULL)")
-    with pytest.raises(IntegrityError):
-        run_sql(
-            target,
-            "INSERT INTO lines (client_id, app, place_kind, place_id, generation, seq, first_read_at, speaker, kind,"
-            " text, own, spoken, cut) VALUES ('a','b','c','d','e',3,now(),'f','g','h',false,true,true)",
-        )
 
 
 @pytest.mark.postgres
@@ -184,13 +169,15 @@ LINE_COLUMNS: Final = (
 
 
 @pytest.mark.postgres
-@pytest.mark.parametrize("revision", ["0007", "0011"], ids=["before the copy", "after the copy"])
+@pytest.mark.parametrize(
+    "revision", ["0007", "0011", "0013"], ids=["before the copy", "after the copy", "before the drop"]
+)
 @pytest.mark.usefixtures("restored_logging")
-def test_migrating_a_database_with_lines_copies_each_line_the_record_lacks_and_none_it_holds_and_empties_the_table(
+def test_migrating_a_database_with_lines_copies_each_line_the_record_lacks_and_none_it_holds_and_drops_the_table(
     files, unmigrated_database, monkeypatch, revision
 ):
     """A line said in a pause or past a restart, or written by a release before the copy after it ran, stays
-    findable: each copy is the line the table held, in its place and with its four stamps, and the table is empty."""
+    findable: each copy is the line the table held, in its place and with its four stamps, and the table is gone."""
     target = unmigrated_database
     files.use_database(target)
     migrated_to(target, revision)
@@ -224,7 +211,7 @@ def test_migrating_a_database_with_lines_copies_each_line_the_record_lacks_and_n
         KeptLine(VISIT, seq, LINES_FIRST_READ_AT, speaker, "message", text, own, spoken, cut, act)
         for seq, speaker, text, own, spoken, cut, act, _ in LINES_THE_RECORD_LACKS
     ]
-    assert legacy_lines(target, "seq") == []
+    assert "lines" not in tables_of(target)
 
 
 @pytest.mark.postgres
@@ -300,6 +287,81 @@ def test_migrating_a_database_at_the_twelfth_revision_keeps_its_rows_as_kept_wit
     migrate(files, monkeypatch)
 
     assert kept_record(target, "ordinal", "kept", "history_json") == [(1, True, None), (None, True, None)]
+
+
+def a_row_of_his_history(
+    target: DatabaseTarget, ordinal: int, kind: str, entry: dict[str, object], *, derived_from: str | None = None
+) -> None:
+    """The entry of his history, in the table that holds it and in the record's row that holds its JSON."""
+    stored = json.dumps({"entry": kind, **entry})
+    run_sql(
+        target,
+        "INSERT INTO history_entries VALUES ('agent', :ordinal, now(), :stored)",
+        {"ordinal": ordinal, "stored": stored},
+    )
+    run_sql(
+        target,
+        "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json, derived_from)"
+        " VALUES ('agent', :ordinal, now(), :kind, 'app', true, '{}', :stored, CAST(:derived_from AS jsonb))",
+        {"ordinal": ordinal, "kind": kind, "stored": stored, "derived_from": derived_from},
+    )
+
+
+@pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
+def test_migrating_a_database_at_the_thirteenth_revision_unknowns_the_sets_of_the_sentences_the_earlier_rule_wrote(
+    files, unmigrated_database, monkeypatch
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0013")
+    a_row_of_his_history(target, 0, "speech", {"text": "earlier rule"}, derived_from="[1, 2]")
+    a_row_of_his_history(target, 1, "speech", {"derived_persons": [], "text": "this rule"}, derived_from="[1]")
+    a_row_of_his_history(target, 2, "act", {"text": "a call"}, derived_from="[1]")
+    a_row_of_his_history(target, 3, "speech", {"text": "earlier rule, unknown"})
+
+    migrate(files, monkeypatch)
+
+    assert kept_record(target, "ordinal", "derived_from") == [(0, None), (1, [1]), (2, [1]), (3, None)]
+
+
+LONE_ROWS: Final = {
+    "a history entry without its row": (
+        "INSERT INTO history_entries VALUES ('agent', 5, now(), '{}')",
+        "1 entries without a row, 0 rows without an entry",
+    ),
+    "a row without its history entry": (
+        "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json)"
+        " VALUES ('agent', 5, now(), 'speech', 'app', true, '{}', '{}')",
+        "0 entries without a row, 1 rows without an entry",
+    ),
+}
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize(("lone_row", "counts"), LONE_ROWS.values(), ids=LONE_ROWS.keys())
+@pytest.mark.usefixtures("restored_logging")
+def test_migrating_over_a_history_and_a_record_that_disagree_stops_with_the_store_code_and_changes_nothing(
+    files, unmigrated_database, monkeypatch, capsys, lone_row, counts
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0013")
+    a_row_of_his_history(target, 0, "speech", {"text": "secret words"})
+    run_sql(target, lone_row)
+    before = (tables_of(target), revision_of(target), release_floor_of(target))
+
+    with pytest.raises(SystemExit) as stopped:
+        migrate(files, monkeypatch)
+
+    assert stopped.value.code == STORE_ERROR_EXIT_CODE
+    assert stopped.value.__cause__ is None
+    error = capsys.readouterr().err
+    assert "agent" in error
+    assert counts in error
+    assert "secret words" not in error
+    assert (tables_of(target), revision_of(target), release_floor_of(target)) == before
+    assert "lines" in before[0]
 
 
 @pytest.mark.postgres

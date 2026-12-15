@@ -17,6 +17,7 @@ from agents.member import (
 from agents.member_party import PartyKind
 
 from personas.entries import (
+    UNSTAMPED,
     Answered,
     KeptLine,
     Lines,
@@ -44,6 +45,8 @@ from personas.stored import (
     TOOL_PATH,
     VIEW_STATE_PATH,
     entry_from_stored,
+    entry_restored,
+    history_first,
     record_rows,
     stored_entry,
     stored_turn,
@@ -64,6 +67,7 @@ from tests.support.history import (
     a_skill_read,
     a_statement,
     a_tools_load,
+    a_view_seen,
     a_view_taken_in,
     an_act,
     said,
@@ -483,3 +487,63 @@ def test_no_account_of_a_stamp_shows_in_the_repr_of_what_holds_it(built):
 
 def test_no_kind_of_an_untold_entry_is_the_kind_of_a_history_entry():
     assert set(KIND_OF_UNTOLD.values()).isdisjoint(KIND_OF_ENTRY.values())
+
+
+@pytest.mark.parametrize(
+    ("held", "record_last", "first"),
+    [
+        ([4, 5, 6], 6, 4),
+        ([0], 0, 0),
+        ([2, 3], 3, 2),
+        ([], 7, 8),
+        ([], None, 0),
+    ],
+    ids=["a history inside the record", "one entry", "rows below it left no json", "no entry held", "no row at all"],
+)
+def test_the_first_entry_of_his_history_is_the_lowest_ordinal_the_record_holds_with_its_json(held, record_last, first):
+    assert history_first(held, record_last) == first
+
+
+@pytest.mark.parametrize(
+    ("held", "record_last"),
+    [([4, 6], 6), ([4, 5, 7, 8], 8), ([4, 5], 6), ([0], 9)],
+    ids=["a hole of one", "a hole inside a longer history", "a row above it", "a row far above it"],
+)
+def test_rows_that_hold_a_hole_or_a_row_above_his_history_are_a_value_no_write_made(held, record_last):
+    with pytest.raises(ValueError, match="history"):
+        history_first(held, record_last)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        said(1, "hello"),
+        a_view_seen(2),
+        an_act(),
+        a_sentence(),
+        a_skill_read(),
+        a_tools_load(),
+    ],
+    ids=["line", "view", "call", "sentence", "skill read", "tools load"],
+)
+def test_the_entry_of_a_stored_json_has_the_stamp_and_the_derived_from_its_columns_name(entry):
+    stamp = a_stamp("ada")
+    derived = (party("bo").principal,)
+    given = (
+        replace(entry, stamp=stamp)
+        if isinstance(entry, KeptLine | ViewSeen)
+        else replace(entry, stamp=stamp, derived_from=derived)
+    )
+    (row,) = record_rows(0, [given])
+
+    restored = entry_restored(json.loads(json.dumps(row.entry)), row.stamp, row.derived_from)
+
+    assert restored == given
+
+
+@pytest.mark.parametrize(
+    "stored", [None, [], {}, {"entry": "unknown"}], ids=["none", "a list", "no kind", "a kind of none"]
+)
+def test_a_stored_json_that_is_no_entry_is_refused_as_a_value_no_write_made(stored):
+    with pytest.raises(ValueError, match="kind"):
+        entry_restored(stored, UNSTAMPED, None)

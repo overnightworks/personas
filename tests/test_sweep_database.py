@@ -15,7 +15,16 @@ from agents.member import PlaceRef
 from personas.config import (
     MemoryTarget,
 )
-from personas.entries import NO_TURNS_KEPT, HistoryDelta, KeptHistory, SaidAloud, TurnTold, Waiting, WindowRead
+from personas.entries import (
+    NO_TURNS_KEPT,
+    HistoryDelta,
+    KeptHistory,
+    SaidAloud,
+    Stamp,
+    TurnTold,
+    Waiting,
+    WindowRead,
+)
 from personas.failures import (
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
@@ -34,6 +43,7 @@ from tests.support.history import APP, LATER, TABLE, a_sentence, a_skill_read
 from tests.support.logs import formatted, lines_of
 from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
+    PEOPLE_COLUMNS,
     kept_history,
     kept_lines,
     kept_record,
@@ -41,7 +51,7 @@ from tests.support.postgres import (
     table_locked,
     until_a_statement_waits,
 )
-from tests.support.standings import line, window_of
+from tests.support.standings import line, party, window_of
 from tests.support.voice import ended_by
 
 if TYPE_CHECKING:
@@ -387,7 +397,9 @@ async def test_a_skill_read_inside_the_period_stays_when_no_answered_turn_ends_w
     young = now - timedelta(days=YOUNG_DAYS)
     entries = (a_sentence(text="aged", at=now - timedelta(days=OLD_DAYS)), a_skill_read(at=young), a_sentence(at=young))
     generation = await histories.take_over(AGENT)
-    await histories.write(AGENT, generation, HistoryDelta(0, entries, 0, (), 0), NO_TURNS_KEPT)
+    await histories.write(
+        AGENT, generation, HistoryDelta(0, entries, 0, (), 0, kept_first=0, kept=entries), NO_TURNS_KEPT
+    )
     clock = sweeping(runner, store)
     runner.start()
     await clock.until_waiting(1)
@@ -541,3 +553,66 @@ async def test_a_second_sweep_of_a_history_already_cut_deletes_and_reports_nothi
 
     kept = await histories.load(AGENT)
     assert (kept.first, runner.reports.history_removed()) == (1, [1])
+
+
+async def test_the_sweeps_delete_of_the_record_reads_no_history_entries_it_keeps_the_aged_rows_his_history_holds(
+    runner, store, histories, database
+):
+    now = runner.clock.wall()
+    await recorded_days_ago(histories, now, OLD_DAYS, OLD_DAYS, OLD_DAYS)
+    run_sql(database, "DELETE FROM history_entries")
+    run_sql(database, "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 1")
+    run_sql(
+        database,
+        "INSERT INTO kept_entries (client_id, at, kind, app, own, entry)"
+        " VALUES (:client_id, :at, 'act', :app, true, '{}')",
+        {"client_id": AGENT, "at": now - timedelta(days=OLD_DAYS), "app": APP},
+    )
+
+    await store.erase_before(swept_before(now, KEEP_DAYS))
+
+    assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == [(0, False), (2, False)]
+
+
+@pytest.mark.parametrize("text", ["a\x00b", "a\ud800b"], ids=["U+0000", "a lone surrogate"])
+async def test_the_age_cut_reads_the_kind_of_an_entry_from_its_record_row_so_what_jsonb_refuses_stops_no_sweep(
+    runner, store, histories, database, text
+):
+    now = runner.clock.wall()
+    entries = (
+        a_sentence(text="aged", at=now - timedelta(days=OLD_DAYS)),
+        a_sentence(text=text, at=now - timedelta(days=YOUNG_DAYS)),
+    )
+    generation = await histories.take_over(AGENT)
+    delta = HistoryDelta(0, entries, 0, (an_answered_turn(1),), 0, kept_first=0, kept=entries)
+    await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
+
+    await store.erase_before(swept_before(now, KEEP_DAYS))
+
+    assert kept_history(database, "ordinal") == [(1,)]
+    assert (await histories.load(AGENT)).entries == entries[1:]
+
+
+@pytest.mark.parametrize("with_a_skill_read", [False, True], ids=["without a skill read", "with a skill read"])
+async def test_a_delta_written_again_after_a_sweep_cut_into_it_gives_the_rows_of_the_cut_range_their_json_back(
+    runner, store, histories, database, with_a_skill_read
+):
+    now = runner.clock.wall()
+    old, young = now - timedelta(days=OLD_DAYS), now - timedelta(days=YOUNG_DAYS)
+    stamped = replace(a_sentence(text="aged", at=old), stamp=Stamp(party("ada"), None, None, None), derived_from=())
+    entries = (stamped, *([a_skill_read(at=old)] if with_a_skill_read else []), a_sentence(text="aged too", at=old))
+    entries += (a_sentence(text="young", at=young),)
+    ends = len(entries) - 1
+    generation = await histories.take_over(AGENT)
+    delta = HistoryDelta(0, entries, 0, (an_answered_turn(ends),), 0, kept_first=0, kept=entries)
+    await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
+    columns = kept_record(database, "ordinal", *PEOPLE_COLUMNS)
+    await store.erase_before(swept_before(now, KEEP_DAYS))
+    assert kept_history(database, "ordinal") == [(ends,)]
+
+    await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
+
+    held = [ordinal for ordinal, no_json in kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) if not no_json]
+    assert held == [ordinal for (ordinal,) in kept_history(database, "ordinal")] == list(range(len(entries)))
+    assert kept_record(database, "ordinal", *PEOPLE_COLUMNS) == columns
+    assert (await histories.load(AGENT)).entries == entries

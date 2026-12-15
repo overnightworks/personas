@@ -91,7 +91,8 @@ class Remembering:
         """The hits a turn's lookup asked for in the ``memory`` the loop was given, or ``None`` after the report of a
         store that could not answer. The caller passes the memory it already holds, so no turn narrows ``self.memory``.
 
-        A defect of the store leaves as itself and ends the runner.
+        A defect of the store leaves as itself and ends the runner, except an ``AgentRowsDefectError``, which stops this
+        agent alone.
         """
         try:
             found = await memory.store.search(search)

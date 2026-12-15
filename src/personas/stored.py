@@ -35,7 +35,7 @@ from personas.entries import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     from agents.member import PlaceEntry, PlaceRef
     from agents.turn import JsonObject, Principal
@@ -97,6 +97,30 @@ def entry_from_stored(stored: object) -> Entry:
     if not isinstance(kind, str) or kind not in _STORED_ENTRIES:
         raise ValueError("the stored value names no kind of entry")
     return _STORED_ENTRIES[kind].validate_python(stored)
+
+
+def entry_restored(stored: object, stamp: Stamp, derived_from: DerivedFrom) -> Entry:
+    """The entry of a record row's ``history_json``, which holds neither, with the stamp and the ``derived_from`` the
+    row's columns name; a line and a view have no ``derived_from``. A value ``stored_entry`` did not make raises a
+    ``ValueError``."""
+    entry = entry_from_stored(stored)
+    if isinstance(entry, KeptLine | ViewSeen):
+        return replace(entry, stamp=stamp)
+    return replace(entry, stamp=stamp, derived_from=derived_from)
+
+
+def history_first(held: Sequence[int], record_last: int | None) -> int:
+    """The ordinal of the first entry his history holds, from the ordinals ``held`` in ascending order, those of the
+    record's rows that hold their ``history_json``, and the highest ordinal the record holds, or none. With no entry
+    held, his history resumes after the record's last ordinal, or at 0 with no row. A hole among the held ordinals, or a
+    row above them, is no state a write leaves: it raises a ``ValueError``."""
+    if not held:
+        return 0 if record_last is None else record_last + 1
+    if held[-1] - held[0] + 1 != len(held):
+        raise ValueError("the rows that hold his history have a hole")
+    if record_last != held[-1]:
+        raise ValueError("the record holds a row above his history without its entry")
+    return held[0]
 
 
 def stored_turn(turn: TurnTold) -> JsonObject:
