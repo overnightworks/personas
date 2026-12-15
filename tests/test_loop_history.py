@@ -352,7 +352,7 @@ class HistoriesFailingOnTheStop(HistoriesHungOnTheRemark):
 async def test_a_write_the_store_fails_while_the_pod_stops_is_reported_unless_fenced_and_the_agent_ends_cancelled(
     runner, failure, codes
 ):
-    margin = 0.05
+    margin = 3600.0
     held = HeldCallTimes(runner.clock)
     runner.histories = HistoriesFailingOnTheStop(
         failure=failure, hangs_past_its_bound=lambda: held.pass_the_call_time_of_up_to(margin)
@@ -363,7 +363,8 @@ async def test_a_write_the_store_fails_while_the_pod_stops_is_reported_unless_fe
     await runner.histories.hung.wait()
 
     runner.task.cancel()
-    (ended,) = await asyncio.gather(runner.task, return_exceptions=True)
+    async with asyncio.timeout(LIMIT_SECONDS):
+        (ended,) = await asyncio.gather(runner.task, return_exceptions=True)
 
     assert isinstance(ended, asyncio.CancelledError)
     assert [each for event, each in runner.reports.reported() if event is Event.STORE_FAILED] == codes
