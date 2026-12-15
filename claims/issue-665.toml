@@ -1,7 +1,0 @@
-claim_id = "8a5097b95d83422abf935a320f4db45e"
-agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
-role = "builder"
-base = "fd1c053483bdcadd5bef1f91d9207f492192432e"
-branch = "claude/issue-665-the-board-takes-the-100-30-and-200-30-st"
-scope = [".aco/board.toml"]
-opened_commit = "33c6d0cc4f65f6c5ca61510e152b4ed755fd5163"
