@@ -1,0 +1,7 @@
+claim_id = "41852f68c4e14bfe90a8604d77c66c06"
+agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+role = "builder"
+base = "568e719629e8891d70d16cafc60af3eec7e6a938"
+branch = "claude/issue-687-the-age-cut-reads-the-record-s-rows-that"
+scope = ["docs/ARCHITECTURE.md", "src/personas/history_store.py", "tests/test_sweep_database.py"]
+opened_commit = "1148cd53a0f047ce392cab2921250a25202ce3f8"
