@@ -14,6 +14,7 @@ from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, say_in_the_call
 from tests.support.gateway import Gateway
 from tests.support.history import TABLE
+from tests.support.hopin import look_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited
 
@@ -50,7 +51,7 @@ async def test_an_agent_with_named_voices_brings_them_in_order_beside_his_figure
         assert wire["voices"] == list(VOICE_NAMES)
         assert "voice" not in wire
         assert "figure" not in wire
-        assert wire["looks"] == [{"kind": "figure", "url": figure.url, "sha256": figure.sha256}]
+        assert wire["looks"] == look_of(figure)
 
 
 @pytest.mark.parametrize("voice", [Voice(()), None], ids=["a table without names", "no table"])

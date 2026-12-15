@@ -10,6 +10,7 @@ from agents.member import (
     SET_TURN_STATE_TOOL,
     SPEAK_TOOL,
     FigureRef,
+    HttpsFileRef,
     SetTurnStateArguments,
 )
 
@@ -73,3 +74,18 @@ async def test_optional_arguments_an_app_does_not_declare_are_left_out_and_each_
         (SET_TURN_STATE_TOOL, "thinking"),
     ]
     assert {(left["agent_id"], left["app_id"]) for left in left_out_events(caplog)} == {(AGENT_ID, "127.0.0.1")}
+
+
+async def test_an_app_that_declares_no_room_for_a_look_gets_the_accept_with_his_figure_alone(place):
+    """CONFIG-39."""
+    fake = FakeApp(undeclared_arguments=frozenset({"looks[].room"}))
+    bearer = Secret(secrets.token_urlsafe(24))
+    fake.let_in(bearer.reveal(), SUBJECT)
+    figure = FigureRef(url="https://figures.test/figure.glb", sha256=secrets.token_hex(32))
+    room = HttpsFileRef(url="https://figures.test/room.glb", sha256=secrets.token_hex(32))
+
+    async with served(fake), opened(fake, bearer) as session:
+        assert await session.accept(accept_arguments(Accept(place, "inv-3", 2, figure, room=room))) is None
+
+    [(_, sent)] = fake.accepted_on_the_wire
+    assert sent["looks"] == [{"kind": "figure", "url": figure.url, "sha256": figure.sha256}]

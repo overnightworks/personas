@@ -11,6 +11,7 @@ from agents.member import FigureRef
 from personas.config import load_config
 from personas.reporting import Event
 from tests.support.history import TABLE
+from tests.support.hopin import look_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import invited
 
@@ -36,10 +37,6 @@ def the_look_sent(app, subject: str = SUBJECT) -> list[dict] | None:
     return wire.get("looks")
 
 
-def look_of(figure: FigureRef) -> list[dict]:
-    return [{"kind": "figure", "url": figure.url, "sha256": figure.sha256}]
-
-
 async def test_an_agent_with_a_figure_brings_it_to_a_call(runner):
     figure = a_figure()
     brings(runner, figure)
@@ -61,6 +58,7 @@ async def test_the_same_agent_brings_his_figure_to_a_table_of_a_second_app(runne
 
 
 async def test_an_agent_with_a_room_brings_it_in_the_look_of_his_figure(runner):
+    """CONFIG-39."""
     figure = a_figure()
     brings(runner, figure)
     runner.files.text += f'[agents.room]\nurl = "https://figures.test/room.glb"\nsha256 = "{secrets.token_hex(32)}"\n'
