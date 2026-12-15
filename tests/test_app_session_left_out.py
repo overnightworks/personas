@@ -79,7 +79,7 @@ async def test_optional_arguments_an_app_does_not_declare_are_left_out_and_each_
 
 
 async def test_an_app_that_declares_no_room_for_a_look_gets_the_accept_with_his_figure_alone(place):
-    """CONFIG-39."""
+    """CONFIG-39, LOG-48."""
     fake = FakeApp(undeclared_arguments=frozenset({"looks[].room"}))
     bearer = Secret(secrets.token_urlsafe(24))
     fake.let_in(bearer.reveal(), SUBJECT)
