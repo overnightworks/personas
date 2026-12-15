@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import json
-import logging
 import secrets
 
 import httpx2
@@ -18,7 +17,6 @@ from personas.tokens import HttpTokenSource, facts_of
 from tests.support.fakes import credentials
 from tests.support.hopin import trace_id_of
 from tests.support.hopin_places import ISSUER
-from tests.support.logs import lines_of
 from tests.support.realm import jwt_of
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -106,9 +104,8 @@ async def test_the_request_asks_for_client_credentials_with_the_apps_scope():
     ]
 
 
-async def test_each_fetch_writes_one_token_request_line_with_its_outcome_and_a_closed_reason_for_a_failure(caplog):
+async def test_each_fetch_writes_one_token_request_line_with_its_outcome_and_a_closed_reason_for_a_failure(entry_log):
     """LOG-14."""
-    caplog.set_level(logging.INFO)
     answers = iter([httpx2.Response(401), httpx2.Response(200, json={"access_token": "t", "expires_in": 5})])
     source = source_answering(lambda request: next(answers))
     agent = credentials()
@@ -117,7 +114,7 @@ async def test_each_fetch_writes_one_token_request_line_with_its_outcome_and_a_c
         await source.fetch(agent, "mcp-app")
     await source.fetch(agent, "mcp-app")
 
-    refused, granted = lines_of(caplog.get_records("call"), "token_request.ended")
+    refused, granted = entry_log.events("token_request.ended")
     assert (refused["outcome"], refused["reason"], granted["outcome"]) == ("failed", NO_ANSWER_REASON, "ok")
     assert refused["error_type"] == TokenStatusFailure.__name__
     assert {refused["agent_id"], granted["agent_id"]} == {agent.client_id}

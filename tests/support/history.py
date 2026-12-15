@@ -30,7 +30,6 @@ from personas.entries import (
 )
 from personas.present import EMPTY_PRESENT, Present, taken_into
 from personas.recall import Hit, lookup_result
-from tests.support.logs import lines_of
 from tests.support.standings import invited
 
 TABLE = PlaceRef(kind="table", id="table-1")
@@ -70,9 +69,9 @@ def told_line_bytes(text: str, *, seq: int = 1, name: str = SPEAKER, own: bool =
     return len(told.encode())
 
 
-def wait_reasons(caplog) -> list[object]:
+def wait_reasons(entry_log) -> list[object]:
     """What each turn's wait names as having kept it waiting, in the order the turns started."""
-    return [line["wait_reason"] for line in lines_of(caplog.get_records("call"), "turn_wait.ended")]
+    return [line["wait_reason"] for line in entry_log.events("turn_wait.ended")]
 
 
 def turn_order(runner) -> list[tuple[int, str]]:

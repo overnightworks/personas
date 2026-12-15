@@ -3,7 +3,6 @@ record."""
 
 from __future__ import annotations
 
-import logging
 import secrets
 from typing import TYPE_CHECKING
 
@@ -23,7 +22,6 @@ from tests.support.call import ADDRESSED, PERSON, PLACE_ID, a_turn, restarted_in
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, bounded_history, serving, url_of
-from tests.support.logs import formatted
 from tests.support.postgres import STAMP_COLUMNS, kept_lines, kept_record, people_by_subject
 from tests.support.skills import skilled
 from tests.support.songmaker import a_song
@@ -344,9 +342,8 @@ async def test_the_model_is_told_the_line_as_it_is_told_without_any_party_and_no
     ids=["sound parties: the turn completes", "parties that break the rules: the client refuses with a code"],
 )
 async def test_no_account_reaches_a_log_line_in_a_stamped_run_of_a_turn_and_a_keep(
-    recording_runner, caplog, unsound, ended
+    recording_runner, entry_log, unsound, ended
 ):
-    caplog.set_level(logging.DEBUG)
     recording_runner.app.serves_unsound_parties = unsound
     people = Subjects()
     stamps = people.stamps() | ({"audience": (party(people.bo),)} if unsound else {})
@@ -356,15 +353,14 @@ async def test_no_account_reaches_a_log_line_in_a_stamped_run_of_a_turn_and_a_ke
     recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **stamps)
     await ended(recording_runner.reports)
 
-    logged = formatted(caplog.get_records("call"))
+    logged = entry_log.text()
     assert not any(each in logged for each in people.all())
 
 
 @pytest.mark.parametrize("serves_parties", [True])
 async def test_no_account_of_the_circle_reaches_a_prompt_or_a_log_line_through_the_acts_of_his(
-    recording_runner, caplog
+    recording_runner, entry_log
 ):
-    caplog.set_level(logging.DEBUG)
     people = Subjects()
     circle = his_circle(people)
     recording_runner.app.present[PLACE_ID] = circle
@@ -376,7 +372,7 @@ async def test_no_account_of_the_circle_reaches_a_prompt_or_a_log_line_through_t
     await a_turn(recording_runner, 3)
 
     prompts = " ".join(repr(each.messages) for each in recording_runner.gateway.turns())
-    logged = formatted(caplog.get_records("call"))
+    logged = entry_log.text()
     assert not any(each in prompts for each in (*people.all(), SUBJECT))
     assert not any(each in logged for each in people.all())
 

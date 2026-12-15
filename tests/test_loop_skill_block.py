@@ -27,7 +27,6 @@ from tests.support.fakes import HangsPast, HeldCallTimes, SweepClock
 from tests.support.gateway import BUDGET_SPENT, ERROR_MARK, Gateway, loading, play, reading, referenced
 from tests.support.history import OTHER_TABLE, TABLE, bounded_history, entries_at, serving, told_line_bytes, url_of
 from tests.support.hopin import PLAY_TOOL, SAY_TOOL, SKILLS_GET
-from tests.support.logs import lines_of
 from tests.support.skills import HOPIN, Shelf, a_skill_file
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -347,7 +346,7 @@ async def test_every_tool_a_turn_lists_is_sent_deferred_and_each_present_apps_is
 
 
 async def test_a_refused_skill_of_a_present_app_enters_no_read_logs_its_code_still_loads_its_tools_and_is_asked_again(
-    runner, caplog
+    runner, entry_log
 ):
     """LOG-40."""
     runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)}, tampered={HOPIN})
@@ -360,9 +359,7 @@ async def test_a_refused_skill_of_a_present_app_enters_no_read_logs_its_code_sti
     assert entries_at(runner, SkillRead, 0) == []
     assert runner.reports.codes_of(Event.SKILL_REFUSED) == [SkillRefusal.SIZE_MISMATCH.value] * 2
     assert runner.app.log.count(SKILLS_GET) == 2
-    assert [each["reason"] for each in lines_of(caplog.get_records("call"), "skill.refused")] == [
-        SkillRefusal.SIZE_MISMATCH.value
-    ] * 2
+    assert [each["reason"] for each in entry_log.events("skill.refused")] == [SkillRefusal.SIZE_MISMATCH.value] * 2
 
 
 @pytest.mark.parametrize(
@@ -373,7 +370,7 @@ async def test_a_refused_skill_of_a_present_app_enters_no_read_logs_its_code_sti
     ],
 )
 async def test_a_block_read_that_fails_or_times_out_at_the_own_app_is_left_out_and_the_turn_goes_on_with_its_load(
-    runner, caplog, handler, code
+    runner, entry_log, handler, code
 ):
     """TURNS-19, LOG-13."""
     runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
@@ -382,19 +379,19 @@ async def test_a_block_read_that_fails_or_times_out_at_the_own_app_is_left_out_a
     await after_a_first_turn(runner)
 
     assert told(runner.gateway.appended_rounds(1)) == [(LOAD_TOOLS_TOOL, HOPIN, [SAY_TOOL])]
-    (line,) = lines_of(caplog.get_records("call"), "skill_read.ended")
+    (line,) = entry_log.events("skill_read.ended")
     assert (line["outcome"], line["reason"]) == ("failed", code)
     assert "error_type" in line
     assert runner.reports.changes_of(Event.BACKOFF) == []
     assert entries_at(runner, SkillRead, 0) == []
 
 
-async def test_a_block_read_the_own_app_answers_ends_its_step_line_ok(runner, caplog):
+async def test_a_block_read_the_own_app_answers_ends_its_step_line_ok(runner, entry_log):
     """LOG-13."""
     runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
     await after_a_first_turn(runner)
 
-    (line,) = lines_of(caplog.get_records("call"), "skill_read.ended")
+    (line,) = entry_log.events("skill_read.ended")
     assert line["outcome"] == "ok"
     assert "reason" not in line
     assert len(entries_at(runner, SkillRead, 0)) == 1
@@ -459,7 +456,7 @@ async def test_a_line_that_arrives_while_the_block_reads_is_told_before_every_ro
 
 
 @pytest.mark.parametrize("at_other", [False, True], ids=["the own app", "another app"])
-async def test_a_block_read_past_one_results_bound_is_left_out_and_its_load_enters(runner, other, caplog, at_other):
+async def test_a_block_read_past_one_results_bound_is_left_out_and_its_load_enters(runner, other, entry_log, at_other):
     """TURNS-19, LOG-13."""
     large = a_skill_file(
         OTHER if at_other else HOPIN, tools=PLAY_TOOL if at_other else SAY_TOOL, body="x" * (MAX_EVENT_BYTES + 1)
@@ -472,7 +469,7 @@ async def test_a_block_read_past_one_results_bound_is_left_out_and_its_load_ente
 
     tools = [(tool, skill) for tool, skill, _ in told(runner.gateway.appended_rounds(1)) if skill in {OTHER, HOPIN}]
     assert tools == [(LOAD_TOOLS_TOOL, OTHER if at_other else HOPIN)]
-    (line,) = lines_of(caplog.get_records("call"), "skill_read.ended")
+    (line,) = entry_log.events("skill_read.ended")
     assert (line["outcome"], line["reason"]) == ("failed", "too_large")
     assert entries_at(runner, SkillRead, 1 if at_other else 0) == []
     assert runner.reports.changes_of(Event.HELD_APP_FAILED) == []

@@ -20,7 +20,6 @@ from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted_in
 from tests.support.gateway import ERROR_MARK, Gateway, loading, reading, referenced, say
 from tests.support.history import entries_at
 from tests.support.hopin import LIST_TOOLS, PLAY_TOOL, SAY_TOOL
-from tests.support.logs import lines_of
 from tests.support.skills import (
     HOPIN,
     SONG_BODY,
@@ -394,7 +393,7 @@ async def test_an_apps_tool_named_load_tools_is_not_taken(runner, songmaker):
     ids=["none loaded", "loaded by a told round", "loaded in the turn and counted once"],
 )
 async def test_tools_bytes_count_the_loaded_tools_and_leave_out_the_deferred_ones(
-    runner, songmaker, caplog, script, turns, shown_in_request
+    runner, songmaker, entry_log, script, turns, shown_in_request
 ):
     """LOG-43."""
     skilled(runner, songmaker)
@@ -404,23 +403,23 @@ async def test_tools_bytes_count_the_loaded_tools_and_leave_out_the_deferred_one
         await a_turn(runner, request_number)
         await runner.reports.until_a_turn_completed(count=count)
 
-    *_, ended = lines_of(caplog.get_records("call"), "turn.ended")
+    *_, ended = entry_log.events("turn.ended")
     assert ended["tools_bytes"] == shown_bytes(runner, shown_in_request)
     assert deferred_in(runner, shown_in_request) == SONG_TOOLS
 
 
-async def test_a_load_counts_its_answer_in_the_results_bytes_of_its_turn(runner, songmaker, caplog):
+async def test_a_load_counts_its_answer_in_the_results_bytes_of_its_turn(runner, songmaker, entry_log):
     skilled(runner, songmaker)
     runner.gateway = Gateway(tool_round(loading(SONGMAKER)), completion("done"))
     await restarted_in_the_call(runner)
     await a_turn(runner, 1)
     await runner.reports.until_a_turn_completed()
 
-    (ended,) = lines_of(caplog.get_records("call"), "turn.ended")
+    (ended,) = entry_log.events("turn.ended")
     assert ended["results_bytes"] > 0
 
 
-async def test_the_next_turn_counts_a_loads_round_in_its_told_bytes(runner, songmaker, caplog):
+async def test_the_next_turn_counts_a_loads_round_in_its_told_bytes(runner, songmaker, entry_log):
     """A turn's span of the told history grows by its round when it loaded, and not otherwise."""
     skilled(runner, songmaker)
     runner.gateway = Gateway(
@@ -432,6 +431,6 @@ async def test_the_next_turn_counts_a_loads_round_in_its_told_bytes(runner, song
         await runner.reports.until_a_turn_completed(count=count)
 
     _, plain_turn_told, load_turn_told, after_load_told = [
-        each["told_bytes"] for each in lines_of(caplog.get_records("call"), "turn.ended")
+        each["told_bytes"] for each in entry_log.events("turn.ended")
     ]
     assert after_load_told - load_turn_told > load_turn_told - plain_turn_told

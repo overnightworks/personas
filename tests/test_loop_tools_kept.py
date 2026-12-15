@@ -11,7 +11,6 @@ from agents.member import STANDING_URI, place_window_uri
 from tests.support.call import ADDRESSED, CALL_PLACE, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway, referenced
 from tests.support.hopin import LIST_TOOLS, LISTEN, SAY_TOOL
-from tests.support.logs import lines_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -24,8 +23,8 @@ def announces_tools() -> bool:
     return True
 
 
-def listings_written(caplog) -> int:
-    return len(lines_of(caplog.get_records("call"), "tool_list.ended"))
+def listings_written(entry_log) -> int:
+    return len(entry_log.events("tool_list.ended"))
 
 
 async def a_turn_at_the_call(runner, count: int) -> None:
@@ -42,7 +41,7 @@ async def after_the_first_turn(runner):
     return runner
 
 
-async def test_two_turns_without_a_notice_send_one_listing_and_the_second_writes_no_listing_line(runner, caplog):
+async def test_two_turns_without_a_notice_send_one_listing_and_the_second_writes_no_listing_line(runner, entry_log):
     """TURNS-18, LOG-13."""
     runner.gateway = Gateway(completion("done"), completion("done"))
     await restarted_in_the_call(runner)
@@ -51,7 +50,7 @@ async def test_two_turns_without_a_notice_send_one_listing_and_the_second_writes
     await a_turn_at_the_call(runner, 2)
 
     assert runner.app.log.count(LIST_TOOLS) == listed
-    assert listings_written(caplog) == 1
+    assert listings_written(entry_log) == 1
     assert runner.gateway.offered_tools(2) == runner.gateway.offered_tools(1) == [SAY_TOOL]
 
 
@@ -134,7 +133,7 @@ def honours_the_tools_notice_until_it_ends(line_said: asyncio.Event, ends: async
     return script
 
 
-async def test_a_turn_after_the_stream_ended_and_was_acknowledged_again_lists_again(runner, caplog):
+async def test_a_turn_after_the_stream_ended_and_was_acknowledged_again_lists_again(runner, entry_log):
     """TURNS-18."""
     line_said = asyncio.Event()
     ends = asyncio.Event()
@@ -149,7 +148,7 @@ async def test_a_turn_after_the_stream_ended_and_was_acknowledged_again_lists_ag
     await runner.app.log.until(LISTEN, 2)
     await a_turn_at_the_call(runner, 2)
 
-    assert listings_written(caplog) == 2
+    assert listings_written(entry_log) == 2
 
 
 async def test_a_listing_across_the_end_and_the_acknowledgement_of_a_stream_is_not_kept_and_the_next_turn_lists_again(

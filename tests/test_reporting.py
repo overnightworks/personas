@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef
 from agents.member_outcomes import StatusFailure, Unreachable
 from agents.turn import FailureCode, RejectionCode, TurnUsage
+from anyio import ClosedResourceError
 from logline import Outcome
 from logline.testing import configured
 
 from personas.decision import AppPlace, Ended, EndedFor, TurnEnding
 from personas.entries import InputSizes
-from personas.reporting import Event, StateChange, log_state_change, start_turn_tally
+from personas.reporting import Event, StateChange, demote_a_closed_stream, log_state_change, start_turn_tally
 
 pytestmark = pytest.mark.integration
 
@@ -222,3 +224,19 @@ def test_a_turn_ends_with_its_outcome_its_reason_when_it_has_one_and_an_error_on
     line = turn_line(ending)
 
     assert (line["outcome"], line["level"], line.get("reason")) == (outcome, level, reason)
+
+
+def test_a_record_of_a_closed_stream_leaves_the_filter_at_info_and_any_other_error_keeps_its_level():
+    """LOG-1."""
+
+    def error_record_of(error: Exception) -> logging.LogRecord:
+        return logging.LogRecord("mcp", logging.ERROR, __file__, 1, "failed", None, (type(error), error, None))
+
+    closed, other = error_record_of(ClosedResourceError()), error_record_of(ValueError("not json"))
+
+    assert demote_a_closed_stream(closed)
+    assert demote_a_closed_stream(other)
+    assert [(each.levelno, each.levelname) for each in (closed, other)] == [
+        (logging.INFO, "INFO"),
+        (logging.ERROR, "ERROR"),
+    ]
