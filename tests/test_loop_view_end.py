@@ -74,6 +74,7 @@ def assert_the_turn_ended_after_its_round(runner, entry_log) -> None:
     tokens = (ended["input_tokens"], ended["cached_input_tokens"], ended["output_tokens"])
     assert (ended["outcome"], ended["model_request_count"], tokens) == ("ok", 1, FIRST_REQUEST_TOKENS)
     assert ended["ended_at_view"] is True
+    assert ended["results_bytes"] > 0
     assert len(runner.gateway.requests) == 1
     assert Event.PAUSED not in {event for event, _ in runner.reports.reported()}
 
@@ -102,7 +103,7 @@ async def the_next_turn(runner):
 async def test_a_turn_a_view_woke_ends_when_the_last_call_of_a_round_answered_and_the_view_no_longer_waits(
     runner, entry_log, move, revisions_taken
 ):
-    """TURNS-153, TURNS-154, TURNS-26, LOG-28, LOG-50."""
+    """TURNS-153, TURNS-154, TURNS-156, TURNS-160, TURNS-26, LOG-50, LOG-52."""
     await wakes_a_turn_at_a_table(runner, at_the_table(), move=move)
 
     assert_the_turn_ended_after_its_round(runner, entry_log)
@@ -115,7 +116,7 @@ async def test_a_turn_a_view_woke_ends_when_the_last_call_of_a_round_answered_an
 async def test_a_turn_a_view_woke_ends_after_a_round_whose_last_call_took_a_skill_or_a_load_into_his_history(
     runner, entry_log, songmaker, last
 ):
-    """TURNS-153, TURNS-154."""
+    """TURNS-153, TURNS-157."""
     skilled(runner, songmaker)
     await wakes_a_turn_at_a_table(runner, at_the_table(), last(SONGMAKER))
 
@@ -133,7 +134,7 @@ async def test_a_turn_a_view_woke_ends_after_a_round_whose_last_call_took_a_skil
     ],
 )
 async def test_a_turn_a_view_woke_writes_in_the_call_beside_its_act_and_ends_after_that_round(runner, entry_log, calls):
-    """TURNS-23, TURNS-153."""
+    """TURNS-153, TURNS-161."""
     round_of = calls()
     await wakes_a_turn_at_a_table(runner, *round_of, standings=(active(PLACE_ID), serving()))
 
@@ -170,7 +171,7 @@ async def test_a_turn_a_view_woke_writes_in_the_call_beside_its_act_and_ends_aft
 async def test_a_turn_a_view_woke_goes_on_when_the_view_still_waits_or_the_round_is_not_a_clean_answer(
     runner, entry_log, calls, move, news, errors
 ):
-    """TURNS-153, TURNS-154."""
+    """TURNS-155, TURNS-159."""
     runner.app.say_outcomes.extend(errors)
     round_of = calls()
     await wakes_a_turn_at_a_table(runner, *round_of, move=move, news=news)
@@ -180,7 +181,7 @@ async def test_a_turn_a_view_woke_goes_on_when_the_view_still_waits_or_the_round
 
 
 async def test_a_turn_a_view_woke_goes_on_when_the_last_call_is_a_lookup(runner, entry_log):
-    """TURNS-153, TURNS-154, TURNS-41."""
+    """TURNS-158, TURNS-41."""
     stored_in(runner, ScriptedStore())
     await wakes_a_turn_at_a_table(runner, at_the_table(), recalling("the last card"))
 
@@ -189,7 +190,7 @@ async def test_a_turn_a_view_woke_goes_on_when_the_last_call_is_a_lookup(runner,
 
 
 async def test_a_turn_a_view_woke_goes_on_when_the_last_call_loads_nothing(runner, entry_log, songmaker):
-    """TURNS-153, TURNS-154."""
+    """TURNS-158."""
     skilled(runner, songmaker)
     await wakes_a_turn_at_a_table(
         runner, at_the_table(), loading(SONGMAKER, "load-first"), loading(SONGMAKER, "load-again")
@@ -201,7 +202,7 @@ async def test_a_turn_a_view_woke_goes_on_when_the_last_call_loads_nothing(runne
 async def test_a_turn_a_view_woke_goes_on_when_the_read_of_its_view_fails_and_the_read_is_a_failed_step(
     runner, entry_log
 ):
-    """TURNS-153, LOG-13."""
+    """TURNS-155, LOG-51."""
     await wakes_a_turn_at_a_table(runner, at_the_table(), move=ViewMove(signals=False, fails_the_read=True))
 
     assert_the_turn_went_on(entry_log)
@@ -211,7 +212,7 @@ async def test_a_turn_a_view_woke_goes_on_when_the_read_of_its_view_fails_and_th
 
 
 async def test_the_read_of_the_view_after_a_call_is_a_step_that_ends_ok(runner, entry_log):
-    """LOG-13."""
+    """LOG-51."""
     await wakes_a_turn_at_a_table(runner, at_the_table())
 
     (read,) = entry_log.events("view_read.ended")
@@ -219,14 +220,14 @@ async def test_the_read_of_the_view_after_a_call_is_a_step_that_ends_ok(runner, 
 
 
 async def test_a_call_held_back_makes_no_read_of_the_view(runner, entry_log):
-    """LOG-13."""
+    """LOG-51, TURNS-159."""
     await wakes_a_turn_at_a_table(runner, at_the_table(), news=True)
 
     assert entry_log.events("view_read.ended") == []
 
 
 async def test_a_turn_lines_woke_goes_on_after_a_call_that_leaves_a_table_view_resting(runner, entry_log):
-    """TURNS-153."""
+    """TURNS-155."""
     runner.app.says_move_the_view = True
     runner.gateway = Gateway(tool_round(at_the_table()), completion("done"))
     runner.app.stand(SUBJECT, active(PLACE_ID), serving())
@@ -245,7 +246,7 @@ async def test_a_turn_lines_woke_goes_on_after_a_call_that_leaves_a_table_view_r
 async def test_a_spoken_turn_goes_on_after_a_call_that_leaves_a_table_view_resting_and_speaks_its_answer(
     runner, entry_log
 ):
-    """TURNS-153."""
+    """TURNS-155."""
     runner.app.says_move_the_view = True
     runner.app.show_view(TABLE.id, 1, a_state(), awaits_you=False)
     await in_a_voice_call_and_at_a_table(runner, tool_round(at_the_table()), completion(ANSWER))

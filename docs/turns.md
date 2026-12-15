@@ -207,8 +207,8 @@ Ruled by the operator.
 - TURNS-84: Any call of the round counts, a call that takes no decision included, so a round of nine calls without a
   decision ends the hold `dropped`.
 - TURNS-23: In a call and at a table at once, a turn at either can answer in the call and act at the table, also
-  when it is not his move; the table refuses what its rules do not allow. A turn a view woke writes in the call
-  after its act only while TURNS-153 leaves it going.
+  when it is not his move; the table refuses what its rules do not allow.
+- TURNS-161: A turn a view woke writes in the call after its act only while TURNS-153 leaves it going.
 
 ## Spoken turns
 
@@ -326,23 +326,24 @@ Ruled by the operator.
   told before it. Every revision he reads enters his history once.
 - TURNS-36: An app that lists no window beside a view, or answers its read as unknown, costs no turn and no failure.
 - TURNS-153: A turn a view woke ends once the last call of a round answered without an error and the view, read on the
-  loop's session after that answer, no longer waits for him (`PlaceView.awaits_you`): no further model request is
-  sent, the turn is answered with the usage of the requests it made, adds its message and starts no pause, and
-  his next turn tells those calls with their answers. The view still waiting at the same or a new revision, an
-  error answer, a held or bounded call, or a failed view read leave the turn going as today. A turn lines woke
-  is unchanged, and so is speech.
+  loop's session after that answer, no longer waits for him (`PlaceView.awaits_you`).
+- TURNS-154: No further model request is sent, the turn is answered with the usage of the requests it made, adds its
+  message and starts no pause, and his next turn tells those calls with their answers.
+- TURNS-155: The view still waiting at the same or a new revision, an error answer, a held or bounded call, or a failed
+  view read leave the turn going as today. A turn lines woke is unchanged, and so is speech.
 
 ## How a view turn ends
 
 Decided by the head.
 
-- TURNS-154: TURNS-153 reads so. A view the app no longer shows him does not wait. A turn asks to end only when the
-  last answer of a round enters his history: an act relayed to an app, a skill read, a load that loaded tools;
-  a lookup (TURNS-41) and a load that found nothing waiting enter nothing, so a round whose last call is one
-  goes on, and his next turn can tell every call. Once a call of the turn was held back the turn goes on, since
-  the hold-back holds no later news and a later round could end without it; an error answer leaves only its
-  round going. The turn's own view read enters nothing into his history: the loop's reads alone take views
-  (TURNS-35).
+- TURNS-156: A view the app no longer shows him does not wait.
+- TURNS-157: A turn asks to end only when the last answer of a round enters his history: an act relayed to an app, a
+  skill read, a load that loaded tools.
+- TURNS-158: A lookup (TURNS-41) and a load that found nothing waiting enter nothing, so a round whose last call is one
+  goes on, and his next turn can tell every call.
+- TURNS-159: Once a call of the turn was held back the turn goes on, since the hold-back holds no later news and a later
+  round could end without it; an error answer leaves only its round going.
+- TURNS-160: The turn's own view read enters nothing into his history: the loop's reads alone take views (TURNS-35).
 
 ## Pauses and retries
 

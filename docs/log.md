@@ -44,7 +44,8 @@ Decided by the head.
 | LOG-11 | `invitation.left_out`<br>`invitation.decline_refused` | an invitation the agent cannot take turns at<br>a decline of a call invitation the app refused | `place_kind`, `reason` `no_turns`<br>`place_kind`, `reason` the refusal's code, or `unrecognised` for an error answer that is none of the app's refusals |
 | LOG-41 | `invitation.declined` | an invitation to a call declined as busy while the agent held an active place | `place_kind`, `reason` `busy`; `held_app_id` (the host of the holding app), `held_place_kind`, `held_place_id` of the place that made him busy |
 | LOG-12 | `turn.ended` | every turn, however it ends | see below |
-| LOG-13 | `turn_wait.ended`, `claim_write.ended`, `thinking.ended`, `session_open.ended`, `tool_list.ended`, `skill_list.ended`, `skill_read.ended`, `view_read.ended`, `turn_setup.ended` | each step of a turn | `duration_ms`, `outcome`; `reason` and `error_type` of a failed `session_open`, `tool_list`, `skill_list`, `skill_read`, `view_read` or `turn_setup`, and `entry`, the index of the entry a malformed skills listing broke a rule at, never its text (`session_open` is a session the turn opens to another app, since the turn's own app is served on the loop's session; a place's own app that does not list its tools within its `call_seconds`, or lists one tool twice, fails the `tool_list` step and the turn goes on without them, and `tool_list` is written only for a listing that was sent, so a turn that uses the list its app's stream kept writes none; `skill_list` is written only for a `skills/list` that was sent, so an app that declares no skills extension writes none, and an app whose listing fails keeps its tools and has no skill lines and no block in that turn; `skill_read` is written for each read of a turn's block that is sent on the loop's session, and ends failed with `reason` and `error_type` when the read fails or times out, the turn going on without it, and with `reason` `too_large` for a text past one result's bound at any app, whose other failures stay `held_app.failed`; `view_read` is written for each read of the view of a turn a view woke after a call answered without an error, while no call of the turn was held back, on the loop's session within the app's `call_seconds`, and ends failed with `reason` and `error_type` when the read fails or times out, the turn going on; `turn_wait` ends when the turn starts and `claim_write` only waits for the store's writer, so neither fails; `thinking` is the statement that the turn is thinking, answered by the app; `turn_setup` is what the turn still waited for after its thinking was answered); `wait_reason` on `turn_wait.ended` |
+| LOG-13 | `turn_wait.ended`, `claim_write.ended`, `thinking.ended`, `session_open.ended`, `tool_list.ended`, `skill_list.ended`, `skill_read.ended`, `turn_setup.ended` | each step of a turn | `duration_ms`, `outcome`; `reason` and `error_type` of a failed `session_open`, `tool_list`, `skill_list`, `skill_read` or `turn_setup`, and `entry`, the index of the entry a malformed skills listing broke a rule at, never its text (`session_open` is a session the turn opens to another app, since the turn's own app is served on the loop's session; a place's own app that does not list its tools within its `call_seconds`, or lists one tool twice, fails the `tool_list` step and the turn goes on without them, and `tool_list` is written only for a listing that was sent, so a turn that uses the list its app's stream kept writes none; `skill_list` is written only for a `skills/list` that was sent, so an app that declares no skills extension writes none, and an app whose listing fails keeps its tools and has no skill lines and no block in that turn; `skill_read` is written for each read of a turn's block that is sent on the loop's session, and ends failed with `reason` and `error_type` when the read fails or times out, the turn going on without it, and with `reason` `too_large` for a text past one result's bound at any app, whose other failures stay `held_app.failed`; `turn_wait` ends when the turn starts and `claim_write` only waits for the store's writer, so neither fails; `thinking` is the statement that the turn is thinking, answered by the app; `turn_setup` is what the turn still waited for after its thinking was answered); `wait_reason` on `turn_wait.ended` |
+| LOG-51 | `view_read.ended` | a turn a view woke read its view after a call answered, none of the turn's calls held back | `duration_ms`, `outcome`; `reason` and `error_type` of a read that fails or times out, the turn going on |
 | LOG-14 | `token_request.ended` | each token request | `duration_ms`, `outcome`; `reason` and `error_type` of a failed request |
 | LOG-15 | `turns.paused` | a turn without an answer pauses his turns | `reason` (the turn's code, `budget_spent` among them), `pause_ms` |
 | LOG-16 | `speak.refused` | the app refused a sentence, which drops the unsent ones at its place; his own stop's or answer's refusal of a request it cut is not logged | `reason` (the app's code) |
@@ -89,6 +90,11 @@ Decided by the head.
   and `session_open` may run beside `claim_write` and `thinking`: their overlap is read from each line's time
   minus its duration.
 
+- LOG-50: A turn TURNS-153 ended carries `ended_at_view` with the value `true`, and its `duration_ms` runs to the end of
+  its view read; no other turn carries it.
+- LOG-52: In a turn TURNS-153 ended, `results_bytes` and the tools LOG-43 counts include the last round, though no
+  request carried it.
+
 - LOG-37: A `turn.fell_due` is written once for a place that a pass makes due while it was not due: by a line that wakes
   him, by a view revision that waits for him, or by a hold that may be told. `read_ms` runs from the pass's start
   of reading the standing to that moment, on the monotonic scale of `Clock.now`. It stands in the trace of the
@@ -102,24 +108,22 @@ Decided by the head.
 
 Ruled by the operator.
 
-- LOG-28: `duration_ms` from the turn's start to its last model round's end or, in a turn TURNS-153 ended, to the end
-  of its view read (its sentences' sending is no part of it), and an `outcome`: `ok` for an answer, `refused` by the gateway,
+- LOG-28: `duration_ms` from the turn's start to its last model round's end (its sentences' sending is no part of
+  it), and an `outcome`: `ok` for an answer, `refused` by the gateway,
   `failed` at level error, `cancelled`. `refused` and `failed` carry a `reason`: the gateway's code, the
   reason of the failed call, `defect`, `limit_exceeded` or `no_final_event`.
 - LOG-38: A written turn that ended at a safe point for a spoken place (TURNS-48) is `cancelled` and carries `cut`
   with the value `spoken`; no other turn carries `cut`.
-- LOG-50: A turn TURNS-153 ended carries `ended_at_view` with the value `true`; no other turn carries it.
 - LOG-29: `sentence_count` (released by the turn's reply, whether sent or not), `first_output_ms` (absent when none
   was released), `silent_count` (the rounds of a spoken turn that opened with `[silent]`; a written turn logs 0) and
   `tool_call_count`.
 - LOG-30: Of a turn that sent a model request, its input bytes: `tools_bytes`, `told_bytes` (the messages and the
   calls and results of the rounds it was told), `results_bytes` and `told_new_bytes` (the part of `told_bytes` its own
-  span of his history made). In a turn TURNS-153 ended `results_bytes` counts the last round, though no request carried
-  it.
+  span of his history made).
 - LOG-42: `images_bytes`: the decoded picture bytes, apart from `results_bytes`. The skill lines in the system text
   count in none of the byte fields.
 - LOG-43: `tools_bytes` counts the declarations the model is shown: those not deferred, each deferred one a told round
-  loaded and each one a load of the turn loaded, once when its load answers, also in a turn TURNS-153 ended.
+  loaded and each one a load of the turn loaded, once when its load answers.
 - LOG-44: What the turn appends after it counts in `told_bytes` only: a skill block's rounds, the went-on text and a
   hold's text. A block's rounds count once, in the next answered turn's `told_new_bytes`; the two texts count in none.
 - LOG-45: A `speech.dropped` has `reason` `replaced` (a later spoken turn's first sentence, or his answer instead of a hold)
