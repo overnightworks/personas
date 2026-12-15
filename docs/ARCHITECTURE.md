@@ -307,10 +307,12 @@ keeps `config` loading no driver through the contract `config-reads-no-driver`, 
 holds the stores' direction (`memory` over `history_store` over `record_columns` and `database`) through the
 layers contract `stores-stand-on-one-base`, and keeps the model's backend behind the gate through four
 `protected` contracts there (`agents.backend.gateway`, `agents.agent_file`, `agents.config`,
-`agents.voice.reply`), each with its allowed importers; the structure test `tests/test_model_gate.py` seals
+`agents.voice.reply`), each with its allowed importers, while strict pyright's `reportPrivateImportUsage`
+refuses a protected name (`TurnRequest`, `ChatGateway`) reached through any other agents module that re-imports it,
+and the two together are the boundary; the structure test `tests/test_model_gate.py` seals
 what no import contract sees, that only `present.py` builds a `Told` and only `model_gate.py` a `Turn`, a
 `TurnRequest`, a `HandTool` or a `ToolOutcome`; it finds constructors by call name, a tripwire for cooperative
-agents whose boundary is the import contracts. Quality's `adapter-import` rule, run by the shared gate, applies
+agents whose boundary is those contracts and that rule. Quality's `adapter-import` rule, run by the shared gate, applies
 that contract to core unit tests and the support modules they import, and its `integration-marker` rule has every
 other test that reaches an adapter carry the `integration` mark.
 
