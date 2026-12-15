@@ -46,6 +46,7 @@ from tests.support.postgres import (
     kept_history,
     kept_lines,
     kept_record,
+    ordinals_his_history_holds,
     run_sql,
     table_locked,
     until_a_statement_waits,
@@ -339,11 +340,6 @@ async def test_a_pod_that_loads_a_history_swept_inside_an_answered_message_tells
     assert messages_told_after(restarted, now) == messages_told_after(uninterrupted, now)
 
 
-def ordinals_his_history_holds(database) -> list[int]:
-    """The ordinals of the record's rows that hold ``history_json``."""
-    return [ordinal for ordinal, no_json in kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) if not no_json]
-
-
 @pytest.mark.parametrize(
     ("disagreement", "removed"),
     [
@@ -627,7 +623,7 @@ async def test_a_delta_written_again_after_a_sweep_cut_into_it_gives_the_rows_of
 
     await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
 
-    held = [ordinal for ordinal, no_json in kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) if not no_json]
+    held = ordinals_his_history_holds(database)
     assert held == [ordinal for (ordinal,) in kept_history(database, "ordinal")] == list(range(len(entries)))
     assert kept_record(database, "ordinal", *PEOPLE_COLUMNS) == columns
     assert (await histories.load(AGENT)).entries == entries

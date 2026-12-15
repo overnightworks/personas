@@ -199,6 +199,11 @@ def kept_record(target: DatabaseTarget, *columns: Selected) -> list[tuple[object
     return _rows_of(target, _selected(columns, table("kept_entries"), "client_id", "ordinal"))
 
 
+def ordinals_his_history_holds(target: DatabaseTarget) -> list[int]:
+    """The ordinals of the record's rows that hold ``history_json``."""
+    return [ordinal for ordinal, no_json in kept_record(target, "ordinal", HISTORY_JSON_IS_NULL) if not no_json]
+
+
 def kept_history(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The entries of his history, read with plain SQL in the order of agent and ordinal."""
     return _rows_of(target, _selected(columns, table("history_entries"), "client_id", "ordinal"))
