@@ -683,6 +683,21 @@ async def test_a_delta_written_again_after_a_lost_acknowledgement_leaves_the_row
     assert kept_people(database, "id") == (people if keeping_record else [])
 
 
+@BOTH_SETTINGS
+async def test_a_delta_written_again_after_a_cut_into_it_gives_the_cut_rows_their_json_back_and_his_history_no_hole(
+    histories, database, keeping_record
+):
+    mine = await histories.take_over(AGENT)
+    delta = appended(0, said(1, "a"), said(2, "b"), said(3, "c"))
+    await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
+    await histories.write(AGENT, mine, delta_that_lets_go(3, 2), NO_TURNS_KEPT)
+
+    await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
+
+    assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == [(0, False), (1, False), (2, False)]
+    assert await histories.load(AGENT) == KeptHistory(0, delta.entries, 0, ())
+
+
 def named_by_rows(database: DatabaseTarget) -> set[int]:
     """The people ids the rows of the record name, in their party columns and ``derived_from``."""
     return set[int]().union(*(people_named(*row) for row in kept_record(database, *PEOPLE_COLUMNS)))
