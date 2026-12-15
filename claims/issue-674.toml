@@ -1,7 +1,0 @@
-claim_id = "7a77861addd64d319d49fb7cdfce281c"
-agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
-role = "builder"
-base = "9fa7e5232175e01b2c6795dfdf1248fc84f01fa6"
-branch = "claude/issue-674-the-pods-runner-reads-its-log-lines-thro"
-scope = ["tests/support/pods.py"]
-opened_commit = "d1ead431447fdf187f27b405015a5dffbab7739e"
