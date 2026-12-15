@@ -381,6 +381,7 @@ async def test_a_sweep_cuts_the_aged_entries_a_runner_without_a_record_took_and_
     await clock.until_waiting(1)
 
     assert ordinals_his_history_holds(database) == [2, 3]
+    assert runner.reports.history_removed() == [2]
     assert kept_record(database, "ordinal", "kept", HISTORY_JSON_IS_NULL) == [(2, False, False), (3, False, False)]
     await histories.take_over(AGENT)
     assert kept_record(database, "ordinal", "kept", HISTORY_JSON_IS_NULL) == [(2, True, False), (3, True, False)]
