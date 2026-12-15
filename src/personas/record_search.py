@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Numeric, and_, exists, func, or_, select, true
 from sqlalchemy import cast as sql_cast
 
+from personas.people import STAMP_COLUMNS
 from personas.record_words import LINE_KIND, entry_seq, entry_words
 from personas.tables import KEPT_ENTRIES, without_nul
 
@@ -39,10 +40,12 @@ def _held_as_told_line() -> ColumnElement[bool]:
     )
 
 
-def recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Select[int, object]:
-    """The id and JSON of the record's entries in the search's room that hold the words, newest first: those below the
-    search's ordinal and the lines no turn was told that were first read before its time, unless a told row holds
-    the line, and none older than the time the search names."""
+def recorded_entries(
+    search: EntrySearch, words: ColumnElement[object]
+) -> Select[int, object, object, object, object, object, object]:
+    """The id, JSON, party columns and ``derived_from`` of the record's entries in the search's room that hold the
+    words, newest first: those below the search's ordinal and the lines no turn was told that were first read before
+    its time, unless a told row holds the line, and none older than the time the search names."""
     before_his_history = or_(
         KEPT_ENTRIES.c.ordinal < search.first_ordinal,
         and_(
@@ -54,7 +57,7 @@ def recorded_entries(search: EntrySearch, words: ColumnElement[object]) -> Selec
     )
     not_swept = KEPT_ENTRIES.c.at >= search.not_older_than if search.not_older_than is not None else true()
     return (
-        select(KEPT_ENTRIES.c.id, KEPT_ENTRIES.c.entry)
+        select(KEPT_ENTRIES.c.id, KEPT_ENTRIES.c.entry, *STAMP_COLUMNS)
         .where(
             KEPT_ENTRIES.c.client_id == search.client_id,
             KEPT_ENTRIES.c.app == search.app,

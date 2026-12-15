@@ -24,7 +24,7 @@ from personas.database import PostgresStore
 from personas.entries import ReadMark, Visit, WindowRead, lines_past
 from personas.failures import STORE_DEFECT_CODE, StoreDefectError
 from personas.history_store import history_aged, renewed, turns_carried
-from personas.people import people_deleted, people_ids
+from personas.people import people_deleted, people_ids, stamp_columns_of, stamps_read
 from personas.recall import Hit
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
 from personas.record_search import line_seq, recorded_entries
@@ -185,16 +185,21 @@ class PostgresLineStore(PostgresStore):
     async def search(self, search: EntrySearch) -> tuple[Hit, ...]:
         """The entries of the agent's place that hold every word of the text, each with the id of its row, newest first,
         at most the rows asked for: those of the record below the ordinal, of every kind, and its lines no turn was
-        told that were first read before the time. A text without a word matches every entry.
+        told that were first read before the time, each with the stamp and the ``derived_from`` its row names. A text
+        without a word matches every entry.
 
         It raises as a write does: ``StoreUnavailableError`` or ``StoreDefectError`` with a code, never the text
         searched for.
         """
         words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(without_nul(search.text), Text))
-        async with self._bounded_transaction() as connection:
-            stored = (await connection.execute(recorded_entries(search, words))).all()
         try:
-            return tuple(Hit(row_id, cast("ToldEntry", entry_from_stored(each))) for row_id, each in stored)
+            async with self._bounded_transaction(repeatable_read=True) as connection:
+                stored = (await connection.execute(recorded_entries(search, words))).all()
+                stamps = await stamps_read(connection, search.client_id, [stamp_columns_of(row) for row in stored])
+            return tuple(
+                Hit(row.id, cast("ToldEntry", entry_from_stored(row.entry)), stamp, derived_from)
+                for row, (stamp, derived_from) in zip(stored, stamps, strict=True)
+            )
         except ValueError:
             raise StoreDefectError(STORE_DEFECT_CODE) from None
 

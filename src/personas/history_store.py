@@ -20,7 +20,7 @@ from personas.failures import (
     StaleGenerationError,
     StoreDefectError,
 )
-from personas.people import people_freed, people_ids, people_named
+from personas.people import STAMP_COLUMNS, people_freed, people_ids, people_named
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
 from personas.stored import (
     HISTORY_ONLY_KINDS,
@@ -394,15 +394,7 @@ async def _record_left(connection: AsyncConnection, client_id: str, before: int)
         KEPT_ENTRIES.c.history_json.is_not(None),
     )
     deleted = await connection.execute(
-        delete(KEPT_ENTRIES)
-        .where(held_before, ~KEPT_ENTRIES.c.kept)
-        .returning(
-            KEPT_ENTRIES.c.speaker_id,
-            KEPT_ENTRIES.c.audience,
-            KEPT_ENTRIES.c.present,
-            KEPT_ENTRIES.c.origin,
-            KEPT_ENTRIES.c.derived_from,
-        )
+        delete(KEPT_ENTRIES).where(held_before, ~KEPT_ENTRIES.c.kept).returning(*STAMP_COLUMNS)
     )
     await connection.execute(update(KEPT_ENTRIES).where(held_before, KEPT_ENTRIES.c.kept).values(history_json=None))
     await people_freed(connection, client_id, set[int]().union(*(people_named(*row) for row in deleted)))
