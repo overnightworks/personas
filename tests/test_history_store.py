@@ -797,26 +797,16 @@ async def test_a_turn_naming_a_person_no_row_holds_loads_as_a_defect_of_that_age
     assert defect.value.__cause__ is None
 
 
-LISTENERS_NO_WRITE_MADE = pytest.mark.parametrize(
-    "listeners",
-    [
-        '{"people_id": 1, "kind": "person"}',
-        '[{"kind": "person"}]',
-        '[{"people_id": "x", "kind": "person"}]',
-        '[{"people_id": 1, "kind": "dream"}]',
-        "[1]",
-    ],
-    ids=[
-        "no list",
-        "a party without an id",
-        "an id that is no number",
-        "a party of no kind",
-        "a party that is no object",
-    ],
-)
+LISTENERS_NAMING_NO_PERSON = [
+    pytest.param('{"people_id": 1, "kind": "person"}', id="no list"),
+    pytest.param('[{"kind": "person"}]', id="a party without an id"),
+    pytest.param('[{"people_id": "x", "kind": "person"}]', id="an id that is no number"),
+    pytest.param("[1]", id="a party that is no object"),
+]
+A_PARTY_OF_NO_KIND = pytest.param('[{"people_id": 1, "kind": "dream"}]', id="a party of no kind")
 
 
-@LISTENERS_NO_WRITE_MADE
+@pytest.mark.parametrize("listeners", [*LISTENERS_NAMING_NO_PERSON, A_PARTY_OF_NO_KIND])
 async def test_listeners_no_write_made_load_as_a_defect_of_that_agent_that_names_no_account(
     histories, database, listeners
 ):
@@ -831,7 +821,7 @@ async def test_listeners_no_write_made_load_as_a_defect_of_that_agent_that_names
     assert defect.value.__cause__ is None
 
 
-@LISTENERS_NO_WRITE_MADE
+@pytest.mark.parametrize("listeners", LISTENERS_NAMING_NO_PERSON)
 async def test_a_cut_that_deletes_a_turn_with_listeners_no_write_made_is_a_plain_defect_that_changes_nothing(
     histories, database, listeners
 ):

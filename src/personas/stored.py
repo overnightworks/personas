@@ -37,7 +37,7 @@ from personas.entries import (
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
-    from agents.member import PlaceEntry, PlaceRef
+    from agents.member import Parties, PlaceEntry, PlaceRef
     from agents.turn import JsonObject, Principal
 
     from personas.entries import DerivedFrom, WindowRead
@@ -125,13 +125,15 @@ def history_first(held: Sequence[int], record_last: int | None) -> int:
 
 
 def stored_turn(turn: TurnTold) -> JsonObject:
-    """The answered turn as a JSON object, which ``turn_from_stored`` turns back into an equal turn."""
-    return _STORED_TURN.dump_python(turn, mode="json")
+    """The answered turn as a JSON object without its listeners, which ``turn_from_stored`` turns back into an equal
+    turn once they are put back."""
+    return _STORED_TURN.dump_python(replace(turn, listeners=None), mode="json")
 
 
-def turn_from_stored(stored: JsonObject) -> TurnTold:
-    """The answered turn ``stored_turn`` made ``stored`` of; a value it did not make raises a ``ValueError``."""
-    return _STORED_TURN.validate_python(stored)
+def turn_from_stored(stored: JsonObject, listeners: Parties | None) -> TurnTold:
+    """The answered turn ``stored_turn`` made ``stored`` of, with the ``listeners`` its row's column names, which its
+    JSON holds none of; a value it did not make raises a ``ValueError``."""
+    return replace(_STORED_TURN.validate_python(stored), listeners=listeners)
 
 
 def stored_turns(turns: KeptTurns) -> JsonObject:
