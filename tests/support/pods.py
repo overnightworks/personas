@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 import httpx2
 from agents.backend.fake_gateway import completion
 from agents.member import PlaceRef, place_window_uri
+from logline.testing import parse_lines
 
 import personas
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE, load_config
@@ -116,8 +117,9 @@ class Runner:
     def _collect(self) -> None:
         assert self.process.stdout is not None
         for line in self.process.stdout:
+            (parsed,) = parse_lines(line)
             with self._lock:
-                self.logged.append((time.monotonic(), json.loads(line)))
+                self.logged.append((time.monotonic(), parsed))
 
     def lines(self, event: str, agent_id: str | None = None) -> list[tuple[float, dict[str, Any]]]:
         with self._lock:
