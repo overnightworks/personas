@@ -64,9 +64,8 @@ def is_listening(runner: Runner, agent: str) -> bool:
     return bool(runner.lines("loop.started", agent))
 
 
-async def holder_and_other(pods: Pods) -> tuple[Runner, Runner]:
-    """The first runner, once it serves both agents, and a second that is ready beside it and serves none."""
-    holder = pods.start("first")
+async def other_beside(pods: Pods, holder: Runner) -> tuple[Runner, Runner]:
+    """The `holder`, once it serves both agents, and a second runner that is ready beside it and serves none."""
     await until_process(
         lambda: is_listening(holder, AGENT) and is_listening(holder, SECOND_AGENT), "the first serves both"
     )
@@ -75,15 +74,27 @@ async def holder_and_other(pods: Pods) -> tuple[Runner, Runner]:
     return holder, other
 
 
+async def holder_and_other(pods: Pods) -> tuple[Runner, Runner]:
+    """The first runner, once it serves both agents, and a second that is ready beside it and serves none."""
+    return await other_beside(pods, pods.start("first"))
+
+
 @pytest.fixture
-async def holder_and_other_reading(pods: Pods) -> tuple[Runner, Runner]:
-    """The holder and the other pod of `holder_and_other`, with the agent standing in the place and the holder having
-    read it; the gateway answers the first and the second line."""
+async def holder_reading(pods: Pods) -> Runner:
+    """The holder alone, with the agent standing in the place and the holder serving the agent and having read the
+    place; the gateway answers the first and the second line."""
     pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
     pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    pair = await holder_and_other(pods)
+    holder = pods.start("first")
+    await until_process(lambda: is_listening(holder, AGENT), "the holder serves the agent")
     await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
-    return pair
+    return holder
+
+
+@pytest.fixture
+async def holder_and_other_reading(pods: Pods, holder_reading: Runner) -> tuple[Runner, Runner]:
+    """The reading holder of `holder_reading` and the other pod beside it."""
+    return await other_beside(pods, holder_reading)
 
 
 async def stopped_until_taken_over[Stopped](pods: Pods, other: Runner, stopping: Awaitable[Stopped]) -> Stopped:
@@ -201,13 +212,9 @@ async def test_after_the_holder_is_stopped_the_takers_next_turn_carries_the_earl
 
 
 async def test_an_erase_refuses_the_holders_next_write_so_he_stops_and_serves_the_agent_again_from_the_erased_history(
-    pods, database
+    pods, database, holder_reading
 ):
-    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder = pods.start("first")
-    await until_process(lambda: is_listening(holder, AGENT), "the holder serves the agent")
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
+    holder = holder_reading
     pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.app.said_count(1)
     await until_process(lambda: answered_turns_kept(database, AGENT) == 1, "the holder kept the answered turn")
@@ -229,13 +236,9 @@ async def test_an_erase_refuses_the_holders_next_write_so_he_stops_and_serves_th
 
 
 async def test_a_line_taken_just_before_an_erase_refused_the_write_that_held_it_gets_one_turn_once_he_is_served_again(
-    pods, database
+    pods, database, holder_reading
 ):
-    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder = pods.start("first")
-    await until_process(lambda: is_listening(holder, AGENT), "the holder serves the agent")
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
+    holder = holder_reading
     first_line = pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.app.said_count(1)
     await until_process(lambda: answered_turns_kept(database, AGENT) == 1, "the holder kept the answered turn")
