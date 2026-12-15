@@ -1,0 +1,8 @@
+claim_id = "ac8615e716914293a78ff30acb9f2e5b"
+agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+role = "builder"
+base = "2757e7bc69fba42d39060b33e185d601c792bf1a"
+branch = "claude/issue-684-options-no-production-caller-passes-are"
+scope = [".aco/ahead-of-caller.toml", "src/personas/holds.py", "src/personas/main.py", "src/personas/voice.py", "tests/conftest.py", "tests/support/app_session.py", "tests/test_main.py"]
+opened_commit = "c59ebf50b568708f9147a252b9247d4189878d54"
+whole_reason = "Four small option removals across their owners and the test callers that passed them; each is a few lines, and one lane reads in one sitting."
