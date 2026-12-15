@@ -14,12 +14,11 @@ from personas.database import MIGRATION_LOCK_KEY
 from personas.locks import PostgresAgentLocks
 from personas.ownership import LockConnectionLostError
 from tests.support.hopin import LIMIT_SECONDS
+from tests.support.memory_search import AGENT, SECOND_AGENT
 from tests.support.postgres import Forwarder, engine_of, lock_holders, terminate_backend
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
-AGENT = "agent-mozart"
-OTHER_AGENT = "agent-ada"
 CLOSED_PORT = 1
 CLOSE_PATIENCE_SECONDS = 0.2
 TIMINGS = OwnershipTimings(heartbeat_timeout_seconds=1.0)
@@ -40,21 +39,21 @@ async def other_pod(database):
 
 
 async def test_a_pod_takes_the_lock_of_each_agent_and_a_second_pod_takes_none_of_them(pod, other_pod):
-    assert await pod.hold([AGENT, OTHER_AGENT]) == {AGENT, OTHER_AGENT}
+    assert await pod.hold([AGENT, SECOND_AGENT]) == {AGENT, SECOND_AGENT}
 
-    assert await other_pod.hold([AGENT, OTHER_AGENT]) == frozenset()
+    assert await other_pod.hold([AGENT, SECOND_AGENT]) == frozenset()
 
 
 async def test_a_second_pod_takes_the_agents_the_first_does_not_contend_for(pod, other_pod):
     await pod.hold([AGENT])
 
-    assert await other_pod.hold([AGENT, OTHER_AGENT]) == {OTHER_AGENT}
+    assert await other_pod.hold([AGENT, SECOND_AGENT]) == {SECOND_AGENT}
 
 
 async def test_holding_again_confirms_the_locks_without_taking_each_a_second_time(database, pod):
-    await pod.hold([AGENT, OTHER_AGENT])
+    await pod.hold([AGENT, SECOND_AGENT])
 
-    assert await pod.hold([AGENT, OTHER_AGENT]) == {AGENT, OTHER_AGENT}
+    assert await pod.hold([AGENT, SECOND_AGENT]) == {AGENT, SECOND_AGENT}
     assert len(lock_holders(database)) == 2
 
 

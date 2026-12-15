@@ -13,7 +13,8 @@ from agents.backend.fake_gateway import tool_round
 from personas.config import OwnershipTimings
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID
 from tests.support.gateway import BUDGET_SPENT, say, says
-from tests.support.pods import SECOND_AGENT, Pods, Runner, serving_pods, until_process
+from tests.support.memory_search import AGENT, SECOND_AGENT
+from tests.support.pods import Pods, Runner, serving_pods, until_process
 from tests.support.postgres import answered_turns_kept, lock_holders, terminate_backend, turns_kept
 from tests.support.standings import AGENT_SUBJECT, active
 
@@ -24,7 +25,6 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
-AGENT = "agent-mozart"
 TIMINGS = OwnershipTimings(
     contend_seconds=0.5, heartbeat_timeout_seconds=1.0, cancel_margin_seconds=0.5, grace_seconds=3.0
 )

@@ -16,13 +16,12 @@ from personas.failures import StaleGenerationError
 from personas.memory import PostgresMemory
 from personas.stored import entry_from_stored
 from tests.support.history import TABLE, a_hold_decision, a_lookup, a_statement, said
+from tests.support.memory_search import AGENT, SECOND_AGENT
 from tests.support.postgres import PARTY_COLUMNS, kept_record, people_by_subject
 from tests.support.standings import party
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
-AGENT = "agent-mozart"
-OTHER_AGENT = "agent-ada"
 ROW_COLUMNS = (
     *("ordinal", "kind", "app", "place_kind", "place_id", "generation", "own", "speaker"),
     *("owner_generation", "untold_seq"),
@@ -88,12 +87,12 @@ async def test_a_new_owner_keeps_its_first_decision_beside_the_one_the_owner_bef
 
 
 async def test_two_agents_keep_the_same_position_each(histories, database):
-    mine, others = await histories.take_over(AGENT), await histories.take_over(OTHER_AGENT)
+    mine, others = await histories.take_over(AGENT), await histories.take_over(SECOND_AGENT)
 
     await histories.write(AGENT, mine, stated(0, a_statement()), NO_TURNS_KEPT)
-    await histories.write(OTHER_AGENT, others, stated(0, a_statement()), NO_TURNS_KEPT)
+    await histories.write(SECOND_AGENT, others, stated(0, a_statement()), NO_TURNS_KEPT)
 
-    assert sorted(kept_record(database, "client_id", "untold_seq")) == [(OTHER_AGENT, 0), (AGENT, 0)]
+    assert sorted(kept_record(database, "client_id", "untold_seq")) == [(SECOND_AGENT, 0), (AGENT, 0)]
 
 
 async def test_a_decision_a_write_the_generation_refuses_carried_is_kept_nowhere(histories, database):
@@ -155,7 +154,7 @@ async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_
 @pytest.mark.parametrize(
     ("erase", "left"),
     [
-        (lambda memory: memory.erase_agent(AGENT), [(OTHER_AGENT,)]),
+        (lambda memory: memory.erase_agent(AGENT), [(SECOND_AGENT,)]),
         (lambda memory: memory.erase_all(), []),
     ],
     ids=["one agent", "every agent"],
@@ -164,7 +163,7 @@ async def test_an_erase_removes_the_hold_decisions_and_lookups_with_every_other_
     histories, database, erase, left
 ):
     """TURNS-138."""
-    for client_id in (AGENT, OTHER_AGENT):
+    for client_id in (AGENT, SECOND_AGENT):
         owner = await histories.take_over(client_id)
         await histories.write(client_id, owner, stated(0, a_hold_decision(), a_lookup()), NO_TURNS_KEPT)
 

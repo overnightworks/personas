@@ -23,7 +23,8 @@ from personas.config import CONFIG_ENVIRONMENT_VARIABLE, OwnershipTimings
 from personas.failures import STORE_UNREACHABLE_CODE
 from personas.main import STOP_CUT_EXIT_CODE, main
 from tests.support.configfiles import Files
-from tests.support.pods import SECOND_AGENT, serving_pods, until_process
+from tests.support.memory_search import AGENT, SECOND_AGENT
+from tests.support.pods import serving_pods, until_process
 from tests.support.postgres import Forwarder
 
 if TYPE_CHECKING:
@@ -46,7 +47,6 @@ FAST_OWNERSHIP_TABLE = (
 )
 """The runner holds its agents only after the grace, which the default would stretch this test by."""
 REALM_TOKEN_ENDPOINT = "https://realm.test/protocol/openid-connect/token"
-AGENT = "agent-mozart"
 TIMINGS = OwnershipTimings(
     contend_seconds=0.5, heartbeat_timeout_seconds=1.0, cancel_margin_seconds=0.5, grace_seconds=3.0, stop_seconds=1.0
 )
