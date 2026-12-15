@@ -28,6 +28,7 @@ from tests.support.waiting import until
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping
 
+    from agents.member import Party
     from sqlalchemy import ColumnElement, Connection, Engine, FromClause, Select
     from sqlalchemy.engine import URL
     from sqlalchemy.sql.base import Executable
@@ -218,6 +219,12 @@ def people_by_subject(target: DatabaseTarget, client_id: str | None = None) -> d
     """The id of each account's people row, by its subject, of one agent or of all of them."""
     rows = kept_people(target, "client_id", "sub", "id")
     return {str(sub): int(str(person)) for owner, sub, person in rows if client_id in (None, owner)}
+
+
+def named_by_id(target: DatabaseTarget, circle: Iterable[Party]) -> list[dict[str, object]]:
+    """The party records the store keeps for ``circle``: each one's people id and kind."""
+    ids = people_by_subject(target)
+    return [{"people_id": ids[each.principal.sub], "kind": each.kind.value} for each in circle]
 
 
 def answered_turn_rows(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:

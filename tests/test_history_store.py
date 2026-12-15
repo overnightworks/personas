@@ -11,7 +11,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import Parties, Party, PartyKind, PlaceRef, PlaceView, VoiceState
+from agents.member import Parties, PartyKind, PlaceRef, PlaceView, VoiceState
 from sqlalchemy import text
 
 from personas import record_columns
@@ -58,6 +58,7 @@ from tests.support.postgres import (
     kept_history,
     kept_people,
     kept_record,
+    named_by_id,
     ordinals_his_history_holds,
     people_by_subject,
     run_sql,
@@ -324,6 +325,18 @@ async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none
     assert defect.value.__cause__ is None
 
 
+def setting_listeners(value: str) -> str:
+    return f"UPDATE answered_turns SET listeners = CAST('{value}' AS jsonb)"
+
+
+LISTENERS_RUINED_BY_NO_WRITE = {
+    "a turn's listeners that are no list": setting_listeners('{"people_id": 1, "kind": "person"}'),
+    "a turn's listener without an id": setting_listeners('[{"kind": "person"}]'),
+    "a turn's listener id that is no number": setting_listeners('[{"people_id": "x", "kind": "person"}]'),
+    "a turn's listener that is no object": setting_listeners("[1]"),
+}
+
+
 @pytest.mark.parametrize(
     "ruin",
     [
@@ -337,6 +350,9 @@ async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none
         "UPDATE kept_entries SET derived_from = CAST('[999999]' AS jsonb)",
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 1",
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 2",
+        *LISTENERS_RUINED_BY_NO_WRITE.values(),
+        setting_listeners('[{"people_id": 1, "kind": "dream"}]'),
+        setting_listeners('[{"people_id": 999999, "kind": "person"}]'),
         "UPDATE answered_turns SET turn = '[\"held\"]'",
         "UPDATE agent_turns SET turns = '[\"held\"]'",
     ],
@@ -351,6 +367,9 @@ async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none
         "a derived_from of a person no row holds",
         "a hole in his history",
         "a row above his history",
+        *LISTENERS_RUINED_BY_NO_WRITE,
+        "a turn's listener of no kind",
+        "a turn's listener of a person no row holds",
         "an answered turn that is no turn",
         "his kept turns that are no turns",
     ],
@@ -368,18 +387,27 @@ async def test_rows_no_write_left_load_as_a_defect_of_that_agent_that_names_no_a
     assert defect.value.__cause__ is None
 
 
-async def test_a_write_whose_cut_meets_a_party_column_no_write_made_is_a_plain_defect_that_changes_nothing(
-    histories, database
+@pytest.mark.parametrize(
+    "ruin",
+    [
+        """UPDATE kept_entries SET origin = CAST('{"kind": "person"}' AS jsonb) WHERE ordinal = 0""",
+        *LISTENERS_RUINED_BY_NO_WRITE.values(),
+    ],
+    ids=["an origin without an id", *LISTENERS_RUINED_BY_NO_WRITE],
+)
+async def test_a_write_whose_cut_meets_a_column_no_write_made_is_a_plain_defect_that_changes_nothing(
+    histories, database, ruin
 ):
     mine = await histories.take_over(AGENT)
     stamped = [replace(said(seq, "a"), stamp=STAMPED) for seq in range(1, 4)]
-    await histories.write(AGENT, mine, appended(0, *stamped), NO_TURNS_KEPT)
+    await histories.write(AGENT, mine, appended(0, *stamped, told=[a_turn(1)]), NO_TURNS_KEPT)
     run_sql(database, "UPDATE kept_entries SET kept = false")
-    run_sql(database, 'UPDATE kept_entries SET origin = CAST(\'{"kind": "person"}\' AS jsonb) WHERE ordinal = 0')
+    run_sql(database, ruin)
     held = (
         kept_record(database, "ordinal", "history_json"),
         kept_history(database, "ordinal"),
         kept_people(database, "id"),
+        answered_turn_rows(database, "ordinal", "listeners"),
     )
 
     letting_go = delta_that_lets_go(3, 2)
@@ -394,6 +422,7 @@ async def test_a_write_whose_cut_meets_a_party_column_no_write_made_is_a_plain_d
         kept_record(database, "ordinal", "history_json"),
         kept_history(database, "ordinal"),
         kept_people(database, "id"),
+        answered_turn_rows(database, "ordinal", "listeners"),
     )
 
 
@@ -747,10 +776,6 @@ async def test_a_cut_keeps_a_person_a_decision_with_no_ordinal_names_and_frees_t
     assert named_by_rows(database) == set(people_by_subject(database).values())
 
 
-def named(ids: dict[str, int], who: Party) -> dict[str, object]:
-    return {"people_id": ids[who.principal.sub], "kind": who.kind.value}
-
-
 async def test_an_answered_turn_loads_with_its_listeners_and_stores_them_by_people_id_and_no_account_in_its_json(
     histories, database
 ):
@@ -760,15 +785,14 @@ async def test_an_answered_turn_loads_with_its_listeners_and_stores_them_by_peop
     await histories.write(AGENT, mine, appended(0, said(1, "a"), said(2, "b"), told=told), NO_TURNS_KEPT)
 
     assert (await histories.load(AGENT)).told == tuple(told)
-    ids = people_by_subject(database)
     stored = answered_turn_rows(database, "listeners", "turn")
     assert [listeners for listeners, _ in stored] == [
-        [named(ids, ADA), named(ids, HIM)],
+        named_by_id(database, (ADA, HIM)),
         [],
         None,
-        [named(ids, ADA)],
+        named_by_id(database, (ADA,)),
     ]
-    assert not any(account in str(turn) for _, turn in stored for account in ids)
+    assert not any(account in str(turn) for _, turn in stored for account in people_by_subject(database))
 
 
 async def test_a_turn_written_before_listeners_were_kept_loads_with_none(histories, database):
@@ -778,61 +802,6 @@ async def test_a_turn_written_before_listeners_were_kept_loads_with_none(histori
     run_sql(database, "UPDATE answered_turns SET turn = :turn, listeners = NULL", {"turn": json.dumps(older)})
 
     assert (await histories.load(AGENT)).told == (a_turn(1),)
-
-
-async def test_a_turn_naming_a_person_no_row_holds_loads_as_a_defect_of_that_agent_that_names_no_account(
-    histories, database
-):
-    mine = await histories.take_over(AGENT)
-    await histories.write(AGENT, mine, appended(0, said(1, "a"), told=[a_turn(1, listeners=(ADA,))]), NO_TURNS_KEPT)
-    run_sql(database, "DELETE FROM people")
-
-    with pytest.raises(AgentRowsDefectError) as defect:
-        await histories.load(AGENT)
-
-    assert str(defect.value) == STORE_DEFECT_CODE
-    assert defect.value.__cause__ is None
-
-
-LISTENERS_NAMING_NO_PERSON = [
-    pytest.param('{"people_id": 1, "kind": "person"}', id="no list"),
-    pytest.param('[{"kind": "person"}]', id="a party without an id"),
-    pytest.param('[{"people_id": "x", "kind": "person"}]', id="an id that is no number"),
-    pytest.param("[1]", id="a party that is no object"),
-]
-A_PARTY_OF_NO_KIND = pytest.param('[{"people_id": 1, "kind": "dream"}]', id="a party of no kind")
-
-
-@pytest.mark.parametrize("listeners", [*LISTENERS_NAMING_NO_PERSON, A_PARTY_OF_NO_KIND])
-async def test_listeners_no_write_made_load_as_a_defect_of_that_agent_that_names_no_account(
-    histories, database, listeners
-):
-    mine = await histories.take_over(AGENT)
-    await histories.write(AGENT, mine, appended(0, said(1, "a"), told=[a_turn(1, listeners=(ADA,))]), NO_TURNS_KEPT)
-    run_sql(database, "UPDATE answered_turns SET listeners = CAST(:listeners AS jsonb)", {"listeners": listeners})
-
-    with pytest.raises(AgentRowsDefectError) as defect:
-        await histories.load(AGENT)
-
-    assert str(defect.value) == STORE_DEFECT_CODE
-    assert defect.value.__cause__ is None
-
-
-@pytest.mark.parametrize("listeners", LISTENERS_NAMING_NO_PERSON)
-async def test_a_cut_that_deletes_a_turn_with_listeners_no_write_made_is_a_plain_defect_that_changes_nothing(
-    histories, database, listeners
-):
-    mine = await histories.take_over(AGENT)
-    await histories.write(AGENT, mine, appended(0, said(1, "a"), told=[a_turn(1, listeners=(ADA,))]), NO_TURNS_KEPT)
-    run_sql(database, "UPDATE answered_turns SET listeners = CAST(:listeners AS jsonb)", {"listeners": listeners})
-    held = (answered_turn_rows(database, "ordinal"), kept_people(database, "id"))
-
-    with pytest.raises(StoreDefectError) as defect:
-        await histories.write(AGENT, mine, delta_that_lets_go(1, 1), NO_TURNS_KEPT)
-
-    assert type(defect.value) is StoreDefectError
-    assert str(defect.value) == STORE_DEFECT_CODE
-    assert held == (answered_turn_rows(database, "ordinal"), kept_people(database, "id"))
 
 
 @pytest.mark.parametrize(

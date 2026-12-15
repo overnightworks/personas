@@ -21,7 +21,14 @@ from tests.support.call import ADDRESSED, PERSON, PLACE_ID, a_turn, restarted_in
 from tests.support.fakes import memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, bounded_history, serving, url_of
-from tests.support.postgres import PARTY_COLUMNS, answered_turn_rows, kept_lines, kept_record, people_by_subject
+from tests.support.postgres import (
+    PARTY_COLUMNS,
+    answered_turn_rows,
+    kept_lines,
+    kept_record,
+    named_by_id,
+    people_by_subject,
+)
 from tests.support.skills import skilled
 from tests.support.songmaker import a_song
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -202,11 +209,6 @@ async def kept_stamps(histories, database, kind: str) -> list[tuple[object, ...]
     """The stamp columns of each row of ``kind``, once one is in the record."""
     await histories.until_written(lambda: any(row[0] == kind for row in kept_record(database, "kind")))
     return [row[1:] for row in kept_record(database, "kind", *PARTY_COLUMNS) if row[0] == kind]
-
-
-def named_by_id(database, circle) -> list[dict[str, object]]:
-    ids = people_by_subject(database)
-    return [{"people_id": ids[each.principal.sub], "kind": each.kind.value} for each in circle]
 
 
 @OWN_ACTS
