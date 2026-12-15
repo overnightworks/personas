@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Final, NoReturn, Protocol, overload
 
-import httpx2
+from agents.http_client import policy_client
 from logline import configure
 
 from personas.app_session import open_app_session
@@ -54,6 +54,8 @@ if TYPE_CHECKING:
 
 type Compose = Callable[[Config, ReadyMarker], AbstractAsyncContextManager[SweepingBoundaries]]
 
+# The token request is bounded at five seconds, which the realm answers well within.
+TOKEN_TIMEOUT_SECONDS: Final = 5.0
 CONFIGURATION_ERROR_EXIT_CODE: Final = 2
 READINESS_ERROR_EXIT_CODE: Final = 3
 STORE_ERROR_EXIT_CODE: Final = 4
@@ -107,7 +109,7 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
     histories = PostgresHistoryStore(config.database, keeping_record=config.memory is not None)
     try:
         async with (
-            httpx2.AsyncClient() as token_client,
+            policy_client(timeout=TOKEN_TIMEOUT_SECONDS) as token_client,
             _line_store(config) as kept,
         ):
             yield SweepingBoundaries(
