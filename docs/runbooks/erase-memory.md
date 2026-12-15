@@ -4,10 +4,6 @@ Task: someone asks what an agent keeps of them, or that it be erased. Impact: th
 table state, call, sentence, skill he read and tool he loaded of his history, and every kept line and every
 entry of the record, and the people they name, of the agent or agents named.
 
-Both commands run only with a release that keeps the record: an older one neither lists nor erases it, and its
-erase prints its count but leaves the record, and an erase by a release before the one that keeps the people at
-each entry leaves its people rows: erase again with this one.
-
 Both commands load the runner's whole configuration, so `PERSONAS_CONFIG` names a valid one whose secret
 files are all readable; a configuration it refuses ends them with exit 2. They use only its `[database]`
 table and run under `write_seconds`.
@@ -34,8 +30,11 @@ without `[memory]` the rest leave it with his history.
 4. On `personas: memory: store_timeout` the erase deleted nothing, unless the bound ran out at the commit:
    run it again with a larger `write_seconds` and it erases what is left.
 
-5. An agent that stops with `agent.lost` and the reason `store_defect` again and again met a row of the record at an
-   ordinal his history gives another entry, as an erase by an older release leaves it: the same erase fixes it.
+5. An agent that stops with `agent.lost` and the reason `store_defect` again and again, while the other agents are
+   served, holds rows no write of this release leaves: a hole in the rows that hold his history, a row above them
+   without its JSON, a person no `people` row holds, a stored value no write made, or a record row at an ordinal his
+   history gives another entry. Report the defect first. The erase deletes everything he keeps, so it needs the
+   operator's yes; it fixes the rows, and he is served again from the erased history.
 
 Rollback: none; an erase is irreversible.
 

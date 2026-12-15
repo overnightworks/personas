@@ -23,6 +23,7 @@ from personas.failures import (
     STORE_DEFECT_CODE,
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
+    MigrationRefusedError,
     ReleaseBelowFloorError,
     SchemaNotAtHeadError,
     StoreDefectError,
@@ -38,6 +39,8 @@ if TYPE_CHECKING:
 MIGRATIONS_DIRECTORY: Final = Path(__file__).parent / "migrations"
 # Serialises concurrent `personas migrate` runs; any constant shared by all of them does.
 MIGRATION_LOCK_KEY: Final = 5_201_907_364
+REFUSAL_ATTRIBUTE: Final = "refusal"
+"""The key of the migrations' configuration under which a migration finds the error that refuses a database."""
 POSTGRES_DRIVER: Final = "postgresql+psycopg"
 MINIMUM_CONNECT_SECONDS: Final = 2
 """The least connect timeout the driver honours; it raises a smaller one to this and truncates a
@@ -65,14 +68,17 @@ def _connect_arguments(target: DatabaseTarget) -> dict[str, int]:
     return {} if bound is None else {"connect_timeout": max(MINIMUM_CONNECT_SECONDS, math.ceil(bound))}
 
 
-def _alembic_config() -> AlembicConfig:
+def alembic_config() -> AlembicConfig:
+    """The migrations' configuration; a migration that refuses what the database holds raises the class it finds under
+    ``REFUSAL_ATTRIBUTE``, so that no migration imports this package."""
     config = AlembicConfig()
     config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
+    config.attributes[REFUSAL_ATTRIBUTE] = MigrationRefusedError
     return config
 
 
 def _head() -> str | None:
-    return ScriptDirectory.from_config(_alembic_config()).get_current_head()
+    return ScriptDirectory.from_config(alembic_config()).get_current_head()
 
 
 def _newer_than_this_release(revision: str | None) -> bool:
@@ -82,7 +88,7 @@ def _newer_than_this_release(revision: str | None) -> bool:
     Releases that run side by side change the schema only by adding to it, so the older one still works on a database
     at a newer revision; a newer release floor is the newer release saying the older one must not run on it.
     """
-    known = {each.revision for each in ScriptDirectory.from_config(_alembic_config()).walk_revisions()}
+    known = {each.revision for each in ScriptDirectory.from_config(alembic_config()).walk_revisions()}
     return revision is not None and revision not in known
 
 
@@ -120,7 +126,8 @@ def _require_release_floor(connection: Connection) -> None:
 def migrate(target: DatabaseTarget) -> None:
     """Brings the database to head; concurrent runs wait for one another on a Postgres advisory lock. A database that a
     newer release migrated is left as it is. It raises ``ReleaseBelowFloorError`` when the database's release floor is a
-    revision this release lacks.
+    revision this release lacks, and ``MigrationRefusedError`` when a migration cannot be made on what the database
+    holds, which then stays as it was.
 
     It is synchronous and bounded by the driver's connect timeout alone.
     """
@@ -134,7 +141,7 @@ def migrate(target: DatabaseTarget) -> None:
                 # The read began a transaction, which would swallow the upgrade's own and be rolled back below.
                 connection.rollback()
                 if not _newer_than_this_release(current):
-                    config = _alembic_config()
+                    config = alembic_config()
                     config.attributes["connection"] = connection
                     command.upgrade(config, "head")
                 _require_release_floor(connection)

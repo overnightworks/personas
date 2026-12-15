@@ -140,7 +140,7 @@ sequenceDiagram
 ```
 
 A takeover: a pod that newly holds an agent's lock waits `grace_seconds`, renews his generation, loads his
-history and kept turns, and starts his loops. The pod it took him from has stopped by then, because the
+history and kept turns from the record, and starts his loops. The pod it took him from has stopped by then, because the
 grace outlasts the time a losing pod needs to stop him; the bound is in
 [the configuration reference](configuration.md), `[ownership]`.
 
@@ -160,19 +160,18 @@ release path is in [the release runbook](runbooks/release.md).
 
 | Table | Holds | Kept until |
 |---|---|---|
-| `history_entries` | lines, table states, calls, spoken sentences, skills he read, tools he loaded, the blocks the runner appended among them | the cut past `history_bytes`, with `[memory]` the age past `keep_days`, or `memory erase` |
+| `history_entries` | the same entries as the rows of the record that hold `history_json`: written and cut with them, but read only by the age cut | the cut past `history_bytes`, with `[memory]` the age past `keep_days`, or `memory erase` |
 | `answered_turns` | what each answered turn's message told | the entries it told left, or `memory erase` |
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
-| `lines` | nothing: it is empty, its rows were copied into the record, and nothing writes, reads, sweeps or erases it | a later release drops it |
 | `kept_entries` | the record: every entry his history takes, in every runner, a skill read and a tool load included, each as a row that holds the entry's stored JSON (`history_json`) while his history holds it, and with `[memory]` every line no turn was told, each with its app, place and visit, and a party record by `people` id of every line, view, call, sentence, turn state, hold decision and lookup, and a call's, a sentence's, a lookup's and a hold decision's `derived_from` (a list of `people` ids, or null), and every `set_turn_state` stated for him with its arguments and the app's refusal or failure code (`turn_state`), every `continue_speaking` and `stop_speaking` sent for him with its hold, line, style and the app's answer or failure code (`hold_decision`) and every lookup of his with its text and the ids of the rows its result showed, or its refusal (`lookup`), which no history holds and no turn is told, with no ordinal, under his generation and its position among those his mind took, so one handed over again is kept once; `recall` finds by words in it what his history no longer holds | with `[memory]`, a sweep past `keep_days` once his history no longer holds it, which the sweep sees to first, or `memory erase`; without it the cut deletes the row when his history lets the entry go, unless it was kept before, and a skill read's or a tool load's row leaves with the cut in every runner |
 | `people` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | the cut, once no row of his names the account; `memory erase` |
 | `read_marks`, with `[memory]` | for each place he read, its visit and the highest line seq kept of it | a new visit replaces it; it stays across `memory erase` and the sweep |
 | `release_floor` | the one row that names the oldest schema revision a release may still run against | a migration that makes an older release unsafe raises it; nothing lowers it |
 
 The mind writes through on every change, under his generation, so a write from a pod that lost him is
-refused. A restart or a takeover loads his history and turns, and his next turn is told what the holder
-before would have told, byte for byte. A takeover keeps his turns of the generation just before the new one
+refused. A restart or a takeover loads his history from the record's rows that hold `history_json`, with the people they name,
+and his turns, and his next turn is told what the holder before would have told, byte for byte. A takeover keeps his turns of the generation just before the new one
 and drops older ones, so a takeover after one by a release that keeps no turns starts him without any; an
 erase keeps them. What a pod took in after its last write is lost when it dies;
 which turn a stop hands to the new holder is in [the turns reference](turns.md), Pauses and retries. A place
@@ -233,10 +232,13 @@ view, and is unknown where the window gave none. The keep resolves every account
 agent's owner row first, so an erase of the agent waits for every keep in flight and deletes the `people` rows each
 added.
 
-A lookup reads the party columns and `derived_from` of the rows it finds back, in one read of the agent's `people`,
-and hands each hit the `Stamp` and the `derived_from` they name; a row whose columns are null reads as unstamped and
-unknown, and one that names a `people` id with no row is a store defect, as a row that holds no entry is. What the
-lookup tells is unchanged.
+The load and a lookup read the party columns and `derived_from` of the rows they find back through one reader, in one
+read of the agent's `people` and in one `REPEATABLE READ` snapshot with the rows, and hand each entry or hit the `Stamp`
+and the `derived_from` they name; a row whose columns are null reads as unstamped and unknown. A hole among the rows
+that hold his history, a row above them without its JSON, a `people` id with no row, a `derived_from` that is no list and
+a value no write made are an `AgentRowsDefectError`: that agent alone stops on this pod (LOG-23) and is tried again at
+the next round, at his takeover and in a lookup alike, while any other store defect ends the runner. What the lookup
+tells is unchanged.
 
 The record is written in the same transaction as his history, under his generation, in every runner: every entry his
 history takes is a row of it while his history holds it, a skill read and a tool load included, with the entry's stored
@@ -246,31 +248,33 @@ for a takeover, a sweep, a second write of his and, with
 `[memory]`, the line keep of `PostgresLineStore`, the record's second writer, which adds rows and the people they name
 that this write's cut must see. A row is kept, that is, stays when his history lets the entry go, only with `[memory]`
 and only when it is no skill read and no tool load; a row of an entry his history took and let go between two writes
-is inserted below its history's first entry only when it is kept. The cut of his history (a write's, the sweep's, a
-takeover's) touches only rows that hold `history_json`: it deletes those not kept, with the `people` that no row
+is inserted below its history's first entry only when it is kept. The cut of his history (a write's and the sweep's)
+touches only rows that hold `history_json`: it deletes those not kept, with the `people` that no row
 of his names any longer, decisions and lines with no ordinal included, and clears `history_json` of the rest. A
 row holds its ordinal in his history, its time, its kind, the app, place and visit it was taken in, whether he said
 or did it and the speaker of another's line. A call that a release before the room took has its target app and no
 place, and a view or a sentence such a release took has no visit; a skill read and a tool load have an app and no
-place or visit. A takeover writes back what his history holds, in the same transaction that renews his generation,
-whichever release wrote it and whether the runner keeps a memory: it adds the rows the record lacks, brings a row
-a release before `history_json` wrote to the current form (matched by time and kind; its party columns and
-`derived_from` stay), cuts what the record holds below his history's first entry, and with `[memory]` marks every
-row his history holds as kept, a skill read and a tool load excepted. An entry a release before the record's
-`history_json` cut before it took him over is not in the record. The entry's JSON holds no party, so the record names
+place or visit. A takeover writes nothing of his history: it renews his generation and, with `[memory]`, marks every row his
+history holds as kept, a skill read and a tool load excepted. His history begins at the lowest ordinal whose row holds
+`history_json`; with none it resumes after the record's last row, or at 0 with no row. A write still gives a row the
+record holds without its JSON, at an ordinal his history holds, its JSON back (its party columns, `derived_from` and
+`kept` stay): a delta written again after a lost acknowledgement may meet a sweep that cut into it meanwhile, and the
+rows of the cut range must hold their JSON again, or his history would have a hole. The entry's JSON holds no party, so the record names
 people only through its party columns and `derived_from`, and a view's JSON holds none either. An ordinal is kept
-once and its first row stays; a row with another time or kind at an ordinal a write or a takeover hands over is a
+once and its first row stays; a row with another time or kind at an ordinal a write hands over is a
 store defect: it takes nothing and he stops on this pod (LOG-23) until `memory erase` removes the leftover. Without
-`[memory]` the record is never swept and keeps no line no turn was told. A release before the record works on the migrated
-schema and ignores both new columns; it neither cuts the record nor filters rows its history no longer holds, so
-after a rollback the rows of what he lost stay until the next takeover of a release with the record, or `memory erase`.
+`[memory]` the record is never swept and keeps no line no turn was told. The sweep deletes the rows older than `keep_days` that hold no `history_json`, and the age cut reads an entry's kind
+from its record row. The release floor (`release_floor`) is the oldest release that keeps `history_json`: a release
+before it fails at start, so none of them can write a history this release would load wrong.
 `recall` reads the record in the turn's own app and place, every visit, for the entries below the ordinal his history
 begins at, of every kind, and the lines no turn was told that were first read before his history; a line his history
 holds is told once. It writes nothing and uses no index of its own.
 `personas memory list` and `personas memory erase` show and erase what an agent keeps; see
 [the runbook](runbooks/erase-memory.md).
 `personas migrate` is the only code that changes the schema, and a release only adds to it while two
-releases run.
+releases run, apart from a migration that drops a table no release that can start names. A migration that cannot be
+made on what the database holds refuses with the store's exit code, a message of counts and client ids and no content,
+and changes nothing; the old pods keep serving.
 A store reads the floor in its first statement, after the revision check, and a release whose migrations lack the
 floor's revision refuses with `ReleaseBelowFloorError` instead of running on a schema it cannot keep safe: the runner
 and each command that reads the store, `migrate` included, end with its exit code and a line naming the floor and the release's head. A rollback below

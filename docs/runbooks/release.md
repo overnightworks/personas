@@ -61,6 +61,12 @@ chooses which release runs. A release below the database's release floor fails a
 code and a line naming the floor and its own head, so the old pods keep serving; roll back to a release at or
 above the floor.
 
+A migration that cannot be made on what the database holds refuses too: `personas migrate` ends with the store's
+exit code and a message of counts and client ids, no content, and changes nothing, so the init container fails and the
+old pods keep serving. For the migration that drops `lines` the message names the agents whose history and record
+disagree: serve each of them once with the release before it, or erase him with `personas memory erase --agent`, which
+deletes everything he keeps and needs the operator's yes, then migrate again.
+
 ## Escalate
 
 A gate refusal is fixed on `main` first and dispatched again. A served app that pins an older agents version

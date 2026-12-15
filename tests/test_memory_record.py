@@ -33,7 +33,7 @@ from personas.entries import (
     stamp_of,
     view_taken,
 )
-from personas.failures import STORE_CONFLICT_CODE, StoreDefectError, StoreUnavailableError
+from personas.failures import STORE_CONFLICT_CODE, AgentRowsDefectError, StoreDefectError, StoreUnavailableError
 from personas.memory import LINES_PER_KEEP, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
@@ -322,7 +322,7 @@ async def test_a_record_row_that_is_no_entry_is_a_store_defect_that_holds_none_o
     await recorded(histories, a_sentence_of("Guten Morgen"))
     run_sql(database, """UPDATE kept_entries SET entry = '{"entry": "speech", "text": "Guten Morgen", "app": 1}'""")
 
-    with pytest.raises(StoreDefectError) as defect:
+    with pytest.raises(AgentRowsDefectError) as defect:
         await entries_found(store, a_search("Morgen"))
 
     assert "Morgen" not in str(defect.value)
@@ -519,7 +519,7 @@ async def test_a_search_over_a_row_naming_a_person_that_is_gone_is_a_store_defec
     await recorded(histories, replace(A_CALL, stamp=stamped, derived_from=(derived.principal,)))
     run_sql(database, "DELETE FROM people WHERE sub = :sub", {"sub": subjects[gone]})
 
-    with pytest.raises(StoreDefectError) as defect:
+    with pytest.raises(AgentRowsDefectError) as defect:
         await store.search(a_search())
 
     assert subjects[gone] not in str(defect.value)
@@ -539,7 +539,7 @@ async def test_a_search_over_a_row_naming_a_person_of_another_agent_is_a_store_d
         {"person": people_by_subject(database, SECOND_AGENT)[theirs], "client_id": AGENT},
     )
 
-    with pytest.raises(StoreDefectError) as defect:
+    with pytest.raises(AgentRowsDefectError) as defect:
         await store.search(a_search())
 
     assert theirs not in str(defect.value)
@@ -559,6 +559,7 @@ async def test_a_search_over_a_row_naming_a_person_of_another_agent_is_a_store_d
             """speaker_id = '{"people_id": %(person)d.0, "kind": "person"}'""", id="a_people_id_that_is_a_whole_float"
         ),
         pytest.param("derived_from = '[%(person)d.0]'", id="a_derived_from_person_that_is_a_whole_float"),
+        pytest.param("derived_from = '{}'", id="a_derived_from_that_is_an_object"),
     ],
 )
 async def test_a_search_over_a_row_whose_party_column_no_write_made_is_a_store_defect_that_names_no_account(
@@ -570,7 +571,7 @@ async def test_a_search_over_a_row_whose_party_column_no_write_made_is_a_store_d
     assert person == 1 or "true" not in column_written, "a flag reads as person 1, so the seeded person must be it"
     run_sql(database, "UPDATE kept_entries SET " + column_written % {"person": person})
 
-    with pytest.raises(StoreDefectError) as defect:
+    with pytest.raises(AgentRowsDefectError) as defect:
         await store.search(a_search())
 
     assert subject not in str(defect.value)

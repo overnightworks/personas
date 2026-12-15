@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import column, create_engine, select, table, text, update
 from sqlalchemy.engine import make_url
 
 from personas.config import DatabaseTarget
-from personas.database import MIGRATIONS_DIRECTORY, migrate
+from personas.database import alembic_config, migrate
 from personas.entries import NO_TURNS_KEPT, KeptTurns
+from personas.people import STAMP_COLUMNS as PEOPLE_READ_COLUMNS
 from personas.secret import Secret
 from personas.stored import turns_from_stored
 from tests.support.waiting import until
@@ -41,6 +41,8 @@ STATEMENT_WAIT_LIMIT_SECONDS = 10
 """A statement reaches its lock within moments; a longer wait means the lock is missing."""
 STAMP_COLUMNS = ("speaker_id", "audience", "present", "origin")
 """The four columns of a kept row that name its parties."""
+PEOPLE_COLUMNS = tuple(each.name for each in PEOPLE_READ_COLUMNS)
+"""The columns of a kept row that name people, in the order ``people_named`` takes them."""
 LINES_FIRST_READ_AT = datetime(2026, 11, 2, 10, 0, 0, 500000, tzinfo=UTC)
 
 
@@ -83,9 +85,9 @@ def created_database(template: str | None = None) -> Iterator[str]:
 
 def migrated_to(target: DatabaseTarget, revision: str) -> None:
     """Brings the target's database up to one revision, as a deployment that has not yet taken the newer ones."""
-    config = Config()
-    config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
-    engine = engine_of(target.dbname)
+    config = alembic_config()
+    # Not autocommit: a migration runs in the transaction the command gives it, and one may need that.
+    engine = create_engine(server_url().set(database=target.dbname))
     try:
         with engine.connect() as connection:
             config.attributes["connection"] = connection
@@ -140,7 +142,7 @@ def kept_lines(target: DatabaseTarget, *columns: Selected) -> list[tuple[object,
 
 
 def legacy_lines(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
-    """The rows of the lines table, which a migration to the head empties, in the order of agent and ``seq``."""
+    """The rows of the lines table, which exists below revision 0014, in the order of agent and ``seq``."""
     return _rows_of(target, _selected(columns, table("lines"), "client_id", "seq"))
 
 

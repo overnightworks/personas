@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Protocol
 from personas.failures import (
     STORE_DEFECT_CODE,
     STORE_UNREACHABLE_CODE,
-    OrdinalReusedError,
+    AgentRowsDefectError,
     StaleGenerationError,
     StoreUnavailableError,
 )
@@ -50,7 +50,7 @@ class AgentHistories(Protocol):
         ...
 
     async def load(self, client_id: str) -> KeptHistory:
-        """The agent's history and turns as the store keeps them."""
+        """The agent's history and turns as the store keeps them, or raises ``AgentRowsDefectError``."""
         ...
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
@@ -71,7 +71,7 @@ class Owned:
 
 async def taken_over(histories: AgentHistories, client_id: str) -> Owned:
     """Takes the agent over and loads his history after it, so every write before the takeover is in what loads. The
-    takeover has put what his history holds into the record."""
+    load raises ``AgentRowsDefectError`` when his rows are no state a write leaves."""
     generation = await histories.take_over(client_id)
     history = await histories.load(client_id)
     return Owned(client_id, history, partial(histories.write, client_id, generation))
@@ -208,14 +208,14 @@ class LockedOwnership:
             except StoreUnavailableError as outage:
                 self._report(StateChange(Event.LOST, client_id, None, outage.code))
                 return
-            except OrdinalReusedError:
+            except AgentRowsDefectError:
                 self._report(StateChange(Event.LOST, client_id, None, STORE_DEFECT_CODE))
                 return
             try:
                 await serve_agent(replace(owned, write=partial(_noting_refusal, owned.write, stop)))
             except* StaleGenerationError:
                 self._report(StateChange(Event.LOST, client_id, None, STALE_GENERATION_CODE))
-            except* OrdinalReusedError:
+            except* AgentRowsDefectError:
                 self._report(StateChange(Event.LOST, client_id, None, STORE_DEFECT_CODE))
         finally:
             overrun.cancel()
@@ -260,6 +260,6 @@ async def _noting_refusal(
     try:
         async with stop.writing():
             await write(delta, turns)
-    except StaleGenerationError, OrdinalReusedError:
+    except StaleGenerationError, AgentRowsDefectError:
         stop.began.set()
         raise

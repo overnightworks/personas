@@ -77,9 +77,20 @@ class StoreDefectError(Exception):
     """A database error that is no outage; the message holds a code and no parameter, row or secret."""
 
 
-class OrdinalReusedError(StoreDefectError):
+class AgentRowsDefectError(StoreDefectError):
+    """What the store holds of one agent is not what a write left: a hole in the rows that hold his history, a row above
+    them without its JSON, a person no ``people`` row holds, or a stored value no write made. That agent stops on this
+    pod and is tried again; any other store defect ends the runner."""
+
+
+class OrdinalReusedError(AgentRowsDefectError):
     """The record of an agent holds another entry at an ordinal that a write hands over, as an erase by an older release
     leaves it: the write took nothing and the agent stops on this pod, until an erase removes the record."""
+
+
+class MigrationRefusedError(Exception):
+    """A migration found what the database holds is no state it can be made on; the message names counts and client ids,
+    never content, and the migration changed nothing."""
 
 
 class StaleGenerationError(Exception):

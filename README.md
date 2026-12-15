@@ -15,7 +15,8 @@ a table, one model turn at a time through the operator's LiteLLM gateway.
    `PERSONAS_CONFIG` at it, with the secret files it names.
 3. `personas migrate` brings the Postgres schema to its head. Run it before the runner starts and after
    every release; it leaves a schema a newer release migrated as it is and exits 0,
-   and refuses with the store's error code when the database's release floor is a revision this release lacks.
+   and refuses with the store's error code when the database's release floor is a revision this release lacks or a
+   migration cannot be made on what the database holds (see [the release runbook](docs/runbooks/release.md)).
 4. `personas` starts the runner, which creates `ready_file` once its pod has contended for its agents. How
    the platform probes it and how the runner stops are in [the architecture](docs/ARCHITECTURE.md), Deployment View.
 
