@@ -2,7 +2,8 @@
 see.
 
 The test finds constructors by the name a call uses, so it is a tripwire for cooperative agents: an alias, a ``replace``
-or a module that builds the value another way passes it. The import contracts in ``pyproject.toml`` are the boundary."""
+or a module that builds the value another way passes it. The import contracts in ``pyproject.toml`` and strict
+pyright's ``reportPrivateImportUsage`` are the boundary."""
 
 from __future__ import annotations
 
