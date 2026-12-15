@@ -160,7 +160,7 @@ release path is in [the release runbook](runbooks/release.md).
 
 | Table | Holds | Kept until |
 |---|---|---|
-| `history_entries` | the same entries as the rows of the record that hold `history_json`: written and cut with them, but read only by the age cut | the cut past `history_bytes`, with `[memory]` the age past `keep_days`, or `memory erase` |
+| `history_entries` | the same entries as the rows of the record that hold `history_json`: written and cut with them, and read by nothing; the age cut and the counts it reports read those rows | the cut past `history_bytes`, with `[memory]` the age past `keep_days`, or `memory erase` |
 | `answered_turns` | what each answered turn's message told | the entries it told left, or `memory erase` |
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
@@ -263,8 +263,8 @@ rows of the cut range must hold their JSON again, or his history would have a ho
 people only through its party columns and `derived_from`, and a view's JSON holds none either. An ordinal is kept
 once and its first row stays; a row with another time or kind at an ordinal a write hands over is a
 store defect: it takes nothing and he stops on this pod (LOG-23) until `memory erase` removes the leftover. Without
-`[memory]` the record is never swept and keeps no line no turn was told. The sweep deletes the rows older than `keep_days` that hold no `history_json`, and the age cut reads an entry's kind
-from its record row. The release floor (`release_floor`) is the oldest release that keeps `history_json`: a release
+`[memory]` the record is never swept and keeps no line no turn was told. The sweep deletes the rows older than `keep_days` that hold no `history_json`, and the age cut reads his entries, their kind
+and whether a row is kept from the record's rows that hold `history_json`; it stops before the first in-period row the record keeps and no owner with a record has marked kept. The release floor (`release_floor`) is the oldest release that keeps `history_json`: a release
 before it fails at start, so none of them can write a history this release would load wrong.
 `recall` reads the record in the turn's own app and place, every visit, for the entries below the ordinal his history
 begins at, of every kind, and the lines no turn was told that were first read before his history; a line his history
