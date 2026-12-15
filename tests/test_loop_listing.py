@@ -75,7 +75,9 @@ async def test_a_defect_the_listing_meets_as_its_turn_is_left_while_its_claim_is
     defect = ValueError("a defect")
     arrived = asyncio.Event()
     runner.histories = HistoriesHoldingTheAddressedLine()
-    runner.open_session = opener_whose_request_raises("declared_tools", defect, arrived=arrived, when_cancelled=True)
+    runner.open_session = opener_whose_request_raises(
+        "declared_tools", defect, arrived=arrived, when_cancelled=True, inner=runner.real_session
+    )
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)

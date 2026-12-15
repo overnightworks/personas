@@ -24,7 +24,6 @@ from agents.member_outcomes import status_code
 from agents.tools import ToolOutcome
 from agents.turn import StopOutcome
 
-from personas.app_session import open_app_session
 from personas.decision import SUSPENDED_RETRY_SECONDS
 from personas.entries import HistoryDelta, KeptTurns, TurnStateStated, Unanswered
 from personas.failures import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, leaves_of
@@ -47,6 +46,7 @@ if TYPE_CHECKING:
 
     from agents.mcp_client import MemberSession
 
+    from personas.app_session import SessionOpener
     from personas.config import AppTarget
     from personas.secret import Secret
     from tests.support.wire import Reply as AppReply
@@ -417,7 +417,7 @@ async def test_unavailable_goes_to_no_further_seat_once_the_app_does_not_answer_
 
 async def test_a_defect_while_stating_unavailable_ends_the_runner_loud(runner):
     defect = ValueError("a defect")
-    runner.open_session = opener_whose_request_raises("set_turn_state", defect)
+    runner.open_session = opener_whose_request_raises("set_turn_state", defect, inner=runner.real_session)
     await restarted_in_the_call(runner)
 
     forbids_every_read(runner)
@@ -663,7 +663,7 @@ async def test_a_wait_before_a_retry_that_fails_leaves_no_unavailable_statement_
     defect = ValueError("a defect")
     runner.clock = WaitFailingOnceStated(hold.closing, defect)
     # The first session is the loop's; the second states unavailable beside the wait.
-    runner.open_session = hold.opener(nth=2)
+    runner.open_session = hold.opener(nth=2, inner=runner.real_session)
     await restarted_in_the_call(runner)
 
     forbids_every_read(runner)
@@ -677,15 +677,15 @@ async def test_a_wait_before_a_retry_that_fails_leaves_no_unavailable_statement_
     assert (statements(runner), hold.cancelled.is_set()) == ([UNAVAILABLE], True)
 
 
-def opener_failing_while(stopping: asyncio.Event, defect: Exception):
+def opener_failing_while(stopping: asyncio.Event, defect: Exception, inner: SessionOpener):
     """A session opener of real sessions that raises ``defect`` in place of each session it opens once ``stopping`` is
-    set."""
+    set; the others open as ``inner`` does."""
 
     @asynccontextmanager
     async def opened(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
         if stopping.is_set():
             raise defect
-        async with open_app_session(app, bearer, agent_id) as session:
+        async with inner(app, bearer, agent_id) as session:
             yield session
 
     return opened
@@ -695,7 +695,7 @@ def opener_failing_while(stopping: asyncio.Event, defect: Exception):
     "opener_raising",
     [
         opener_failing_while,
-        lambda stopping, defect: opener_whose_request_raises("set_turn_state", defect, after=2),
+        lambda _stopping, defect, inner: opener_whose_request_raises("set_turn_state", defect, after=2, inner=inner),
     ],
     ids=["a defect opening the stop's session", "a defect of the stop's statement"],
 )
@@ -703,7 +703,7 @@ async def test_a_defect_in_a_stops_statement_still_writes_the_turn_the_stop_cut(
     """TURNS-38, TURNS-112."""
     stopping = asyncio.Event()
     defect = ValueError("a defect")
-    runner.open_session = opener_raising(stopping, defect)
+    runner.open_session = opener_raising(stopping, defect, runner.real_session)
     await a_turn_in_its_first_round(runner, *says(PLACE_ID, ANSWER))
     await runner.app.until_turn_states(1)
     gated(runner)

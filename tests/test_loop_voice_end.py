@@ -332,7 +332,7 @@ async def test_a_runner_stopped_while_sentences_wait_sends_nothing_more_and_logs
 def speak_defect(runner):
     """A defect that ``speak`` raises, whatever the sentence."""
     defect = ValueError("a defect")
-    runner.open_session = opener_whose_request_raises("speak", defect)
+    runner.open_session = opener_whose_request_raises("speak", defect, inner=runner.real_session)
     return defect
 
 

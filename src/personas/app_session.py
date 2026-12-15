@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from functools import partial
@@ -15,6 +14,8 @@ from pydantic import SecretStr
 from personas.reporting import report_argument_left_out
 
 if TYPE_CHECKING:
+    import asyncio
+
     from personas.config import AppTarget
     from personas.present import AppSkill
     from personas.secret import Secret
@@ -30,7 +31,7 @@ def open_app_session(
     bearer: Callable[[], Secret],
     agent_id: str,
     *,
-    stream_timeout: Callable[[float], asyncio.Timeout] = asyncio.timeout,
+    stream_timeout: Callable[[float], asyncio.Timeout],
 ) -> AbstractAsyncContextManager[MemberSession]:
     """A member session at the app, under the bearer; its calls fail as ``MemberSession`` names. An argument the app's
     tool does not declare, which a call leaves out, is reported once per session for ``agent_id``. The deadline of its

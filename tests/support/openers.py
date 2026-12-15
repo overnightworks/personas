@@ -1,7 +1,8 @@
 """Session openers of real sessions that fail, wait or are lost at the points a scenario names.
 
-Each wraps the real ``open_app_session`` (or the ``inner`` opener it is given) and raises at the same point what
-agents' fold of a failed close gives, or runs an anyio group so that the real client meets a real cancellation.
+Each wraps the ``inner`` opener it is given, which a scenario takes from the clock of its harness, and raises at the
+same point what agents' fold of a failed close gives, or runs an anyio group so that the real client meets a real
+cancellation.
 """
 
 from __future__ import annotations
@@ -16,7 +17,6 @@ from agents.mcp_client.fold import folded
 from agents.member_outcomes import Unreachable
 from pydantic import SecretStr
 
-from personas.app_session import open_app_session
 from personas.failures import leaves_of, task_is_being_cancelled
 
 if TYPE_CHECKING:
@@ -78,7 +78,7 @@ class ClosingHold:
             self.cancelled.set()
             raise
 
-    def opener_holding_cancelled(self, request: str) -> SessionOpener:
+    def opener_holding_cancelled(self, request: str, *, inner: SessionOpener) -> SessionOpener:
         """A session opener of real sessions whose first ``request`` waits, telling ``closing``, and when cancelled
         tells ``cancelled`` and unwinds only once ``release`` is set."""
 
@@ -94,11 +94,9 @@ class ClosingHold:
                 raise
             return await real()
 
-        return _opener_around(request, around, of_url=None)
+        return _opener_around(request, around, of_url=None, inner=inner)
 
-    def opener(
-        self, *, nth: int = 1, of_url: str | None = None, inner: SessionOpener = open_app_session
-    ) -> SessionOpener:
+    def opener(self, *, nth: int = 1, of_url: str | None = None, inner: SessionOpener) -> SessionOpener:
         """A session opener whose ``nth`` session leaves only once ``release`` is set, the real session at that app.
 
         ``closing`` is set when that session starts to leave and ``cancelled`` when the task was cancelled while it
@@ -141,14 +139,14 @@ class _AroundSession:
         return wrapped
 
 
-def _opener_around(request: str, around: _Around, *, of_url: str | None) -> SessionOpener:
-    return _opener_arounds({request: around}, of_url=of_url)
+def _opener_around(request: str, around: _Around, *, of_url: str | None, inner: SessionOpener) -> SessionOpener:
+    return _opener_arounds({request: around}, of_url=of_url, inner=inner)
 
 
-def _opener_arounds(arounds: dict[str, _Around], *, of_url: str | None) -> SessionOpener:
+def _opener_arounds(arounds: dict[str, _Around], *, of_url: str | None, inner: SessionOpener) -> SessionOpener:
     @asynccontextmanager
     async def opened(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
-        async with open_app_session(app, bearer, agent_id) as session:
+        async with inner(app, bearer, agent_id) as session:
             if _of_app(of_url, app):
                 yield cast("MemberSession", _AroundSession(session, arounds))
             else:
@@ -166,6 +164,7 @@ def opener_whose_request_raises(
     after: int = 0,
     arrived: asyncio.Event | None = None,
     when_cancelled: bool = False,
+    inner: SessionOpener,
 ) -> SessionOpener:
     """A session opener of real sessions whose ``request``, a ``MemberSession`` method, raises ``defect``.
 
@@ -192,10 +191,12 @@ def opener_whose_request_raises(
             raise defect from None
         return None
 
-    return _opener_around(request, around, of_url=of_url)
+    return _opener_around(request, around, of_url=of_url, inner=inner)
 
 
-def opener_whose_requests_raise_together(defects: dict[str, tuple[Exception, int]]) -> SessionOpener:
+def opener_whose_requests_raise_together(
+    defects: dict[str, tuple[Exception, int]], *, inner: SessionOpener
+) -> SessionOpener:
     """A session opener of real sessions whose named requests each raise their defect once all of them are in flight.
 
     The requests raise in the order of ``defects``, each after as many turns of the loop as its number says since the
@@ -219,12 +220,12 @@ def opener_whose_requests_raise_together(defects: dict[str, tuple[Exception, int
 
         return around
 
-    return _opener_arounds({request: raising(request, *each) for request, each in defects.items()}, of_url=None)
+    return _opener_arounds(
+        {request: raising(request, *each) for request, each in defects.items()}, of_url=None, inner=inner
+    )
 
 
-def opener_whose_close_adds_a_late_answer(
-    *, only_close: int | None = None, inner: SessionOpener = open_app_session
-) -> SessionOpener:
+def opener_whose_close_adds_a_late_answer(*, only_close: int | None = None, inner: SessionOpener) -> SessionOpener:
     """A session opener whose session, once it failed, leaves with a late answer beside the failure.
 
     A session that was cancelled leaves as the cancellation, since late answers alone do not replace it.
@@ -237,7 +238,7 @@ def opener_whose_close_adds_a_late_answer(
 
 
 def opener_whose_close_adds_a_defect(
-    defect: Callable[[], Exception], *, only_close: int | None = None, inner: SessionOpener = open_app_session
+    defect: Callable[[], Exception], *, only_close: int | None = None, inner: SessionOpener
 ) -> SessionOpener:
     """A session opener whose session leaves with the defect ``defect`` makes beside the failure that ended it.
 
@@ -272,7 +273,7 @@ def _opener_whose_close_adds(
     return adding
 
 
-def opener_whose_cancelled_close_fails(*, only_close: int | None = None) -> SessionOpener:
+def opener_whose_cancelled_close_fails(*, only_close: int | None = None, inner: SessionOpener) -> SessionOpener:
     """A session opener whose session leaves as ``Unreachable`` where its body was cancelled and its close failed.
 
     ``only_close`` counts the cancelled sessions from one and limits the failure to that one.
@@ -283,7 +284,7 @@ def opener_whose_cancelled_close_fails(*, only_close: int | None = None) -> Sess
     async def failing(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
         nonlocal closes
         try:
-            async with open_app_session(app, bearer, agent_id) as session:
+            async with inner(app, bearer, agent_id) as session:
                 yield session
         except asyncio.CancelledError:
             closes += 1
@@ -294,9 +295,7 @@ def opener_whose_cancelled_close_fails(*, only_close: int | None = None) -> Sess
     return failing
 
 
-def opener_whose_close_loses_a_child(
-    *, nth: int = 1, of_url: str | None = None, inner: SessionOpener = open_app_session
-) -> SessionOpener:
+def opener_whose_close_loses_a_child(*, nth: int = 1, of_url: str | None = None, inner: SessionOpener) -> SessionOpener:
     """A session opener whose ``nth`` session leaves as ``Unreachable`` beside what its body raised, as the client's
     fold gives a close that loses a child of its task group.
 
@@ -328,7 +327,7 @@ def opener_whose_session_loses_a_child(
     nth: int = 2,
     of_url: str | None = None,
     error: Callable[[], Exception] = anyio.BrokenResourceError,
-    inner: SessionOpener = open_app_session,
+    inner: SessionOpener,
 ) -> SessionOpener:
     """A session opener whose ``nth`` session runs beside a child that fails with ``error`` once ``failing`` is set.
 
@@ -364,7 +363,7 @@ def opener_whose_session_loses_a_child(
     return losing
 
 
-def opener_cancelled_once() -> SessionOpener:
+def opener_cancelled_once(*, inner: SessionOpener) -> SessionOpener:
     """A session opener whose first open is cancelled by nobody."""
     opens = 0
 
@@ -374,7 +373,7 @@ def opener_cancelled_once() -> SessionOpener:
         opens += 1
         if opens == 1:
             raise asyncio.CancelledError
-        async with open_app_session(app, bearer, agent_id) as session:
+        async with inner(app, bearer, agent_id) as session:
             yield session
 
     return cancelling

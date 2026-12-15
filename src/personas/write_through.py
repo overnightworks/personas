@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, NoReturn
 
@@ -112,7 +111,7 @@ class WriteThrough:
         """Writes what the stop cut off, within what is left of its margin; a write the time or the store did not take
         is reported and the stop goes on, and one the fence refused is left, since another pod serves him now."""
         try:
-            async with asyncio.timeout(self.seconds_left_to_stop()):
+            async with self._boundaries.clock.timeout(self.seconds_left_to_stop()):
                 await self.flush()
         except TimeoutError:
             self._outage.failed(STORE_TIMEOUT_CODE)

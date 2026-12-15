@@ -12,6 +12,7 @@ from agents.member import PlaceRef
 from personas.app_session import open_app_session
 from personas.config import AppTarget
 from personas.secret import Secret
+from tests.support.fakes import FakeClock
 from tests.support.hopin import FakeApp
 from tests.support.standings import AGENT_SUBJECT
 
@@ -46,4 +47,6 @@ def bearer(app: FakeApp) -> Secret:
 
 
 def opened(app: FakeApp, bearer: Secret, **keywords: Any):
-    return open_app_session(AppTarget(app.url, "scope"), lambda: bearer, "agent-one", **keywords)
+    return open_app_session(
+        AppTarget(app.url, "scope"), lambda: bearer, "agent-one", stream_timeout=FakeClock().timeout, **keywords
+    )

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from functools import partial
 from http import HTTPStatus
 
 import pytest
@@ -32,7 +31,6 @@ from mcp_types import (
     TextResourceContents,
 )
 
-from personas.app_session import open_app_session
 from personas.decision import SUSPENDED_RETRY_SECONDS, backoff_delay
 from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.reporting import Event
@@ -168,9 +166,7 @@ async def test_a_stream_that_never_completes_is_cut_at_the_runners_deadline_and_
 
 async def test_an_answer_that_lands_after_the_session_closed_backs_off_and_does_not_end_the_runner(runner):
     call_times = HeldCallTimes(runner.clock)
-    runner.open_session = opener_whose_close_adds_a_late_answer(
-        only_close=1, inner=partial(open_app_session, stream_timeout=runner.clock.timeout)
-    )
+    runner.open_session = opener_whose_close_adds_a_late_answer(only_close=1, inner=runner.real_session)
     runner.app.pulses_on_read = True
     runner.start()
     await runner.app.until_standing_read()
@@ -627,7 +623,7 @@ async def test_a_programming_error_in_a_reconciliation_ends_the_runner_loud(runn
 async def test_a_defect_in_the_lifecycle_sessions_body_whose_close_loses_a_child_ends_the_runner_loud(runner):
     defect = ValueError("a defect")
     runner.open_session = opener_whose_close_loses_a_child(
-        inner=opener_whose_request_raises("read_standing", defect, once=True)
+        inner=opener_whose_request_raises("read_standing", defect, once=True, inner=runner.real_session)
     )
     runner.start()
 

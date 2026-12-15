@@ -272,7 +272,7 @@ async def test_a_refused_first_answer_sentence_beside_his_parked_run_asks_the_ap
 async def test_a_defect_in_the_request_of_the_first_answer_sentence_ends_the_runner_loud(runner):
     """TURNS-27."""
     defect = ValueError("a defect")
-    runner.open_session = opener_whose_request_raises("speak", defect, after=2)
+    runner.open_session = opener_whose_request_raises("speak", defect, after=2, inner=runner.real_session)
     await answered_in_the_round(runner, completion(ANSWER))
 
     ended = await ended_by(runner.task)
