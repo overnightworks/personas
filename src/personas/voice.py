@@ -16,7 +16,7 @@ from agents.member_outcomes import CallFailure
 from agents.turn import FailureCode
 from agents.turn_events import FinalEvent, ToolCallEvent
 from agents.voice import StayedSilent
-from agents.voice.reply import ReplyReader
+from agents.voice.reply import Reading, ReplyReader
 
 from personas.decision import AppPlace
 from personas.entries import NotDecided, SaidAloud
@@ -84,6 +84,12 @@ def _line_told(ended: HoldEnding | NotDecided) -> ToolAnswer:
             return told_answer(GONE_TEXT)
         case _:
             return told_refusal(APP_FAILED_TEXT)
+
+
+def count_silent_opening(tally: TurnTally, reading: Reading) -> None:
+    """A round of a spoken turn that opened with the silent marker counts once, whoever reads it."""
+    if isinstance(reading.opening, StayedSilent):
+        tally.silent_count += 1
 
 
 @dataclass(frozen=True)
@@ -168,7 +174,9 @@ class Answering:
         answer: HoldEnding | NotDecided | None = None
         tried = False
         async for event in run.events:
-            sentences = reader.read(event).sentences
+            reading = reader.read(event)
+            count_silent_opening(self._tally, reading)
+            sentences = reading.sentences
             if sentences and answer is HoldEnding.ANSWERED:
                 self._release(sentences, run.derived_from)
             elif sentences and not tried and self._mind.hold_decided_key(self._at) != told.held.key:
@@ -375,8 +383,7 @@ class Speaking:
         sentences that answer instead the hold the turn was told, while he has not decided it, are returned, not
         released; once that answer failed the rest of the reply is dropped."""
         reading = self._reader.read(event)
-        if isinstance(reading.opening, StayedSilent):
-            self._tally.silent_count += 1
+        count_silent_opening(self._tally, reading)
         if self.was_cut or not reading.sentences:
             return ()
         if self._told is not None and self._told.silenced:
