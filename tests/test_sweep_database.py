@@ -40,7 +40,6 @@ from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_cal
 from tests.support.fakes import SweepClock
 from tests.support.gateway import Gateway, says
 from tests.support.history import APP, LATER, TABLE, a_sentence, a_skill_read
-from tests.support.logs import formatted, lines_of
 from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
     PEOPLE_COLUMNS,
@@ -203,15 +202,15 @@ async def test_a_sweep_slower_than_the_write_bound_is_cut_as_a_timeout_logged_an
     assert kept_lines(database, "text") == [("Older",)]
 
 
-async def test_no_line_text_speaker_or_password_reaches_a_log_line_of_a_sweep(runner, store, database, caplog):
+async def test_no_line_text_speaker_or_password_reaches_a_log_line_of_a_sweep(runner, store, database, entry_log):
     text, speaker = f"text-{secrets.token_hex(8)}", f"speaker-{secrets.token_hex(8)}"
     await store.keep(read_of(text, days_ago=OLD_DAYS, now=runner.clock.wall(), speaker=speaker))
     clock = sweeping(runner, store)
     runner.start()
     await clock.until_waiting(1)
 
-    logged = formatted(caplog.get_records("call"))
-    assert lines_of(caplog.get_records("call"), "memory.swept")
+    logged = entry_log.text()
+    assert entry_log.events("memory.swept")
     for held in (text, speaker, database.password.reveal()):
         assert held not in logged
 

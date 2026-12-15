@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import secrets
 from dataclasses import replace
 
@@ -31,7 +30,6 @@ from tests.support.history import (
 )
 from tests.support.hopin import CALL, LIST_TOOLS, READ, SAY_TOOL, a_traceparent, look_of, trace_id_of
 from tests.support.hopin_places import WINDOW_LINES
-from tests.support.logs import lines_named, lines_of, written_by_the_runner
 from tests.support.realm import AGENT_NAME
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -86,26 +84,28 @@ async def test_an_invitation_to_a_view_place_at_an_app_that_binds_no_tools_is_no
 
 
 async def test_an_invitation_the_loop_leaves_out_is_reported_once_with_its_place_kind_and_a_reason_and_no_content(
-    runner, caplog
+    runner, entry_log
 ):
     """TURNS-1, LOG-11."""
     await an_invited_table_at_an_app_that_binds_no_tools_read_twice(runner)
 
     [left_out] = runner.reports.changes_of(Event.INVITATION_LEFT_OUT)
     assert (left_out.place_kind, left_out.code) == (TABLE.kind, NO_TURNS_CODE)
-    [logged] = lines_of(caplog.get_records("call"), "invitation.left_out")
+    [logged] = entry_log.events("invitation.left_out")
     assert (logged["reason"], logged["place_kind"]) == (NO_TURNS_CODE, TABLE.kind)
     assert not [value for value in (TABLE.id, "inv-3") if value in str(logged)]
 
 
-async def test_the_started_line_of_an_agent_with_a_persona_at_an_app_that_binds_no_tools_names_no_model(runner, caplog):
+async def test_the_started_line_of_an_agent_with_a_persona_at_an_app_that_binds_no_tools_names_no_model(
+    runner, entry_log
+):
     """LOG-6."""
     assert runner.config.agents[0].persona is not None
     runner.config = replace(runner.config, apps=(replace(runner.config.apps[0], max_tool_calls=None),))
     runner.start()
     await runner.reports.until(Event.STARTED)
 
-    started = lines_of(caplog.get_records("call"), "loop.started")
+    started = entry_log.events("loop.started")
     assert started
     assert all("model" not in line for line in started)
 
@@ -206,7 +206,7 @@ async def test_a_view_that_moves_to_a_revision_waiting_for_him_gets_one_turn_tol
     assert len(runner.gateway.requests) == 1
 
 
-async def test_a_turn_a_view_woke_writes_its_end_in_the_trace_the_view_moved_in(runner, written):
+async def test_a_turn_a_view_woke_writes_its_end_in_the_trace_the_view_moved_in(runner, entry_log):
     """LOG-4."""
     runner.app.stand(SUBJECT, serving())
     traceparent = a_traceparent()
@@ -214,7 +214,7 @@ async def test_a_turn_a_view_woke_writes_its_end_in_the_trace_the_view_moved_in(
     runner.start()
     await runner.reports.until_a_turn_ended()
 
-    (ended,) = lines_named(written_by_the_runner(written), "turn.ended")
+    (ended,) = entry_log.events("turn.ended")
     assert ended["trace_id"] == trace_id_of(traceparent)
 
 
@@ -427,15 +427,15 @@ async def test_a_line_that_addresses_him_while_a_view_turn_runs_gets_its_turn_on
     assert len(runner.gateway.openings()) == 2
 
 
-async def test_the_state_of_a_view_reaches_no_report_and_no_log_line(runner, caplog):
+async def test_the_state_of_a_view_reaches_no_report_and_no_log_line(runner, entry_log):
     """LOG-3."""
     first = await seated_at_a_table_whose_view_waits(runner)
     await runner.app.until_view_read(TABLE, 2)
-    logged = caplog.text
+    logged = entry_log.text()
 
     assert not [value for value in first.values() if value in logged]
     assert TABLE.id not in logged
-    assert all(record.levelno < logging.ERROR for record in caplog.records)
+    assert {"error", "critical"}.isdisjoint(line["level"] for line in entry_log.all())
 
 
 def joined_at(runner, place: PlaceRef, *, said: tuple[str, ...] = (), revision: int = 1, awaits_you: bool = False):

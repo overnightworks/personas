@@ -13,7 +13,6 @@ from tests.support.app_driving import said_and_taken, settled
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway, reading, say, words
 from tests.support.history import OTHER_TABLE, REMARK, serving
-from tests.support.logs import lines_of, the_turn_ended_line
 from tests.support.pictures import a_picture, base64_of
 from tests.support.skills import SONGMAKER, skilled
 from tests.support.standings import AGENT_SUBJECT, active
@@ -58,7 +57,7 @@ _COUNT_FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_tokens", "o
 )
 @pytest.mark.parametrize("aloud", [False, True], ids=["written", "aloud"])
 async def test_a_turn_that_ends_with_its_final_event_logs_the_tokens_it_used_or_none(
-    runner, caplog, rounds, counts, aloud
+    runner, entry_log, rounds, counts, aloud
 ):
     """LOG-31."""
     if aloud:
@@ -69,22 +68,22 @@ async def test_a_turn_that_ends_with_its_final_event_logs_the_tokens_it_used_or_
     say_in_the_call(runner, ADDRESSED, spoken=aloud)
     await runner.reports.until_a_turn_completed()
 
-    ended = the_turn_ended_line(caplog)
+    (ended,) = entry_log.events("turn.ended")
     assert {key: ended[key] for key in _COUNT_FIELDS if key in ended} == counts
 
 
-async def the_sizes_of_a_turn(runner, caplog, *rounds) -> tuple[int, int, int, int]:
+async def the_sizes_of_a_turn(runner, entry_log, *rounds) -> tuple[int, int, int, int]:
     runner.gateway = Gateway(*rounds)
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
     await runner.reports.until_a_turn_completed()
-    ended = the_turn_ended_line(caplog)
+    (ended,) = entry_log.events("turn.ended")
     return tuple(ended[field] for field in _SIZE_FIELDS)
 
 
-async def test_a_turn_with_no_call_results_logs_its_sizes_and_zero_results(runner, caplog):
+async def test_a_turn_with_no_call_results_logs_its_sizes_and_zero_results(runner, entry_log):
     """LOG-30."""
-    tools, told, results, images = await the_sizes_of_a_turn(runner, caplog, completion("done"))
+    tools, told, results, images = await the_sizes_of_a_turn(runner, entry_log, completion("done"))
 
     assert tools > 0
     assert told > 0
@@ -93,14 +92,14 @@ async def test_a_turn_with_no_call_results_logs_its_sizes_and_zero_results(runne
 
 
 @pytest.mark.parametrize("calls", [1, 2, 3])
-async def test_a_turn_logs_the_sum_of_its_call_results(runner, caplog, calls):
+async def test_a_turn_logs_the_sum_of_its_call_results(runner, entry_log, calls):
     """LOG-30."""
     answer = "x" * 100
     runner.app.say_outcomes.extend(ToolOutcome(answer, is_error=False) for _ in range(calls))
     runner.app.content.add(answer)
 
     _, _, results, images = await the_sizes_of_a_turn(
-        runner, caplog, tool_round(*(say(ANSWER) for _ in range(calls))), completion("done")
+        runner, entry_log, tool_round(*(say(ANSWER) for _ in range(calls))), completion("done")
     )
 
     assert images == 0
@@ -111,7 +110,7 @@ async def test_a_turn_logs_the_sum_of_its_call_results(runner, caplog, calls):
 
 
 @pytest.mark.parametrize("pictures", [1, 2], ids=["one picture", "two pictures"])
-async def test_a_turn_logs_the_decoded_bytes_of_its_pictures_apart_from_its_results(runner, caplog, pictures):
+async def test_a_turn_logs_the_decoded_bytes_of_its_pictures_apart_from_its_results(runner, entry_log, pictures):
     """LOG-42."""
     answer = "x" * 100
     shown = [a_picture(size) for size in (5000, 7000)[:pictures]]
@@ -119,25 +118,26 @@ async def test_a_turn_logs_the_decoded_bytes_of_its_pictures_apart_from_its_resu
     runner.app.content.add(answer)
 
     _, _, results, images = await the_sizes_of_a_turn(
-        runner, caplog, tool_round(*(say(ANSWER) for _ in shown)), completion("done")
+        runner, entry_log, tool_round(*(say(ANSWER) for _ in shown)), completion("done")
     )
 
     assert images == sum(len(each.content) for each in shown)
     assert results < pictures * 2 * len(answer)
 
 
-async def test_an_aloud_turn_logs_its_picture_and_sends_it_to_the_model_like_a_written_one(runner, caplog):
+async def test_an_aloud_turn_logs_its_picture_and_sends_it_to_the_model_like_a_written_one(runner, entry_log):
     picture = a_picture()
     runner.app.say_outcomes.append(ToolOutcome("", is_error=False, image=picture))
     await a_voice_call(runner, tool_round(say(ANSWER)), completion("done"))
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.reports.until_a_turn_completed()
 
-    assert the_turn_ended_line(caplog)["images_bytes"] == len(picture.content)
+    (ended,) = entry_log.events("turn.ended")
+    assert ended["images_bytes"] == len(picture.content)
     assert runner.gateway.pictures_in(2) == [f"data:{TOOL_IMAGE_MEDIA_TYPE};base64,{base64_of(picture)}"]
 
 
-async def test_a_turn_counts_the_result_of_a_held_call_among_its_results(runner, caplog):
+async def test_a_turn_counts_the_result_of_a_held_call_among_its_results(runner, entry_log):
     first, held_text = words(2)
     runner.gateway = Gateway(tool_round(say(first)), tool_round(say(held_text)), completion("done"))
     second = runner.gateway.hold_request(2)
@@ -149,28 +149,28 @@ async def test_a_turn_counts_the_result_of_a_held_call_among_its_results(runner,
     await runner.reports.until_a_turn_completed()
 
     (held,) = runner.gateway.held_result_texts(3)
-    results = the_turn_ended_line(caplog)["results_bytes"]
-    assert results >= len(held)
+    (ended,) = entry_log.events("turn.ended")
+    assert ended["results_bytes"] >= len(held)
 
 
-async def test_a_turn_that_fails_after_its_request_logs_its_sizes_and_no_usage(runner, caplog):
+async def test_a_turn_that_fails_after_its_request_logs_its_sizes_and_no_usage(runner, entry_log):
     """LOG-30, LOG-31."""
     runner.gateway = Gateway(Reply(status=HTTPStatus.SERVICE_UNAVAILABLE))
     await restarted_in_the_call(runner)
     say_in_the_call(runner, ADDRESSED)
     await runner.reports.until_a_turn_ended()
 
-    ended = the_turn_ended_line(caplog)
+    (ended,) = entry_log.events("turn.ended")
     assert {*_SIZE_FIELDS, _NEW_FIELD} <= ended.keys()
     assert not set(_COUNT_FIELDS) & ended.keys()
 
 
-async def turns_answered(runner, caplog, first: int, last: int) -> list[dict[str, object]]:
+async def turns_answered(runner, entry_log, first: int, last: int) -> list[dict[str, object]]:
     """The `turn.ended` lines of the turns numbered ``first`` to ``last``, each answered before the next is asked."""
     for number in range(first, last + 1):
         await a_turn(runner, number)
         await runner.reports.until_a_turn_completed(count=number)
-    return lines_of(caplog.get_records("call"), "turn.ended")[first - 1 :]
+    return entry_log.events("turn.ended")[first - 1 :]
 
 
 def history_before(ended: dict[str, object]) -> int:
@@ -186,42 +186,42 @@ async def after_the_block_turn(runner, *replies) -> None:
     await runner.reports.until_a_turn_completed()
 
 
-async def test_a_turn_that_appends_nothing_leaves_the_next_turn_its_told_bytes_as_history(runner, caplog):
+async def test_a_turn_that_appends_nothing_leaves_the_next_turn_its_told_bytes_as_history(runner, entry_log):
     """LOG-44."""
     await after_the_block_turn(runner, *(completion(str(each)) for each in range(3)))
 
-    first, second = await turns_answered(runner, caplog, 2, 3)
+    first, second = await turns_answered(runner, entry_log, 2, 3)
 
     assert history_before(second) == first["told_bytes"]
 
 
-async def test_a_block_counts_once_in_the_next_answered_turns_new_bytes(runner, other, caplog):
+async def test_a_block_counts_once_in_the_next_answered_turns_new_bytes(runner, other, entry_log):
     """LOG-30, LOG-44."""
     await after_the_block_turn(runner, *(completion(str(each)) for each in range(4)))
-    (first,) = await turns_answered(runner, caplog, 2, 2)
+    (first,) = await turns_answered(runner, entry_log, 2, 2)
     reads = other.standing_reads()
     other.stand(AGENT_SUBJECT, serving(), active(OTHER_TABLE.id, OTHER_TABLE.kind, serves_view=True))
     await other.until_standing_read(reads + 1)
 
-    middle, third = await turns_answered(runner, caplog, 3, 4)
+    middle, third = await turns_answered(runner, entry_log, 3, 4)
 
     assert runner.gateway.appended_rounds(3) != []
     assert history_before(third) == first["told_bytes"] + middle["told_new_bytes"]
 
 
-async def test_a_turn_that_read_a_skill_leaves_the_next_turn_its_told_bytes_as_history(runner, songmaker, caplog):
+async def test_a_turn_that_read_a_skill_leaves_the_next_turn_its_told_bytes_as_history(runner, songmaker, entry_log):
     """LOG-44."""
     skilled(runner, songmaker)
     await after_the_block_turn(
         runner, completion("0"), tool_round(reading(SONGMAKER)), completion("read"), completion("again")
     )
 
-    first, second = await turns_answered(runner, caplog, 2, 3)
+    first, second = await turns_answered(runner, entry_log, 2, 3)
 
     assert history_before(second) == first["told_bytes"]
 
 
-async def test_the_text_that_tells_him_he_went_on_counts_in_no_new_bytes(runner, caplog):
+async def test_the_text_that_tells_him_he_went_on_counts_in_no_new_bytes(runner, entry_log):
     """LOG-44."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion("first answer"), completion(THREE_SENTENCES), *[completion("[silent]")] * 3)
@@ -238,12 +238,12 @@ async def test_the_text_that_tells_him_he_went_on_counts_in_no_new_bytes(runner,
         say_in_the_call(runner, ADDRESSED, spoken=True)
         await runner.reports.until_a_turn_ended(count=count)
 
-    _, spoke, went_on, next_turn = lines_of(caplog.get_records("call"), "turn.ended")
+    _, spoke, went_on, next_turn = entry_log.events("turn.ended")
 
     assert history_before(next_turn) == spoke["told_bytes"] + went_on["told_new_bytes"]
 
 
-async def test_the_text_that_tells_him_of_a_hold_counts_in_no_new_bytes(runner, caplog):
+async def test_the_text_that_tells_him_of_a_hold_counts_in_no_new_bytes(runner, entry_log):
     """LOG-44."""
     await a_voice_call(runner, completion("block"), completion("plain"), completion(ANSWER), completion("[silent]"))
     for count in (1, 2):
@@ -255,6 +255,6 @@ async def test_the_text_that_tells_him_of_a_hold_counts_in_no_new_bytes(runner, 
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.reports.until_a_turn_ended(count=4)
 
-    _, plain, held, next_turn = lines_of(caplog.get_records("call"), "turn.ended")
+    _, plain, held, next_turn = entry_log.events("turn.ended")
 
     assert history_before(next_turn) == plain["told_bytes"] + held["told_new_bytes"]

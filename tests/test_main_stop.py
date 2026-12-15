@@ -4,7 +4,6 @@ its deadline is logged and ends the process with its own exit code."""
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import signal
 import socket
@@ -17,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
 import pytest
+from logline.testing import parse_lines
 
 import personas
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE, OwnershipTimings
@@ -63,7 +63,7 @@ def _refused_token_endpoint() -> str:
 
 def _flag_when_logged(stream: TextIO, event: str, seen: threading.Event) -> None:
     for line in stream:
-        if json.loads(line)["event"] == event:
+        if parse_lines(line)[0]["event"] == event:
             seen.set()
 
 
@@ -160,5 +160,5 @@ def test_a_stop_that_outlasts_its_deadline_is_logged_once_and_ends_the_entry_poi
 
     assert time.monotonic() - started <= TIMINGS.stop_seconds + SLACK_SECONDS
     assert ended.value.code == STOP_CUT_EXIT_CODE
-    events = [json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()]
+    events = [line["event"] for line in parse_lines(capsys.readouterr().out)]
     assert events.count(STOP_CUT_EVENT) == 1

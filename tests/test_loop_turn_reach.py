@@ -30,7 +30,6 @@ from tests.support.call import (
 from tests.support.fakes import CANCELLED_TURN, HangsPast, HeldCallTimes
 from tests.support.gateway import Gateway
 from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTEN, SAY_TOOL
-from tests.support.logs import formatted, lines_of
 from tests.support.openers import (
     ClosingHold,
     opener_whose_cancelled_close_fails,
@@ -155,7 +154,7 @@ async def test_a_tools_only_app_whose_listing_fails_at_turn_start_is_absent_and_
     ],
 )
 async def test_a_tools_only_app_that_answers_its_listing_with_a_400_is_reported_with_its_code_method_and_answer(
-    runner, songmaker, caplog, answers, code, answer, status, reason
+    runner, songmaker, entry_log, answers, code, answer, status, reason
 ):
     songmaker.script(LIST_TOOLS, answers)
     runner.gateway = Gateway(saying(ANSWER), completion("done"))
@@ -165,9 +164,9 @@ async def test_a_tools_only_app_that_answers_its_listing_with_a_400_is_reported_
 
     (change,) = runner.reports.changes_of(Event.TOOLS_ONLY_APP_FAILED)
     assert (change.code, change.failure.method, change.failure.answer) == (code, LIST_TOOLS, answer)
-    [logged] = lines_of(caplog.get_records("call"), "tools_only_app.failed")
+    [logged] = entry_log.events("tools_only_app.failed")
     assert (logged.get("status"), logged["mcp_method"], logged["reason"]) == (status, LIST_TOOLS, reason)
-    assert "the front" not in formatted(caplog.get_records("call"))
+    assert "the front" not in entry_log.text()
 
 
 async def test_a_tools_only_app_that_lists_one_of_its_two_bound_tools_offers_that_one_and_is_no_failure(

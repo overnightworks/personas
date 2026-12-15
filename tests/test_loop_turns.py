@@ -33,7 +33,6 @@ from tests.support.history import (
 )
 from tests.support.hopin import CALL, LIMIT_SECONDS, READ
 from tests.support.hopin_places import ISSUER
-from tests.support.logs import lines_of
 from tests.support.openers import ClosingHold
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
@@ -47,9 +46,9 @@ AGAIN = "And once more."
 SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME = "agent-bach", "agent-subject-2", "Bach"
 
 
-def wait_durations(caplog) -> list[object]:
+def wait_durations(entry_log) -> list[object]:
     """How long each turn's wait lasted, in the order the turns started."""
-    return [line["duration_ms"] for line in lines_of(caplog.get_records("call"), "turn_wait.ended")]
+    return [line["duration_ms"] for line in entry_log.events("turn_wait.ended")]
 
 
 async def at_a_table_turn_that_waits_for_the_model(runner, other):
@@ -282,7 +281,7 @@ async def test_a_turn_made_due_while_the_one_before_runs_starts_as_it_ends_with_
 
 
 async def test_each_turn_names_what_first_stood_in_front_of_its_place_none_a_turn_elsewhere_or_an_older_place(
-    runner, other, caplog
+    runner, other, entry_log
 ):
     """LOG-32."""
     running = await a_call_turn_that_waits_for_the_model(runner, other)
@@ -294,7 +293,7 @@ async def test_each_turn_names_what_first_stood_in_front_of_its_place_none_a_tur
     await runner.gateway.until_turns(3)
 
     assert turn_order(runner) == [(0, "lines"), (1, "view"), (0, "lines")]
-    assert wait_reasons(caplog) == ["none", "turn_elsewhere", "older_due"]
+    assert wait_reasons(entry_log) == ["none", "turn_elsewhere", "older_due"]
 
 
 async def test_the_place_that_waited_longest_goes_first_when_a_table_starts_waiting_before_a_line_is_said(runner):
@@ -614,7 +613,7 @@ async def test_a_table_whose_view_the_app_no_longer_gives_loses_its_due_and_a_yo
     assert turn_order(runner) == [(0, "lines"), (0, "lines")]
 
 
-async def test_a_line_said_during_his_pause_at_its_own_place_waits_out_the_pause_and_names_it(runner, caplog):
+async def test_a_line_said_during_his_pause_at_its_own_place_waits_out_the_pause_and_names_it(runner, entry_log):
     """LOG-27, LOG-32."""
     runner.clock = SweepClock(BACKOFF_BASE_SECONDS)
     runner.gateway = Gateway(BUDGET_SPENT, *says(PLACE_ID, ANSWER))
@@ -626,12 +625,12 @@ async def test_a_line_said_during_his_pause_at_its_own_place_waits_out_the_pause
     runner.clock.open_gate()
     await runner.reports.until_a_turn_completed()
 
-    assert wait_reasons(caplog) == ["none", "paused"]
-    assert wait_durations(caplog)[1] == pytest.approx(BACKOFF_BASE_SECONDS * 1000, abs=500)
+    assert wait_reasons(entry_log) == ["none", "paused"]
+    assert wait_durations(entry_log)[1] == pytest.approx(BACKOFF_BASE_SECONDS * 1000, abs=500)
 
 
 async def test_a_table_at_another_app_that_starts_waiting_during_his_pause_names_the_pause_as_its_wait(
-    runner, other, caplog
+    runner, other, entry_log
 ):
     """LOG-32."""
     runner.clock = SweepClock(BACKOFF_BASE_SECONDS)
@@ -651,4 +650,4 @@ async def test_a_table_at_another_app_that_starts_waiting_during_his_pause_names
     await runner.reports.until_a_turn_ended(count=2)
 
     assert turn_order(runner) == [(0, "lines"), (1, "view")]
-    assert wait_reasons(caplog) == ["none", "paused"]
+    assert wait_reasons(entry_log) == ["none", "paused"]

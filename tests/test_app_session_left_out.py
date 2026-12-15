@@ -19,23 +19,12 @@ from agents.member_outcomes import StatusFailure
 from personas.decision import Accept, accept_arguments
 from personas.secret import Secret
 from tests.support.app_session import opened, served
-from tests.support.entry_logs import configure_logging_into
 from tests.support.hopin import LIST_TOOLS, FakeApp
-from tests.support.logs import fields_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 AGENT_ID = "agent-one"
-
-
-@pytest.fixture(autouse=True)
-def logging_captured(restored_logging, caplog):
-    configure_logging_into(caplog)
-
-
-def left_out_events(caplog):
-    return [fields_of(record) for record in caplog.get_records("call") if record.message == "argument.left_out"]
 
 
 @pytest.fixture
@@ -46,7 +35,7 @@ async def app_that_predates_the_optional_arguments():
 
 
 async def test_optional_arguments_an_app_does_not_declare_are_left_out_and_each_is_logged_once_per_session(
-    app_that_predates_the_optional_arguments, place, caplog
+    app_that_predates_the_optional_arguments, place, entry_log
 ):
     """LOG-39, LOG-48."""
     app = app_that_predates_the_optional_arguments
@@ -68,14 +57,16 @@ async def test_optional_arguments_an_app_does_not_declare_are_left_out_and_each_
     ] * 2
     assert app.speak_styles == [None] * 3
     assert app.speaks_naming_holds == [("hello", None), ("again", None), ("once more", None)]
-    assert [(left["tool"], left["argument"]) for left in left_out_events(caplog)] == [
+    assert [(left["tool"], left["argument"]) for left in entry_log.events("argument.left_out")] == [
         (ACCEPT_INVITATION_TOOL, "looks"),
         (ACCEPT_INVITATION_TOOL, "voices"),
         (SPEAK_TOOL, "style"),
         (SPEAK_TOOL, "interrupted"),
         (SET_TURN_STATE_TOOL, "thinking"),
     ]
-    assert {(left["agent_id"], left["app_id"]) for left in left_out_events(caplog)} == {(AGENT_ID, "127.0.0.1")}
+    assert {(left["agent_id"], left["app_id"]) for left in entry_log.events("argument.left_out")} == {
+        (AGENT_ID, "127.0.0.1")
+    }
 
 
 async def test_an_app_that_declares_no_room_for_a_look_gets_the_accept_with_his_figure_alone(place):

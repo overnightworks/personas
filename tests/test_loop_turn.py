@@ -38,7 +38,6 @@ from tests.support.fakes import SweepClock, failed_turn, refused_turn
 from tests.support.gateway import BUDGET_SPENT, Gateway, says, says_after_a_hold
 from tests.support.history import act_entry, after_start, unanswered, url_of, woke_at_lines
 from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTEN, READ, SAY_TOOL
-from tests.support.logs import lines_of
 from tests.support.openers import opener_whose_close_adds_a_defect, opener_whose_close_adds_a_late_answer
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -528,7 +527,7 @@ async def test_a_window_the_app_lost_is_skipped_and_is_no_suspension(runner):
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 
-async def test_a_refused_and_an_answered_turn_log_a_code_and_no_secret_or_content(runner, caplog):
+async def test_a_refused_and_an_answered_turn_log_a_code_and_no_secret_or_content(runner, entry_log):
     """LOG-3."""
     runner.gateway = Gateway(Reply(status=HTTPStatus.TOO_MANY_REQUESTS), *says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
@@ -537,10 +536,10 @@ async def test_a_refused_and_an_answered_turn_log_a_code_and_no_secret_or_conten
     say_in_the_call(runner, f"{ADDRESSED} Again.")
     await runner.app.said_count(1)
 
-    assert "refused" in [line["outcome"] for line in lines_of(caplog.get_records("call"), "turn.ended")]
+    assert "refused" in [line["outcome"] for line in entry_log.events("turn.ended")]
 
 
-async def test_the_started_line_names_the_model_each_agent_runs_on(runner, caplog):
+async def test_the_started_line_names_the_model_each_agent_runs_on(runner, entry_log):
     """LOG-6."""
     runner.config = replace(
         runner.config, agents=(replace(runner.config.agents[0], persona=replace_model(runner, "text/sonnet-low")),)
@@ -548,7 +547,7 @@ async def test_the_started_line_names_the_model_each_agent_runs_on(runner, caplo
 
     await restarted_in_the_call(runner)
 
-    started = lines_of(caplog.get_records("call"), "loop.started")
+    started = entry_log.events("loop.started")
     assert started
     assert all(line["model"] == "text/sonnet-low" for line in started)
 

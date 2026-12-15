@@ -52,7 +52,6 @@ from tests.support.fakes import CANCELLED_TURN, HeldCallTimes, failed_turn, memo
 from tests.support.gateway import Gateway, play, reads_and_loads_the_bounds_allow, say, says
 from tests.support.history import LATER, MORNING, TABLE, a_state, entry, said, serving, url_of
 from tests.support.hopin import LIST_TOOLS, LISTEN, PLAY_TOOL, SAY_TOOL
-from tests.support.logs import formatted, lines_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.store import ScriptedStore
@@ -483,7 +482,7 @@ async def test_after_a_lookup_that_gave_him_a_line_a_call_to_another_apps_tool_g
     ids=["found a line", "found nothing", "the read failed"],
 )
 async def test_a_lookup_adds_no_event_and_no_content_to_the_log_and_turn_ended_counts_its_sizes(
-    runner, caplog, found, failure, stored
+    runner, entry_log, found, failure, stored
 ):
     needle = secrets.token_hex(6)
     store = ScriptedStore()
@@ -492,8 +491,8 @@ async def test_a_lookup_adds_no_event_and_no_content_to_the_log_and_turn_ended_c
     await looking_in_the_call(runner, store, tool_round(recalling(needle)), completion("done"))
     await runner.reports.until_a_turn_completed()
 
-    logged = formatted(caplog.get_records("call"))
-    (ended,) = lines_of(caplog.get_records("call"), "turn.ended")
+    logged = entry_log.text()
+    (ended,) = entry_log.events("turn.ended")
     results = ended["results_bytes"]
     assert runner.reports.reported() == [(Event.STARTED, None), *stored]
     assert needle not in logged
@@ -501,7 +500,7 @@ async def test_a_lookup_adds_no_event_and_no_content_to_the_log_and_turn_ended_c
     assert results >= len(runner.gateway.tool_results(2)[0].encode())
 
 
-async def test_a_turn_counts_the_lookups_declaration_in_its_tools_bytes(runner, caplog):
+async def test_a_turn_counts_the_lookups_declaration_in_its_tools_bytes(runner, entry_log):
     """LOG-43."""
     await looking_in_the_call(runner, ScriptedStore(), completion("done"))
     await runner.reports.until_a_turn_completed()
@@ -515,7 +514,7 @@ async def test_a_turn_counts_the_lookups_declaration_in_its_tools_bytes(runner, 
     say_in_the_call(runner, f"{ADDRESSED} Once more.")
     await runner.reports.until_a_turn_completed(count=2)
 
-    with_lookup, without = (line["tools_bytes"] for line in lines_of(caplog.get_records("call"), "turn.ended"))
+    with_lookup, without = (line["tools_bytes"] for line in entry_log.events("turn.ended"))
     assert with_lookup - without >= len(RECALL_DECLARATION.description) + len(json.dumps(RECALL_DECLARATION.parameters))
 
 

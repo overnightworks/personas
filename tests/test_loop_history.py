@@ -689,7 +689,7 @@ async def test_a_window_the_app_lost_enters_no_line_again_and_the_earlier_one_st
     ]
 
 
-async def test_no_line_state_or_name_of_the_history_reaches_a_log_line(runner, other, caplog):
+async def test_no_line_state_or_name_of_the_history_reaches_a_log_line(runner, other, entry_log):
     """LOG-3."""
     name = secrets.token_hex(8)
     await restarted_in_the_call(runner)
@@ -698,9 +698,9 @@ async def test_no_line_state_or_name_of_the_history_reaches_a_log_line(runner, o
     state = waits(other, 1)
     await runner.gateway.until_turns(1)
 
-    assert not [value for value in state.values() if value in caplog.text]
-    assert name not in caplog.text
-    assert REMARK not in caplog.text
+    assert not [value for value in state.values() if value in entry_log.text()]
+    assert name not in entry_log.text()
+    assert REMARK not in entry_log.text()
 
 
 async def test_a_later_turn_sends_all_the_messages_of_the_earlier_one_byte_for_byte_and_one_more(runner):

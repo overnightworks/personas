@@ -54,7 +54,6 @@ from tests.support.history import (
     url_of,
 )
 from tests.support.hopin import LIMIT_SECONDS
-from tests.support.logs import formatted
 from tests.support.memory_search import (
     AGENT,
     APP,
@@ -388,7 +387,7 @@ async def test_a_runner_with_a_schema_behind_its_head_ends_loud_with_nothing_but
 
 
 async def test_a_runner_met_by_a_database_error_that_is_no_outage_ends_with_a_code_and_logs_no_line(
-    runner, database, caplog
+    runner, database, entry_log
 ):
     store = ObservedStore(database)
     runner.remember_in(store)
@@ -399,7 +398,7 @@ async def test_a_runner_met_by_a_database_error_that_is_no_outage_ends_with_a_co
 
     ended = await ended_by(runner.task)
 
-    shown = "".join(traceback.format_exception(ended)) + formatted(caplog.get_records("call"))
+    shown = "".join(traceback.format_exception(ended)) + entry_log.text()
     assert "A line to be lost" not in shown
     assert database.password.reveal() not in shown
     await store.close()

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import signal
@@ -18,6 +17,7 @@ import pytest
 from agents.backend.gateway import GatewayBackend
 from agents.turn_events import FinalEvent
 from logline import current_traceparent, unit_trace
+from logline.testing import parse_lines
 
 from personas.app_session import open_app_session
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE, MemoryTarget, load_config
@@ -77,7 +77,7 @@ def test_every_line_the_entry_point_configures_is_one_json_object_of_the_runner_
 
     logging.getLogger("personas").info("loop.started", extra={"agent_id": "mozart"})
 
-    line = json.loads(capsys.readouterr().out)
+    (line,) = parse_lines(capsys.readouterr().out)
     assert (line["service"], line["event"], line["agent_id"]) == ("personas", "loop.started", "mozart")
 
 
@@ -101,7 +101,8 @@ def test_the_mcp_clients_error_for_a_closed_stream_is_written_at_info_and_any_ot
     except Exception:
         logging.getLogger("mcp.client.streamable_http").exception("sse_message.failed")
 
-    assert json.loads(capsys.readouterr().out)["level"] == level
+    (line,) = parse_lines(capsys.readouterr().out)
+    assert line["level"] == level
 
 
 @pytest.mark.parametrize("arguments", [[], ["migrate"], ["memory", "list"]], ids=["runner", "migrate", "memory"])
@@ -135,7 +136,7 @@ def test_an_uncaught_exception_after_the_entry_point_configures_is_one_json_cras
         sys.excepthook(type(crash), crash, crash.__traceback__)
 
     written = capsys.readouterr()
-    line = json.loads(written.out)
+    (line,) = parse_lines(written.out)
     assert (line["service"], line["level"], line["event"], line["error_type"]) == (
         "personas",
         "critical",
@@ -504,7 +505,7 @@ def test_an_addressed_line_gets_one_say_through_the_entry_point_and_nothing_secr
     assert [type(leaf) for leaf in leaves_of(ended.value)] == [StopError]
     assert world.app.said == [(AGENT_SUBJECT, "room-7", answer)]
     logged = capsys.readouterr().out
-    assert "loop.started" in [json.loads(line)["event"] for line in logged.splitlines()]
+    assert "loop.started" in [line["event"] for line in parse_lines(logged)]
     for held in (world.files.secret, world.files.gateway_key, *world.issued, *world.app.kept_out_of_logs()):
         assert held not in logged
 
@@ -628,9 +629,7 @@ def test_a_runner_with_a_memory_writes_no_info_line_of_alembic_and_its_warning_s
     with pytest.raises(StopError):
         main(real_with_a_warning)
 
-    alembic_lines = [
-        line for line in map(json.loads, capsys.readouterr().out.splitlines()) if line["logger"].startswith("alembic")
-    ]
+    alembic_lines = [line for line in parse_lines(capsys.readouterr().out) if line["logger"].startswith("alembic")]
     assert [(line["level"], line["event"]) for line in alembic_lines] == [("warning", "migration.warned")]
 
 
