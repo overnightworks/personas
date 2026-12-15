@@ -17,12 +17,12 @@ from itertools import batched, chain
 from typing import TYPE_CHECKING, Final, cast
 
 from agents.member import PlaceRef
-from sqlalchemy import Text, case, delete, exists, func, literal, select, text, true
+from sqlalchemy import Text, case, delete, func, literal, select, text, true
 from sqlalchemy.dialects.postgresql import insert
 
 from personas.database import PostgresStore
 from personas.entries import ReadMark, Visit, WindowRead, lines_past
-from personas.failures import STORE_DEFECT_CODE, StoreDefectError
+from personas.failures import STORE_DEFECT_CODE, AgentRowsDefectError
 from personas.history_store import history_aged, renewed, turns_carried
 from personas.people import people_deleted, people_ids, stamp_columns_of, stamps_read
 from personas.recall import Hit
@@ -189,7 +189,8 @@ class PostgresLineStore(PostgresStore):
         without a word matches every entry.
 
         It raises as a write does: ``StoreUnavailableError`` or ``StoreDefectError`` with a code, never the text
-        searched for.
+        searched for; a row no write made, or one that names a person no ``people`` row holds, is an
+        ``AgentRowsDefectError``, which stops this agent alone.
         """
         words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(without_nul(search.text), Text))
         try:
@@ -201,7 +202,7 @@ class PostgresLineStore(PostgresStore):
                 for row, (stamp, derived_from) in zip(stored, stamps, strict=True)
             )
         except ValueError:
-            raise StoreDefectError(STORE_DEFECT_CODE) from None
+            raise AgentRowsDefectError(STORE_DEFECT_CODE) from None
 
     async def kept_visits(self, client_id: str | None) -> tuple[KeptVisit, ...]:
         """Every agent's visits, or those of one agent, ordered by agent and first read; no line's content."""
@@ -230,13 +231,11 @@ class PostgresLineStore(PostgresStore):
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
         """Deletes, in one transaction, the prefix of each agent's history that was first read before the time with the
-        answered turns it ended, and every entry of the record that entered before it and whose client and ordinal his
-        history holds no entry for, and returns how many of each."""
-        held_by_history = exists().where(
-            HISTORY_ENTRIES.c.client_id == KEPT_ENTRIES.c.client_id,
-            HISTORY_ENTRIES.c.ordinal == KEPT_ENTRIES.c.ordinal,
+        answered turns it ended, and every entry of the record that entered before it and whose row holds no
+        ``history_json``, and returns how many of each."""
+        entries = delete(KEPT_ENTRIES).where(
+            KEPT_ENTRIES.c.at < first_read_before, KEPT_ENTRIES.c.history_json.is_(None)
         )
-        entries = delete(KEPT_ENTRIES).where(KEPT_ENTRIES.c.at < first_read_before, ~held_by_history)
         async with self._bounded_transaction() as connection:
             # The history goes first, so that the record's entries it held are no longer held when they are deleted.
             history, turns = await history_aged(connection, first_read_before)

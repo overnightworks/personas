@@ -541,6 +541,28 @@ def test_the_list_shows_one_row_per_agents_history_with_its_counts_and_first_and
 
 
 @pytest.mark.postgres
+def test_the_list_counts_the_rows_that_hold_a_history_entry_whatever_the_history_entries_table_holds(
+    files, database, monkeypatch, capsys
+):
+    spoken = Spoken()
+    histories_of_two_agents(database, spoken)
+    run_sql(database, "DELETE FROM history_entries")
+    run_sql(
+        database,
+        "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 1 AND client_id = :agent",
+        {"agent": AGENT},
+    )
+    configured_for(files, database, monkeypatch)
+
+    main(arguments=list(LIST))
+
+    assert listed_histories(capsys.readouterr().out) == {
+        (AGENT, 2, 2, WALL_START, WALL_START + timedelta(hours=2)),
+        (OTHER_AGENT, 1, 0, WALL_START + timedelta(hours=5), WALL_START + timedelta(hours=5)),
+    }
+
+
+@pytest.mark.postgres
 def test_the_list_shows_one_row_per_agent_and_kind_of_the_record_with_its_count_and_first_and_last_time_and_no_content(
     files, database, monkeypatch, capsys, caplog
 ):
@@ -614,7 +636,7 @@ def test_erasing_all_removes_every_history_and_the_next_owner_writes_a_new_one(f
     assert capsys.readouterr().out == "4 history entries, 4 kept entries and 2 answered turns erased\n"
     assert history_loaded(database, OTHER_AGENT) == KeptHistory(0, (), 0, ())
     again = spoken.history(1, 6)
-    histories_kept(database, (AGENT, HistoryDelta(0, again, 0, (), left_out=0)))
+    histories_kept(database, (AGENT, HistoryDelta(0, again, 0, (), left_out=0, kept_first=0, kept=again)))
     assert history_loaded(database, AGENT) == KeptHistory(0, again, 0, ())
 
 

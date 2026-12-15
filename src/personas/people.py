@@ -18,7 +18,7 @@ from sqlalchemy import BigInteger, and_, any_, bindparam, delete, exists, func, 
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 
 from personas.entries import Stamp
-from personas.failures import STORE_DEFECT_CODE, StoreDefectError
+from personas.failures import STORE_DEFECT_CODE, AgentRowsDefectError
 from personas.tables import KEPT_ENTRIES, PEOPLE, without_nul
 
 if TYPE_CHECKING:
@@ -123,11 +123,10 @@ def people_named(
     derived_from: Iterable[int] | None,
 ) -> set[int]:
     """The ids of the people a row's party columns and ``derived_from`` name, as ``party_columns`` and
-    ``derived_column`` wrote them."""
-    parties = [speaker_id, origin, *(audience or ()), *(present or ())]
-    return {_people_id(party) for party in parties if party is not None} | {
-        _person_id(id_) for id_ in derived_from or ()
-    }
+    ``derived_column`` wrote them; a column they did not write raises a ``ValueError``."""
+    with _columns_of_ours():
+        parties = [speaker_id, origin, *(audience or ()), *(present or ())]
+        return {_people_id(party) for party in parties if party is not None} | set(_derived_ids(derived_from))
 
 
 def _people_id(party: PartyRecord) -> int:
@@ -140,19 +139,27 @@ def _person_id(person: object) -> int:
     return person
 
 
+def _derived_ids(derived_from: Iterable[int] | None) -> list[int]:
+    """The ids of a ``derived_from`` column, which ``derived_column`` writes as a list or leaves null."""
+    if derived_from is None:
+        return []
+    if not isinstance(derived_from, list):
+        raise TypeError("derived_from is not a list")
+    return [_person_id(person) for person in cast("list[object]", derived_from)]
+
+
 async def stamps_read(
     connection: AsyncConnection, client_id: str, rows: Sequence[StampColumns]
 ) -> tuple[tuple[Stamp, DerivedFrom], ...]:
     """The stamp and the ``derived_from`` each row of the agent's record names, as ``party_columns`` and
     ``derived_column`` wrote them, reading the ``people`` rows of all of them in one statement. A row with null columns
-    reads as unstamped and unknown. It raises ``StoreDefectError`` when a column names a person that has no row, and
+    reads as unstamped and unknown. It raises ``AgentRowsDefectError`` when a column names a person that has no row, and
     ``ValueError`` when a column is not one of theirs.
 
     A person missing from the ``people`` read is a defect only when the rows and the people come from one snapshot, so
     the connection's transaction must be ``REPEATABLE READ``: at ``READ COMMITTED`` a delete that commits between the
     two statements would make an intact store read as a defect."""
-    with _columns_of_ours():
-        named = set[int]().union(*(people_named(*row) for row in rows))
+    named = set[int]().union(*(people_named(*row) for row in rows))
     principals = await _principals_of(connection, client_id, named)
     with _columns_of_ours():
         return tuple((_stamp_read(row, principals), _derived_read(row[4], principals)) for row in rows)
@@ -178,7 +185,7 @@ async def _principals_of(connection: AsyncConnection, client_id: str, ids: Colle
         person: Principal(iss=iss, sub=sub) for person, iss, sub in (await connection.execute(statement)).all()
     }
     if len(principals) < len(ids):
-        raise StoreDefectError(STORE_DEFECT_CODE)
+        raise AgentRowsDefectError(STORE_DEFECT_CODE)
     return principals
 
 
@@ -201,7 +208,7 @@ def _parties_read(records: Iterable[PartyRecord] | None, principals: Mapping[int
 
 
 def _derived_read(derived_from: Iterable[int] | None, principals: Mapping[int, Principal]) -> DerivedFrom:
-    return None if derived_from is None else tuple(principals[_person_id(person)] for person in derived_from)
+    return None if derived_from is None else tuple(principals[person] for person in _derived_ids(derived_from))
 
 
 def _named_by_a_row(person: ColumnElement[int]) -> ColumnElement[bool]:
