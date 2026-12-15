@@ -1,0 +1,8 @@
+claim_id = "fc2190c2193c4817afc164ed2f769959"
+agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+role = "builder"
+base = "fd1c053483bdcadd5bef1f91d9207f492192432e"
+branch = "claude/issue-664-personas-reads-its-test-log-lines-throug"
+scope = ["tests/conftest.py", "tests/support/entry_logs.py", "tests/support/history.py", "tests/support/logs.py", "tests/test_app_session_left_out.py", "tests/test_loop_fell_due.py", "tests/test_loop_listing.py", "tests/test_loop_memory.py", "tests/test_loop_memory_record.py", "tests/test_loop_skill_block.py", "tests/test_loop_skill_read.py", "tests/test_loop_tools_kept.py", "tests/test_loop_tools_load.py", "tests/test_loop_turn.py", "tests/test_loop_turn_ended.py", "tests/test_loop_turn_reach.py", "tests/test_loop_turn_state.py", "tests/test_loop_turn_steps.py", "tests/test_loop_turn_usage.py", "tests/test_loop_turns.py", "tests/test_loop_turns_cut.py", "tests/test_loop_view.py", "tests/test_loop_voice.py", "tests/test_memory.py", "tests/test_sweep_database.py", "tests/test_tokens.py"]
+opened_commit = "c778a676854f6c94abfe103d186968cc0673f4f1"
+whole_reason = "One reader replaces another across every test that reads lines; split by module, two readers would live side by side, which is the defect the item removes."
