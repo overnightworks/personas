@@ -264,7 +264,7 @@ people only through its party columns and `derived_from`, and a view's JSON hold
 once and its first row stays; a row with another time or kind at an ordinal a write hands over is a
 store defect: it takes nothing and he stops on this pod (LOG-23) until `memory erase` removes the leftover. Without
 `[memory]` the record is never swept and keeps no line no turn was told. The sweep deletes the rows older than `keep_days` that hold no `history_json`, and the age cut reads his entries, their kind
-and whether a row is kept from the record's rows that hold `history_json`; it stops before the first in-period row the record keeps and no owner with a record has marked kept. The release floor (`release_floor`) is the oldest release that keeps `history_json`: a release
+and whether a row is kept from the record's rows that hold `history_json`. The release floor (`release_floor`) is the oldest release that keeps `history_json`: a release
 before it fails at start, so none of them can write a history this release would load wrong.
 `recall` reads the record in the turn's own app and place, every visit, for the entries below the ordinal his history
 begins at, of every kind, and the lines no turn was told that were first read before his history; a line his history
