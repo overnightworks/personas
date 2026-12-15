@@ -12,9 +12,9 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import anyio
-import httpx2
 import pytest
 from agents.backend.gateway import GatewayBackend
+from agents.http_client import policy_client
 from agents.turn_events import FinalEvent
 from logline import current_traceparent, unit_trace
 from logline.testing import parse_lines
@@ -227,7 +227,7 @@ class World:
 
         async with (
             self.app.serving() as app_url,
-            httpx2.AsyncClient(transport=realm.transport()) as token_client,
+            policy_client(timeout=5.0, transport=realm.transport()) as token_client,
         ):
             yield SweepingBoundaries(
                 tokens=HttpTokenSource(config.token_endpoint, token_client),
