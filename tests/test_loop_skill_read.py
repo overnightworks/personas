@@ -20,7 +20,6 @@ from tests.support.call import ADDRESSED, a_turn, restarted_in_the_call, say_in_
 from tests.support.fakes import HeldCallTimes
 from tests.support.gateway import ERROR_MARK, Gateway, reading
 from tests.support.hopin import CALL, LIST_TOOLS, READ, SKILLS_GET, SKILLS_LIST
-from tests.support.logs import formatted, lines_of
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.skills import (
     HOPIN,
@@ -110,7 +109,7 @@ async def test_read_skill_answers_a_skill_of_a_listening_app_where_he_holds_no_p
     assert len(skill_reads(runner, skill)) == 1
 
 
-async def the_turn_ended_lines_around_a_read_of(runner, songmaker, caplog, body: str) -> list[dict[str, object]]:
+async def the_turn_ended_lines_around_a_read_of(runner, songmaker, entry_log, body: str) -> list[dict[str, object]]:
     """The `turn.ended` lines of a turn that reads songmaker's skill, whose body is ``body``, and of the next turn."""
     skilled(runner, songmaker)
     songmaker.shelf = Shelf({SONGMAKER: a_skill_file(SONGMAKER, tools=f"{CREATE_SONG} {GENERATE_SONG}", body=body)})
@@ -120,17 +119,17 @@ async def the_turn_ended_lines_around_a_read_of(runner, songmaker, caplog, body:
     await runner.reports.until_a_turn_completed()
     await a_turn(runner, 3)
     await runner.reports.until_a_turn_completed(count=2)
-    return lines_of(caplog.get_records("call"), "turn.ended")
+    return entry_log.events("turn.ended")
 
 
-async def test_a_read_counts_its_answer_in_the_results_bytes_of_its_turn(runner, songmaker, caplog):
-    first, _ = await the_turn_ended_lines_around_a_read_of(runner, songmaker, caplog, "y" * LARGE_BODY_BYTES)
+async def test_a_read_counts_its_answer_in_the_results_bytes_of_its_turn(runner, songmaker, entry_log):
+    first, _ = await the_turn_ended_lines_around_a_read_of(runner, songmaker, entry_log, "y" * LARGE_BODY_BYTES)
 
     assert first["results_bytes"] >= LARGE_BODY_BYTES
 
 
-async def test_the_next_turn_counts_a_read_skills_round_in_its_told_bytes(runner, songmaker, caplog):
-    first, second = await the_turn_ended_lines_around_a_read_of(runner, songmaker, caplog, "y" * LARGE_BODY_BYTES)
+async def test_the_next_turn_counts_a_read_skills_round_in_its_told_bytes(runner, songmaker, entry_log):
+    first, second = await the_turn_ended_lines_around_a_read_of(runner, songmaker, entry_log, "y" * LARGE_BODY_BYTES)
 
     assert second["told_bytes"] - first["told_bytes"] >= LARGE_BODY_BYTES
 
@@ -180,7 +179,7 @@ async def test_read_skill_for_a_name_no_line_holds_answers_an_error_and_enters_n
     assert SKILLS_GET not in songmaker.log.entries
 
 
-async def test_a_refused_skill_answers_an_error_logs_its_code_and_enters_nothing(runner, songmaker, caplog):
+async def test_a_refused_skill_answers_an_error_logs_its_code_and_enters_nothing(runner, songmaker, entry_log):
     """LOG-40."""
     skilled(runner, songmaker)
     songmaker.shelf.tampered.add(SONGMAKER)
@@ -195,7 +194,7 @@ async def test_a_refused_skill_answers_an_error_logs_its_code_and_enters_nothing
     assert shown.startswith(ERROR_MARK)
     assert SONG_BODY not in shown
     assert runner.reports.codes_of(Event.SKILL_REFUSED) == [SkillRefusal.SIZE_MISMATCH.value]
-    (line,) = lines_of(caplog.get_records("call"), "skill.refused")
+    (line,) = entry_log.events("skill.refused")
     assert line["reason"] == SkillRefusal.SIZE_MISMATCH.value
     assert skill_reads(runner, SONGMAKER) == []
 
@@ -215,7 +214,9 @@ async def test_read_skill_calls_past_their_bound_answer_an_error_and_a_later_cal
     assert [name for name, _ in songmaker.called] == [CREATE_SONG]
 
 
-async def test_a_malformed_skill_listing_leaves_its_apps_lines_out_and_logs_the_entry_index(runner, songmaker, caplog):
+async def test_a_malformed_skill_listing_leaves_its_apps_lines_out_and_logs_the_entry_index(
+    runner, songmaker, entry_log
+):
     skilled(runner, songmaker)
     marker = secrets.token_hex(8)
     good = an_entry("good", a_skill_file("good"))
@@ -233,9 +234,9 @@ async def test_a_malformed_skill_listing_leaves_its_apps_lines_out_and_logs_the_
     assert SONG_DESCRIPTION not in system
     assert HOPIN_DESCRIPTION in system
     assert {CREATE_SONG, GENERATE_SONG} <= set(runner.gateway.offered_tools(1))
-    (line,) = [each for each in lines_of(caplog.get_records("call"), "skill_list.ended") if each["outcome"] == "failed"]
+    (line,) = [each for each in entry_log.events("skill_list.ended") if each["outcome"] == "failed"]
     assert (line["reason"], line["entry"]) == (INVALID_ANSWER_CODE, 2)
-    assert marker not in formatted(caplog.get_records("call"))
+    assert marker not in entry_log.text()
 
 
 async def test_a_skills_listing_that_times_out_leaves_its_apps_lines_out_and_its_tools_held(runner, songmaker):
@@ -250,7 +251,7 @@ async def test_a_skills_listing_that_times_out_leaves_its_apps_lines_out_and_its
     assert {CREATE_SONG, GENERATE_SONG} <= set(runner.gateway.offered_tools(1))
 
 
-async def test_an_app_without_the_skills_extension_is_sent_no_request_for_its_skills(runner, songmaker, caplog):
+async def test_an_app_without_the_skills_extension_is_sent_no_request_for_its_skills(runner, songmaker, entry_log):
     await restarted_in_the_call(runner)
 
     await a_turn(runner, 1)
@@ -259,10 +260,10 @@ async def test_an_app_without_the_skills_extension_is_sent_no_request_for_its_sk
     assert SKILLS_LIST not in sent
     assert SKILLS_GET not in sent
     assert songmaker.log.count(LIST_TOOLS) == 1
-    assert lines_of(caplog.get_records("call"), "skill_list.ended") == []
+    assert entry_log.events("skill_list.ended") == []
 
 
-async def test_the_own_apps_declared_skills_are_listed_on_the_loops_session_with_its_tools(runner, caplog):
+async def test_the_own_apps_declared_skills_are_listed_on_the_loops_session_with_its_tools(runner, entry_log):
     runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN, description=HOPIN_DESCRIPTION)})
     await restarted_in_the_call(runner)
     listings = runner.app.log.count(SKILLS_LIST)
@@ -272,7 +273,7 @@ async def test_the_own_apps_declared_skills_are_listed_on_the_loops_session_with
 
     assert runner.app.log.count(SKILLS_LIST) == listings + 2
     assert HOPIN_DESCRIPTION in runner.gateway.system_of(2)
-    assert lines_of(caplog.get_records("call"), "session_open.ended") == []
+    assert entry_log.events("session_open.ended") == []
 
 
 async def test_a_refused_renewal_of_the_loops_token_does_not_hold_back_an_app_whose_skills_are_listed(

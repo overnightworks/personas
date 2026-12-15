@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 
 import pytest
 from agents.backend.fake_gateway import completion
@@ -18,7 +17,6 @@ from tests.support.fakes import CANCELLED_TURN
 from tests.support.gateway import Gateway, says
 from tests.support.history_holding import HistoriesHoldingTheAddressedLine
 from tests.support.hopin import LIMIT_SECONDS, LIST_TOOLS, SAY_TOOL
-from tests.support.logs import lines_of
 from tests.support.openers import opener_whose_request_raises
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.skills import HOPIN, Shelf, a_skill_file
@@ -93,7 +91,7 @@ async def test_a_defect_the_listing_meets_as_its_turn_is_left_while_its_claim_is
     assert runner.gateway.arrivals == 0
 
 
-async def test_every_turn_lists_at_an_app_whose_stream_does_not_carry_the_tools_notice(runner, caplog):
+async def test_every_turn_lists_at_an_app_whose_stream_does_not_carry_the_tools_notice(runner, entry_log):
     """TURNS-18, LOG-13."""
     runner.gateway = Gateway(completion("done"), completion("done"))
     await restarted_in_the_call(runner)
@@ -103,7 +101,7 @@ async def test_every_turn_lists_at_an_app_whose_stream_does_not_carry_the_tools_
     await runner.reports.until_a_turn_completed(count=2)
 
     assert runner.app.log.count(LIST_TOOLS) == 2
-    assert len(lines_of(caplog.get_records("call"), "tool_list.ended")) == 2
+    assert len(entry_log.events("tool_list.ended")) == 2
 
 
 def songmaker_lists_a_tool_twice(runner, songmaker) -> tuple[str, str]:
@@ -147,7 +145,7 @@ async def test_an_app_that_lists_a_tool_twice_gives_no_skill_line_and_no_tool_th
     ],
 )
 async def test_a_token_renewal_that_answers_no_usable_token_suspends_the_loop_wherever_the_turn_is(
-    runner, caplog, granted_before
+    runner, entry_log, granted_before
 ):
     runner.gateway = Gateway(completion("done"))
     await restarted_in_the_call(runner)
@@ -159,5 +157,4 @@ async def test_a_token_renewal_that_answers_no_usable_token_suspends_the_loop_wh
     await runner.reports.until(Event.SUSPENDED)
 
     assert runner.reports.reported()[-1] == (Event.SUSPENDED, INVALID_ANSWER_CODE)
-    ended = [record for record in caplog.get_records("call") if record.getMessage() == "tool_list.ended"]
-    assert logging.WARNING not in {record.levelno for record in ended}
+    assert "warning" not in {line["level"] for line in entry_log.events("tool_list.ended")}

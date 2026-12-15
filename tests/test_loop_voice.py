@@ -15,7 +15,6 @@ from tests.support.gateway import Gateway, says, speaks_and_says
 from tests.support.history import REMARK, SPEAKER, bounded_history
 from tests.support.hopin import PLAY_TOOL, SAY_TOOL, QuietApp
 from tests.support.hopin_places import ISSUER, Line
-from tests.support.logs import lines_of
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -565,10 +564,10 @@ async def test_the_next_turn_is_told_a_line_the_app_marked_as_cut_as_cut_with_th
     ]
 
 
-async def test_a_spoken_turn_logs_its_start_and_no_sentence(runner, caplog):
+async def test_a_spoken_turn_logs_its_start_and_no_sentence(runner, entry_log):
     await a_voice_call(runner, completion(ANSWER))
     say_in_the_call(runner, ADDRESSED)
     await runner.app.spoken_count(1)
 
-    events = [line["event"] for line in lines_of(caplog.get_records("call"))]
+    events = [line["event"] for line in entry_log.of_logger("personas")]
     assert [event for event in events if not event.endswith(".ended")] == ["loop.started", "turn.fell_due"]

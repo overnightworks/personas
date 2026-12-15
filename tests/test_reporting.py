@@ -10,7 +10,7 @@ from agents.member import PlaceRef
 from agents.member_outcomes import StatusFailure, Unreachable
 from agents.turn import FailureCode, RejectionCode, TurnUsage
 from logline import Outcome
-from logline.testing import configured
+from logline.testing import configured, parse_lines
 
 from personas.decision import AppPlace, Ended, EndedFor, TurnEnding
 from personas.entries import InputSizes
@@ -32,7 +32,8 @@ def written(capsys: pytest.CaptureFixture[str]) -> Callable[[StateChange], dict[
     def report(change: StateChange) -> dict[str, object]:
         with configured("personas"):
             log_state_change(change)
-        return json.loads(capsys.readouterr().out)
+        (line,) = parse_lines(capsys.readouterr().out)
+        return line
 
     return report
 
@@ -152,7 +153,8 @@ def turn_line(capsys: pytest.CaptureFixture[str]) -> Callable[..., dict[str, obj
             for name, value in counted.items():
                 setattr(tally, name, value)
             tally.end(ending)
-        return json.loads(capsys.readouterr().out)
+        (line,) = parse_lines(capsys.readouterr().out)
+        return line
 
     return end
 
@@ -200,7 +202,7 @@ def test_the_first_sentence_released_marks_the_first_output(capsys):
         tally.sentence_released()
         tally.sentence_released()
         tally.end(Ended(Outcome.OK))
-    line = json.loads(capsys.readouterr().out)
+    (line,) = parse_lines(capsys.readouterr().out)
 
     assert (line["sentence_count"], isinstance(line["first_output_ms"], float)) == (2, True)
 

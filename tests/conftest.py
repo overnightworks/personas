@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import io
+import json
 import logging
 import math
 import secrets
@@ -15,7 +15,7 @@ from agents.agent_file import load_agent
 from agents.backend.fake_gateway import completion
 from agents.backend.gateway import GatewayBackend
 from agents.turn import Principal
-from logline.testing import configured
+from logline.testing import LogStream, configured
 
 from personas.app_session import open_app_session
 from personas.config import MemoryTarget, Voice, load_config
@@ -44,7 +44,6 @@ from tests.support.fakes import (
 from tests.support.gateway import Gateway, RoundBackend
 from tests.support.hopin import PLAY_TOOL, FakeApp
 from tests.support.hopin_places import ISSUER
-from tests.support.logs import formatted
 from tests.support.ownership import AllAgentsOwned, KeptHistories
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
 from tests.support.songmaker import CALLS, ToolsOnlyApp
@@ -323,36 +322,34 @@ def undeclared_arguments() -> frozenset[str]:
 
 
 @pytest.fixture
+def entry_log(restored_logging: None, monkeypatch: pytest.MonkeyPatch) -> LogStream:
+    """The lines the entry point's logging writes during the test, as logline's reader queries them."""
+    return configure_logging_into(monkeypatch)
+
+
+@pytest.fixture
 async def runner(
-    caplog: pytest.LogCaptureFixture,
-    restored_logging: None,
+    entry_log: LogStream,
     files: Files,
     announces_tools: bool,
     undeclared_arguments: frozenset[str],
 ) -> AsyncIterator[Harness]:
-    """The runner's world; at its end no log line holds a secret, a token or the content of a tool."""
-    configure_logging_into(caplog)
+    """The runner's world; at the end of the test no log line holds a secret, a token or the content of a tool.
+
+    The lines of uvicorn's loggers are the fakes' servers', which a shutdown under a held request fills with tracebacks.
+    """
     app = FakeApp(announces_tools=announces_tools, undeclared_arguments=undeclared_arguments)
     async with app.serving() as app_url:
         harness = Harness(files, app, app_url)
         yield harness
+        logged = "\n".join(json.dumps(line) for line in entry_log.all() if not line["logger"].startswith("uvicorn"))
         if harness.task is not None:
             harness.task.cancel()
             await asyncio.gather(harness.task, return_exceptions=True)
     await harness.token_client.aclose()
-    logged = formatted(caplog.get_records("call"))
     assert harness.reports.is_empty or "agent_id" in logged
     for held in harness.secrets_and_content():
         assert held not in logged
-
-
-@pytest.fixture
-def written(runner: Harness) -> io.StringIO:
-    """What the entry point's handler writes from now on, as the JSON lines it holds."""
-    stream = io.StringIO()
-    (handler,) = [each for each in logging.getLogger().handlers if type(each) is logging.StreamHandler]
-    handler.setStream(stream)
-    return stream
 
 
 @pytest.fixture
