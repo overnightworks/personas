@@ -39,7 +39,7 @@ from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_cal
 from tests.support.fakes import SweepClock
 from tests.support.gateway import Gateway, says
 from tests.support.history import APP, LATER, TABLE, a_sentence, a_skill_read
-from tests.support.memory_search import AGENT, a_read_in, a_visit
+from tests.support.memory_search import a_read_in, a_visit
 from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
     PEOPLE_COLUMNS,
@@ -51,7 +51,7 @@ from tests.support.postgres import (
     table_locked,
     until_a_statement_waits,
 )
-from tests.support.standings import line, party
+from tests.support.standings import AGENT, line, party
 from tests.support.voice import ended_by
 
 if TYPE_CHECKING:

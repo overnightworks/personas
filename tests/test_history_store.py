@@ -51,7 +51,6 @@ from tests.support.history import (
     an_act,
     said,
 )
-from tests.support.memory_search import AGENT, APP, SECOND_AGENT
 from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
     PEOPLE_COLUMNS,
@@ -65,7 +64,7 @@ from tests.support.postgres import (
     uncommitted_behind_a_lock,
     until_a_statement_waits,
 )
-from tests.support.standings import party
+from tests.support.standings import AGENT, APP, SECOND_AGENT, party
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget

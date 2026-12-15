@@ -30,8 +30,7 @@ from personas.entries import (
 )
 from personas.present import EMPTY_PRESENT, Present, taken_into
 from personas.recall import Hit, lookup_result
-from tests.support.memory_search import APP
-from tests.support.standings import invited
+from tests.support.standings import APP, invited
 
 TABLE = PlaceRef(kind="table", id="table-1")
 OTHER_TABLE = PlaceRef(kind="table", id="table-2")

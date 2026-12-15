@@ -28,8 +28,8 @@ from personas.reporting import Event
 from tests.support.fakes import FakeClock, Reports
 from tests.support.history import said
 from tests.support.hopin import LIMIT_SECONDS
-from tests.support.memory_search import AGENT, SECOND_AGENT
 from tests.support.ownership import KeptHistories
+from tests.support.standings import AGENT, SECOND_AGENT
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

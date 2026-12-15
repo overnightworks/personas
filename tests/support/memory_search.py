@@ -12,16 +12,13 @@ from personas.entries import KeptLine, ToldEntry, Visit, WindowRead
 from personas.recall import EntrySearch
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
-from tests.support.standings import window_of
+from tests.support.standings import AGENT, APP, window_of
 
 if TYPE_CHECKING:
     from agents.member import PlaceEntry
 
     from personas.memory import PostgresLineStore
 
-APP = "https://app.test/mcp"
-AGENT = "agent-mozart"
-SECOND_AGENT = "agent-ada"
 LATE_ORDINAL = 1000
 """An ordinal above every entry a test records, so that the record's bound lets all of them through."""
 

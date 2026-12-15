@@ -33,9 +33,9 @@ from personas.memory import PostgresLineStore
 from tests.support.configfiles import configured_for
 from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_sentence, an_act
-from tests.support.memory_search import AGENT, APP, a_read_in
+from tests.support.memory_search import a_read_in
 from tests.support.postgres import kept_lines, kept_people, kept_record, run_sql
-from tests.support.standings import party
+from tests.support.standings import AGENT, APP, SECOND_AGENT, party
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
@@ -44,7 +44,6 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.usefixtures("restored_logging"), pytest.mark.integration]
 
 OTHER_APP = "https://other.test/mcp"
-OTHER_AGENT = "agent-ada"
 REMOVED_AGENT = "agent-gone"
 CLOSED_PORT = 1
 FIRST_VISIT = Visit(APP, PlaceRef(kind="call", id="room-1"), "generation-1")
@@ -110,7 +109,7 @@ def three_visits_of_two_agents(target: DatabaseTarget, spoken: Spoken) -> None:
         a_read_in(FIRST_VISIT, *first_lines),
         a_read_in(FIRST_VISIT, *first_lines, *spoken.lines(3, 1), hours_after_start=1),
         a_read_in(SECOND_VISIT, *spoken.lines(1, 1), hours_after_start=2),
-        a_read_in(OTHER_VISIT, *spoken.lines(1, 2), client_id=OTHER_AGENT, hours_after_start=3),
+        a_read_in(OTHER_VISIT, *spoken.lines(1, 2), client_id=SECOND_AGENT, hours_after_start=3),
     )
 
 
@@ -154,7 +153,7 @@ def histories_of_two_agents(target: DatabaseTarget, spoken: Spoken) -> None:
     histories_kept(
         target,
         (AGENT, a_history_delta(spoken.history(3, 0), turns)),
-        (OTHER_AGENT, a_history_delta(spoken.history(1, 5))),
+        (SECOND_AGENT, a_history_delta(spoken.history(1, 5))),
     )
 
 
@@ -268,7 +267,7 @@ def test_the_list_shows_one_row_per_visit_with_its_count_and_first_and_last_time
     assert listed(output.out) == {
         a_row(AGENT, FIRST_VISIT, 3, 0, 1),
         a_row(AGENT, SECOND_VISIT, 1, 2, 2),
-        a_row(OTHER_AGENT, OTHER_VISIT, 2, 3, 3),
+        a_row(SECOND_AGENT, OTHER_VISIT, 2, 3, 3),
     }
     no_content_in(output.out + output.err + caplog.text, spoken, files)
 
@@ -278,9 +277,9 @@ def test_the_list_for_one_agent_shows_only_that_agents_visits(files, database, m
     three_visits_of_two_agents(database, Spoken())
     configured_for(files, database, monkeypatch)
 
-    main(arguments=[*LIST, "--agent", OTHER_AGENT])
+    main(arguments=[*LIST, "--agent", SECOND_AGENT])
 
-    assert listed(capsys.readouterr().out) == {a_row(OTHER_AGENT, OTHER_VISIT, 2, 3, 3)}
+    assert listed(capsys.readouterr().out) == {a_row(SECOND_AGENT, OTHER_VISIT, 2, 3, 3)}
 
 
 @pytest.mark.postgres
@@ -318,7 +317,7 @@ def test_erasing_one_agent_removes_its_entries_keeps_the_others_and_prints_the_n
 
     output = capsys.readouterr()
     assert output.out == "0 history entries, 4 kept entries and 0 answered turns erased\n"
-    assert agents_kept(database) == [OTHER_AGENT, OTHER_AGENT]
+    assert agents_kept(database) == [SECOND_AGENT, SECOND_AGENT]
     no_content_in(output.out + output.err + caplog.text, spoken, files)
 
 
@@ -389,8 +388,8 @@ def test_erasing_one_history_entry_one_kept_entry_and_one_answered_turn_prints_e
         ["memory", "erase", "--all", "--everything"],
         ["memory", "list", "everything"],
         ["memory", "forget"],
-        ["memory", "erase", "--agent", AGENT, "--agent", OTHER_AGENT],
-        ["memory", "list", "--agent", AGENT, "--agent", OTHER_AGENT],
+        ["memory", "erase", "--agent", AGENT, "--agent", SECOND_AGENT],
+        ["memory", "list", "--agent", AGENT, "--agent", SECOND_AGENT],
         ["memory", "erase", "--al"],
     ],
     ids=[
@@ -521,15 +520,15 @@ def test_the_list_shows_one_row_per_agents_history_with_its_counts_and_first_and
     output = capsys.readouterr()
     assert listed_histories(output.out) == {
         (AGENT, 3, 2, WALL_START, WALL_START + timedelta(hours=2)),
-        (OTHER_AGENT, 1, 0, WALL_START + timedelta(hours=5), WALL_START + timedelta(hours=5)),
+        (SECOND_AGENT, 1, 0, WALL_START + timedelta(hours=5), WALL_START + timedelta(hours=5)),
     }
     assert listed(output.out) == {
         a_row(AGENT, FIRST_VISIT, 3, 0, 2),
-        a_row(OTHER_AGENT, FIRST_VISIT, 1, 5, 5),
+        a_row(SECOND_AGENT, FIRST_VISIT, 1, 5, 5),
     }
     assert listed_record(output.out) == {
         (AGENT, "line", 3, WALL_START, WALL_START + timedelta(hours=2)),
-        (OTHER_AGENT, "line", 1, WALL_START + timedelta(hours=5), WALL_START + timedelta(hours=5)),
+        (SECOND_AGENT, "line", 1, WALL_START + timedelta(hours=5), WALL_START + timedelta(hours=5)),
     }
     no_content_in(output.out + output.err + caplog.text, spoken, files)
 
@@ -552,7 +551,7 @@ def test_the_list_counts_the_rows_that_hold_a_history_entry_whatever_the_history
 
     assert listed_histories(capsys.readouterr().out) == {
         (AGENT, 2, 2, WALL_START, WALL_START + timedelta(hours=2)),
-        (OTHER_AGENT, 1, 0, WALL_START + timedelta(hours=5), WALL_START + timedelta(hours=5)),
+        (SECOND_AGENT, 1, 0, WALL_START + timedelta(hours=5), WALL_START + timedelta(hours=5)),
     }
 
 
@@ -585,10 +584,10 @@ def test_the_list_of_the_record_for_one_agent_shows_only_that_agents_kinds(files
     histories_of_two_agents(database, Spoken())
     configured_for(files, database, monkeypatch)
 
-    main(arguments=[*LIST, "--agent", OTHER_AGENT])
+    main(arguments=[*LIST, "--agent", SECOND_AGENT])
 
     hour = WALL_START + timedelta(hours=5)
-    assert listed_record(capsys.readouterr().out) == {(OTHER_AGENT, "line", 1, hour, hour)}
+    assert listed_record(capsys.readouterr().out) == {(SECOND_AGENT, "line", 1, hour, hour)}
 
 
 @pytest.mark.postgres
@@ -596,10 +595,10 @@ def test_the_list_for_one_agent_shows_only_that_agents_history(files, database, 
     histories_of_two_agents(database, Spoken())
     configured_for(files, database, monkeypatch)
 
-    main(arguments=[*LIST, "--agent", OTHER_AGENT])
+    main(arguments=[*LIST, "--agent", SECOND_AGENT])
 
     hour = WALL_START + timedelta(hours=5)
-    assert listed_histories(capsys.readouterr().out) == {(OTHER_AGENT, 1, 0, hour, hour)}
+    assert listed_histories(capsys.readouterr().out) == {(SECOND_AGENT, 1, 0, hour, hour)}
 
 
 @pytest.mark.postgres
@@ -609,14 +608,14 @@ def test_erasing_one_agent_removes_his_entries_and_answered_turns_and_keeps_the_
     spoken = Spoken()
     three_visits_of_two_agents(database, spoken)
     histories_of_two_agents(database, spoken)
-    others_before = history_loaded(database, OTHER_AGENT)
+    others_before = history_loaded(database, SECOND_AGENT)
     configured_for(files, database, monkeypatch)
 
     main(arguments=["memory", "erase", "--agent", AGENT])
 
     assert capsys.readouterr().out == "3 history entries, 7 kept entries and 2 answered turns erased\n"
     assert history_loaded(database, AGENT) == KeptHistory(0, (), 0, ())
-    assert history_loaded(database, OTHER_AGENT) == others_before
+    assert history_loaded(database, SECOND_AGENT) == others_before
 
 
 @pytest.mark.postgres
@@ -628,7 +627,7 @@ def test_erasing_all_removes_every_history_and_the_next_owner_writes_a_new_one(f
     main(arguments=list(ERASE_ALL))
 
     assert capsys.readouterr().out == "4 history entries, 4 kept entries and 2 answered turns erased\n"
-    assert history_loaded(database, OTHER_AGENT) == KeptHistory(0, (), 0, ())
+    assert history_loaded(database, SECOND_AGENT) == KeptHistory(0, (), 0, ())
     again = spoken.history(1, 6)
     histories_kept(database, (AGENT, HistoryDelta(0, again, 0, (), left_out=0, kept_first=0, kept=again)))
     assert history_loaded(database, AGENT) == KeptHistory(0, again, 0, ())

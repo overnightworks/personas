@@ -23,8 +23,7 @@ from personas.speech import DropReason, Held
 from personas.turn_bound import TurnBound
 from personas.voice import Answering, Sender, Speaking, Voicing
 from tests.support.fakes import FakeClock
-from tests.support.memory_search import AGENT, APP
-from tests.support.standings import NO_PLACE, PLACE, party
+from tests.support.standings import AGENT, APP, NO_PLACE, PLACE, party
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

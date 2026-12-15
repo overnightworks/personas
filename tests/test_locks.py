@@ -14,8 +14,8 @@ from personas.database import MIGRATION_LOCK_KEY
 from personas.locks import PostgresAgentLocks
 from personas.ownership import LockConnectionLostError
 from tests.support.hopin import LIMIT_SECONDS
-from tests.support.memory_search import AGENT, SECOND_AGENT
 from tests.support.postgres import Forwarder, engine_of, lock_holders, terminate_backend
+from tests.support.standings import AGENT, SECOND_AGENT
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 

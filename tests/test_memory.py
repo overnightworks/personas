@@ -54,15 +54,7 @@ from tests.support.history import (
     url_of,
 )
 from tests.support.hopin import LIMIT_SECONDS
-from tests.support.memory_search import (
-    APP,
-    SECOND_AGENT,
-    a_read_in,
-    a_search,
-    a_visit,
-    entries_found,
-    texts_found,
-)
+from tests.support.memory_search import a_read_in, a_search, a_visit, entries_found, texts_found
 from tests.support.postgres import (
     Forwarder,
     at_an_unknown_revision,
@@ -74,7 +66,7 @@ from tests.support.postgres import (
 )
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import GENERATION, active, invited, line, paused
+from tests.support.standings import APP, GENERATION, SECOND_AGENT, active, invited, line, paused
 from tests.support.told import read_result
 from tests.support.voice import ended_by
 from tests.support.waiting import until_changed

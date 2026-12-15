@@ -26,9 +26,8 @@ from tests.support.configfiles import GATEWAY_ORIGIN, Files
 from tests.support.gateway import Gateway
 from tests.support.hopin import CALL, READ, FakeApp
 from tests.support.loopback import over_http, serving
-from tests.support.memory_search import SECOND_AGENT
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
-from tests.support.standings import AGENT_SUBJECT
+from tests.support.standings import AGENT_SUBJECT, SECOND_AGENT
 from tests.support.waiting import until
 
 if TYPE_CHECKING:

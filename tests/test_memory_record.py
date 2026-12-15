@@ -37,16 +37,7 @@ from personas.memory import LINES_PER_KEEP, PostgresLineStore, PostgresMemory
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
 from tests.support.history import a_hold_decision, a_lookup, a_statement
-from tests.support.memory_search import (
-    AGENT,
-    APP,
-    SECOND_AGENT,
-    a_read_in,
-    a_search,
-    a_visit,
-    entries_found,
-    texts_found,
-)
+from tests.support.memory_search import a_read_in, a_search, a_visit, entries_found, texts_found
 from tests.support.postgres import (
     PARTY_COLUMNS,
     kept_lines,
@@ -60,7 +51,7 @@ from tests.support.postgres import (
     uncommitted_session,
     until_a_statement_waits,
 )
-from tests.support.standings import line, party
+from tests.support.standings import AGENT, APP, SECOND_AGENT, line, party
 
 if TYPE_CHECKING:
     from datetime import datetime

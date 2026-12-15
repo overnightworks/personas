@@ -13,10 +13,9 @@ from agents.backend.fake_gateway import tool_round
 from personas.config import OwnershipTimings
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID
 from tests.support.gateway import BUDGET_SPENT, say, says
-from tests.support.memory_search import AGENT, SECOND_AGENT
 from tests.support.pods import Pods, Runner, serving_pods, until_process
 from tests.support.postgres import answered_turns_kept, lock_holders, terminate_backend, turns_kept
-from tests.support.standings import AGENT_SUBJECT, active
+from tests.support.standings import AGENT, AGENT_SUBJECT, SECOND_AGENT, active
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable

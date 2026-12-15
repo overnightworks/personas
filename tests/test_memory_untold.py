@@ -16,9 +16,8 @@ from personas.failures import StaleGenerationError
 from personas.memory import PostgresMemory
 from personas.stored import entry_from_stored
 from tests.support.history import TABLE, a_hold_decision, a_lookup, a_statement, said
-from tests.support.memory_search import AGENT, SECOND_AGENT
 from tests.support.postgres import PARTY_COLUMNS, kept_record, people_by_subject
-from tests.support.standings import party
+from tests.support.standings import AGENT, SECOND_AGENT, party
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
