@@ -375,8 +375,11 @@ async def test_a_write_whose_cut_meets_a_party_column_no_write_made_is_a_plain_d
         kept_people(database, "id"),
     )
 
+    letting_go = delta_that_lets_go(3, 2)
+    kept_turns = KeptTurns(unanswered=2)
+
     with pytest.raises(StoreDefectError) as defect:
-        await histories.write(AGENT, mine, delta_that_lets_go(3, 2), KeptTurns(unanswered=2))
+        await histories.write(AGENT, mine, letting_go, kept_turns)
 
     assert type(defect.value) is StoreDefectError
     assert str(defect.value) == STORE_DEFECT_CODE

@@ -354,7 +354,8 @@ def test_migrating_over_a_history_and_a_record_that_disagree_stops_with_the_stor
     assert HISTORY_CLIENT_ID in error
     assert counts in error
     assert "secret words" not in error
-    assert (tables_of(target), revision_of(target), release_floor_of(target)) == before
+    after = (tables_of(target), revision_of(target), release_floor_of(target))
+    assert after == before
     assert "lines" in before[0]
 
 
