@@ -355,7 +355,7 @@ async def test_a_write_the_store_fails_while_the_pod_stops_is_reported_unless_fe
     margin = 0.05
     held = HeldCallTimes(runner.clock)
     runner.histories = HistoriesFailingOnTheStop(
-        failure=failure, hangs_past_its_bound=lambda: held.pass_the_call_time(margin)
+        failure=failure, hangs_past_its_bound=lambda: held.pass_the_call_time_of_up_to(margin)
     )
     runner.config = replace(runner.config, ownership=replace(runner.config.ownership, cancel_margin_seconds=margin))
     await restarted_in_the_call(runner)

@@ -138,6 +138,13 @@ class HeldCallTimes:
         for each in self._counting_under(seconds):
             each.pass_its_time()
 
+    def pass_the_call_time_of_up_to(self, seconds: float) -> None:
+        """Ends every request now running under a call time of at most this many seconds, one that is what is left of
+        a margin included."""
+        for each in self._bounds:
+            if each.counting and each.seconds <= seconds:
+                each.pass_its_time()
+
     def pass_the_stream_deadline(self) -> None:
         """Ends every stream now open at its deadline. The socket's own read time is real and as long as the deadline,
         minutes, which no test lasts, so the deadline is the only bound that passes."""
