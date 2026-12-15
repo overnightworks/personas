@@ -320,26 +320,6 @@ async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none
 @pytest.mark.parametrize(
     "ruin",
     [
-        "UPDATE answered_turns SET turn = '[\"held\"]'",
-        "UPDATE agent_turns SET turns = '[\"held\"]'",
-    ],
-    ids=["an answered turn", "his kept turns"],
-)
-async def test_a_stored_turn_that_is_no_turn_loads_as_a_defect_that_holds_none_of_it(histories, database, ruin):
-    mine = await histories.take_over(AGENT)
-    await histories.write(AGENT, mine, appended(0, said(1, "kept"), told=[a_turn(1)]), some_turns())
-    run_sql(database, ruin)
-
-    with pytest.raises(AgentRowsDefectError) as defect:
-        await histories.load(AGENT)
-
-    assert str(defect.value) == STORE_DEFECT_CODE
-    assert defect.value.__cause__ is None
-
-
-@pytest.mark.parametrize(
-    "ruin",
-    [
         "DELETE FROM people",
         'UPDATE kept_entries SET speaker_id = CAST(\'{"kind": "person"}\' AS jsonb)',
         'UPDATE kept_entries SET speaker_id = CAST(\'{"people_id": "x", "kind": "person"}\' AS jsonb)',
@@ -350,6 +330,8 @@ async def test_a_stored_turn_that_is_no_turn_loads_as_a_defect_that_holds_none_o
         "UPDATE kept_entries SET derived_from = CAST('[999999]' AS jsonb)",
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 1",
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 2",
+        "UPDATE answered_turns SET turn = '[\"held\"]'",
+        "UPDATE agent_turns SET turns = '[\"held\"]'",
     ],
     ids=[
         "a person no row holds",
@@ -362,12 +344,14 @@ async def test_a_stored_turn_that_is_no_turn_loads_as_a_defect_that_holds_none_o
         "a derived_from of a person no row holds",
         "a hole in his history",
         "a row above his history",
+        "an answered turn that is no turn",
+        "his kept turns that are no turns",
     ],
 )
 async def test_rows_no_write_left_load_as_a_defect_of_that_agent_that_names_no_account(histories, database, ruin):
     mine = await histories.take_over(AGENT)
     entries = [replace(each, stamp=STAMPED, derived_from=(ADA.principal,)) for each in (an_act(), a_sentence())]
-    await histories.write(AGENT, mine, appended(0, said(1, "a"), *entries), NO_TURNS_KEPT)
+    await histories.write(AGENT, mine, appended(0, said(1, "a"), *entries, told=[a_turn(1)]), some_turns())
     run_sql(database, ruin)
 
     with pytest.raises(AgentRowsDefectError) as defect:
