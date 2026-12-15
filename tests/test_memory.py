@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.member import PlaceEntry, PlaceRef, PlaceWindow
+from agents.member import PlaceEntry, PlaceRef
 from sqlalchemy.exc import ProgrammingError
 
 from personas.entries import (
@@ -54,16 +54,7 @@ from tests.support.history import (
     url_of,
 )
 from tests.support.hopin import LIMIT_SECONDS
-from tests.support.memory_search import (
-    AGENT,
-    APP,
-    SECOND_AGENT,
-    a_read_in,
-    a_search,
-    a_visit,
-    entries_found,
-    texts_found,
-)
+from tests.support.memory_search import a_read_in, a_search, a_visit, entries_found, texts_found
 from tests.support.postgres import (
     Forwarder,
     at_an_unknown_revision,
@@ -75,7 +66,7 @@ from tests.support.postgres import (
 )
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active, invited, line, paused, window_of
+from tests.support.standings import APP, GENERATION, SECOND_AGENT, active, invited, line, paused
 from tests.support.told import read_result
 from tests.support.voice import ended_by
 from tests.support.waiting import until_changed
@@ -135,7 +126,7 @@ async def store(database: DatabaseTarget) -> AsyncIterator[ObservedStore]:
 
 
 def a_read(*lines: PlaceEntry) -> WindowRead:
-    return WindowRead(AGENT, APP, PlaceRef(kind="call", id=PLACE_ID), window_of(*lines), WALL_START)
+    return a_read_in(a_visit(GENERATION), *lines)
 
 
 async def test_a_window_read_again_and_after_a_restart_keeps_each_line_once_with_the_time_of_its_first_read(
@@ -216,10 +207,9 @@ async def test_a_line_with_u0000_is_kept_with_the_character_replaced_and_the_oth
         PlaceEntry(seq=1, kind="mess\x00age", name="Ad\x00a", text="before\x00after", own=False),
         line(2, "plain"),
     )
-    window = PlaceWindow(generation="visit\x00", starts_at=1, entries=entries)
     place = PlaceRef(kind="ca\x00ll", id="room\x00")
 
-    await store.keep(WindowRead(AGENT, APP, place, window, WALL_START))
+    await store.keep(a_read_in(Visit(APP, place, "visit\x00"), *entries))
 
     assert kept_lines(database, "place_kind", "place_id", "generation", "seq", "kind", "speaker", "text") == [
         ("ca�ll", "room�", "visit�", 1, "mess�age", "Ad�a", "before�after"),
@@ -563,8 +553,7 @@ async def test_a_u0000_in_the_text_or_in_the_places_key_is_replaced_as_a_write_r
     store,
 ):
     place = PlaceRef(kind="ca\x00ll", id="room\x00")
-    window = PlaceWindow(generation="visit", starts_at=1, entries=(line(1, "before\x00after"),))
-    await store.keep(WindowRead(AGENT, APP, place, window, WALL_START))
+    await store.keep(a_read_in(Visit(APP, place, "visit"), line(1, "before\x00after")))
 
     by_the_words = await entries_found(store, a_search("before\x00after", place=place))
     by_nothing_but_the_character = await entries_found(store, a_search("\x00", place=place))

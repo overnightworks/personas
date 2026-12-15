@@ -13,9 +13,9 @@ from agents.backend.fake_gateway import tool_round
 from personas.config import OwnershipTimings
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID
 from tests.support.gateway import BUDGET_SPENT, say, says
-from tests.support.pods import SECOND_AGENT, Pods, Runner, serving_pods, until_process
+from tests.support.pods import Pods, Runner, serving_pods, until_process
 from tests.support.postgres import answered_turns_kept, lock_holders, terminate_backend, turns_kept
-from tests.support.standings import AGENT_SUBJECT, active
+from tests.support.standings import AGENT, AGENT_SUBJECT, SECOND_AGENT, active
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable
@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
-AGENT = "agent-mozart"
 TIMINGS = OwnershipTimings(
     contend_seconds=0.5, heartbeat_timeout_seconds=1.0, cancel_margin_seconds=0.5, grace_seconds=3.0
 )
@@ -64,15 +63,37 @@ def is_listening(runner: Runner, agent: str) -> bool:
     return bool(runner.lines("loop.started", agent))
 
 
-async def holder_and_other(pods: Pods) -> tuple[Runner, Runner]:
-    """The first runner, once it serves both agents, and a second that is ready beside it and serves none."""
-    holder = pods.start("first")
+async def other_beside(pods: Pods, holder: Runner) -> tuple[Runner, Runner]:
+    """The `holder`, once it serves both agents, and a second runner that is ready beside it and serves none."""
     await until_process(
         lambda: is_listening(holder, AGENT) and is_listening(holder, SECOND_AGENT), "the first serves both"
     )
     other = pods.start("second")
     await until_process(other.is_ready, "the second is ready")
     return holder, other
+
+
+async def holder_and_other(pods: Pods) -> tuple[Runner, Runner]:
+    """The first runner, once it serves both agents, and a second that is ready beside it and serves none."""
+    return await other_beside(pods, pods.start("first"))
+
+
+@pytest.fixture
+async def holder_reading(pods: Pods) -> Runner:
+    """The holder alone, with the agent standing in the place and the holder serving the agent and having read the
+    place; the gateway answers the first and the second line."""
+    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
+    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
+    holder = pods.start("first")
+    await until_process(lambda: is_listening(holder, AGENT), "the holder serves the agent")
+    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
+    return holder
+
+
+@pytest.fixture
+async def holder_and_other_reading(pods: Pods, holder_reading: Runner) -> tuple[Runner, Runner]:
+    """The reading holder of `holder_reading` and the other pod beside it."""
+    return await other_beside(pods, holder_reading)
 
 
 async def stopped_until_taken_over[Stopped](pods: Pods, other: Runner, stopping: Awaitable[Stopped]) -> Stopped:
@@ -132,12 +153,10 @@ async def test_after_a_sigterm_of_the_holder_it_exits_cleanly_and_the_other_pod_
 
 
 async def test_a_holder_whose_lock_connection_is_ended_during_a_turn_makes_no_tool_call_after_the_takers_first(
-    pods, database
+    pods, database, holder_and_other_reading
 ):
+    holder, other = holder_and_other_reading
     pods.script_gateway(tool_round(say("what the old holder would say")), *says(PLACE_ID, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder, other = await holder_and_other(pods)
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
     release = pods.gateway.hold_request(1)
     pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.gateway.until_requested(1)
@@ -156,11 +175,10 @@ async def test_a_holder_whose_lock_connection_is_ended_during_a_turn_makes_no_to
     assert pods.calls_of("second", "say") == 1
 
 
-async def test_a_line_that_a_killed_holder_answered_gets_no_second_turn_from_the_pod_that_takes_over(pods):
-    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder, other = await holder_and_other(pods)
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
+async def test_a_line_that_a_killed_holder_answered_gets_no_second_turn_from_the_pod_that_takes_over(
+    pods, holder_and_other_reading
+):
+    holder, other = holder_and_other_reading
     first_line = pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.app.said_count(1)
     await until_process(lambda: holder.lines("turn.ended"), "the holder's turn ended")
@@ -176,12 +194,9 @@ async def test_a_line_that_a_killed_holder_answered_gets_no_second_turn_from_the
 @pytest.mark.parametrize("keeping_record", [False, True], ids=["without a memory", "with a memory"])
 @pytest.mark.parametrize("signal", ["kill", "terminate"], ids=["a sigkill", "a sigterm"])
 async def test_after_the_holder_is_stopped_the_takers_next_turn_carries_the_earlier_answered_messages_byte_for_byte(
-    pods, database, signal
+    pods, database, signal, holder_and_other_reading
 ):
-    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder, other = await holder_and_other(pods)
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
+    holder, other = holder_and_other_reading
     pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.app.said_count(1)
     await until_process(lambda: answered_turns_kept(database, AGENT) == 1, "the holder kept the answered turn")
@@ -196,13 +211,9 @@ async def test_after_the_holder_is_stopped_the_takers_next_turn_carries_the_earl
 
 
 async def test_an_erase_refuses_the_holders_next_write_so_he_stops_and_serves_the_agent_again_from_the_erased_history(
-    pods, database
+    pods, database, holder_reading
 ):
-    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder = pods.start("first")
-    await until_process(lambda: is_listening(holder, AGENT), "the holder serves the agent")
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
+    holder = holder_reading
     pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.app.said_count(1)
     await until_process(lambda: answered_turns_kept(database, AGENT) == 1, "the holder kept the answered turn")
@@ -224,13 +235,9 @@ async def test_an_erase_refuses_the_holders_next_write_so_he_stops_and_serves_th
 
 
 async def test_a_line_taken_just_before_an_erase_refused_the_write_that_held_it_gets_one_turn_once_he_is_served_again(
-    pods, database
+    pods, database, holder_reading
 ):
-    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder = pods.start("first")
-    await until_process(lambda: is_listening(holder, AGENT), "the holder serves the agent")
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
+    holder = holder_reading
     first_line = pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.app.said_count(1)
     await until_process(lambda: answered_turns_kept(database, AGENT) == 1, "the holder kept the answered turn")
@@ -244,12 +251,10 @@ async def test_a_line_taken_just_before_an_erase_refused_the_write_that_held_it_
     assert pods.calls_of("first", "say") == 2
 
 
-async def test_a_line_said_while_the_holder_is_dead_gets_exactly_one_turn_on_the_pod_that_takes_over(pods):
-    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder, _ = await holder_and_other(pods)
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
-
+async def test_a_line_said_while_the_holder_is_dead_gets_exactly_one_turn_on_the_pod_that_takes_over(
+    pods, holder_and_other_reading
+):
+    holder, _ = holder_and_other_reading
     await holder.kill()
     line = pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.app.said_count(1)
@@ -261,11 +266,10 @@ async def test_a_line_said_while_the_holder_is_dead_gets_exactly_one_turn_on_the
     assert (pods.calls_of("first", "say"), pods.calls_of("second", "say")) == (0, 2)
 
 
-async def test_a_line_the_killed_holders_turn_was_answering_gets_no_turn_on_the_pod_that_takes_over(pods):
-    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder, other = await holder_and_other(pods)
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
+async def test_a_line_the_killed_holders_turn_was_answering_gets_no_turn_on_the_pod_that_takes_over(
+    pods, holder_and_other_reading
+):
+    holder, other = holder_and_other_reading
     pods.gateway.hold_request(1)
     pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.gateway.until_requested(1)
@@ -278,11 +282,10 @@ async def test_a_line_the_killed_holders_turn_was_answering_gets_no_turn_on_the_
     assert (pods.calls_of("first", "say"), pods.calls_of("second", "say")) == (0, 1)
 
 
-async def test_a_line_whose_turn_a_sigterm_cut_before_it_spoke_gets_exactly_one_turn_on_the_pod_that_takes_over(pods):
-    pods.script_gateway(*says(PLACE_ID, FIRST_ANSWER, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder, _ = await holder_and_other(pods)
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
+async def test_a_line_whose_turn_a_sigterm_cut_before_it_spoke_gets_exactly_one_turn_on_the_pod_that_takes_over(
+    pods, holder_and_other_reading
+):
+    holder, _ = holder_and_other_reading
     pods.gateway.hold_request(1)
     line = pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.gateway.until_requested(1)
@@ -297,12 +300,12 @@ async def test_a_line_whose_turn_a_sigterm_cut_before_it_spoke_gets_exactly_one_
     assert (pods.calls_of("first", "say"), pods.calls_of("second", "say")) == (0, 2)
 
 
-async def test_a_line_whose_turn_had_spoken_when_a_sigterm_cut_it_gets_no_turn_on_the_pod_that_takes_over(pods):
+async def test_a_line_whose_turn_had_spoken_when_a_sigterm_cut_it_gets_no_turn_on_the_pod_that_takes_over(
+    pods, holder_and_other_reading
+):
     """TURNS-38."""
+    holder, other = holder_and_other_reading
     pods.script_gateway(tool_round(say(FIRST_ANSWER)), *says(PLACE_ID, SECOND_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder, other = await holder_and_other(pods)
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
     pods.gateway.hold_request(2)
     line = pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await pods.gateway.until_requested(2)
@@ -315,11 +318,11 @@ async def test_a_line_whose_turn_had_spoken_when_a_sigterm_cut_it_gets_no_turn_o
     assert (pods.calls_of("first", "say"), pods.calls_of("second", "say")) == (1, 1)
 
 
-async def test_a_pause_the_killed_holder_left_holds_the_turn_on_the_pod_that_takes_over_until_it_ends(pods):
+async def test_a_pause_the_killed_holder_left_holds_the_turn_on_the_pod_that_takes_over_until_it_ends(
+    pods, holder_and_other_reading
+):
+    holder, _ = holder_and_other_reading
     pods.script_gateway(*[BUDGET_SPENT] * REFUSALS_BEFORE_A_LONG_PAUSE, *says(PLACE_ID, FIRST_ANSWER))
-    pods.app.stand(AGENT_SUBJECT, active(PLACE_ID))
-    holder, _ = await holder_and_other(pods)
-    await until_process(lambda: pods.app.window_reads(PLACE_ID) > 0, "the holder read the place")
     pods.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
     await until_process(
         lambda: holds_a_long_pause_with_the_turn_due(turns_kept(pods.database, AGENT)),

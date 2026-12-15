@@ -30,7 +30,7 @@ from personas.entries import (
 )
 from personas.present import EMPTY_PRESENT, Present, taken_into
 from personas.recall import Hit, lookup_result
-from tests.support.standings import invited
+from tests.support.standings import APP, invited
 
 TABLE = PlaceRef(kind="table", id="table-1")
 OTHER_TABLE = PlaceRef(kind="table", id="table-2")
@@ -210,7 +210,6 @@ def a_view(revision: int, *, awaits_you: bool = True) -> PlaceView:
     return PlaceView(revision=revision, awaits_you=awaits_you, state={"hand": secrets.token_hex(4)})
 
 
-APP = "https://app.test/mcp"
 accepts_here = partial(accepts_for, app=APP)
 
 

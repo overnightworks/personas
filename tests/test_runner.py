@@ -11,12 +11,11 @@ from personas.task_record import UnrequestedCancellationError
 from tests.support.call import PLACE_ID
 from tests.support.openers import opener_cancelled_once
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active
+from tests.support.standings import SECOND_AGENT, active
 from tests.support.voice import ended_by
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
-SECOND_AGENT = "agent-ada"
 SECOND_SUBJECT = "ada-subject"
 
 

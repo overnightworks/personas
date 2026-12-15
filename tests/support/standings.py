@@ -24,6 +24,9 @@ from agents.turn import Principal
 
 from tests.support.hopin_places import ISSUER
 
+APP = "https://app.test/mcp"
+AGENT = "agent-mozart"
+SECOND_AGENT = "agent-ada"
 AGENT_SUBJECT = "agent-subject"
 GENERATION = "generation-1"
 PLACE = PlaceRef(kind="call", id="room-7")

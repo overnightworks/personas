@@ -29,6 +29,7 @@ from tests.support.fakes import FakeClock, Reports
 from tests.support.history import said
 from tests.support.hopin import LIMIT_SECONDS
 from tests.support.ownership import KeptHistories
+from tests.support.standings import AGENT, SECOND_AGENT
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -38,8 +39,6 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
-AGENT = "agent-mozart"
-OTHER_AGENT = "agent-ada"
 TIMINGS = OwnershipTimings(
     contend_seconds=2.0, heartbeat_timeout_seconds=1.0, cancel_margin_seconds=0.5, grace_seconds=7.0
 )
@@ -224,14 +223,14 @@ def clock() -> GatedClock:
 
 
 async def test_an_agent_whose_lock_is_held_is_served_and_one_whose_lock_another_pod_holds_is_not(clock):
-    pod = Pod(clock, ScriptedLocks(clock, {AGENT}), agents=(AGENT, OTHER_AGENT))
+    pod = Pod(clock, ScriptedLocks(clock, {AGENT}), agents=(AGENT, SECOND_AGENT))
     task = pod.start()
     await pod.until_spent(AGENT)
 
     await pod.stopped(task)
 
     assert pod.events == [("started", AGENT), ("ended", AGENT)]
-    assert list(pod.locks.asked[0]) == [AGENT, OTHER_AGENT]
+    assert list(pod.locks.asked[0]) == [AGENT, SECOND_AGENT]
 
 
 async def test_an_agent_is_not_served_before_the_grace_has_passed_after_its_lock_was_taken():
@@ -470,26 +469,26 @@ async def test_a_takeover_the_store_refuses_is_reported_and_that_agent_alone_is_
 ):
     """LOG-23."""
     histories = HistoriesRefusingATakeover(refusal=refusal, in_load=in_load)
-    pod = Pod(clock, ScriptedLocks(clock, {AGENT, OTHER_AGENT}), agents=(AGENT, OTHER_AGENT), histories=histories)
+    pod = Pod(clock, ScriptedLocks(clock, {AGENT, SECOND_AGENT}), agents=(AGENT, SECOND_AGENT), histories=histories)
     task = pod.start()
-    await pod.until_spent(OTHER_AGENT)
+    await pod.until_spent(SECOND_AGENT)
     await pod.reports.until(Event.LOST, limit_seconds=LIMIT_SECONDS)
 
     await pod.stopped(task)
 
-    assert {agent for kind, agent in pod.events if kind == "started"} == {OTHER_AGENT}
+    assert {agent for kind, agent in pod.events if kind == "started"} == {SECOND_AGENT}
     assert (Event.LOST, code) in pod.reports.reported()
 
 
 async def test_a_lost_lock_connection_stops_every_agent_and_the_pod_takes_them_again_when_it_holds_them(clock):
     events: list[tuple[str, str]] = []
     unwinding = asyncio.Event()
-    locks = ScriptedLocks(clock, {AGENT, OTHER_AGENT}, After((AGENT, OTHER_AGENT), LOST), {AGENT}, trail=events)
-    pod = Pod(clock, locks, agents=(AGENT, OTHER_AGENT), events=events, unwinding=unwinding)
+    locks = ScriptedLocks(clock, {AGENT, SECOND_AGENT}, After((AGENT, SECOND_AGENT), LOST), {AGENT}, trail=events)
+    pod = Pod(clock, locks, agents=(AGENT, SECOND_AGENT), events=events, unwinding=unwinding)
     task = pod.start()
     async with asyncio.timeout(LIMIT_SECONDS):
         await pod.winding_down[AGENT].wait()
-        await pod.winding_down[OTHER_AGENT].wait()
+        await pod.winding_down[SECOND_AGENT].wait()
     unwinding.set()
     await pod.until_spent()
 
@@ -497,12 +496,12 @@ async def test_a_lost_lock_connection_stops_every_agent_and_the_pod_takes_them_a
 
     before_the_third_round = events[: rounds_in(events)[2]]
     assert ("ended", AGENT) in before_the_third_round
-    assert ("ended", OTHER_AGENT) in before_the_third_round
+    assert ("ended", SECOND_AGENT) in before_the_third_round
     assert [each for each in events if each[0] != "hold"] == [
         ("started", AGENT),
-        ("started", OTHER_AGENT),
+        ("started", SECOND_AGENT),
         ("ended", AGENT),
-        ("ended", OTHER_AGENT),
+        ("ended", SECOND_AGENT),
         ("started", AGENT),
         ("ended", AGENT),
     ]
@@ -552,8 +551,8 @@ async def test_a_defect_of_one_agent_ends_the_pod_and_stops_the_other_agents(clo
     histories = HistoriesRefusingATakeover(refusal=defect, in_load=True) if in_load else KeptHistories()
     pod = Pod(
         clock,
-        ScriptedLocks(clock, {AGENT, OTHER_AGENT}),
-        agents=(AGENT, OTHER_AGENT),
+        ScriptedLocks(clock, {AGENT, SECOND_AGENT}),
+        agents=(AGENT, SECOND_AGENT),
         defect_of={} if in_load else {AGENT: defect},
         histories=histories,
     )
@@ -564,15 +563,15 @@ async def test_a_defect_of_one_agent_ends_the_pod_and_stops_the_other_agents(clo
 
     assert isinstance(ended, ExceptionGroup)
     assert ended.exceptions == (defect,)
-    assert ("ended", OTHER_AGENT) in pod.events
+    assert ("ended", SECOND_AGENT) in pod.events
 
 
 async def test_a_cancelled_pod_ends_cancelled_after_every_agent_has_ended(clock):
-    pod = Pod(clock, ScriptedLocks(clock, {AGENT, OTHER_AGENT}), agents=(AGENT, OTHER_AGENT))
+    pod = Pod(clock, ScriptedLocks(clock, {AGENT, SECOND_AGENT}), agents=(AGENT, SECOND_AGENT))
     task = pod.start()
-    await pod.until_spent(AGENT, OTHER_AGENT)
+    await pod.until_spent(AGENT, SECOND_AGENT)
 
     ended = await pod.stopped(task)
 
     assert isinstance(ended, asyncio.CancelledError)
-    assert set(pod.events[2:]) == {("ended", AGENT), ("ended", OTHER_AGENT)}
+    assert set(pod.events[2:]) == {("ended", AGENT), ("ended", SECOND_AGENT)}

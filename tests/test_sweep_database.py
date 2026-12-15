@@ -10,7 +10,6 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.member import PlaceRef
 
 from personas.config import (
     MemoryTarget,
@@ -40,6 +39,7 @@ from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_cal
 from tests.support.fakes import SweepClock
 from tests.support.gateway import Gateway, says
 from tests.support.history import APP, LATER, TABLE, a_sentence, a_skill_read
+from tests.support.memory_search import a_read_in, a_visit
 from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
     PEOPLE_COLUMNS,
@@ -51,7 +51,7 @@ from tests.support.postgres import (
     table_locked,
     until_a_statement_waits,
 )
-from tests.support.standings import line, party, window_of
+from tests.support.standings import AGENT, line, party
 from tests.support.voice import ended_by
 
 if TYPE_CHECKING:
@@ -85,12 +85,10 @@ class UnreachableUntilMended(PostgresLineStore):
         return await super().erase_before(first_read_before)
 
 
-def read_of(text: str, *, days_ago: float, now, client_id: str = "agent-mozart", speaker: str = "Ada") -> WindowRead:
+def read_of(text: str, *, days_ago: float, now, client_id: str = AGENT, speaker: str = "Ada") -> WindowRead:
     """One line of its own visit, first read this many days before ``now``."""
-    window = window_of(line(1, text, name=speaker), generation=f"visit-{secrets.token_hex(4)}")
-    return WindowRead(
-        client_id, "https://app.test/mcp", PlaceRef(kind="call", id="earlier"), window, now - timedelta(days=days_ago)
-    )
+    visit = a_visit(f"visit-{secrets.token_hex(4)}")
+    return a_read_in(visit, line(1, text, name=speaker), client_id=client_id, start=now - timedelta(days=days_ago))
 
 
 def sweeping(runner, store: PostgresLineStore, **memory) -> SweepClock:
@@ -214,9 +212,6 @@ async def test_no_line_text_speaker_or_password_reaches_a_log_line_of_a_sweep(ru
     assert entry_log.events("memory.swept")
     for held in (text, speaker, database.password.reveal()):
         assert held not in logged
-
-
-AGENT = "agent-mozart"
 
 
 def an_answered_turn(through: int) -> TurnTold:
