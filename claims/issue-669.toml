@@ -1,0 +1,8 @@
+claim_id = "74c27812f28d4e3597eaf7f10711f682"
+agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+role = "builder"
+base = "0a6ce7524be6caa00b613394735e9cdd9f1182bf"
+branch = "claude/issue-669-every-bound-of-the-runner-runs-on-its-cl"
+scope = ["src/personas/app_session.py", "src/personas/write_through.py", "tests/support/app_session.py", "tests/support/openers.py", "tests/test_loop_acts.py", "tests/test_loop_history.py", "tests/test_loop_lifecycle.py", "tests/test_loop_turn_state.py", "tests/test_main.py"]
+opened_commit = "3b807a8b4e0a9962bb8cd9d84b9b928116001f8a"
+whole_reason = "The stream bound's default goes, so every opener that relied on it names the clock in the same change; split, the tree would not type-check between slices."
