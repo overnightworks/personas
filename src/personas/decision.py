@@ -665,8 +665,8 @@ def view_turn_due(turned_revision: int | None, view: PlaceView) -> bool:
 
 
 def view_rests(view: PlaceView | None) -> bool:
-    """Whether the table no longer waits for the agent: its view does not, or the app shows him none, which the loop
-    treats as the same (it takes the place's due away)."""
+    """Whether the table no longer waits for the agent: its view does not, or the app shows him none. The loop takes
+    the due of such a place away, and a turn a view woke ends after the round once it rests."""
     return view is None or not view.awaits_you
 
 

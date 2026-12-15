@@ -57,6 +57,7 @@ from personas.decision import (
     sync_turned_revisions,
     turn_ending,
     turn_invalid,
+    view_rests,
     view_turn_due,
     waking_line,
 )
@@ -466,15 +467,14 @@ class AgentLoop:
         No await stands in it."""
         for place, seen in read.items():
             at = self._app.at(place)
-            if seen is None:
-                self._mind.undue(partial(eq, at))
-                continue
-            self._mind.take((view_taken(seen, self._mind.generation_at(at), self._mind.window_present(at)),))
-            if view_turn_due(self._turned_revisions.get(place), seen.view):
-                waiting = Waiting(seen.view.revision, seen.view.traceparent, missed=place in self._missed_at_views)
-                if self._mind.due(at, waiting, self._boundaries.clock.now()):
-                    self._report_fell_due(at, waiting, DueOccasion.VIEW, began)
-            elif not seen.view.awaits_you:
+            if seen is not None:
+                self._mind.take((view_taken(seen, self._mind.generation_at(at), self._mind.window_present(at)),))
+                if view_turn_due(self._turned_revisions.get(place), seen.view):
+                    waiting = Waiting(seen.view.revision, seen.view.traceparent, missed=place in self._missed_at_views)
+                    if self._mind.due(at, waiting, self._boundaries.clock.now()):
+                        self._report_fell_due(at, waiting, DueOccasion.VIEW, began)
+                    continue
+            if view_rests(None if seen is None else seen.view):
                 self._mind.undue(partial(eq, at))
 
     async def _start_due_turn(self, turns: asyncio.TaskGroup, session: MemberSession) -> None:
