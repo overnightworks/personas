@@ -104,7 +104,8 @@ flowchart LR
 - **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the log, the ready
   marker (`readiness.py`) and the stores, each behind a narrow port so the loop is driven with scripted ones.
 - **Characters** (`src/characters/<name>.md`) are the agents' persona files, shipped in the image. Their
-  figures and rooms (`*.vrm`, `*.room.glb`) are written by `scripts/write_figures.py` and never by hand; the
+  figures, rooms and gesture clips (`*.vrm`, `*.room.glb`, `*.vrma`) are written by `scripts/write_figures.py` and
+  never by hand; the clips are each persona's own way of making figure's common gestures, designed by hand. The
   image does not hold them, and the runner does not read them.
 
 ## 3. Runtime View

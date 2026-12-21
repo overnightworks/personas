@@ -8,7 +8,6 @@ from typing import Any
 
 from figures.glb_container import ACCESSOR_WIDTHS, STRUCT_FORMATS, ComponentType
 
-
 type Position = tuple[float, float, float]
 type Quaternion = Sequence[float]
 

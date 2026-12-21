@@ -53,7 +53,7 @@ Ruled by the operator.
 | CONFIG-15 | `persona_file` | absolute path | none | its agent file `<name>.md`; the image holds them at `/app/characters/` |
 | CONFIG-16 | `model` | `text/<model>` | the agent file's | the gateway model his turns run on; needs `persona_file` |
 | CONFIG-17 | `hold_model` | `text/<model>` | the agent's model | the model of the round or turn that decides a hold; needs `persona_file` |
-| CONFIG-18 | `[agents.figure]` | `url` (absolute `https`, no user, query or fragment), `sha256` (64 lowercase hex) | none | every accept carries it as his figure's look, never as a `figure`; an app that shows figures and allows the address shows him with it |
+| CONFIG-18 | `[agents.figure]` | `url` (absolute `https`, no user, query or fragment), `sha256` (64 lowercase hex); optional `gestures`, a `url` and `sha256` per gesture of figure's common set | none | every accept carries it as his figure's look, never as a `figure`; an app that shows figures and allows the address shows him with it, playing each clip named in `gestures` in place of figure's neutral one |
 | CONFIG-39 | `[agents.room]` | `url`, `sha256` as `[agents.figure]`; needs `[agents.figure]` | none | drawn behind his figure; every accept carries it as the `room` of his look, and an app that does not declare `looks[].room` gets the accept without it |
 | CONFIG-19 | `[agents.voice]` | table, optional `names`: 1 to 8 distinct voice ids, first choice first | none | turns spoken turns on; every accept carries `names` as `voices` |
 

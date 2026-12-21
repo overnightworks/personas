@@ -5,8 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from figures.figure_shapes import subtract
+from figures.glb_container import ROUNDING
+
 if TYPE_CHECKING:
     from figures.figure_shapes import Vector
+    from figures.glb_container import JsonObject
 
 EYE_HEIGHT = 1.615
 EYE_SPACING = 0.031
@@ -45,3 +49,19 @@ BONES = (
 )
 BONE_INDEX = {bone.name: index for index, bone in enumerate(BONES)}
 BONE_POSITION = {bone.name: bone.position for bone in BONES}
+
+
+def bone_nodes() -> list[JsonObject]:
+    """The skeleton as glTF nodes, the hips first and as node 0, the rest pose every figure and every clip shares."""
+    nodes: list[JsonObject] = []
+    for bone in BONES:
+        parent = BONE_POSITION[bone.parent] if bone.parent else (0.0, 0.0, 0.0)
+        node: JsonObject = {
+            "name": bone.name,
+            "translation": [round(value, ROUNDING) for value in subtract(bone.position, parent)],
+        }
+        children = [index for index, child in enumerate(BONES) if child.parent == bone.name]
+        if children:
+            node["children"] = children
+        nodes.append(node)
+    return nodes
