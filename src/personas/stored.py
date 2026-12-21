@@ -130,11 +130,12 @@ def stored_turn(turn: TurnTold) -> JsonObject:
     return _STORED_TURN.dump_python(replace(turn, listeners=None), mode="json")
 
 
-def turn_from_stored(stored: JsonObject, listeners: Parties | None) -> TurnTold:
+def turn_from_stored(stored: object, listeners: Parties | None) -> TurnTold:
     """The answered turn ``stored_turn`` made ``stored`` of, with the ``listeners`` its row's column names, which its
     JSON holds none of; a value it did not make raises a ``ValueError``."""
-    turn: TurnTold = _STORED_TURN.validate_python(stored)
-    return replace(turn, listeners=listeners)
+    if not isinstance(stored, dict):
+        raise ValueError("the stored turn is no object")
+    return _STORED_TURN.validate_python(cast("dict[str, object]", stored) | {"listeners": listeners})
 
 
 def stored_turns(turns: KeptTurns) -> JsonObject:
