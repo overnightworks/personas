@@ -69,6 +69,8 @@ from tests.support.postgres import (
 from tests.support.standings import AGENT, APP, SECOND_AGENT, party
 
 if TYPE_CHECKING:
+    from sqlalchemy import TextClause
+
     from personas.config import DatabaseTarget
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
@@ -325,11 +327,15 @@ async def test_a_stored_entry_that_is_no_entry_loads_as_a_defect_that_holds_none
     assert defect.value.__cause__ is None
 
 
+def setting_listeners(value: str) -> TextClause:
+    return text("UPDATE answered_turns SET listeners = CAST(:listeners AS jsonb)").bindparams(listeners=value)
+
+
 LISTENERS_RUINED_BY_NO_WRITE = {
-    "a turn's listeners that are no list": """UPDATE answered_turns SET listeners = CAST('{"people_id": 1, "kind": "person"}' AS jsonb)""",
-    "a turn's listener without an id": """UPDATE answered_turns SET listeners = CAST('[{"kind": "person"}]' AS jsonb)""",
-    "a turn's listener id that is no number": """UPDATE answered_turns SET listeners = CAST('[{"people_id": "x", "kind": "person"}]' AS jsonb)""",
-    "a turn's listener that is no object": "UPDATE answered_turns SET listeners = CAST('[1]' AS jsonb)",
+    "a turn's listeners that are no list": setting_listeners('{"people_id": 1, "kind": "person"}'),
+    "a turn's listener without an id": setting_listeners('[{"kind": "person"}]'),
+    "a turn's listener id that is no number": setting_listeners('[{"people_id": "x", "kind": "person"}]'),
+    "a turn's listener that is no object": setting_listeners("[1]"),
 }
 
 
@@ -347,8 +353,8 @@ LISTENERS_RUINED_BY_NO_WRITE = {
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 1",
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 2",
         *LISTENERS_RUINED_BY_NO_WRITE.values(),
-        """UPDATE answered_turns SET listeners = CAST('[{"people_id": 1, "kind": "dream"}]' AS jsonb)""",
-        """UPDATE answered_turns SET listeners = CAST('[{"people_id": 999999, "kind": "person"}]' AS jsonb)""",
+        setting_listeners('[{"people_id": 1, "kind": "dream"}]'),
+        setting_listeners('[{"people_id": 999999, "kind": "person"}]'),
         "UPDATE answered_turns SET turn = '[\"held\"]'",
         "UPDATE agent_turns SET turns = '[\"held\"]'",
     ],
