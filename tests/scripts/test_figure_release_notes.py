@@ -1,17 +1,29 @@
 import hashlib
-import re
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
+from agents.member import FigureRef
 
+from figures.figure_gesture import Gesture
 from tests.support.scripts import run_from
+from write_figures import WARDROBES
 
 SCRIPT = Path(__file__).parents[2] / "scripts" / "figure_release_notes.sh"
 VERSION = "2026.11.12.1"
-FIGURE_LINE = re.compile(r'^(?P<name>\w+): figure = \{ url = "(?P<url>[^"]+)", sha256 = "(?P<sha256>[0-9a-f]{64})" \}$')
-ROOM_LINE = re.compile(r'^(?P<name>\w+): room = \{ url = "(?P<url>[^"]+)", sha256 = "(?P<sha256>[0-9a-f]{64})" \}$')
+
+
+def digest(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def noted(notes: str, key: str) -> dict[str, dict[str, Any]]:
+    """The `key` table of every agent's line, each line read as the runner's TOML."""
+    lines = (line.split(": ", 1) for line in notes.splitlines() if f": {key} = " in line)
+    return {name: tomllib.loads(line)[key] for name, line in lines}
 
 
 def tree_with(root: Path, figures: dict[str, bytes]) -> Path:
@@ -24,20 +36,31 @@ def tree_with(root: Path, figures: dict[str, bytes]) -> Path:
     return root
 
 
-def test_the_notes_hold_one_line_per_figure_in_name_order_with_its_address_and_digest(tmp_path):
-    figures = {"zeta.vrm": b"the bytes of zeta", "alpha.vrm": b"the bytes of alpha", "alpha.md": b"not a figure"}
-    tree = tree_with(tmp_path, figures)
+def released(name: str, content: bytes) -> dict[str, str]:
+    """The reference the runner's configuration takes for one released file."""
+    url = f"https://github.com/overnightworks/personas/releases/download/v{VERSION}/{name}"
+    return {"url": url, "sha256": digest(content)}
+
+
+def test_the_notes_hold_one_line_per_figure_in_name_order_with_its_address_digest_and_clips(tmp_path):
+    files = {
+        "zeta.vrm": b"the bytes of zeta",
+        "alpha.vrm": b"the bytes of alpha",
+        "alpha.wave.vrma": b"the wave of alpha",
+        "alpha.md": b"not a figure",
+    }
+    tree = tree_with(tmp_path, files)
 
     result = run_from(tree, SCRIPT, VERSION)
 
-    lines = [FIGURE_LINE.fullmatch(line) for line in result.stdout.splitlines() if "figure =" in line]
     assert result.returncode == 0
-    assert all(lines)
-    assert [
-        (line["name"], line["url"].endswith(f"/v{VERSION}/{line['name']}.vrm"), line["sha256"])
-        for line in lines
-        if line
-    ] == [(name, True, hashlib.sha256(figures[f"{name}.vrm"]).hexdigest()) for name in ("alpha", "zeta")]
+    figures = noted(result.stdout, "figure")
+    assert list(figures) == ["alpha", "zeta"]
+    assert figures == {
+        "alpha": released("alpha.vrm", files["alpha.vrm"])
+        | {"gestures": {"wave": released("alpha.wave.vrma", files["alpha.wave.vrma"])}},
+        "zeta": released("zeta.vrm", files["zeta.vrm"]),
+    }
 
 
 def test_the_notes_hold_one_line_per_room_in_name_order_with_its_address_and_digest(tmp_path):
@@ -46,14 +69,10 @@ def test_the_notes_hold_one_line_per_room_in_name_order_with_its_address_and_dig
 
     result = run_from(tree, SCRIPT, VERSION)
 
-    lines = [ROOM_LINE.fullmatch(line) for line in result.stdout.splitlines() if "room =" in line]
     assert result.returncode == 0
-    assert all(lines)
-    assert [
-        (line["name"], line["url"].endswith(f"/v{VERSION}/{line['name']}.room.glb"), line["sha256"])
-        for line in lines
-        if line
-    ] == [(name, True, hashlib.sha256(rooms[f"{name}.room.glb"]).hexdigest()) for name in ("alpha", "zeta")]
+    lines = noted(result.stdout, "room")
+    assert list(lines) == ["alpha", "zeta"]
+    assert lines == {name: released(f"{name}.room.glb", rooms[f"{name}.room.glb"]) for name in ("alpha", "zeta")}
 
 
 def test_a_tree_without_a_room_file_has_no_room_line(tmp_path):
@@ -73,19 +92,18 @@ def test_the_notes_open_with_a_heading(tmp_path):
     assert result.stdout.startswith("#")
 
 
-def test_the_shipped_figures_are_named_with_their_tracked_digests():
-    root = SCRIPT.parents[1]
+def test_each_shipped_figure_line_is_one_the_runner_takes_and_carries_its_clips():
+    characters = SCRIPT.parents[1] / "src/characters"
 
     result = subprocess.run([str(SCRIPT), VERSION], capture_output=True, text=True, check=False)
 
-    tracked = {
-        path.stem: hashlib.sha256(path.read_bytes()).hexdigest() for path in (root / "src/characters").glob("*.vrm")
-    }
-    named = {
-        match["name"]: match["sha256"] for line in result.stdout.splitlines() if (match := FIGURE_LINE.fullmatch(line))
-    }
-    assert named == tracked
-    assert tracked
+    figures = {name: FigureRef.model_validate(table) for name, table in noted(result.stdout, "figure").items()}
+    assert sorted(figures) == sorted(wardrobe.name.lower() for wardrobe in WARDROBES)
+    for name, figure in figures.items():
+        assert figure.sha256 == digest((characters / f"{name}.vrm").read_bytes())
+        assert {gesture.value: clip.sha256 for gesture, clip in figure.gestures.items()} == {
+            gesture.value: digest((characters / f"{name}.{gesture}.vrma").read_bytes()) for gesture in Gesture
+        }
 
 
 def test_a_missing_version_is_refused_and_named(tmp_path):
