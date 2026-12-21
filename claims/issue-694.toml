@@ -1,5 +1,5 @@
 claim_id = "452fde25788e4756a1afced45eba84de"
-agent = "Claude 4455d89f-a008-47b4-a641-4bab47f4761e"
+agent = "Claude df584ff5-685a-4523-be27-14475656e7b1"
 role = "builder"
 base = "b6c7d7c80bc3faf7f5969e436179fe1eeeeaf529"
 branch = "claude/issue-694-an-answered-turn-keeps-its-listeners-as"
