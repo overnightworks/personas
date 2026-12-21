@@ -1,0 +1,8 @@
+claim_id = "2424c9cbd11f4700bd2f90823c52f1c7"
+agent = "Claude df584ff5-685a-4523-be27-14475656e7b1"
+role = "builder"
+base = "1b8e0119a8031f95d03017a55ba6b2bdf1b2011c"
+branch = "claude/issue-703-a-line-read-before-a-lost-stream-is-answ"
+scope = ["docs/turns.md", "src/personas/due.py", "src/personas/loop.py", "src/personas/mind.py", "tests/test_due.py", "tests/test_loop_lifecycle.py", "tests/test_loop_turn_cancel.py", "tests/test_mind.py"]
+opened_commit = "c116ccbee090e9e67b7c93e4e3f36c5638334643"
+whole_reason = "The rule for a parked app's due places, its two callers in the loop and their tests change together."
