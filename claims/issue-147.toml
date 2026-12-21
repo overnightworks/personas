@@ -1,0 +1,8 @@
+claim_id = "a8176e9815534bc99586d86b5c32fbb0"
+agent = "Claude df584ff5-685a-4523-be27-14475656e7b1"
+role = "builder"
+base = "fa43ab756911de73a83fd620744ebeb9972feb5c"
+branch = "claude/issue-147-each-persona-has-his-own-gestures-checke"
+scope = [".dockerignore", ".github/workflows/release.yml", "AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "docs/configuration.md", "docs/runbooks/release.md", "scripts/check_figures.sh", "scripts/figure_release_notes.sh", "scripts/figures", "scripts/write_figures.py", "src/characters", "tests/scripts", "tests/support/glb.py"]
+opened_commit = "13b64a4898ca812bbf845967d6a7362c1565f88e"
+whole_reason = "the generator, its clips, the CI check that reads them and the release that publishes them are one change"
