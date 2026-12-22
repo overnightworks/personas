@@ -364,6 +364,19 @@ class FakeSession(BareSession):
         yield self
 
 
+class ScriptedChance:
+    """The units a test scripts, drawn in order, the last one again once they are spent, and how many were drawn. A
+    unit of a half makes a wait last exactly the number it turns around."""
+
+    def __init__(self, *units: float) -> None:
+        self._units = list(units) or [0.5]
+        self.drawn = 0
+
+    def unit(self) -> float:
+        self.drawn += 1
+        return self._units.pop(0) if len(self._units) > 1 else self._units[0]
+
+
 class FakeReadyMarker:
     """Stands for the ready marker; the marker itself is a file the real adapter owns."""
 

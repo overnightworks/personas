@@ -29,6 +29,7 @@ flowchart LR
     config["config.py: the TOML, validated at start"] --> ownership
     ownership["ownership.py, locks.py: one advisory lock per served agent"] -- "starts and stops" --> loop
     loop["loop.py: one loop per agent and listening app"] -- "standings, windows, views" --> mind
+    waiter["runner.py: one waiter per agent with a quiet"] -- "offers a moment" --> mind
     mind["mind.py: one agent's present and turns"] -- "one due place at a time" --> turning
     turning["turning.py, voice.py, holds.py: one turn"] -- "relayed calls, spoken sentences" --> mind
     loop -. "pure decisions" .-> decision["entries, circles, recall, outcomes, decision, present, due"]
@@ -50,13 +51,19 @@ flowchart LR
   agent and app on agents' member client (`agents.mcp_client`, opened in `app_session.py`), reads the standing on every wake, accepts invitations, then reads windows and views;
   `turn_states.py` states what his turns at each place do on its session, and on one of its own while the
   loop waits to retry or he stops.
-- **The mind** (`mind.py`) holds one agent's present in memory: his history, the answered turns it tells,
-  his due places in the order they are claimed, his pause, one turn at a time across all his apps, and per place a speech record, in
-  memory only: the request in flight, the sentences released and not yet sent, each with its turn's time bound, the
-  hold that stands there with what was said over him and whether a turn was told it, and
-  the id of the hold decided last. It also holds his party, which the loop of a turn-taking app sets from each token it is granted, and per
-  window place the `present` of the latest read of its current visit, dropped with the place's checkpoint; every act
-  of his is stamped from them by `Mind.own_act`, which returns the visit and the stamp from one read. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record
+- **The waiter** (`runner.py`) is one task beside the loops for each agent whose entry sets `quiet_seconds`: it sleeps
+  on the clock for a wait that `due.py` sizes from a draw of the `Chance` port (`chance.py`), starts over when the mind
+  says the wait starts anew, and at its end has the mind offer a moment of his own, which a loop takes in the step
+  that claims a turn.
+- **The mind** (`mind.py`) holds one agent's present in memory: his history, the answered turns it tells, his due
+  places in the order they are claimed, his pause, one turn at a time across all his apps, and per place a speech
+  record, in memory only: the request in flight, the sentences released and not yet sent, each with its turn's time
+  bound, the hold that stands there with what was said over him and whether a turn was told it, and the id of the
+  hold decided last. Of the quiet it holds, in memory only, when he last heard someone at each place, the places
+  whose view waits and since when an offered moment counts. It also holds his party, which the loop of a turn-taking
+  app sets from each token it is granted, and per window place the `present` of the latest read of its current
+  visit, dropped with the place's checkpoint; every act of his is stamped from them by `Mind.own_act`, which returns
+  the visit and the stamp from one read. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record
   outlives the turn.
 - **A turn** (`turning.py`) runs on its loop's session at its own app, lists the tools of every configured app, whether the agent holds a place there or not (the place's own
   app's list is kept on the loop's session while a stream that carries the tools notice is open, and a notice, an
@@ -101,8 +108,9 @@ flowchart LR
   `record_search.py` for the record lookup's SQL, `record_words.py` for the words of a row it matches and
   `people.py` for the one owner of the `people` table) are the history store, always, and the line store with
   `[memory]`; `sweep.py` removes what the agents kept past `keep_days`. Only `locks.py`, for ownership's advisory locks, holds SQL beside them.
-- **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the log, the ready
-  marker (`readiness.py`) and the stores, each behind a narrow port so the loop is driven with scripted ones.
+- **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the
+  chance behind each wait, the log, the ready marker (`readiness.py`) and the stores, each behind a narrow port so
+  the loop is driven with scripted ones.
 - **Characters** (`src/characters/<name>.md`) are the agents' persona files, shipped in the image. Their
   figures and rooms (`*.vrm`, `*.room.glb`) are written by `scripts/write_figures.py` and never by hand; the
   image does not hold them, and the runner does not read them.
@@ -145,7 +153,8 @@ sequenceDiagram
 A takeover: a pod that newly holds an agent's lock waits `grace_seconds`, renews his generation, loads his
 history and kept turns from the record, and starts his loops. The pod it took him from has stopped by then, because the
 grace outlasts the time a losing pod needs to stop him; the bound is in
-[the configuration reference](configuration.md), `[ownership]`.
+[the configuration reference](configuration.md), `[ownership]`. The claim of a moment of his own writes nothing, so
+the store's generation check does not run before its turn and the grace alone covers a takeover then.
 
 ## 4. Deployment View
 
@@ -357,8 +366,9 @@ once and retried.
 
 - An event-loop stall longer than `grace_seconds` can let two pods speak for one agent.
 - A connection that goes silent frees its locks only after the server's TCP keepalive: liveness, not safety.
-- Every line heard costs a model call, except a spoken line the app marked as followed by more of the same
-  speaker's speech; two agents in one call can keep each other talking, bounded only by the gateway's budget.
+- Every line heard costs a model call, except a spoken line the app marked as followed by more of the same speaker's
+  speech; two agents in one call can keep each other talking, bounded only by the gateway's budget, and a moment of
+  his own renews that after every quiet until an app names who said a line.
 - People are told apart by display name only.
 - The debt quality's ratchets allow (files over the size limit, functions over the complexity limit, near-identical
   pairs) stands in `quality/baseline.toml`, which quality holds from growing and which only shrinks.

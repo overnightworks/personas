@@ -20,7 +20,7 @@ from personas.entries import (
     HoldStanding,
     NotDecided,
     OwnMessage,
-    TurnTold,
+    TurnRecord,
     WentOn,
     held_part,
     told_stop,
@@ -415,7 +415,7 @@ class Voiced:
 
     setup: AgentGate
     admitted: Admitted
-    turn: TurnTold
+    turn: TurnRecord
     call: TurnCall
     held: HeldTools
     speaking: Speaking
@@ -488,8 +488,8 @@ class HoldDeciding:
         inbox.told = hold.speech
         turn_hold = TurnHold(hold)
         turn = voiced.turn
-        current = TurnTold(
-            turn.at, turn.app, turn.place, turn.occasion, aloud=turn.aloud, through=self._mind.history.taken
+        current = TurnRecord(
+            turn.at, turn.app, turn.place, turn.occasion, turn.aloud, self._mind.history.taken, turn.listeners
         )
         own: list[OwnMessage] = []
         if self._mind.went_on_to_tell(self._app.at(admitted.place)):

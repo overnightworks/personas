@@ -88,6 +88,11 @@ Decided by the head.
 - LOG-53: The time a place's app is parked (TURNS-162) counts into its `turn_wait.ended` wait and names no
   `wait_reason`, so `none` can follow a wait as long as the outage.
 
+- LOG-55: A moment's turn has no line's trace to continue and opens its own.
+
+- LOG-56: For a moment's turn `turn_wait.ended` runs from its wait's end to the claim, with `wait_reason` `none`.
+  A wait that ended while no moment could start writes no line.
+
 - LOG-33: A `claim_write.ended` runs from the turn's start until the store keeps its claim. `turn_wait`, `claim_write`,
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`
   and `session_open` may run beside `claim_write` and `thinking`: their overlap is read from each line's time
@@ -115,6 +120,7 @@ Ruled by the operator.
   it), and an `outcome`: `ok` for an answer, `refused` by the gateway,
   `failed` at level error, `cancelled`. `refused` and `failed` carry a `reason`: the gateway's code, the
   reason of the failed call, `defect`, `limit_exceeded` or `no_final_event`.
+- LOG-54: A moment's turn carries `quiet_ms`, the quiet it was told, in milliseconds; no other turn carries it.
 - LOG-38: A written turn that ended at a safe point for a spoken place (TURNS-48) is `cancelled` and carries `cut`
   with the value `spoken`; no other turn carries `cut`.
 - LOG-29: `sentence_count` (released by the turn's reply, whether sent or not), `first_output_ms` (absent when none

@@ -26,7 +26,7 @@ from personas.decision import (
     turn_call_bound,
     view_rests,
 )
-from personas.entries import ActDone, OwnMessage, Room, TurnTold, Waiting, WentOn
+from personas.entries import ActDone, OwnMessage, Room, TurnRecord, Waiting, WentOn
 from personas.failures import leaves_of, raise_if_cancelled, task_is_being_cancelled, within_call_time
 from personas.held_tools import (
     NO_ACTIVE_PLACE_TEXT,
@@ -326,7 +326,7 @@ class Turning:
             ) as hand_off:
                 lists = await listing
                 _, stamp = self._mind.own_act(self._app.at(admitted.place))
-                turn = TurnTold(
+                turn = TurnRecord(
                     admitted.at,
                     self._app.mcp_url,
                     admitted.place,
@@ -358,7 +358,7 @@ class Turning:
         self,
         setup: AgentGate,
         admitted: Admitted,
-        turn: TurnTold,
+        turn: TurnRecord,
         told: Told,
         session: MemberSession,
         record: TaskRecord,

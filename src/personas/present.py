@@ -31,9 +31,11 @@ from personas.entries import (
     KeptLine,
     Lines,
     OwnMessage,
+    Quiet,
     SaidAloud,
     SkillRead,
     ToolsLoaded,
+    TurnRecord,
     TurnTold,
     ViewSeen,
     Visit,
@@ -106,7 +108,7 @@ def _step_cut(history: History, boundaries: Iterable[int], keep_bytes: int) -> i
     return min((end for end in boundaries if oldest_that_fits <= end < history.taken), default=oldest_that_fits)
 
 
-def _stays_told(turn: TurnTold, left_out: int) -> bool:
+def _stays_told(turn: TurnRecord, left_out: int) -> bool:
     """Whether the message of ``turn`` has an entry left to tell once the history has dropped the first ``left_out``."""
     return turn.through > left_out
 
@@ -174,12 +176,15 @@ def aged_out(present: Present, cutoff: datetime | None) -> Present:
     return _without_prefix(present, history.entries, history.heard, cut)
 
 
-def answered_into(present: Present, turn: TurnTold) -> Present:
-    """The present once ``turn`` was answered: its message is part of every request after it, while it stays. A turn
-    whose entries all left in a step while it ran has no message left to tell."""
-    if not _stays_told(turn, present.history.left_out):
+def answered_into(present: Present, turn: TurnRecord) -> Present:
+    """The present once ``turn`` was answered: its message is part of every request after it, while it stays. A moment
+    leaves no message, so the turn after it tells what he said in it as entries; neither does a turn whose entries all
+    left in a step while it ran."""
+    occasion = turn.occasion
+    if isinstance(occasion, Quiet) or not _stays_told(turn, present.history.left_out):
         return present
-    return Present(present.history, (*present.told, turn), present.told_left_out)
+    answered = TurnTold(turn.at, turn.app, turn.place, occasion, turn.aloud, turn.through, turn.listeners)
+    return Present(present.history, (*present.told, answered), present.told_left_out)
 
 
 def history_delta(
@@ -247,6 +252,7 @@ def spoke_since(history: History, mark: int) -> bool:
 class WakeReason(StrEnum):
     LINES = "lines"
     VIEW = "view"
+    QUIET = "quiet"
 
 
 def held_told(arrived: Arrived) -> ToolAnswer:
@@ -270,8 +276,11 @@ def _held_json(entries: list[list[object]], *, older_dropped: bool) -> str:
     return told_json({"sent": False, "arrived": {"older_dropped": older_dropped, "entries": entries}})
 
 
-def _told_wake(turn: TurnTold) -> dict[str, object]:
+def _told_wake(turn: TurnRecord) -> dict[str, object]:
     occasion = turn.occasion
+    if isinstance(occasion, Quiet):
+        woke = {"why": WakeReason.QUIET, "app": turn.app, "place": told_place(turn.place), "seconds": occasion.seconds}
+        return woke | {"aloud": True} if turn.aloud else woke
     if isinstance(occasion, Lines):
         woke: dict[str, object] = {
             "why": WakeReason.LINES,
@@ -296,7 +305,7 @@ def told_header(you: str, history: History) -> str:
     return told_json({"you": you, "older_dropped": history.left_out > 0})
 
 
-def told_turn(turn: TurnTold, entries: Iterable[Entry]) -> str:
+def told_turn(turn: TurnRecord, entries: Iterable[Entry]) -> str:
     """The message of a turn: when it was admitted, what woke him and every entry taken since the message before it,
     the facts in the order things happened. A turn for lines is told when its answer is heard aloud."""
     frame = Frame(turn.at, turn.app, turn.place)
@@ -308,7 +317,7 @@ def told_turn(turn: TurnTold, entries: Iterable[Entry]) -> str:
     return told_json(told)
 
 
-def _naming_told_lines(turn: TurnTold, history: History) -> TurnTold:
+def _naming_told_lines(turn: TurnRecord, history: History) -> TurnRecord:
     """``turn`` with the lines its occasion names cut down to those of its visit the history still holds, since a
     message partly cut in a step no longer tells the rest; a line of another place with the same seq is no such line."""
     occasion = turn.occasion
@@ -317,7 +326,7 @@ def _naming_told_lines(turn: TurnTold, history: History) -> TurnTold:
     visit = Visit(turn.app, turn.place, occasion.generation)
     held = {entry.seq for entry in history.entries if isinstance(entry, KeptLine) and entry.visit == visit}
     still_told = Lines(occasion.generation, occasion.seqs & held, occasion.missed)
-    return TurnTold(turn.at, turn.app, turn.place, still_told, turn.aloud, turn.through)
+    return TurnRecord(turn.at, turn.app, turn.place, still_told, turn.aloud, turn.through)
 
 
 def user_message(text: str) -> TurnMessage:
@@ -329,7 +338,7 @@ def _told_entries(entries: Iterable[Entry]) -> TurnMessage:
     return user_message(told_json({"entries": [told_entry(entry) for entry in entries if is_told(entry)]}))
 
 
-def _told_in_turn(turn: TurnTold, entries: Iterable[Entry], deferred: Deferred) -> list[TurnMessage | ToolRound]:
+def _told_in_turn(turn: TurnRecord, entries: Iterable[Entry], deferred: Deferred) -> list[TurnMessage | ToolRound]:
     """What a turn tells of its span of the history: a message of the entries before each skill the agent read or
     tools it loaded, that round, and the turn's own message with what came after the last round."""
     told: list[TurnMessage | ToolRound] = []
@@ -472,7 +481,7 @@ def _own_message(record: OwnMessage, deferred: Deferred) -> TurnMessage | ToolRo
     return user_message(told_hold(record))
 
 
-def told(you: str, present: Present, current: TurnTold, deferred: Deferred, own: Iterable[OwnMessage] = ()) -> Told:
+def told(you: str, present: Present, current: TurnRecord, deferred: Deferred, own: Iterable[OwnMessage] = ()) -> Told:
     """What a turn's request tells after the persona: the header with the answered turns' spans, then the turn's own
     span and, after it, what the runner itself adds (``own``), each in its order. The present holds each answered
     turn's span of the history as it stands; the turn's own tells what the history holds from where the last of those
@@ -500,7 +509,7 @@ def told(you: str, present: Present, current: TurnTold, deferred: Deferred, own:
 
 
 def _told_in_span(
-    turn: TurnTold, start: int, history: History, deferred: Deferred, parts: list[AnswerPart]
+    turn: TurnRecord, start: int, history: History, deferred: Deferred, parts: list[AnswerPart]
 ) -> list[TurnMessage | ToolRound]:
     """What the turn tells of its span of the history; the entries it tells join ``parts``."""
     entries = history.entries[start - history.left_out : turn.through - history.left_out]

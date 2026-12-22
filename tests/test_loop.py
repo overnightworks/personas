@@ -36,6 +36,7 @@ from tests.support.fakes import (
     FakeReadyMarker,
     FakeTokens,
     Reports,
+    ScriptedChance,
     TurnEnded,
     grant,
     jwt_grant,
@@ -321,7 +322,9 @@ class ScriptedSessions(BareSession):
         self.reports = Reports()
         self._windows = [window_of(line(1, "Mozart?"))]
         tokens = FakeTokens(self.clock, [jwt_grant() for _ in range(5)])
-        boundaries = Boundaries(tokens, self.open, self.clock, self.reports, FakeReadyMarker(), gate=ModelGate(backend))
+        boundaries = Boundaries(
+            tokens, self.open, self.clock, self.reports, FakeReadyMarker(), ScriptedChance(), gate=ModelGate(backend)
+        )
         self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), config.apps)
 
     @asynccontextmanager
@@ -570,7 +573,7 @@ class TokenFetchSwallowingTheCancellation:
         self.fetching = asyncio.Event()
         self.fetches = 0
         config = load_config(files.write())
-        boundaries = Boundaries(self, self._no_session, FakeClock(), Reports(), FakeReadyMarker())
+        boundaries = Boundaries(self, self._no_session, FakeClock(), Reports(), FakeReadyMarker(), ScriptedChance())
         self.loop = AgentLoop(
             config.agents[0],
             config.apps[0],
