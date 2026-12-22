@@ -5,16 +5,18 @@ was told and the app's answer. And whom each sentence of his is kept as heard by
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 from http import HTTPStatus
 
 import pytest
-from agents.backend.fake_gateway import completion
+from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.floor import HoldEnding
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal
 from agents.member_outcomes import status_code
 
-from personas.entries import HoldAnswer, HoldDecisionSent, NotDecided, SaidAloud, Stamp, Unanswered
+from personas.entries import HoldAnswer, HoldDecisionSent, LookupMade, NotDecided, SaidAloud, Stamp, Unanswered
 from personas.outcomes import TURN_CANCELLED_CODE
+from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from tests.support.app_driving import present_in_the_call
 from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, anna_in_the_call, say_in_the_call
@@ -336,6 +338,38 @@ async def test_a_round_that_begins_after_someone_joined_counts_him_as_listening_
     await play_out(runner, len(texts) + 1)
 
     assert await stamps_said(runner, *texts) == [Stamp(him, (anna, peter, him), (anna, peter, him), him)] * len(texts)
+
+
+async def a_short_line_after(runner, peter_joins) -> None:
+    round_held = await a_round_held(runner, continuing({"line": SECOND_LINE}))
+    await peter_joins()
+    round_held.set()
+
+
+async def a_lookup_after(runner, peter_joins) -> None:
+    recall = tool_round(tool_call("recall", RECALL_TOOL, {"text": "fox"}))
+    await a_voice_call(runner, recall, completion())
+    started = runner.gateway.hold_request(1)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.gateway.until_requested(1)
+    await peter_joins()
+    started.set()
+
+
+@pytest.mark.parametrize(
+    ("act_after", "kind"),
+    [(a_short_line_after, HoldDecisionSent), (a_lookup_after, LookupMade)],
+    ids=["the decision of a short line", "a lookup"],
+)
+async def test_a_hold_decision_and_a_lookup_keep_someone_who_joined_the_turn_in_their_audience(runner, act_after, kind):
+    """TURNS-209."""
+    runner.remember_in(ScriptedStore())
+    anna, peter, him = anna_in_the_call(runner.app)
+
+    await act_after(runner, partial(present_in_the_call, runner.app, anna, peter, him))
+
+    (kept_of_it,) = await runner.histories.until_untold(kind, 1)
+    assert kept_of_it.stamp == Stamp(him, (anna, peter, him), (anna, peter, him), him)
 
 
 @pytest.mark.parametrize("refusal", [SpeakRefusal.TAKEN, SpeakRefusal.STOPPED])
