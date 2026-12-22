@@ -9,7 +9,7 @@ from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
-from agents.member import STOP_SPEAKING_TOOL, SpeakRefusal, VoiceState
+from agents.member import STOP_SPEAKING_TOOL, PartyKind, SpeakRefusal, VoiceState
 
 from personas.decision import backoff_delay
 from personas.reporting import Event
@@ -20,7 +20,7 @@ from tests.support.gateway import BUDGET_SPENT, Gateway, say
 from tests.support.history import a_state, serving
 from tests.support.hopin import a_traceparent, trace_id_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import SECOND_AGENT, active
+from tests.support.standings import SECOND_AGENT, active, party
 from tests.support.voice import (
     HOLD_ID,
     SAID,
@@ -78,7 +78,7 @@ async def a_moment(runner, count: int = 1) -> None:
     ids=["half his number at the lowest draw", "his number at the middle one", "longer at a higher one"],
 )
 async def test_after_a_quiet_he_gets_one_turn_told_why_and_for_how_many_whole_seconds(runner, entry_log, unit, wait):
-    """TURNS-168, TURNS-173, TURNS-179."""
+    """TURNS-168, TURNS-171, TURNS-179."""
     runner.chance = ScriptedChance(unit, 0.5)
     moments = await a_quiet_call(runner)
 
@@ -551,3 +551,193 @@ async def test_only_a_moments_turn_says_how_long_the_quiet_was_and_it_opens_a_tr
     assert moment["trace_id"] not in (None, for_the_line["trace_id"])
     assert [line["wait_reason"] for line in entry_log.events("turn_wait.ended")] == ["none", "none"]
     assert [line["occasion"] for line in entry_log.events("turn.fell_due")] == ["line"]
+
+
+A_PERSON = party("visitor-subject")
+AN_AGENT = party(SECOND_SUBJECT, PartyKind.AGENT)
+
+
+@pytest.mark.parametrize(
+    ("marks", "wait"),
+    [
+        ({"by": AN_AGENT}, 100),
+        ({"origin": AN_AGENT}, 100),
+        ({"by": A_PERSON}, 60),
+        ({}, 60),
+    ],
+    ids=["an agent said it", "an agent's call made it", "a person said it", "the app names no one"],
+)
+async def test_only_a_line_no_agent_is_named_for_ends_the_quiet_the_wait_turns_around(runner, entry_log, marks, wait):
+    """TURNS-171, TURNS-172, TURNS-179, TURNS-183."""
+    runner.app.serves_parties = True
+    moments = await a_quiet_call(runner)
+    await after(runner, moments, NUMBER)
+    await a_moment(runner)
+    await after(runner, moments, 40)
+    say_in_the_call(runner, "Nods.", act=True, **marks)
+
+    await after(runner, moments, wait - 1)
+    assert started(entry_log) == 1
+    await after(runner, moments, 1)
+    await a_moment(runner, 2)
+
+    assert [woke["seconds"] for woke in quiet_wakes(runner)] == [60, wait]
+
+
+class OpenersSpoken(Gateway):
+    """A model that says an opener in every moment and answers every line with silence."""
+
+    async def handle_async_request(self, request):
+        own = str(json.loads(await request.aread())["messages"][-1]["content"])
+        reply = completion(AN_OPENER if '"why":"quiet"' in own else "[silent]")
+        self.script_for(json.loads(request.content)["user"], reply)
+        return await super().handle_async_request(request)
+
+
+async def moments_of_two_agents(runner, *, named: bool) -> int:
+    """How many moments two agents get in a quarter of an hour in which the person in their call says nothing."""
+    moments = runner.give_quiet(NUMBER)
+    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT)
+    runner.give_voice(LONG_DURATION_SECONDS)
+    runner.gateway = OpenersSpoken(completion("[silent]"))
+    runner.app.serves_parties = True
+    if named:
+        runner.app.parties = {subject: party(subject, PartyKind.AGENT) for subject in (SUBJECT, SECOND_SUBJECT)}
+    runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
+    await restarted_in_the_call(runner)
+    await runner.app.until_window_read(PLACE_ID, 2)
+    for _ in range(30):
+        await after(runner, moments, 30)
+        await settled(runner.app, SECOND_SUBJECT)
+        await runner.reports.until_a_turn_completed(count=len(runner.gateway.turns()))
+    assert {speaker for speaker, _, _ in runner.app.spoken} == {SUBJECT, SECOND_SUBJECT}
+    return len(runner.gateway.turns("quiet"))
+
+
+@pytest.mark.parametrize(("named", "count"), [(True, 8), (False, 20)], ids=["named", "unnamed"])
+async def test_agents_the_app_names_get_fewer_moments_in_a_persons_long_quiet_than_unnamed_ones(runner, named, count):
+    """TURNS-183."""
+    assert await moments_of_two_agents(runner, named=named) == count
+
+
+async def stopped_for(runner, seconds: float) -> None:
+    """The runner stops, this much time passes and it starts again over the history the store kept."""
+    reads = runner.app.window_reads(PLACE_ID)
+    runner.task.cancel()
+    await ended_by(runner.task)
+    runner.clock.time += seconds
+    runner.start()
+    await runner.app.until_window_read(PLACE_ID, reads + 1)
+
+
+@pytest.mark.parametrize(
+    ("new_stay", "wait", "seconds"),
+    [(False, 540, 1040), (True, 60, 60)],
+    ids=["a stay that goes on counts from its kept lines", "a new stay counts from its first read"],
+)
+async def test_after_a_takeover_the_quiet_counts_on_from_the_lines_his_history_kept(
+    runner, entry_log, new_stay, wait, seconds
+):
+    """TURNS-173, TURNS-184, TURNS-185."""
+    runner.app.serves_parties = True
+    moments = await a_quiet_call(runner)
+    say_in_the_call(runner, "Waves.", act=True)
+    await after(runner, moments, 40)
+    say_in_the_call(runner, "Nods.", act=True, by=AN_AGENT)
+    await settled(runner.app)
+    if new_stay:
+        runner.app.join(PLACE_ID)
+    await stopped_for(runner, 500)
+
+    await after(runner, moments, wait - 1)
+    assert started(entry_log) == 0
+    await after(runner, moments, 1)
+    await a_moment(runner)
+
+    assert [woke["seconds"] for woke in quiet_wakes(runner)] == [seconds]
+
+
+async def parked(runner, app, *standings) -> None:
+    """The app refuses the reads of its loop, which backs off."""
+    app.refuse_with, app.refused_method = HTTPStatus.SERVICE_UNAVAILABLE, "resources/read"
+    app.stand(SUBJECT, *standings)
+    await runner.reports.until(Event.BACKOFF)
+
+
+async def a_due_place_at_a_parked_app(runner, other) -> None:
+    running = runner.gateway.hold_request(1)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.gateway.until_requested(1)
+    other.speak(OTHER_PLACE_ID, "visitor-subject", "Ada", ADDRESSED)
+    await settled(other)
+    await parked(runner, other, active(OTHER_PLACE_ID))
+    running.set()
+    await runner.reports.until_a_turn_completed()
+
+
+async def a_waiting_view_at_a_parked_app(runner, other) -> None:
+    other.stand(SUBJECT, active(OTHER_PLACE_ID), serving())
+    await shows(other, 1, awaits_you=True)
+    await runner.reports.until_a_turn_completed()
+    await parked(runner, other, active(OTHER_PLACE_ID), serving())
+
+
+async def a_hold_at_a_parked_app(runner, other) -> None:
+    other.hold_wordless(OTHER_PLACE_ID, HOLD_ID, ("Ada", "…"))
+    await settled(other)
+    await parked(runner, other, active(OTHER_PLACE_ID))
+
+
+async def an_unsent_sentence(runner, app) -> None:
+    app.sentence_ends_held = True
+    app.speak(OTHER_PLACE_ID, "visitor-subject", "Ada", ADDRESSED, spoken=True)
+    await runner.reports.until_a_turn_completed()
+    assert len(app.playing) == 1
+
+
+async def an_unsent_sentence_at_a_parked_app(runner, other) -> None:
+    await an_unsent_sentence(runner, other)
+    await parked(runner, other, active(OTHER_PLACE_ID))
+
+
+async def a_hold_at_a_place_he_left(runner, _other) -> None:
+    runner.app.stand(SUBJECT, active(PLACE_ID), active(OTHER_PLACE_ID))
+    await runner.app.until_window_read(OTHER_PLACE_ID)
+    runner.app.hold_wordless(OTHER_PLACE_ID, HOLD_ID, ("Ada", "…"))
+    await settled(runner.app)
+    runner.app.stand(SUBJECT, active(PLACE_ID))
+
+
+async def a_sentence_left_at_a_place_he_left(runner, _other) -> None:
+    runner.app.stand(SUBJECT, active(PLACE_ID), active(OTHER_PLACE_ID))
+    await runner.app.until_window_read(OTHER_PLACE_ID)
+    await an_unsent_sentence(runner, runner.app)
+    runner.app.stand(SUBJECT, active(PLACE_ID))
+
+
+@pytest.mark.parametrize(
+    "left_behind",
+    [
+        a_due_place_at_a_parked_app,
+        a_waiting_view_at_a_parked_app,
+        a_hold_at_a_parked_app,
+        an_unsent_sentence_at_a_parked_app,
+        a_hold_at_a_place_he_left,
+        a_sentence_left_at_a_place_he_left,
+    ],
+)
+async def test_what_waits_at_a_parked_app_or_a_left_place_blocks_no_moment(runner, other, left_behind):
+    """TURNS-176."""
+    moments = runner.give_quiet(NUMBER)
+    runner.give_voice(LONG_DURATION_SECONDS)
+    runner.gateway = Gateway(completion(TWO_SENTENCES), completion("[silent]"))
+    other.stand(SUBJECT, active(OTHER_PLACE_ID))
+    await restarted_in_the_call(runner)
+    await other.until_window_read(OTHER_PLACE_ID)
+    await left_behind(runner, other)
+    await settled(runner.app)
+
+    await after(runner, moments, 10 * NUMBER)
+    await runner.gateway.until_turns(1, "quiet")
+
+    assert quiet_wakes(runner)[0]["place"]["id"] == PLACE_ID
