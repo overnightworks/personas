@@ -9,7 +9,7 @@ from agents.member import CONTINUE_SPEAKING_TOOL, PlaceFloor, SpeakRefusal
 from agents.turn import Principal, person_fingerprint
 
 from personas.reporting import Event
-from tests.support.app_driving import settled
+from tests.support.app_driving import settled, started
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
 from tests.support.gateway import say
 from tests.support.hopin_places import ISSUER
@@ -52,11 +52,6 @@ async def refused_in_a_call(
     await runner.reports.until(Event.SPEAK_REFUSED)
     await runner.reports.until_a_turn_completed()
     await settled(runner.app)
-
-
-def started(entry_log) -> int:
-    """How many turns have started: each writes its wait's line in the step that claims it."""
-    return len(entry_log.events("turn_wait.ended"))
 
 
 async def reads_give_no_turn(runner, entry_log, turns: int) -> None:

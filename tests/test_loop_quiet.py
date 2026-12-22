@@ -13,7 +13,7 @@ from agents.member import STOP_SPEAKING_TOOL, PartyKind, SpeakRefusal, VoiceStat
 
 from personas.decision import backoff_delay
 from personas.reporting import Event
-from tests.support.app_driving import settled, shows
+from tests.support.app_driving import settled, shows, started
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import ScriptedChance
 from tests.support.gateway import BUDGET_SPENT, Gateway, say
@@ -55,11 +55,6 @@ async def after(runner, moments, seconds: float) -> None:
     await settled(runner.app)
     moments.pass_time(seconds)
     await settled(runner.app)
-
-
-def started(entry_log) -> int:
-    """How many turns have started: each writes its wait's line in the step that claims it."""
-    return len(entry_log.events("turn_wait.ended"))
 
 
 def quiet_wakes(runner) -> list[dict[str, object]]:
