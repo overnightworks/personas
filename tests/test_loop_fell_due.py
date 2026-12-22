@@ -9,15 +9,16 @@ from agents.backend.fake_gateway import completion
 from agents.member import PlaceFloor, SpeakRefusal
 
 from personas.decision import BACKOFF_BASE_SECONDS
+from personas.entries import KeptDue, KeptHistory, KeptTurns, Lines
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, shows
-from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
 from tests.support.gateway import BUDGET_SPENT, Gateway, says
-from tests.support.history import OTHER_CALL_ID, REMARK, SPEAKER, TABLE, serving
+from tests.support.history import OTHER_CALL_ID, REMARK, SPEAKER, TABLE, serving, url_of
 from tests.support.hopin import a_traceparent, trace_id_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active
+from tests.support.standings import GENERATION, active
 from tests.support.voice import a_voice_call, holding_sentence_ends, refusing
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -121,6 +122,16 @@ async def test_a_wake_that_makes_nothing_due_writes_no_event(runner, entry_log):
     assert entry_log.events("turn.fell_due") == []
 
 
+async def a_pod_resumes_a_due_place(runner, other):
+    """The store holds the call due since before the pod took him over; its turn runs."""
+    due = KeptDue(url_of(runner, 0), CALL_PLACE, Lines(GENERATION, frozenset({1}), missed=False))
+    runner.histories.kept[runner.agent.client_id] = KeptHistory(0, (), 0, (), KeptTurns((), (due,), 0, None))
+    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+    await restarted_in_the_call(runner)
+    await runner.reports.until_a_turn_completed()
+    return 0
+
+
 async def a_second_line_joins_the_place_that_is_due(runner, other):
     """His turn at the first app waits for the model while a line makes the call of the second app due; a second line
     joins it. The places that fell due: the first app's call and the second app's."""
@@ -180,12 +191,14 @@ async def a_view_that_awaits_him_is_read_again_while_its_place_is_due(runner, ot
 @pytest.mark.parametrize(
     "arranged",
     [
+        a_pod_resumes_a_due_place,
         a_second_line_joins_the_place_that_is_due,
         a_marked_line_of_another_agent_is_taken,
         a_turn_without_an_answer_makes_its_place_due_again,
         a_view_that_awaits_him_is_read_again_while_its_place_is_due,
     ],
     ids=[
+        "a place a pod resumes",
         "a second line joins a due place",
         "a marked line",
         "a turn due again after one without an answer",
