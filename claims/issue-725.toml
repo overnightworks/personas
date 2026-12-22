@@ -1,8 +1,0 @@
-claim_id = "4e9a850f3641474f871e255cca6915a1"
-agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
-role = "builder"
-base = "6175f2420c5f796d7f1a64b3905abf0fc94e0a85"
-branch = "claude/issue-725-agents-lines-do-not-end-the-quiet"
-scope = ["docs/turns.md", "src/personas/due.py", "src/personas/loop.py", "src/personas/mind.py", "src/personas/runner.py", "tests/test_due.py", "tests/test_loop_quiet.py", "tests/test_mind.py"]
-opened_commit = "431ea954932baf642ee10131a5bc906fcc572e41"
-whole_reason = "One rule in due.py with its feed from the loop, the mind and the takeover, and the tests and document that state it."
