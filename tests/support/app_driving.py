@@ -12,6 +12,8 @@ from tests.support.history import SPEAKER, TABLE, a_state, serving
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 
 if TYPE_CHECKING:
+    from agents.member import Party
+
     from tests.support.hopin import FakeApp
 
 
@@ -25,6 +27,12 @@ def waits(app: FakeApp, revision: int, place: PlaceRef = TABLE) -> dict[str, str
 def started(entry_log) -> int:
     """How many turns have started: each writes its wait's line in the step that claims it."""
     return len(entry_log.events("turn_wait.ended"))
+
+
+async def present_in_the_call(app: FakeApp, *parties: Party) -> None:
+    """The call's window serves these parties as present from now on, and the loop has read and taken them."""
+    app.present[PLACE_ID] = parties
+    await settled(app)
 
 
 def said_texts(runner) -> list[str]:

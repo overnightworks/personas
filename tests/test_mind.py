@@ -958,6 +958,33 @@ def refused_as_taken(mind: Mind) -> None:
     mind.speech_answered(CALL_AT_A, Answered.TAKEN)
 
 
+def test_sentences_of_two_turns_that_go_unheard_in_one_refusal_each_keep_the_audience_of_their_own_turn():
+    """TURNS-208."""
+    mind = _mind_with_a_voice_at_a()
+    after_a_read_of(mind)
+
+    def releases_heard_by(listener: str, *texts: str) -> None:
+        mind.sentences_released(
+            CALL_AT_A, texts, NOW + 100, 100.0, None, (party(listener),), READ_AT, replacing=False
+        )
+
+    a_line_turn(mind)
+    releases_heard_by(ADA, "Sent.", "Of the first.")
+    sends(mind)
+    mind.release()
+    a_line_turn(mind, 2)
+    releases_heard_by(BO, "Of the second.")
+    _, unheard = mind.speech_answered(CALL_AT_A, Answered.TAKEN)
+    assert unheard is not None
+    mind.unheard(CALL_AT_A, unheard, READ_AT)
+
+    said_aloud = [each for each in mind.history.entries if isinstance(each, SaidAloud)]
+    assert [(each.text, each.stamp.audience) for each in said_aloud] == [
+        ("Of the first.", (party(ADA), HIS_PARTY)),
+        ("Of the second.", (party(BO), HIS_PARTY)),
+    ]
+
+
 def a_holds_turn_while_the_answer_waits(mind: Mind) -> None:
     """The line turn's sentence is on its way when a hold makes the place due; the app then refuses it."""
     a_line_turn(mind)
