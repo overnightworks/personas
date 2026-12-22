@@ -8,7 +8,7 @@ import secrets
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.member import STANDING_URI, PartyKind
+from agents.member import STANDING_URI
 from agents.member_outcomes import INVALID_ANSWER_CODE, Unreachable, jsonrpc_code, status_code
 from agents.tools import ToolOutcome
 from agents.turn import TOOL_IMAGE_MEDIA_TYPE, Principal, person_fingerprint
@@ -387,9 +387,8 @@ CHANGES = pytest.mark.parametrize(
 
 def serving_a_circle(runner):
     """The window serves a circle of three at the place, him the last; it returns him and the circle."""
-    runner.app.serves_parties = True
-    him = party(SUBJECT, PartyKind.AGENT)
-    circle = (party(secrets.token_hex(8)), party(secrets.token_hex(8)), him)
+    anna, peter, him = anna_in_the_call(runner.app)
+    circle = (anna, peter, him)
     runner.app.present[PLACE_ID] = circle
     return him, circle
 
