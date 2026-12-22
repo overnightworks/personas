@@ -1,0 +1,8 @@
+claim_id = "1cbb330559f448b0a3ab305b0d40182a"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
+role = "builder"
+base = "546ed48fdaa864e2eb92d2e505ad1154de608c76"
+branch = "claude/issue-718-a-failed-own-request-is-answered-later"
+scope = ["docs/turns.md", "src/personas/decision.py", "src/personas/due.py", "src/personas/loop.py", "tests/test_loop_turn_cancel.py"]
+opened_commit = "ad2a81ca6855302c9e08ae406d5a799803892724"
+whole_reason = "one rule in due.py, the loop that applies it, its sentence and its test"
