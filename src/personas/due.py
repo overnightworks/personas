@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 class WaitReason(StrEnum):
     """What first stood directly in front of a due place once its wait began: a due place that goes before it, else
     his running turn at the place's app or at another, else a pause of his turns; nothing when its turn could start at
-    once."""
+    once. The time the place's app is parked counts into the wait and names no reason."""
 
     NONE = "none"
     OLDER_DUE = "older_due"
