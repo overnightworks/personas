@@ -602,10 +602,9 @@ class Mind:
         for at in [each for each in self._speech if leaving(each)]:
             self._set_speech(at, hold_forgotten(self._speech[at]))
         self.undue(leaving)
-        waited_for_a_moment = quiet_for(self._silence, 0.0) is not None
-        self._silence = left_silence(self._silence, leaving)
-        if waited_for_a_moment and quiet_for(self._silence, 0.0) is None:
-            # His last talking place is gone: the wait that runs ends now and no other one starts.
+        self._silence, last_talking_place_left = left_silence(self._silence, leaving)
+        if last_talking_place_left:
+            # The wait that runs ends now and no other one starts.
             self._start_wait_anew()
 
     def window_heard(self, at: AppPlace, new: Sequence[PlaceEntry], *, talking: bool, now: float) -> None:

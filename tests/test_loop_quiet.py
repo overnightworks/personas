@@ -450,9 +450,7 @@ async def test_a_moment_cut_by_his_stop_keeps_no_due_place(runner):
     runner.task.cancel()
     await ended_by(runner.task)
 
-    assert runner.histories.turns.get(runner.agent.client_id) is None or (
-        runner.histories.turns[runner.agent.client_id].due == ()
-    )
+    assert runner.histories.turns[runner.agent.client_id].due == ()
 
 
 async def test_the_turn_after_a_moment_is_told_his_sentence_as_an_entry_and_no_message_of_the_moment(runner):

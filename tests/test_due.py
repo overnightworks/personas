@@ -740,7 +740,7 @@ def test_what_waits_at_a_parked_app_stands_in_no_moments_way(turns, silence, uns
 
 def test_a_hold_or_a_sentence_left_at_a_place_he_has_left_stands_in_no_moments_way():
     """TURNS-176."""
-    silence = left_silence(_heard((CALL_AT_A, NOW), (CALL_AT_B, NOW)), lambda at: at == CALL_AT_B)
+    silence, _ = left_silence(_heard((CALL_AT_A, NOW), (CALL_AT_B, NOW)), lambda at: at == CALL_AT_B)
 
     assert moment_place(Turns(), silence, frozenset({CALL_AT_B}), NOW) == CALL_AT_A
 

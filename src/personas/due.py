@@ -348,17 +348,22 @@ def sync_waiting_views(silence: Silence, app: str, standings: tuple[Standing, ..
     return Silence(silence.heard, waiting, silence.moment_since)
 
 
-def left_silence(silence: Silence, leaving: Callable[[AppPlace], bool]) -> Silence:
+def _holds_a_talking_place(silence: Silence) -> bool:
+    return any(each.talking for each in silence.heard.values())
+
+
+def left_silence(silence: Silence, leaving: Callable[[AppPlace], bool]) -> tuple[Silence, bool]:
     """The silence without what was heard at the places for which ``leaving`` holds: held again, such a place is read
-    for the first time again."""
+    for the first time again. And whether his last talking place left with them, which ends the wait."""
     heard = {at: each for at, each in silence.heard.items() if not leaving(at)}
-    return Silence(heard, silence.waiting, silence.moment_since)
+    left = Silence(heard, silence.waiting, silence.moment_since)
+    return left, _holds_a_talking_place(silence) and not _holds_a_talking_place(left)
 
 
 def quiet_for(silence: Silence, now: float) -> float | None:
     """The seconds at ``now`` since he last heard someone at any place he holds, a parked app's included; none while he
     holds no talking place, when no wait runs."""
-    if not any(each.talking for each in silence.heard.values()):
+    if not _holds_a_talking_place(silence):
         return None
     return now - max(each.at for each in silence.heard.values())
 
