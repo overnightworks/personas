@@ -18,6 +18,8 @@ PERSONAS = [wardrobe.name for wardrobe in WARDROBES]
 HALF_WIDTH = 0.31
 CAMERA_DISTANCE = HALF_WIDTH / (0.8 * math.tan(math.radians(11)))
 PICTURE_MIDDLE = EYE_HEIGHT - 0.075
+# The head as figure turns it while its agent thinks: up, away and tipped toward the right hand.
+THINKING = {"neck": Turn(-0.04, -0.08, 0.064).quaternion(), "head": Turn(-0.2, -0.25, 0.096).quaternion()}
 
 
 def seen(point):
@@ -99,3 +101,26 @@ def test_the_picture_shows_no_gap_between_a_raised_hand_and_its_arm(persona, ges
             for step in range(41):
                 point = tuple(a + (b - a) * step / 40 for a, b in zip(start, end, strict=True))
                 assert any(covers(triangle, point) for triangle in triangles), (across, step)
+
+
+@pytest.mark.parametrize("head", [pytest.param({}, id="at-rest"), pytest.param(THINKING, id="while-thinking")])
+@pytest.mark.parametrize("persona", ["Humboldt", "Curie", "Lovelace", "Hildegard"])
+def test_the_waving_hand_stays_in_the_picture_and_beside_the_head(persona, head, figure_of):
+    figure = figure_of(persona)
+    keys, side = raised_keys(persona, Gesture.WAVE)
+    outward = 1 if side == "left" else -1
+
+    for turns in keys:
+        hand, skull = {}, {}
+        for bones, corners in figure.posed_triangles(turns | head):
+            for bone, corner in zip(bones, corners, strict=True):
+                if bone not in (f"{side}Hand", "head"):
+                    continue
+                x, y = seen(corner)
+                band = round(y * 100)
+                if bone == "head":
+                    skull[band] = max(skull.get(band, outward * x), outward * x)
+                else:
+                    assert abs(x) < HALF_WIDTH
+                    hand[band] = min(hand.get(band, outward * x), outward * x)
+        assert all(hand[band] > skull[band] for band in hand.keys() & skull.keys())
