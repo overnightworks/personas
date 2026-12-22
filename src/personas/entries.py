@@ -364,7 +364,10 @@ type Occasion = Lines | Waiting
 class TurnTold:
     """An answered turn and what its message told: the turn's app, place, occasion and admission time, and ``through``,
     the ordinal after the last entry of the history it told. It tells the entries of the history from the ordinal
-    where the message before it ended, or from the oldest the history holds."""
+    where the message before it ended, or from the oldest the history holds.
+
+    ``listeners`` are who the place's circle held at the turn's latest read, without him, none where that is unknown.
+    They are accounts, so they are never told or printed."""
 
     at: datetime
     app: str
@@ -372,6 +375,7 @@ class TurnTold:
     occasion: Occasion
     aloud: bool
     through: int
+    listeners: Parties | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

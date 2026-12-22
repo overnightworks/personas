@@ -20,7 +20,18 @@ from personas.failures import (
     StaleGenerationError,
     StoreDefectError,
 )
-from personas.people import STAMP_COLUMNS, people_freed, people_ids, people_named, stamp_columns_of, stamps_read
+from personas.people import (
+    STAMP_COLUMNS,
+    parties_column,
+    parties_read,
+    people_freed,
+    people_ids,
+    people_listed,
+    people_named,
+    principals_read,
+    stamp_columns_of,
+    stamps_mapped,
+)
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
 from personas.stored import (
     HISTORY_ONLY_KINDS,
@@ -81,9 +92,15 @@ def _entry_rows(client_id: str, delta: HistoryDelta) -> list[dict[str, object]]:
     ]
 
 
-def _turn_rows(client_id: str, delta: HistoryDelta) -> list[dict[str, object]]:
+def _turn_rows(client_id: str, delta: HistoryDelta, ids: Mapping[Principal, int]) -> list[dict[str, object]]:
     return [
-        {"client_id": client_id, "ordinal": ordinal, "through": turn.through, "turn": json.dumps(stored_turn(turn))}
+        {
+            "client_id": client_id,
+            "ordinal": ordinal,
+            "through": turn.through,
+            "turn": json.dumps(stored_turn(turn)),
+            "listeners": parties_column(turn.listeners, ids),
+        }
         for ordinal, turn in enumerate(delta.told, start=delta.first_told)
     ]
 
@@ -249,12 +266,13 @@ class PostgresHistoryStore(PostgresStore):
     async def _append(self, connection: AsyncConnection, client_id: str, generation: int, delta: HistoryDelta) -> None:
         kept = await self._kept_rows(connection, client_id, delta.kept_first, delta.kept, delta.left_out)
         untold = untold_rows(delta.untold_first, delta.untold)
-        # The people of both kept and untold rows are resolved together before any row is inserted, so the locks are
-        # taken in one order.
+        # The people of the kept and untold rows and of the turns' listeners are resolved together before any row is
+        # inserted, so the locks are taken in one order.
+        listening = (party.principal for turn in delta.told for party in turn.listeners or ())
         ids = await people_ids(
             connection,
             client_id,
-            chain.from_iterable(row.principals() for row in chain((row for row, _ in kept), untold)),
+            chain(chain.from_iterable(row.principals() for row in chain((row for row, _ in kept), untold)), listening),
         )
         await self._insert_kept(connection, client_id, kept, ids)
         await self._insert_untold(connection, client_id, untold, ids, generation)
@@ -264,7 +282,7 @@ class PostgresHistoryStore(PostgresStore):
             )
         if delta.told:
             await connection.execute(
-                insert(ANSWERED_TURNS).values(_turn_rows(client_id, delta)).on_conflict_do_nothing()
+                insert(ANSWERED_TURNS).values(_turn_rows(client_id, delta, ids)).on_conflict_do_nothing()
             )
         await history_left(connection, client_id, delta.left_out)
 
@@ -273,8 +291,8 @@ class PostgresHistoryStore(PostgresStore):
         of the record that hold their ``history_json``, with the people they name. A history with no entry left resumes
         after the last row the record holds, so that its next entry never takes an ordinal the record holds.
 
-        A hole in those rows, a row above them without its JSON, a person no ``people`` row holds and a stored value
-        no write made raise an ``AgentRowsDefectError``.
+        His people and his turns' listeners are read together. A hole in those rows, a row above them without its JSON,
+        a person no ``people`` row holds and a stored value no write made raise an ``AgentRowsDefectError``.
         """
         held = (
             select(KEPT_ENTRIES.c.ordinal, KEPT_ENTRIES.c.history_json, *STAMP_COLUMNS)
@@ -283,7 +301,7 @@ class PostgresHistoryStore(PostgresStore):
         )
         record_last = select(func.max(KEPT_ENTRIES.c.ordinal)).where(KEPT_ENTRIES.c.client_id == client_id)
         told = (
-            select(ANSWERED_TURNS.c.ordinal, ANSWERED_TURNS.c.turn)
+            select(ANSWERED_TURNS.c.ordinal, ANSWERED_TURNS.c.turn, ANSWERED_TURNS.c.listeners)
             .where(ANSWERED_TURNS.c.client_id == client_id)
             .order_by(ANSWERED_TURNS.c.ordinal)
         )
@@ -294,7 +312,12 @@ class PostgresHistoryStore(PostgresStore):
                 last = (await connection.execute(record_last)).scalar_one()
                 turn_rows = (await connection.execute(told)).all()
                 turns = (await connection.execute(kept_turns)).scalar_one_or_none()
-                stamps = await stamps_read(connection, client_id, [stamp_columns_of(row) for row in rows])
+                stamp_rows = [stamp_columns_of(row) for row in rows]
+                named = set[int]().union(
+                    *(people_named(*row) for row in stamp_rows), *(people_listed(row.listeners) for row in turn_rows)
+                )
+                principals = await principals_read(connection, client_id, named)
+            stamps = stamps_mapped(stamp_rows, principals)
             return KeptHistory(
                 history_first([row.ordinal for row in rows], last),
                 tuple(
@@ -302,7 +325,9 @@ class PostgresHistoryStore(PostgresStore):
                     for row, (stamp, derived_from) in zip(rows, stamps, strict=True)
                 ),
                 turn_rows[0].ordinal if turn_rows else 0,
-                tuple(turn_from_stored(json.loads(row.turn)) for row in turn_rows),
+                tuple(
+                    turn_from_stored(json.loads(row.turn), parties_read(row.listeners, principals)) for row in turn_rows
+                ),
                 NO_TURNS_KEPT if turns is None else turns_from_stored(json.loads(turns)),
             )
         except ValueError:
@@ -370,10 +395,10 @@ def _marked_kept(client_id: str) -> Update:
     )
 
 
-async def _record_left(connection: AsyncConnection, client_id: str, before: int) -> int:
+async def _record_left(connection: AsyncConnection, client_id: str, before: int) -> tuple[int, set[int]]:
     """Lets the record's rows go of the entries before the ordinal ``before``: the rows his history held that the record
-    does not keep are deleted, and the people only they named are freed; the others lose their ``history_json`` and
-    stay. Returns how many rows that were. A row without ``history_json`` is no concern of the cut. A row that names a
+    does not keep are deleted, and the others lose their ``history_json`` and stay. Returns how many rows that were and
+    the people the deleted rows named. A row without ``history_json`` is no concern of the cut. A row that names a
     person by a column no write made is a ``StoreDefectError``, and the cut changes nothing."""
     held_before = and_(KEPT_ENTRIES.c.client_id == client_id, KEPT_ENTRIES.c.ordinal < before, _HISTORY_HELD)
     deleted = (
@@ -388,22 +413,32 @@ async def _record_left(connection: AsyncConnection, client_id: str, before: int)
         named = set[int]().union(*(people_named(*row) for row in deleted))
     except ValueError:
         raise StoreDefectError(STORE_DEFECT_CODE) from None
-    await people_freed(connection, client_id, named)
-    return len(deleted) + cleared.rowcount
+    return len(deleted) + cleared.rowcount, named
 
 
 async def history_left(connection: AsyncConnection, client_id: str, before: int) -> tuple[int, int]:
     """Deletes the agent's history entries before the ordinal ``before`` and the answered turns whose message ends at or
     before it, lets the record go of those entries, and returns how many entries and turns left his history: the
-    entries are the record's rows that held ``history_json``."""
-    entries = await _record_left(connection, client_id, before)
+    entries are the record's rows that held ``history_json``. The people only the deleted rows and turns named are
+    freed, once both are gone; a turn that names a person by a column no write made is a ``StoreDefectError``, and the
+    cut changes nothing."""
+    turns = (
+        await connection.execute(
+            delete(ANSWERED_TURNS)
+            .where(ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through <= before)
+            .returning(ANSWERED_TURNS.c.listeners)
+        )
+    ).all()
+    entries, named = await _record_left(connection, client_id, before)
     await connection.execute(
         delete(HISTORY_ENTRIES).where(HISTORY_ENTRIES.c.client_id == client_id, HISTORY_ENTRIES.c.ordinal < before)
     )
-    turns = await connection.execute(
-        delete(ANSWERED_TURNS).where(ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through <= before)
-    )
-    return entries, turns.rowcount
+    try:
+        named = named.union(*(people_listed(listeners) for (listeners,) in turns))
+    except ValueError:
+        raise StoreDefectError(STORE_DEFECT_CODE) from None
+    await people_freed(connection, client_id, named)
+    return entries, len(turns)
 
 
 async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int) -> int:
