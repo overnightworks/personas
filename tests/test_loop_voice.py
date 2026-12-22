@@ -13,7 +13,7 @@ from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway, says, speaks_and_says
 from tests.support.history import REMARK, SPEAKER, bounded_history
-from tests.support.hopin import PLAY_TOOL, SAY_TOOL, QuietApp
+from tests.support.hopin import LISTEN, PLAY_TOOL, SAY_TOOL, QuietApp
 from tests.support.hopin_places import ISSUER, Line
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG
@@ -459,6 +459,7 @@ async def test_a_stop_while_a_sentence_plays_cuts_it_and_stops_the_next_and_none
 
 
 async def test_a_turn_that_outlives_its_token_speaks_its_next_sentence_with_a_renewed_one(runner):
+    """TURNS-170."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(TWO_SENTENCES), max_duration_seconds=2 * LIFETIME_SECONDS)
     answer = runner.app.hold_next_speak()
@@ -469,10 +470,13 @@ async def test_a_turn_that_outlives_its_token_speaks_its_next_sentence_with_a_re
     await runner.app.until_called(2)
     runner.app.end_sentence()
     await runner.app.spoken_count(2)
+    await settled(runner.app)
 
     first, second = runner.app.speak_bearers
     assert first != second
     assert second == runner.realm.issued[-1]
+    assert runner.reports.reported() == [(Event.STARTED, None)]
+    assert runner.app.log.count(LISTEN) == 1
 
 
 async def test_two_agents_in_one_place_make_no_turn_of_their_own_spoken_lines_and_one_of_the_others(runner):
