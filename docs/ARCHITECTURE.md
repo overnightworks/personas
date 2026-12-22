@@ -61,15 +61,15 @@ flowchart LR
 - **The mind** (`mind.py`) holds one agent's present in memory: his history, the answered turns it tells, his due
   places in the order they are claimed, his pause, one turn at a time across all his apps, and per place a speech
   record, in memory only: the request in flight, the sentences released and not yet sent, each with its turn's time
-  bound, the hold that stands there with what was said over him and whether a turn was told it, and the id of the
-  hold decided last. Of the quiet it holds, in memory only, when he last heard someone and when a person at each
+  bound and listeners, the hold that stands there with what was said over him and whether a turn was told it, and the id
+  of the hold decided last. Of the quiet it holds, in memory only, when he last heard someone and when a person at each
   place, which after a takeover it reads from his kept history, the places whose view waits and since when an offered
   moment counts. In memory only it also holds the newest turn a line gave at each place and whether another agent had
   the place then, which owes him one more once the place is free. It also holds his party, which the loop of a
   turn-taking app sets from the token it holds, and per window place the `present` of the latest read of its current
-  visit, dropped with the place's checkpoint; every act of his is stamped from them by `Mind.own_act`, which returns
-  the visit and the stamp from one read. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record
-  outlives the turn.
+  visit, dropped with the place's checkpoint; every act of his is stamped from them by `Mind.own_act`, which returns the
+  visit and the stamp from one read; `circles.py` cuts the stamp of a call, a sentence, a skill read and a tool load to
+  who listened. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record outlives the turn.
 - **A turn** (`turning.py`) runs on its loop's session at its own app, lists the tools of every configured app, whether the agent holds a place there or not (the place's own
   app's list is kept on the loop's session while a stream that carries the tools notice is open, and a notice, an
   acknowledgement or a stream's end drops it; a turn a notice overtook before it ended does not count for its view's
@@ -105,8 +105,10 @@ flowchart LR
   session: it sends the record's unsent sentences to `speak`, one request at a time, also after the turn, and
   nothing while a hold stands. The loop cancels and awaits it before the session closes.
 - **Decisions** (`entries` <- `circles` <- `recall` <- `speech` <- `outcomes` <- `decision` <- `present` <- `due`) are pure: no process, network or
-  clock. `circles.py` owns the stamp of his own acts. `config.py` alone owns the TOML's fields and refusals. `stored.py` is pure too: it owns the form the stores keep
-  entries, decisions, turns and the record's rows in, above `entries` and imported by the stores alone.
+  clock. `circles.py` owns the stamp of his own acts and both cuts of it: to the listeners of the turn that made the
+  act, and, for a sentence the app took, to those there throughout. `config.py` alone owns the TOML's fields and
+  refusals. `stored.py` is pure too: it owns the form the stores keep entries, decisions, turns and the record's rows
+  in, above `entries` and imported by the stores alone.
 - **The stores** (`memory.py` for the lines and the erase, `history_store.py` for each agent's history and the
   generation that fences it, `database.py` for the connection and `migrate`, `record_columns.py` for a record row's
   columns, their migrations in `src/personas/migrations`, `tables.py` for the schema they read,
@@ -219,14 +221,19 @@ a place with no mark keeps of its visit only those, and keeps of two visits of o
 holds the mark. Without `[memory]` no sweep runs, so
 what was kept before stays until `memory erase`. No picture byte is kept anywhere.
 
-A line, and a view revision, is kept with who was there as the app gave it: who spoke, whom it reached, who
-was present and whose relayed call made it, each unknown where the app gave none. An act of his, that is a call, a
-sentence, a skill read, a tool load, a `turn_state`, a `hold_decision` and a lookup, is kept with him as its speaker
-and origin and the `present` the app served at the latest read of the place's visit, as served, as its audience and
-present; the read, and so the visit a call or a sentence is kept in, is the one current when the act went out. Both
-stay unknown where the window served none or the place was lost, joined or resumed and not read since, and his party
-where no turn-taking app of his was granted a token yet. Each party is a record of the `people` row's id and whether it acted as a person or an agent,
-never the account.
+A line, and a view revision, is kept with who was there as the app gave it: who spoke, whom it reached, who was present
+and whose relayed call made it, each unknown where the app gave none. An act of his, that is a call, a sentence, a skill
+read, a tool load, a `turn_state`, a `hold_decision` and a lookup, is kept with him as its speaker and origin and the
+`present` the app served at the latest read of the place's visit; the read, and so the visit a call or a sentence is
+kept in, is the one current when the act went out. A sentence the app took names as present only those who were also
+present when the app took it; where the place's `present` is unknown by then, so are its audience and present. The
+audience of a call, a sentence, a skill read and a tool load is him and those of its turn's listeners who are in that
+`present`, that of a block is him and all listeners of its turn, and a hold round reads listeners of its own for what
+answers its hold. A `turn_state`, a `hold_decision` and a lookup keep that `present` as audience; no turn is told them.
+The `present` is unknown where the window served none or the place was lost, joined or resumed and not read since, an
+audience cut to listeners also where those are unknown, and his party where no turn-taking app of his was granted a
+token yet. Each party is a record of the `people` row's id and whether it acted as a person or an agent, never the
+account.
 
 Every call, sentence, lookup and hold decision a model request yields is kept besides with `derived_from`: the persons
 whose words or views the request held, as the `people` ids of the accounts of the person parties the stamps of its parts
