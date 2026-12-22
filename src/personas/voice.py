@@ -370,7 +370,7 @@ class Speaking:
     released. The first sentence a turn told no hold releases replaces the unsent rest of the turns before it, which
     is logged as dropped; a turn told a hold releases nothing while he has not decided it, its text is his answer. His
     own stop (``cut``) ends the releasing; the sentences the stop drops are the record's, and what a turn releases
-    after another agent had the place goes unheard. Sending them is the place's ``Sender``'s, also after the turn.
+    after its speech ended without him goes unheard. Sending them is the place's ``Sender``'s, also after the turn.
     """
 
     def __init__(
@@ -565,6 +565,7 @@ class Sender:
                         ),
                     )
                 )
-            self._mind.unheard(self._at, unheard, self._clock.wall())
+            if unheard is not None:
+                self._mind.unheard(self._at, unheard, self._clock.wall())
         if isinstance(answer, SpeakRefusal) and answered in _REFUSED and not request.cut_by_stop(answer):
             self._report(Event.SPEAK_REFUSED, answer.value)

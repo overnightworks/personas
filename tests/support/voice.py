@@ -255,6 +255,7 @@ REFUSALS = pytest.mark.parametrize(
     ("refusal", "outcome", "stops"),
     [
         pytest.param(SpeakRefusal.TOO_LONG, "dropped", [(STOP_SPEAKING_TOOL, HOLD_ID)], id="refused"),
+        pytest.param(SpeakRefusal.TAKEN, "dropped", [(STOP_SPEAKING_TOOL, HOLD_ID)], id="taken"),
     ],
 )
 
