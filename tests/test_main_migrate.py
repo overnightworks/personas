@@ -484,7 +484,8 @@ def test_migrating_over_a_row_with_history_json_and_no_ordinal_stops_with_the_st
 
     assert stopped.value.code == STORE_ERROR_EXIT_CODE
     assert STORE_DEFECT_CODE in capsys.readouterr().err
-    assert (revision_of(target), release_floor_of(target), kept_people(target, "sub")) == before
+    after = (revision_of(target), release_floor_of(target), kept_people(target, "sub"))
+    assert after == before
 
 
 @pytest.mark.postgres
