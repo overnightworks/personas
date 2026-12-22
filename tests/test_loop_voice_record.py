@@ -14,7 +14,16 @@ from agents.floor import HoldEnding
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal
 from agents.member_outcomes import status_code
 
-from personas.entries import HoldAnswer, HoldDecisionSent, LookupMade, NotDecided, SaidAloud, Stamp, Unanswered
+from personas.entries import (
+    HoldAnswer,
+    HoldDecisionSent,
+    LookupMade,
+    NotDecided,
+    SaidAloud,
+    Stamp,
+    TurnStateStated,
+    Unanswered,
+)
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
@@ -365,6 +374,12 @@ async def a_short_line_after(runner, peter_joins) -> None:
     round_held.set()
 
 
+async def a_tool_decision_after(runner, peter_joins) -> None:
+    round_held = await a_round_held(runner, deciding(CONTINUE_SPEAKING_TOOL))
+    await peter_joins()
+    round_held.set()
+
+
 async def a_lookup_after(runner, peter_joins) -> None:
     recall = tool_round(tool_call("recall", RECALL_TOOL, {"text": "fox"}))
     await a_voice_call(runner, recall, completion())
@@ -375,19 +390,36 @@ async def a_lookup_after(runner, peter_joins) -> None:
     started.set()
 
 
+async def a_turn_end_after(runner, peter_joins) -> None:
+    await a_voice_call(runner, completion())
+    started = runner.gateway.hold_request(1)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.gateway.until_requested(1)
+    await peter_joins()
+    started.set()
+
+
 @pytest.mark.parametrize(
-    ("act_after", "kind"),
-    [(a_short_line_after, HoldDecisionSent), (a_lookup_after, LookupMade)],
-    ids=["the decision of a short line", "a lookup"],
+    ("act_after", "kind", "nth"),
+    [
+        (a_short_line_after, HoldDecisionSent, 1),
+        (a_tool_decision_after, HoldDecisionSent, 1),
+        (a_lookup_after, LookupMade, 1),
+        # The first state, thinking, goes out before the first round and so before he joined.
+        (a_turn_end_after, TurnStateStated, 2),
+    ],
+    ids=["the decision of a short line", "a decision made with the tools", "a lookup", "the state that ends a turn"],
 )
-async def test_a_hold_decision_and_a_lookup_keep_someone_who_joined_the_turn_in_their_audience(runner, act_after, kind):
+async def test_a_hold_decision_a_lookup_and_a_turn_state_keep_someone_who_joined_the_turn_in_their_audience(
+    runner, act_after, kind, nth
+):
     """TURNS-209."""
     runner.remember_in(ScriptedStore())
     anna, peter, him = anna_in_the_call(runner.app)
 
     await act_after(runner, partial(present_in_the_call, runner.app, anna, peter, him))
 
-    (kept_of_it,) = await runner.histories.until_untold(kind, 1)
+    kept_of_it = (await runner.histories.until_untold(kind, nth))[nth - 1]
     assert kept_of_it.stamp == Stamp(him, (anna, peter, him), (anna, peter, him), him)
 
 
