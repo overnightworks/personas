@@ -42,9 +42,9 @@ from tests.support.history import (
     a_tools_load,
     a_view,
     an_act,
+    history_gained,
     said,
 )
-from tests.support.ownership import history_gained
 from tests.support.standings import party
 from tests.support.told import read_message
 

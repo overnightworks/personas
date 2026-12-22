@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from personas.entries import Entry, HistoryDelta, KeptHistory, KeptTurns, UntoldEntry
 from personas.failures import StaleGenerationError
 from personas.ownership import taken_over
+from tests.support.history import history_gained
 from tests.support.hopin import LIMIT_SECONDS
 from tests.support.waiting import until_changed
 
@@ -101,11 +102,6 @@ class KeptHistories:
             self.kept[client_id] = _kept_after(self.kept.get(client_id, NOTHING_KEPT), delta)
         self.turns[client_id] = turns
         self._wrote.set()
-
-
-def history_gained(delta: HistoryDelta) -> tuple[Entry, ...]:
-    """The entries the delta hands the record that its history holds: those from ``left_out`` on."""
-    return delta.kept[max(delta.left_out - delta.kept_first, 0) :]
 
 
 def _kept_after(kept: KeptHistory, delta: HistoryDelta) -> KeptHistory:

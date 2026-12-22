@@ -39,6 +39,7 @@ from tests.support.history import (
     bounded_history,
     entry,
     histories,
+    history_gained,
     history_of,
     serving,
     told_line_bytes,
@@ -52,7 +53,7 @@ from tests.support.history import (
 from tests.support.history_holding import HistoriesHoldingTheAddressedLine
 from tests.support.hopin import LIMIT_SECONDS, PLAY_TOOL, SAY_TOOL
 from tests.support.hopin_places import ACCEPTED_NAME, ISSUER
-from tests.support.ownership import KeptHistories, history_gained
+from tests.support.ownership import KeptHistories
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused

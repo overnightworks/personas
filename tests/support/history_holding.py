@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 
 from personas.entries import HistoryDelta, KeptLine, KeptTurns
 from tests.support.call import ADDRESSED
-from tests.support.ownership import KeptHistories, history_gained
+from tests.support.history import history_gained
+from tests.support.ownership import KeptHistories
 
 
 @dataclass

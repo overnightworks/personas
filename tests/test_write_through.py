@@ -10,8 +10,8 @@ from personas.reporting import Event
 from tests.support.app_driving import said_and_taken
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway, says
-from tests.support.history import REMARK, said
-from tests.support.ownership import KeptHistories, history_gained
+from tests.support.history import REMARK, history_gained, said
+from tests.support.ownership import KeptHistories
 from tests.support.store import ScriptedStore
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]

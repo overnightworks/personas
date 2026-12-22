@@ -16,7 +16,9 @@ from personas.decision import accepts_for
 from personas.entries import (
     ActDone,
     Answered,
+    Entry,
     History,
+    HistoryDelta,
     HoldAnswer,
     HoldDecisionSent,
     KeptLine,
@@ -264,6 +266,11 @@ def result_of_lookup(found, result_bytes: int):
 def a_lookup(*, text="red fox", hits=(3, 5), refusal=None, place=TABLE, app=APP) -> LookupMade:
     """A lookup of his, by default one for words whose result showed two hits."""
     return LookupMade(app, place, LATER - timedelta(seconds=9), text, hits, refusal)
+
+
+def history_gained(delta: HistoryDelta) -> tuple[Entry, ...]:
+    """The entries the delta hands the record that its history holds: those from ``left_out`` on."""
+    return delta.kept[max(delta.left_out - delta.kept_first, 0) :]
 
 
 def a_sentence(*, text="Guten Tag.", outcome=None, generation=None, at=LATER - timedelta(seconds=9)) -> SaidAloud:
