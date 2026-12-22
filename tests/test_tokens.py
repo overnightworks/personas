@@ -288,6 +288,28 @@ async def test_a_token_that_lives_no_longer_than_the_margin_is_asked_for_at_ever
     assert source.fetched == 2
 
 
+async def test_a_tokens_lifetime_is_counted_from_before_its_request_left():
+    """TURNS-169."""
+    realm, clock = HeldRealm(), FakeClock()
+    token = AgentTokens(realm, credentials(), clock).of("mcp-app")
+    granted = grant()
+    asked_at = clock.now()
+    asker = asyncio.create_task(token.renewed())
+    answer = await realm.request(1)
+    clock.time += 5
+    answer.set_result(granted)
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await asker
+
+    clock.time = asked_at + granted.lifetime_seconds - RENEW_BEFORE_EXPIRY_SECONDS
+    later = asyncio.create_task(token.renewed())
+    (await realm.request(2)).set_result(grant())
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await later
+
+    assert len(realm.scopes) == 2
+
+
 async def test_each_scope_has_a_token_of_its_own_which_every_caller_of_that_scope_gets():
     realm = HeldRealm()
     tokens = AgentTokens(realm, credentials(), FakeClock())
