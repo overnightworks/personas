@@ -1,0 +1,8 @@
+claim_id = "ba69461d29844fd996385cfbba112c9e"
+agent = "Claude df584ff5-685a-4523-be27-14475656e7b1"
+role = "builder"
+base = "777b3f215cc20e126fe6f7cb0db428a03e6db871"
+branch = "claude/issue-706-a-test-waits-until-the-runner-kept-a-lin"
+scope = ["tests/conftest.py", "tests/support/histories_in_postgres.py", "tests/support/line_store.py", "tests/support/ownership.py", "tests/test_loop_memory_derived.py", "tests/test_loop_memory_record.py", "tests/test_loop_turn_steps.py"]
+opened_commit = "66cb4bb394d731c188822dbe2b83e2d2017fa213"
+whole_reason = "The race's fix and the gate that holds a write live in one test support and its callers."
