@@ -391,13 +391,16 @@ async def test_a_speak_the_app_cuts_ends_the_session_into_the_reaction(runner):
     assert runner.app.spoken == []
 
 
-async def test_a_turn_cut_by_a_lost_stream_after_only_refused_sentences_is_answered_again(runner):
+@pytest.mark.parametrize(
+    "refusal", [SpeakRefusal.TAKEN, SpeakRefusal.UNAVAILABLE], ids=["as taken", "for another reason"]
+)
+async def test_a_turn_cut_by_a_lost_stream_after_only_refused_sentences_is_answered_again(runner, refusal):
     """TURNS-188, TURNS-164, TURNS-38."""
     said, lost = asyncio.Event(), asyncio.Event()
     runner.app.script(LISTEN, lost_on_demand(said, lost, place_window_uri(CALL_PLACE)))
     await a_voice_call(runner, completion(ANSWER))
     runner.gateway.pause_request(1, f"{TWO_SENTENCES} Thi", "rd sentence.")
-    runner.app.speak_outcomes.append(refusing(SpeakRefusal.TAKEN))
+    runner.app.speak_outcomes.append(refusing(refusal))
     say_in_the_call(runner, ADDRESSED, spoken=True)
     said.set()
     await runner.reports.until(Event.SPEAK_REFUSED)
