@@ -153,7 +153,8 @@ def due_again(turns: Turns, at: AppPlace, occasion: Occasion, since: float, *, a
         return turns
     if not after_failure:
         return turns
-    return replace(turns, due={**turns.due, at: replace(turns.due[at], after_failure=True)})
+    due = {**turns.due, at: replace(turns.due[at], after_failure=True)}
+    return Turns(turns.running, due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
 
 def without_due(turns: Turns, leaving: Callable[[AppPlace], bool]) -> Turns:

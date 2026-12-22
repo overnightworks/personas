@@ -445,6 +445,7 @@ _HOLD_ALONE = Claim(TABLE_AT_A, Due(Lines("g1", frozenset(), missed=False), NOW)
         lambda turns: cut_unanswered(turns, _WRITTEN, _UNANSWERED, sending=False, failed=False),
         lambda turns: cut_for_spoken(turns, _WRITTEN),
         lambda turns: cut_for_spoken(turns, _HOLD_ALONE),
+        lambda turns: due_again(turns, CALL_AT_A, Waiting(1), NOW, after_failure=True),
     ],
     ids=[
         "a place becomes due",
@@ -456,6 +457,7 @@ _HOLD_ALONE = Claim(TABLE_AT_A, Due(Lines("g1", frozenset(), missed=False), NOW)
         "a turn is cut before its answer",
         "a turn is cut for a spoken place",
         "a hold's turn is cut for a spoken place",
+        "a turn is due again after a failure",
     ],
 )
 def test_a_parked_app_stays_parked_until_its_app_is_read_again(step):
