@@ -748,10 +748,19 @@ CHILD_LOST = pytest.mark.parametrize(
 REQUEST_AT = pytest.mark.parametrize("where", ["listing", "call"])
 
 
-@REQUEST_AT
+@pytest.mark.parametrize(
+    ("where", "beside"),
+    [
+        ("listing", ()),
+        # A call met in the middle of its close is still open when the loop's session loses its child, so only here
+        # does that lost child leave beside the defect.
+        ("call", (Unreachable,)),
+    ],
+    ids=["listing", "call"],
+)
 @CHILD_LOST
 async def test_a_defect_in_a_tools_only_request_whose_loop_session_loses_a_child_while_it_closes_ends_the_runner_loud(
-    runner, songmaker, where, child
+    runner, songmaker, where, beside, child
 ):
     defect = ValueError("a defect")
     raising_in_the_tools_only_request(runner, where, defect)
@@ -772,8 +781,7 @@ async def test_a_defect_in_a_tools_only_request_whose_loop_session_loses_a_child
     finally:
         closing.release.set()
 
-    # A call met in the middle of its close is still open when the child is lost, so the lost child leaves beside it.
-    await ends_with_the_defect_beside(runner, defect, *([Unreachable] if where == "call" else []))
+    await ends_with_the_defect_beside(runner, defect, *beside)
 
 
 async def test_a_second_defect_of_the_turns_session_body_leaves_beside_the_first_one_a_tools_only_call_recorded(

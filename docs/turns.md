@@ -399,6 +399,18 @@ Ruled by the operator.
 - TURNS-149: Every other configured app is listed, tools and skills, in a session of its own beside the turn's other
   listings, whether he holds a place there or not; a spoken turn waits on them side by side.
 
+## Tokens
+
+Decided by the head.
+
+- TURNS-168: While a pod serves him, an agent's token is kept in its memory per scope, shared by his loops, turns
+  and hold decisions, and asked for again once 60 seconds of its lifetime remain.
+- TURNS-169: No session is opened and no call or listing is started under a kept token once 60 seconds of its
+  lifetime remain, so a right withdrawn at the realm can be used for new ones until then; one already started and an
+  open listening stream end on their own bounds. At a lifetime of 60 seconds or less every renewal asks the realm.
+- TURNS-170: An app's 401 or 403 to a turn's request in a session of its own drops the token: the refused request is
+  not sent again, and the next one carries a new token.
+
 ## Turn state
 
 Decided by the head.

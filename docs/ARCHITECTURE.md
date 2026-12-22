@@ -46,15 +46,18 @@ flowchart LR
   and the sweep side by side; it also serves the commands `migrate` and `memory`.
 - **Ownership** (`ownership.py` over `locks.py`) lets several pods serve one set of agents, each agent by
   one pod at a time: a round every `contend_seconds` takes free locks and confirms held ones.
-- **A loop** (`loop.py`, `app_session.py`, `tokens.py`; `runner.py` starts one for each agent and listening app) holds one token and one `subscriptions/listen` per
+- **A loop** (`loop.py`, `app_session.py`, `tokens.py`; `runner.py` starts one for each agent and listening app) holds one `subscriptions/listen` per
   agent and app on agents' member client (`agents.mcp_client`, opened in `app_session.py`), reads the standing on every wake, accepts invitations, then reads windows and views;
   `turn_states.py` states what his turns at each place do on its session, and on one of its own while the
   loop waits to retry or he stops.
+- **The tokens** (`tokens.py`) are one agent's, one per scope, in memory only: `runner.py` makes them when the pod
+  takes him up to serve him, and they go with that service. His loops, turns and hold decisions share them, and each
+  is asked for by one caller at a time (TURNS-168 to TURNS-170).
 - **The mind** (`mind.py`) holds one agent's present in memory: his history, the answered turns it tells,
   his due places in the order they are claimed, his pause, one turn at a time across all his apps, and per place a speech record, in
   memory only: the request in flight, the sentences released and not yet sent, each with its turn's time bound, the
   hold that stands there with what was said over him and whether a turn was told it, and
-  the id of the hold decided last. It also holds his party, which the loop of a turn-taking app sets from each token it is granted, and per
+  the id of the hold decided last. It also holds his party, which the loop of a turn-taking app sets from the token it holds, and per
   window place the `present` of the latest read of its current visit, dropped with the place's checkpoint; every act
   of his is stamped from them by `Mind.own_act`, which returns the visit and the stamp from one read. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record
   outlives the turn.
@@ -291,7 +294,8 @@ existed cannot read it.
 trusted. Secrets enter only as files the configuration names, are held in `secret.Secret`, and reach no
 log line, error or repr. Each agent signs in as itself with its own client. The realm decides which apps it
 reaches; each app decides what its tools let it do. The runner keeps no list of allowed tools, and each
-request to an app carries a token of that app's scope only. People in the apps are untrusted. Their lines,
+request to an app carries a token of that app's scope only. That token is kept until it is due, so a right
+withdrawn at the realm can still be used for a while (TURNS-169). People in the apps are untrusted. Their lines,
 table states and tool answers reach the model as user messages, none of them an instruction; nothing but
 the apps' tools and the gateway's budget bounds what the model then does. A turn holds the tools of every
 configured app and calls the tools-only apps and the listening apps where the agent sits, so what is said in
