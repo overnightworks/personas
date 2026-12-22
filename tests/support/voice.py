@@ -66,6 +66,37 @@ class HeldSleeps:
         await until_set(self.cancelled, "the held sleep to be cancelled", LIMIT_SECONDS)
 
 
+class PassingSleeps(HeldSleeps):
+    """The clock's sleeps end when the test passes time, each once its own time has come."""
+
+    def __init__(self, runner) -> None:
+        super().__init__(runner)
+        self._sleeping: list[tuple[float, asyncio.Event]] = []
+
+    async def _sleep(self, seconds: float) -> None:
+        sleeping = (self._clock.time + seconds, asyncio.Event())
+        self._sleeping.append(sleeping)
+        self.began.append(seconds)
+        self._began.set()
+        try:
+            await sleeping[1].wait()
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            raise
+        finally:
+            self._sleeping.remove(sleeping)
+
+    async def until_sleeping(self, seconds: float) -> None:
+        """Returns once a sleep of this length has begun."""
+        await until_changed(self._began, lambda: seconds in self.began, f"a sleep of {seconds} s", LIMIT_SECONDS)
+
+    def pass_time(self, seconds: float) -> None:
+        self._clock.time += seconds
+        for ends_at, ended in sorted(self._sleeping, key=lambda each: each[0]):
+            if ends_at <= self._clock.time:
+                ended.set()
+
+
 def gated(runner) -> HeldSleeps:
     """The runner's held sleeps, made once."""
     return runner.sleeps or HeldSleeps(runner)

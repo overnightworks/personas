@@ -235,6 +235,7 @@ forbidden_modules = [
     "personas.tables",
     "personas.people",
     "personas.locks",
+    "personas.chance",
     "personas.clock",
     "personas.main",
     "personas.record_search",

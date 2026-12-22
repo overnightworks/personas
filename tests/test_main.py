@@ -40,7 +40,7 @@ from personas.reporting import Event, log_state_change
 from personas.sweep import Swept
 from personas.tokens import HttpTokenSource
 from tests.support.configfiles import GATEWAY_ORIGIN
-from tests.support.fakes import FakeClock, credentials
+from tests.support.fakes import FakeClock, ScriptedChance, credentials
 from tests.support.gateway import Gateway, says
 from tests.support.hopin import SAY_TOOL, FakeApp, trace_id_of
 from tests.support.loopback import over_http, serving
@@ -240,6 +240,7 @@ class World:
                 clock=clock,
                 report=self._report,
                 ready=ready,
+                chance=ScriptedChance(),
                 gate=ModelGate(gateway_backend),
                 memory=self.memory,
                 schema=self.schema,

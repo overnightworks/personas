@@ -130,6 +130,7 @@ class AgentCredentials:
     figure: FigureRef | None = field(default=None, repr=False)
     voice: Voice | None = field(default=None, repr=False)
     room: HttpsFileRef | None = field(default=None, repr=False)
+    quiet_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -293,6 +294,7 @@ class _AgentEntry(TableModel):
     figure: FigureRef | None = None
     room: HttpsFileRef | None = None
     voice: _VoiceEntry | None = None
+    quiet_seconds: PositiveFloat | None = Field(default=None, strict=True, allow_inf_nan=False)
 
     @field_validator("model", "hold_model")
     @classmethod
@@ -312,6 +314,10 @@ class _AgentEntry(TableModel):
     @_refusal("hold_model: needs a persona_file, whose agent it names the model of")
     def _a_hold_model_names_the_model_of_an_agent_file(self) -> bool:
         return self.hold_model is None or self.persona_file is not None
+
+    @_refusal("quiet_seconds: needs a persona_file, whose agent takes the moment")
+    def _a_moment_is_taken_by_an_agent_file(self) -> bool:
+        return self.quiet_seconds is None or self.persona_file is not None
 
 
 class _DatabaseEntry(TableModel):
@@ -525,6 +531,7 @@ def load_config(environment: Mapping[str, str]) -> Config:
                 agent.figure,
                 None if agent.voice is None else Voice(agent.voice.names or ()),
                 agent.room,
+                agent.quiet_seconds,
             )
             for index, agent in enumerate(parsed.agents)
         ),

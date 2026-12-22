@@ -62,7 +62,16 @@ from personas.decision import (
     waking_line,
 )
 from personas.due import left_standing, lines_of_a_hold
-from personas.entries import Lines, Occasion, ViewSeen, Visit, Waiting, WindowRead, taken_lines, view_taken
+from personas.entries import (
+    Lines,
+    Quiet,
+    ViewSeen,
+    Visit,
+    Waiting,
+    WindowRead,
+    taken_lines,
+    view_taken,
+)
 from personas.failures import failure_code, failure_reason, known, leaves_of, raise_if_cancelled
 from personas.recall import swept_before
 from personas.remembering import Recollection, Remembering
@@ -93,9 +102,11 @@ if TYPE_CHECKING:
     from agents.member import PlaceRef, PlaceWindow, Standing
 
     from personas.app_session import SessionOpener
+    from personas.chance import Chance
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
     from personas.due import ClaimedDue
+    from personas.entries import Owed
     from personas.mind import Mind
     from personas.model_gate import AgentGate, ModelGate
     from personas.readiness import ReadyMarker
@@ -115,6 +126,7 @@ class Boundaries:
     clock: Clock
     report: Reporter
     ready: ReadyMarker
+    chance: Chance
     gate: ModelGate | None = None
     memory: Recollection | None = None
 
@@ -467,6 +479,7 @@ class AgentLoop:
         No await stands in it."""
         for place, seen in read.items():
             at = self._app.at(place)
+            self._mind.view_heard(at, waits=seen is not None and seen.view.awaits_you)
             if seen is not None:
                 self._mind.take((view_taken(seen, self._mind.generation_at(at), self._mind.window_present(at)),))
                 if view_turn_due(self._turned_revisions.get(place), seen.view):
@@ -531,6 +544,7 @@ class AgentLoop:
         perception = perceive(window, checkpoint)
         self._mind.move_checkpoint(at, perception.checkpoint)
         self._mind.window_read(at, window.generation, window.present)
+        self._mind.window_heard(at, perception.new, talking=not serves_view, now=self._boundaries.clock.now())
         self._mind.take(taken_lines(Visit(self._app.mcp_url, place, window.generation), perception.new, read_at))
         answerable = self._mind.answerable_lines(at, perception.new)
         if serves_view and perception.missed:
@@ -543,7 +557,7 @@ class AgentLoop:
                 self._report_fell_due(at, lines, DueOccasion.LINE, began)
         return frozenset(line.seq for line in perception.new)
 
-    def _report_fell_due(self, at: AppPlace, occasion: Occasion, kind: DueOccasion, began: float) -> None:
+    def _report_fell_due(self, at: AppPlace, occasion: Owed, kind: DueOccasion, began: float) -> None:
         """Writes that the pass made ``at`` due, in the occasion's trace when it carries one; a hold has none."""
         spoken = self._mind.speaks(at, occasion)
         read_ms = round((self._boundaries.clock.now() - began) * 1000)
@@ -573,10 +587,12 @@ class AgentLoop:
             )
             wait.add(wait_reason=due.waited_on.value)
             wait.end()
+            occasion = admitted.occasion
             tally = start_turn_tally(self._agent.client_id, self._app.mcp_url)
+            if isinstance(occasion, Quiet):
+                tally.quiet_ms = occasion.seconds * 1000
             record = TaskRecord()
             task = turns.create_task(self._take_once_kept(claimed, session, setup, admitted, record, tally))
-            occasion = admitted.occasion
             watcher = turns.create_task(self._yield_when_a_spoken_place_is_due(task))
             self._turn = ActiveTurn(
                 task,

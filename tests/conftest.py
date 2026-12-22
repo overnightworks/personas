@@ -35,6 +35,7 @@ from tests.support.fakes import (
     FakeSession,
     FakeTokens,
     Reports,
+    ScriptedChance,
     app_target,
     credentials,
     grant,
@@ -49,7 +50,7 @@ from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
 from tests.support.songmaker import CALLS, ToolsOnlyApp
 from tests.support.songmaker import SCOPE as TOOLS_ONLY_SCOPE
 from tests.support.standings import AGENT_SUBJECT
-from tests.support.voice import HeldSleeps
+from tests.support.voice import HeldSleeps, PassingSleeps
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterable, Iterator
@@ -90,7 +91,7 @@ class Scenario:
         self.clock = clock
         self.reports = reports
         self.ready = FakeReadyMarker()
-        boundaries = Boundaries(tokens, session.open, clock, reports, self.ready)
+        boundaries = Boundaries(tokens, session.open, clock, reports, self.ready, ScriptedChance())
         self.loop = AgentLoop(
             credentials(),
             app_target(),
@@ -153,6 +154,7 @@ class Harness:
         self.gateway = Gateway(completion("done"))
         self.realm = FakeRealm(self.app, self.agent, AGENT_SUBJECT, SCOPE)
         self.clock = FakeClock()
+        self.chance = ScriptedChance()
         self.reports = Reports()
         self.reports.attach_to(logging.getLogger())
         self.token_client = httpx2.AsyncClient(transport=self.realm.transport())
@@ -220,6 +222,15 @@ class Harness:
             self.config, agents=tuple(replace(each, persona=persona, voice=Voice(())) for each in self.config.agents)
         )
 
+    def give_quiet(self, seconds: float) -> PassingSleeps:
+        """Gives every agent a moment of his own after a quiet around this number; the clock's sleeps end from here on
+        when the test passes time. It comes before a voice is given."""
+        passing = PassingSleeps(self)
+        self.config = replace(
+            self.config, agents=tuple(replace(each, quiet_seconds=seconds) for each in self.config.agents)
+        )
+        return passing
+
     def bound_listening_calls_to(self, seconds: float) -> None:
         """Gives every app the agents listen to this call time; the amounts of a scenario are its own."""
         self.config = replace(
@@ -259,6 +270,7 @@ class Harness:
             clock=self.clock,
             report=self._report,
             ready=FileReadyMarker(self.ready_file),
+            chance=self.chance,
             gate=ModelGate(self._backend),
             memory=self.memory,
             ownership=AllAgentsOwned(self.histories),
