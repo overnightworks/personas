@@ -340,10 +340,19 @@ def _after_a_model_failure(claim):
     )
 
 
+def _after_a_plain_cut(claim):
+    nothing = History((), left_out=0, heard=0)
+    return cut_unanswered(Turns(running=claim.at), claim, nothing, sending=False, failed=False)
+
+
+def _after_a_cut_for_spoken(claim):
+    return cut_for_spoken(Turns(running=claim.at), claim)
+
+
 @pytest.mark.parametrize(
     "ended",
-    [_after_a_model_failure],
-    ids=["a model failure"],
+    [_after_a_model_failure, _after_a_plain_cut, _after_a_cut_for_spoken],
+    ids=["a model failure", "a plain cut", "a cut for a spoken place"],
 )
 def test_a_failure_still_counts_after_a_turn_that_ended_another_way(ended):
     """TURNS-195."""
