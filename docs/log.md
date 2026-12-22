@@ -89,7 +89,8 @@ Decided by the head.
   `wait_reason`, so `none` can follow a wait as long as the outage.
 
 - LOG-54: `thinking.ended` never fails: it ends `ok` even when the app refused or did not answer the statement,
-  which `turn_state.failed` says, or `cancelled` when the turn ends while it waits.
+  which `turn_state.failed` says, or `cancelled` when the turn ends while it waits, so it writes no `reason` and no
+  `error_type`.
 
 - LOG-33: A `claim_write.ended` runs from the turn's start until the store keeps its claim. `turn_wait`, `claim_write`,
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`

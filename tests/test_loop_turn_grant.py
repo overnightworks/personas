@@ -119,6 +119,7 @@ async def test_a_tools_only_app_comes_back_to_a_turn_once_the_retry_is_due_and_t
 async def test_a_scope_the_realm_withdraws_is_used_until_its_token_is_due_and_then_the_app_is_left_out_once(
     runner, songmaker
 ):
+    """TURNS-169."""
     runner.gateway = Gateway(completion("done"))
     await restarted_in_the_call(runner)
     await a_turn(runner, 1)

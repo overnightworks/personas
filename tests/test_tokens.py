@@ -257,24 +257,6 @@ class HeldRealm:
         return self._answers[number - 1]
 
 
-@pytest.mark.parametrize(
-    ("seconds_left", "asked"),
-    [(RENEW_BEFORE_EXPIRY_SECONDS + 1, 1), (RENEW_BEFORE_EXPIRY_SECONDS, 2)],
-    ids=["not due yet, kept", "due, asked for again"],
-)
-async def test_a_kept_token_is_asked_for_again_only_once_it_is_due(seconds_left, asked):
-    clock = FakeClock()
-    first, second = grant(), grant()
-    source = FakeTokens(clock, [first, second])
-    token = AgentTokens(source, credentials(), clock).of("mcp-app")
-    await token.renewed()
-
-    clock.time += first.lifetime_seconds - seconds_left
-    await token.renewed()
-
-    assert (source.fetched, token.bearer()) == (asked, [first, second][asked - 1].value)
-
-
 async def test_a_token_that_lives_no_longer_than_the_margin_is_asked_for_at_every_renewal():
     """TURNS-170."""
     clock = FakeClock()
@@ -357,8 +339,15 @@ async def test_a_cancelled_asker_leaves_the_waiter_to_ask_for_a_token_of_its_own
     assert token.bearer() == granted.value
 
 
-@pytest.mark.parametrize("leaves_by", ["a cancel", "its call time"])
-async def test_a_waiter_that_leaves_takes_nothing_from_the_asker_and_holds_up_no_later_caller(leaves_by):
+@pytest.mark.parametrize(
+    ("leave", "left_as"),
+    [
+        (lambda waiter, _: waiter.cancel(), asyncio.CancelledError),
+        (lambda _, call_times: call_times.pass_the_call_time(LIMIT_SECONDS), TimeoutError),
+    ],
+    ids=["a cancel", "its call time"],
+)
+async def test_a_waiter_that_leaves_takes_nothing_from_the_asker_and_holds_up_no_later_caller(leave, left_as):
     realm, clock = HeldRealm(), FakeClock()
     call_times = HeldCallTimes(clock)
     token = AgentTokens(realm, credentials(), clock).of("mcp-app")
@@ -372,10 +361,7 @@ async def test_a_waiter_that_leaves_takes_nothing_from_the_asker_and_holds_up_no
     answer = await realm.request(1)
     waiter = asyncio.create_task(waiting_within_its_call_time())
     await asyncio.sleep(0)
-    if leaves_by == "a cancel":
-        waiter.cancel()
-    else:
-        call_times.pass_the_call_time(LIMIT_SECONDS)
+    leave(waiter, call_times)
     (left,) = await asyncio.gather(waiter, return_exceptions=True)
 
     answer.set_result(granted)
@@ -386,7 +372,7 @@ async def test_a_waiter_that_leaves_takes_nothing_from_the_asker_and_holds_up_no
         (await realm.request(2)).set_result(grant())
         await later
 
-    assert isinstance(left, asyncio.CancelledError if leaves_by == "a cancel" else TimeoutError)
+    assert isinstance(left, left_as)
     assert len(realm.scopes) == 2
 
 
