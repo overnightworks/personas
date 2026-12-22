@@ -10,6 +10,8 @@ from figures.glb_container import ACCESSOR_WIDTHS, STRUCT_FORMATS, ComponentType
 
 type Position = tuple[float, float, float]
 type Quaternion = Sequence[float]
+# The bone that carries most of each corner of a triangle, and where the corners are.
+type Triangle = tuple[tuple[str, str, str], tuple[Position, Position, Position]]
 
 
 def _product(first: Quaternion, second: Quaternion) -> Quaternion:
@@ -22,6 +24,12 @@ def _product(first: Quaternion, second: Quaternion) -> Quaternion:
         aw * bz + ax * by - ay * bx + az * bw,
         aw * bw - ax * bx - ay * by - az * bz,
     )
+
+
+def _turned(rotation: Quaternion, vector: Position) -> Position:
+    conjugate = (-rotation[0], -rotation[1], -rotation[2], rotation[3])
+    x, y, z, _ = _product(_product(rotation, (*vector, 0.0)), conjugate)
+    return x, y, z
 
 
 @dataclass(frozen=True)
@@ -59,9 +67,9 @@ class Glb:
         }
         return [dict(zip(tracks, keys, strict=True)) for keys in zip(*tracks.values(), strict=True)]
 
-    def bone_positions(self, turns: Mapping[str, Quaternion] | None = None) -> dict[str, Position]:
-        """The world position of every humanoid bone, from the nodes' translations down the hierarchy, with the bones
-        in `turns` rotated."""
+    def _bone_frames(self, turns: Mapping[str, Quaternion] | None) -> dict[str, tuple[Position, Quaternion]]:
+        """The world position and rotation of every humanoid bone, from the nodes' translations down the hierarchy,
+        with the bones in `turns` rotated."""
         nodes = self.document["nodes"]
         bones = self.humanoid_bones()
         parents = {child: index for index, node in enumerate(nodes) for child in node.get("children", [])}
@@ -73,11 +81,54 @@ class Glb:
             if index not in parents:
                 return (x, y, z), own
             (origin_x, origin_y, origin_z), rotation = world(parents[index])
-            conjugate = (-rotation[0], -rotation[1], -rotation[2], rotation[3])
-            moved_x, moved_y, moved_z, _ = _product(_product(rotation, (x, y, z, 0.0)), conjugate)
+            moved_x, moved_y, moved_z = _turned(rotation, (x, y, z))
             return (origin_x + moved_x, origin_y + moved_y, origin_z + moved_z), _product(rotation, own)
 
-        return {name: world(node)[0] for name, node in bones.items()}
+        return {name: world(node) for name, node in bones.items()}
+
+    def bone_positions(self, turns: Mapping[str, Quaternion] | None = None) -> dict[str, Position]:
+        """The world position of every humanoid bone, with the bones in `turns` rotated."""
+        return {name: position for name, (position, _) in self._bone_frames(turns).items()}
+
+    def bone_point(self, bone: str, offset: Position, turns: Mapping[str, Quaternion]) -> Position:
+        """Where the place `offset` from `bone`, along the bone's own axes, is with the bones in `turns` rotated."""
+        (x, y, z), rotation = self._bone_frames(turns)[bone]
+        moved_x, moved_y, moved_z = _turned(rotation, offset)
+        return x + moved_x, y + moved_y, z + moved_z
+
+    def posed_triangles(self, turns: Mapping[str, Quaternion]) -> list[Triangle]:
+        """Every triangle of a figure's skinned meshes with the bones in `turns` rotated."""
+        joints = self.document["skins"][0]["joints"]
+        bone_of = {node: name for name, node in self.humanoid_bones().items()}
+        bind, frames = self._bone_frames(None), self._bone_frames(turns)
+        triangles: list[Triangle] = []
+        for primitive in (primitive for mesh in self.document["meshes"] for primitive in mesh["primitives"]):
+            attributes = primitive["attributes"]
+            rows = zip(
+                self.accessor(attributes["POSITION"]),
+                self.accessor(attributes["JOINTS_0"]),
+                self.accessor(attributes["WEIGHTS_0"]),
+                strict=True,
+            )
+            vertices: list[tuple[str, Position]] = []
+            for position, joint_row, weight_row in rows:
+                carriers = {
+                    bone_of[joints[int(joint)]]: weight
+                    for joint, weight in zip(joint_row, weight_row, strict=True)
+                    if weight
+                }
+                placed = [0.0, 0.0, 0.0]
+                for bone, weight in carriers.items():
+                    origin, rotation = frames[bone]
+                    moved = _turned(rotation, tuple(a - b for a, b in zip(position, bind[bone][0], strict=True)))
+                    for axis in range(3):
+                        placed[axis] += weight / sum(carriers.values()) * (origin[axis] + moved[axis])
+                vertices.append((max(carriers, key=carriers.__getitem__), (placed[0], placed[1], placed[2])))
+            corners = [int(index) for (index,) in self.accessor(primitive["indices"])]
+            for first in range(0, len(corners), 3):
+                (a, at_a), (b, at_b), (c, at_c) = (vertices[index] for index in corners[first : first + 3])
+                triangles.append(((a, b, c), (at_a, at_b, at_c)))
+        return triangles
 
     def primitives(self, mesh_name: str) -> list[dict[str, Any]]:
         mesh = next(mesh for mesh in self.document["meshes"] if mesh["name"] == mesh_name)

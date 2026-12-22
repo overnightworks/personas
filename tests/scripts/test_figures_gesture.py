@@ -3,6 +3,7 @@ import math
 import pytest
 
 from figures.figure_gesture import ClipBone, Frame, Gesture, Turn, build_clip
+from figures.figure_skeleton import EYE_DEPTH, EYE_HEIGHT
 from figures.persona_gestures import GESTURES
 from tests.support.glb import read_glb
 from write_figures import WARDROBES
@@ -10,6 +11,38 @@ from write_figures import WARDROBES
 QUARTER = math.pi / 2
 HALF_ROOT = math.sqrt(0.5)
 SIDES = {"leftHand": ("leftUpperArm", 1), "rightHand": ("rightUpperArm", -1)}
+PERSONAS = [wardrobe.name for wardrobe in WARDROBES]
+
+# figure's shoulders picture, the one a figure draws when the host names none: a level camera that sees this far to
+# either side of the eyes' middle, on a canvas four wide and five high.
+HALF_WIDTH = 0.31
+CAMERA_DISTANCE = HALF_WIDTH / (0.8 * math.tan(math.radians(11)))
+PICTURE_MIDDLE = EYE_HEIGHT - 0.075
+
+
+def seen(point):
+    """A point as the picture shows it, in metres on the plane of the eyes."""
+    x, y, z = point
+    scale = CAMERA_DISTANCE / (CAMERA_DISTANCE + EYE_DEPTH - z)
+    return x * scale, PICTURE_MIDDLE + (y - PICTURE_MIDDLE) * scale
+
+
+def raised_keys(persona, gesture):
+    """The keys between the rise and the fall, and the side of the arm that makes the gesture."""
+    frames = read_glb(build_clip(GESTURES[persona][gesture])).frames()
+    side = "left" if "leftHand" in frames[0] else "right"
+    return frames[1:-1], side
+
+
+def covers(triangle, point):
+    (ax, ay), (bx, by), (cx, cy) = triangle
+    x, y = point
+    turns = (
+        (bx - ax) * (y - ay) - (by - ay) * (x - ax),
+        (cx - bx) * (y - by) - (cy - by) * (x - bx),
+        (ax - cx) * (y - cy) - (ay - cy) * (x - cx),
+    )
+    return min(turns) >= 0 or max(turns) <= 0
 
 
 @pytest.mark.parametrize(
@@ -34,7 +67,7 @@ def test_a_bone_keyed_on_only_some_frames_is_refused():
 
 
 @pytest.mark.parametrize("gesture", Gesture)
-@pytest.mark.parametrize("persona", [wardrobe.name for wardrobe in WARDROBES])
+@pytest.mark.parametrize("persona", PERSONAS)
 def test_the_waving_hand_is_raised_above_its_shoulder_on_its_own_side(persona, gesture):
     clip = read_glb(build_clip(GESTURES[persona][gesture]))
     frames = clip.frames()
@@ -47,3 +80,22 @@ def test_the_waving_hand_is_raised_above_its_shoulder_on_its_own_side(persona, g
             upper_arm, side = SIDES[hand]
             assert positions[hand][1] > positions[upper_arm][1]
             assert positions[hand][0] * side > 0
+
+
+@pytest.mark.parametrize("gesture", Gesture)
+@pytest.mark.parametrize("persona", PERSONAS)
+def test_the_picture_shows_no_gap_between_a_raised_hand_and_its_arm(persona, gesture, figure_of):
+    figure = figure_of(persona)
+    keys, side = raised_keys(persona, gesture)
+    outward = 1 if side == "left" else -1
+    arm = {f"{side}LowerArm", f"{side}Hand"}
+
+    for turns in keys:
+        triangles = [tuple(map(seen, corners)) for bones, corners in figure.posed_triangles(turns) if set(bones) <= arm]
+        # Lines across the wrist, each from inside the sleeve to inside the palm.
+        for across in (-0.018, -0.009, 0.0, 0.009, 0.018):
+            start = seen(figure.bone_point(f"{side}LowerArm", (outward * 0.19, 0.0, across), turns))
+            end = seen(figure.bone_point(f"{side}Hand", (outward * 0.02, 0.0, across), turns))
+            for step in range(41):
+                point = tuple(a + (b - a) * step / 40 for a, b in zip(start, end, strict=True))
+                assert any(covers(triangle, point) for triangle in triangles), (across, step)
