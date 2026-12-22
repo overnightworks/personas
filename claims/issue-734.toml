@@ -1,8 +1,0 @@
-claim_id = "94320b1659534517821e46739a3767d1"
-agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
-role = "builder"
-base = "79e5c17b70219803b78a3ede78bc746d3ba96259"
-branch = "claude/issue-734-one-more-turn-when-the-place-falls-free"
-scope = ["docs/ARCHITECTURE.md", "docs/log.md", "docs/turns.md", "pyproject.toml", "src/personas/due.py", "src/personas/entries.py", "src/personas/loop.py", "src/personas/mind.py", "src/personas/reporting.py", "src/personas/turning.py", "src/personas/voice.py", "tests/support", "tests/test_due.py", "tests/test_loop_fell_due.py", "tests/test_loop_voice.py", "tests/test_loop_voice_free.py", "tests/test_mind.py", "tests/test_reporting.py", "tests/test_speech.py", "tests/test_voice.py", "uv.lock"]
-opened_commit = "263ef979d46364d01de0045d05bacbc6ed32b06c"
-whole_reason = "one owed turn: who remembers it, the read that spends it, its telling, its log line and its cases"
