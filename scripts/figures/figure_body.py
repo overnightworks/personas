@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from figures.figure_parts import Material, chain, part
 from figures.figure_shapes import add, ellipsoid, normalised, scaled
 from figures.figure_skeleton import BONE_POSITION, SHOULDER_HEIGHT
-from figures.figure_surfaces import arc, interpolated, loft, mirrored, oval, spread, sweep
+from figures.figure_surfaces import arc, interpolated, loft, mirrored, oval, seamless, spread, sweep
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -34,11 +34,17 @@ FINGERS = (
     ((0.778, -0.029), 0.058, 0.0076),
 )
 FINGER_CURL = (8.0, 24.0, 42.0)
+# Where an arm ends and its hand begins: the distance from the midline and the (height, depth) radii there, the ring a
+# bare arm and the palm share and the one the wrist leaves a sleeve from.
+ARM_END = (0.665, (0.022, 0.027))
+# The wrist and the palm from the arm's end to the knuckles: each ring's centre, its (height, depth) radii and how
+# square it is, round at the arm and squarer at the knuckles.
 PALM = (
-    ((0.680, SHOULDER_HEIGHT, 0.0), (0.026, 0.019)),
-    ((0.715, SHOULDER_HEIGHT, 0.002), (0.036, 0.017)),
-    ((0.755, SHOULDER_HEIGHT, 0.002), (0.042, 0.014)),
-    ((0.792, SHOULDER_HEIGHT - 0.001, 0.001), (0.040, 0.0105)),
+    ((ARM_END[0], SHOULDER_HEIGHT, 0.0), ARM_END[1], 2.0),
+    ((0.680, SHOULDER_HEIGHT, 0.0), (0.019, 0.026), 2.3),
+    ((0.715, SHOULDER_HEIGHT, 0.002), (0.017, 0.036), 2.5),
+    ((0.755, SHOULDER_HEIGHT, 0.002), (0.014, 0.042), 2.5),
+    ((0.792, SHOULDER_HEIGHT - 0.001, 0.001), (0.0105, 0.040), 2.5),
 )
 # How far forward of the ankle, then the shoe's half width, half height and the height of its middle there.
 SHOE = (
@@ -175,14 +181,20 @@ def both_sides(shape: Shape, paint: Paint, material: Material, binder: Callable[
     ]
 
 
-def hands(skin: Colour) -> list[Part]:
-    """Both hands, palm down as the bind pose holds them, the fingers a little curled."""
-    shapes = [sweep([place for place, _ in PALM], [radii for _, radii in PALM], AHEAD, 14, 2.5), _thumb()]
-    shapes += [_finger(root, length, thickness) for root, length, thickness in FINGERS]
+def hands(skin: Colour, bare_arm: Shape | None = None) -> list[Part]:
+    """Both hands, palm down as the bind pose holds them, the fingers a little curled. The palm starts on the forearm
+    and bends with the wrist; the thumb and the fingers follow the hand alone. A bare left arm given here is one skin
+    with the palm that continues it, shaded as one surface."""
+    palm = loft([oval(centre, DOWN, AHEAD, radii, LIMB_SEGMENTS, power) for centre, radii, power in PALM])
+    on_the_arm = [palm] if bare_arm is None else seamless([bare_arm, palm])
+    digits = [_thumb(), *(_finger(root, length, thickness) for root, length, thickness in FINGERS)]
     return [
-        part(shape if side > 0 else mirrored(shape), skin, Material.SKIN, prefix + "Hand")
-        for shape in shapes
-        for prefix, side in SIDES
+        *(half for shape in on_the_arm for half in both_sides(shape, skin, Material.SKIN, arm_binder)),
+        *(
+            part(shape if side > 0 else mirrored(shape), skin, Material.SKIN, prefix + "Hand")
+            for shape in digits
+            for prefix, side in SIDES
+        ),
     ]
 
 

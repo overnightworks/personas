@@ -7,7 +7,17 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from figures.figure_body import arm_binder, arm_tube, both_sides, hands, open_point, shoes, trunk, trunk_binder
+from figures.figure_body import (
+    ARM_END,
+    arm_binder,
+    arm_tube,
+    both_sides,
+    hands,
+    open_point,
+    shoes,
+    trunk,
+    trunk_binder,
+)
 from figures.figure_gown import Pleats, gown
 from figures.figure_parts import Material, Part, part
 from figures.figure_surfaces import loft, smoothstep, spread
@@ -68,7 +78,7 @@ ARM = (
     (0.20, (0.043, 0.043)),
     (0.445, (0.034, 0.034)),
     (0.60, (0.029, 0.029)),
-    (0.665, (0.027, 0.027)),
+    ARM_END,
 )
 # The short sleeve, puffed below the shoulder and closing onto the arm at both ends.
 SLEEVE = (
@@ -96,10 +106,9 @@ def lovelace_clothes(face: Face) -> list[Part]:
             _cloth(_trim_low, _trim_high, TRIM_ROWS, TRIM_STANDING, TRIM_WIDTH / 3), TRIM, Material.CLOTH, trunk_binder
         ),
         part(trunk(SKIN_TRUNK, 14), face.skin, Material.SKIN, trunk_binder),
-        *both_sides(arm_tube(ARM, ARM_RINGS), face.skin, Material.SKIN, arm_binder),
         *both_sides(arm_tube(SLEEVE, ARM_RINGS), PLUM, Material.CLOTH, arm_binder),
         *shoes(LEATHER),
-        *hands(face.skin),
+        *hands(face.skin, arm_tube(ARM, ARM_RINGS)),
     ]
 
 
