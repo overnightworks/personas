@@ -739,7 +739,7 @@ async def test_a_delta_written_again_after_its_writers_own_cut_leaves_the_cut_as
     histories, database, keeping_record
 ):
     mine = await histories.take_over(AGENT)
-    delta = appended(0, said(1, "a"), said(2, "b"), said(3, "c"), told=[a_turn(1), a_turn(3, minutes=1)])
+    delta = appended(0, said(1, "a"), a_skill_read(), said(3, "c"), told=[a_turn(1), a_turn(3, minutes=1)])
     await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
     await histories.write(AGENT, mine, delta_that_lets_go(2), NO_TURNS_KEPT)
     cut = kept_record(database, "ordinal", "history_json")
