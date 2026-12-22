@@ -265,6 +265,7 @@ class AgentLoop:
     async def _is_voice_app(self, session: MemberSession) -> bool:
         """Whether the turns at this app's call places are spoken, decided once for the lifecycle session."""
         has_voice = self._turn_setup is not None and self._agent.voice is not None
+        await self._renew_token()
         declared = await session.declared_tools() if has_voice else ()
         return is_voice_app(has_voice, declared)
 

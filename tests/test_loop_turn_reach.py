@@ -148,6 +148,23 @@ async def test_a_token_that_becomes_due_before_a_request_of_a_turn_goes_out_is_a
     assert len(songmaker.called) == len(replies) - 1
 
 
+async def test_a_token_that_becomes_due_while_the_loops_session_opens_is_asked_for_again_before_its_first_listing(
+    runner,
+):
+    def the_lifetime_passes() -> None:
+        runner.clock.time += LIFETIME_SECONDS
+        runner.app.bearers.clear()
+
+    runner.give_voice()
+    runner.open_session = opener_running_after(the_lifetime_passes, of_url=runner.app_url, inner=runner.real_session)
+    runner.gateway = Gateway(completion("done"))
+
+    runner.start()
+    await runner.app.until_standing_read()
+
+    assert runner.app.refusals.empty()
+
+
 @pytest.mark.parametrize("status", [HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN])
 async def test_an_app_that_refused_a_turns_call_is_not_sent_it_again_and_gets_a_new_token_at_the_next_request(
     runner, songmaker, status
