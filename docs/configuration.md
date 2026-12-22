@@ -55,7 +55,7 @@ Ruled by the operator.
 | CONFIG-17 | `hold_model` | `text/<model>` | the agent's model | the model of the round or turn that decides a hold; needs `persona_file` |
 | CONFIG-18 | `[agents.figure]` | `url` (absolute `https`, no user, query or fragment), `sha256` (64 lowercase hex), `gestures` | none | every accept carries it as his look, never a `figure`; an app that shows figures and allows the address shows him with it |
 | CONFIG-39 | `[agents.room]` | `url`, `sha256` as `[agents.figure]`; needs `[agents.figure]` | none | drawn behind his figure; every accept carries it as the `room` of his look, and an app that does not declare `looks[].room` gets the accept without it |
-| CONFIG-40 | `[agents.figure.gestures.<gesture>]` | `url`, `sha256` as `[agents.figure]` | none | every accept carries it in the `gestures` of his look; apps play it instead of figure's neutral clip |
+| CONFIG-41 | `[agents.figure.gestures.<gesture>]` | `url`, `sha256` as `[agents.figure]` | none | every accept carries it in the `gestures` of his look; apps play it instead of figure's neutral clip |
 | CONFIG-19 | `[agents.voice]` | table, optional `names`: 1 to 8 distinct voice ids, first choice first | none | turns spoken turns on; every accept carries `names` as `voices` |
 | CONFIG-40 | `quiet_seconds` | finite number above 0 | none: he gets no moment | the number his wait for a moment of his own turns around, in seconds; needs `persona_file`; see [the turns reference](turns.md), A moment of his own |
 
