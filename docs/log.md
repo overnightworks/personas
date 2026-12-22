@@ -99,8 +99,8 @@ Decided by the head.
 
 - LOG-58: A `speak.refused` of a sentence that named no hold, with `reason` `taken` or `stopped`, ends the speech of its
   turn (TURNS-186), so a turn writes such a line at most once.
-- LOG-63: A `speak.refused` carries `mid_answer` `true` only when an earlier sentence of its turn at the place was spoken
-  or written. The first sentence of an answer to a hold does not count as an earlier one.
+- LOG-63: A `speak.refused` carries `mid_answer` `true` exactly when an earlier sentence of its turn at the place was
+  spoken or written. The first sentence of an answer to a hold does not count as an earlier one.
 
 - LOG-33: A `claim_write.ended` runs from the turn's start until the store keeps its claim. `turn_wait`, `claim_write`,
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`
