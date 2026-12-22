@@ -849,8 +849,8 @@ def test_a_round_after_a_cut_gets_a_call_id_no_kept_entry_holds(appending, entry
 def _mind_offered_a_moment_at_a() -> Mind:
     """A mind that has read its two call places, last heard someone at ``CALL_AT_A`` and whose wait has ended."""
     mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
-    mind.window_heard(CALL_AT_B, (), talking=True, now=NOW)
-    mind.window_heard(CALL_AT_A, (), talking=True, now=NOW + 1)
+    mind.window_heard(OTHER_CALL, (), talking=True, now=NOW)
+    mind.window_heard(CALL, (), talking=True, now=NOW + 1)
     mind.offer_moment(NOW + 61)
     return mind
 
@@ -866,7 +866,7 @@ def test_a_moment_that_was_offered_is_claimed_once_at_the_app_of_its_place():
 def test_a_line_taken_at_another_place_between_the_waits_end_and_the_claim_takes_the_moment_away():
     mind = _mind_offered_a_moment_at_a()
 
-    mind.window_heard(CALL_AT_B, (line(1, "Anyone?"),), talking=True, now=NOW + 61)
+    mind.window_heard(OTHER_CALL, (line(1, "Anyone?"),), talking=True, now=NOW + 61)
 
     assert mind.claim(CALL_AT_A.app, NOW + 61) is None
     assert mind.claim(CALL_AT_B.app, NOW + 61) is None
@@ -898,4 +898,4 @@ def test_the_wait_starts_anew_at_the_end_of_a_turn_and_when_the_last_talking_pla
     assert not anew.is_set()
     mind.left(lambda at: at == CALL_AT_A)
     assert anew.is_set()
-    assert mind.quiet_so_far(NOW + 61) is None
+    assert mind.thinning_quiet_so_far(NOW + 61) is None

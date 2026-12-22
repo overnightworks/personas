@@ -21,6 +21,7 @@ from personas.decision import (
     sync_checkpoints,
 )
 from personas.due import (
+    NO_SILENCE,
     NO_TURNS,
     Claim,
     Silence,
@@ -36,10 +37,10 @@ from personas.due import (
     parked_at,
     pause_left,
     paused_for,
-    quiet_for,
     read_in_silence,
     released,
     sync_waiting_views,
+    thinning_quiet_for,
     view_in_silence,
     waited,
     with_due,
@@ -98,7 +99,7 @@ if TYPE_CHECKING:
 
     from personas.decision import Checkpoint
     from personas.due import ClaimedDue, Due
-    from personas.entries import DerivedFrom, Entry, History, Occasion, Owed, Stamp, TurnRecord, UntoldEntry
+    from personas.entries import DerivedFrom, Entry, History, Occasion, Owed, Stamp, TurnRecord, UntoldEntry, Visit
     from personas.present import Present
 
 
@@ -115,6 +116,7 @@ class Mind:
         present: Present = EMPTY_PRESENT,
         resumed: TurnState = NO_TURNS,
         *,
+        silence: Silence = NO_SILENCE,
         keeping_record: bool = False,
     ) -> None:
         self._history_bytes = history_bytes
@@ -147,7 +149,7 @@ class Mind:
         self._wake_events: list[asyncio.Event] = []
         self._speech: dict[AppPlace, SpeechRecord] = {}
         self._speech_wakes: dict[AppPlace, asyncio.Event] = {}
-        self._silence = Silence()
+        self._silence = silence
         self._wait_anew = asyncio.Event()
 
     @property
@@ -607,9 +609,9 @@ class Mind:
             # The wait that runs ends now and no other one starts.
             self._start_wait_anew()
 
-    def window_heard(self, at: AppPlace, new: Sequence[PlaceEntry], *, talking: bool, now: float) -> None:
-        """The window of the place was read with the ``new`` lines, which may start the wait for a moment anew."""
-        self._silence, anew = read_in_silence(self._silence, at, new, now, talking=talking)
+    def window_heard(self, visit: Visit, new: Sequence[PlaceEntry], *, talking: bool, now: float) -> None:
+        """The window of the visit was read with the ``new`` lines, which may start the wait for a moment anew."""
+        self._silence, anew = read_in_silence(self._silence, visit, new, now, talking=talking)
         if anew:
             self._start_wait_anew()
 
@@ -621,9 +623,10 @@ class Mind:
         """The standing of ``app`` was read: no view waits for him at a place that serves none any more."""
         self._silence = sync_waiting_views(self._silence, app, standings)
 
-    def quiet_so_far(self, now: float) -> float | None:
-        """The seconds at ``now`` since he last heard someone, none while he holds no talking place."""
-        return quiet_for(self._silence, now)
+    def thinning_quiet_so_far(self, now: float) -> float | None:
+        """The seconds at ``now`` since he last heard a person, which the next wait turns around; none while he holds no
+        talking place."""
+        return thinning_quiet_for(self._silence, now)
 
     def wait_anew(self) -> asyncio.Event:
         """The event set each time the wait for a moment of his own starts anew, which its waiter clears."""

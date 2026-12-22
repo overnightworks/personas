@@ -7,7 +7,7 @@ import asyncio
 from functools import partial
 from typing import TYPE_CHECKING, NoReturn
 
-from personas.due import resumed_turns, wait_length
+from personas.due import resumed_silence, resumed_turns, wait_length
 from personas.failures import known
 from personas.loop import AgentLoop
 from personas.mind import Mind
@@ -53,7 +53,7 @@ async def _wait_for_moments(mind: Mind, quiet_seconds: float, clock: Clock, chan
     anew = mind.wait_anew()
     while True:
         anew.clear()
-        quiet = mind.quiet_so_far(clock.now())
+        quiet = mind.thinning_quiet_so_far(clock.now())
         if quiet is None:
             await anew.wait()
         elif await _passed(clock, wait_length(quiet_seconds, quiet, chance.unit()), anew):
@@ -69,12 +69,14 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
         agent_task = known(asyncio.current_task(), "an agent is served inside its own task")
         clock = boundaries.clock
         resumed = resumed_turns(owned.history.turns, clock.now(), clock.wall())
+        present = present_of(owned.history)
         mind = Mind(
             config.history_bytes,
             config.history_keep_bytes,
             config.budget_pause_cap_seconds,
-            present_of(owned.history),
+            present,
             resumed,
+            silence=resumed_silence(present.history.entries, clock.now(), clock.wall()),
             keeping_record=boundaries.memory is not None,
         )
         # A kept due place of an app no loop takes turns in would stand in front of every other place for good.

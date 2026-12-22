@@ -62,8 +62,9 @@ flowchart LR
   places in the order they are claimed, his pause, one turn at a time across all his apps, and per place a speech
   record, in memory only: the request in flight, the sentences released and not yet sent, each with its turn's time
   bound, the hold that stands there with what was said over him and whether a turn was told it, and the id of the
-  hold decided last. Of the quiet it holds, in memory only, when he last heard someone at each place, the places
-  whose view waits and since when an offered moment counts. It also holds his party, which the loop of a turn-taking
+  hold decided last. Of the quiet it holds, in memory only, when he last heard someone and when a person at each
+  place, which after a takeover it reads from his kept history, the places whose view waits and since when an offered
+  moment counts. It also holds his party, which the loop of a turn-taking
   app sets from the token it holds, and per window place the `present` of the latest read of its current
   visit, dropped with the place's checkpoint; every act of his is stamped from them by `Mind.own_act`, which returns
   the visit and the stamp from one read. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record
@@ -372,7 +373,7 @@ once and retried.
 - A connection that goes silent frees its locks only after the server's TCP keepalive: liveness, not safety.
 - Every line heard costs a model call, except a spoken line the app marked as followed by more of the same speaker's
   speech; two agents in one call can keep each other talking, bounded only by the gateway's budget, and a moment of
-  his own renews that after every quiet until an app names who said a line.
+  his own renews that after every quiet, ever more seldom where the app names who said a line.
 - People are told apart by display name only.
 - The debt quality's ratchets allow (files over the size limit, functions over the complexity limit, near-identical
   pairs) stands in `quality/baseline.toml`, which quality holds from growing and which only shrinks.
