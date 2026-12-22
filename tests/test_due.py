@@ -655,6 +655,17 @@ def test_a_line_not_his_own_starts_the_wait_anew_and_is_when_he_last_heard_someo
     assert quiet_for(silence, NOW + 40) == 10
 
 
+def test_a_line_at_a_place_with_a_view_starts_the_wait_anew_and_is_when_he_last_heard_someone():
+    """TURNS-169, TURNS-171."""
+    silence, _ = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
+    silence, _ = read_in_silence(silence, TABLE_AT_A, (), NOW, talking=False)
+
+    silence, anew = read_in_silence(silence, TABLE_AT_A, (line(1, "theirs"),), NOW + 30, talking=False)
+
+    assert anew
+    assert quiet_for(silence, NOW + 40) == 10
+
+
 def test_the_first_read_of_a_place_starts_the_wait_anew_and_a_later_read_without_lines_does_not():
     """TURNS-173."""
     silence, first = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
