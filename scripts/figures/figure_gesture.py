@@ -24,7 +24,7 @@ class Gesture(StrEnum):
 
 
 class ClipBone(StrEnum):
-    """The bones figure plays from a clip that our skeleton has; figure drops the track of any other bone."""
+    """The bones a persona's gesture may key, a subset of what figure plays from a clip."""
 
     CHEST = "chest"
     LEFT_UPPER_ARM = "leftUpperArm"
@@ -74,7 +74,7 @@ def build_clip(clip: Clip) -> bytes:
     times = builder.add_accessor([(frame.seconds,) for frame in clip], "SCALAR", ComponentType.FLOAT, bounded=True)
     samplers: list[JsonObject] = []
     channels: list[JsonObject] = []
-    for bone in clip[0].turns:
+    for bone in dict.fromkeys(bone for frame in clip for bone in frame.turns):
         rotations = builder.add_accessor(
             [frame.turns[bone].quaternion() for frame in clip], "VEC4", ComponentType.FLOAT
         )
