@@ -34,7 +34,7 @@ from tests.support.configfiles import configured_for
 from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_sentence, an_act
 from tests.support.memory_search import a_read_in
-from tests.support.postgres import kept_lines, kept_people, kept_record, run_sql
+from tests.support.postgres import kept_history, kept_lines, kept_people, kept_record, run_sql
 from tests.support.standings import AGENT, APP, SECOND_AGENT, party
 
 if TYPE_CHECKING:
@@ -599,6 +599,29 @@ def test_the_list_for_one_agent_shows_only_that_agents_history(files, database, 
 
     hour = WALL_START + timedelta(hours=5)
     assert listed_histories(capsys.readouterr().out) == {(SECOND_AGENT, 1, 0, hour, hour)}
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize(
+    "of_history_entries",
+    [
+        "DELETE FROM history_entries WHERE client_id = :agent",
+        "INSERT INTO history_entries VALUES (:agent, 99, now(), '{}')",
+    ],
+    ids=["holding none of them", "holding one more, as an earlier release wrote it"],
+)
+def test_erasing_counts_the_entries_his_history_held_from_the_record_whatever_history_entries_holds(
+    files, database, monkeypatch, capsys, of_history_entries
+):
+    entries = Spoken().history(3, 0)
+    histories_kept(database, (AGENT, HistoryDelta(0, entries, 0, (), left_out=1, kept_first=0, kept=entries)))
+    run_sql(database, of_history_entries, {"agent": AGENT})
+    configured_for(files, database, monkeypatch)
+
+    main(arguments=list(ERASE_AGENT))
+
+    assert capsys.readouterr().out == "2 history entries, 3 kept entries and 0 answered turns erased\n"
+    assert kept_history(database, "ordinal") == []
 
 
 @pytest.mark.postgres

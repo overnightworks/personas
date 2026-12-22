@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+from sqlalchemy import text
 
 from personas.config import (
     MemoryTarget,
@@ -45,13 +46,17 @@ from tests.support.postgres import (
     PEOPLE_COLUMNS,
     kept_history,
     kept_lines,
+    kept_people,
     kept_record,
+    named_by_rows,
     ordinals_his_history_holds,
+    people_by_subject,
     run_sql,
     table_locked,
+    uncommitted,
     until_a_statement_waits,
 )
-from tests.support.standings import AGENT, line, party
+from tests.support.standings import AGENT, SECOND_AGENT, line, party
 from tests.support.voice import ended_by
 
 if TYPE_CHECKING:
@@ -601,7 +606,7 @@ async def test_the_age_cut_reads_the_kind_of_an_entry_from_its_record_row_so_wha
 
 
 @pytest.mark.parametrize("with_a_skill_read", [False, True], ids=["without a skill read", "with a skill read"])
-async def test_a_delta_written_again_after_a_sweep_cut_into_it_gives_the_rows_of_the_cut_range_their_json_back(
+async def test_a_delta_written_again_after_a_sweep_cut_into_it_leaves_the_sweeps_cut_and_brings_back_no_turn_it_ended(
     runner, store, histories, database, with_a_skill_read
 ):
     now = runner.clock.wall()
@@ -610,16 +615,109 @@ async def test_a_delta_written_again_after_a_sweep_cut_into_it_gives_the_rows_of
     entries = (stamped, *([a_skill_read(at=old)] if with_a_skill_read else []), a_sentence(text="aged too", at=old))
     entries += (a_sentence(text="young", at=young),)
     ends = len(entries) - 1
+    listened_to = replace(an_answered_turn(ends), listeners=(party("bo"),))
     generation = await histories.take_over(AGENT)
-    delta = HistoryDelta(0, entries, 0, (an_answered_turn(ends),), 0, kept_first=0, kept=entries)
+    delta = HistoryDelta(0, entries, 0, (listened_to,), 0, kept_first=0, kept=entries)
     await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
-    columns = kept_record(database, "ordinal", *PEOPLE_COLUMNS)
     await store.erase_before(swept_before(now, KEEP_DAYS))
-    assert kept_history(database, "ordinal") == [(ends,)]
+    swept = kept_record(database, "ordinal", "history_json", *PEOPLE_COLUMNS)
 
     await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
 
-    held = ordinals_his_history_holds(database)
-    assert held == [ordinal for (ordinal,) in kept_history(database, "ordinal")] == list(range(len(entries)))
-    assert kept_record(database, "ordinal", *PEOPLE_COLUMNS) == columns
-    assert (await histories.load(AGENT)).entries == entries
+    assert ordinals_his_history_holds(database) == [ends]
+    assert kept_record(database, "ordinal", "history_json", *PEOPLE_COLUMNS) == swept
+    assert await histories.load(AGENT) == KeptHistory(ends, entries[ends:], 0, ())
+    assert people_by_subject(database) == {}
+
+
+def next_messages(present):
+    """The messages the turn after ``present``'s entries tells."""
+    return told("Mozart", present, an_answered_turn(present.history.taken), {}).messages
+
+
+@pytest.mark.parametrize(
+    ("days_ago", "written_first"),
+    [((OLD_DAYS, OLD_DAYS, YOUNG_DAYS), 1), ((OLD_DAYS, YOUNG_DAYS), 2)],
+    ids=["the delta began inside the aged message", "the delta held only the turn that ended it"],
+)
+async def test_a_pod_that_loads_after_a_retry_past_a_sweep_tells_what_the_writer_tells_after_its_next_admission(
+    runner, store, histories, days_ago, written_first
+):
+    """TURNS-15, TURNS-150."""
+    now = runner.clock.wall()
+    entries = tuple(a_sentence(text=f"sentence {at}", at=now - timedelta(days=age)) for at, age in enumerate(days_ago))
+    turn = an_answered_turn(len(entries) - 1)
+    first, rest = entries[:written_first], entries[written_first:]
+    generation = await histories.take_over(AGENT)
+    await histories.write(AGENT, generation, HistoryDelta(0, first, 0, (), 0, kept_first=0, kept=first), NO_TURNS_KEPT)
+    held_back = HistoryDelta(written_first, rest, 0, (turn,), 0, kept_first=written_first, kept=rest)
+    await histories.write(AGENT, generation, held_back, NO_TURNS_KEPT)
+    writer = present_of(KeptHistory(0, entries, 0, (turn,)))
+    await store.erase_before(swept_before(now, KEEP_DAYS))
+
+    await histories.write(AGENT, generation, held_back, NO_TURNS_KEPT)
+
+    taker = present_of(await histories.load(AGENT))
+    assert next_messages(taker) == next_messages(aged_out(writer, swept_before(now, KEEP_DAYS)))
+
+
+async def test_the_sweep_frees_the_people_only_the_rows_it_deleted_named_and_keeps_those_a_row_or_a_turn_left_names(
+    runner, store, histories, database
+):
+    now = runner.clock.wall()
+    old, young = now - timedelta(days=OLD_DAYS), now - timedelta(days=YOUNG_DAYS)
+    of_the_row_alone, of_a_row_left, of_a_turn_left, of_a_turn_cut = (
+        party(name) for name in ("row-alone", "row-left", "turn-left", "turn-cut")
+    )
+    entries = (
+        replace(
+            a_sentence(text="aged", at=old),
+            stamp=Stamp(of_the_row_alone, (of_a_row_left, of_a_turn_left, of_a_turn_cut), None, None),
+        ),
+        a_sentence(text="aged too", at=old),
+        replace(a_sentence(text="young", at=young), stamp=Stamp(of_a_row_left, None, None, None)),
+    )
+    turns = (
+        replace(an_answered_turn(2), listeners=(of_a_turn_cut,)),
+        replace(an_answered_turn(3), listeners=(of_a_turn_left,)),
+    )
+    generation = await histories.take_over(AGENT)
+    delta = HistoryDelta(0, entries, 0, turns, 0, kept_first=0, kept=entries)
+    await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
+
+    await store.erase_before(swept_before(now, KEEP_DAYS))
+
+    assert set(people_by_subject(database)) == {of_a_row_left.principal.sub, of_a_turn_left.principal.sub}
+    assert named_by_rows(database) == set(people_by_subject(database).values())
+
+
+def of_agent(rows, client_id: str):
+    """The rows of one agent, of rows that start with their agent."""
+    return [row for row in rows if row[0] == client_id]
+
+
+async def test_a_sweep_deletes_and_frees_nothing_of_an_agent_it_did_not_lock(runner, store, histories, database):
+    now = runner.clock.wall()
+    await recorded_days_ago(histories, now, OLD_DAYS, YOUNG_DAYS)
+    stamped = replace(
+        a_sentence(text="aged", at=now - timedelta(days=OLD_DAYS)), stamp=Stamp(party("ada"), None, None, None)
+    )
+    # His aged entry is behind a first entry inside the period, so the sweep finds nothing of his to cut or delete.
+    entries = (a_sentence(text="young", at=now - timedelta(days=YOUNG_DAYS)), stamped)
+    theirs = await histories.take_over(SECOND_AGENT)
+    delta = HistoryDelta(0, entries, 0, (), 0, kept_first=0, kept=entries)
+    await histories.write(SECOND_AGENT, theirs, delta, NO_TURNS_KEPT)
+    the_first_agent_s = text("SELECT client_id FROM agent_owner WHERE client_id = :agent FOR UPDATE")
+
+    with uncommitted(database, [the_first_agent_s.bindparams(agent=AGENT)]) as release:
+        sweep = asyncio.create_task(store.erase_before(swept_before(now, KEEP_DAYS)))
+        await until_a_statement_waits(database)
+        await histories.write(SECOND_AGENT, theirs, HistoryDelta(2, (), 0, (), 2), NO_TURNS_KEPT)
+        rows = of_agent(kept_record(database, "client_id", "ordinal"), SECOND_AGENT)
+        people = of_agent(kept_people(database, "client_id", "sub"), SECOND_AGENT)
+        release()
+        await sweep
+
+    assert [ordinal for _, ordinal in rows] == [0, 1]
+    assert of_agent(kept_record(database, "client_id", "ordinal"), SECOND_AGENT) == rows
+    assert of_agent(kept_people(database, "client_id", "sub"), SECOND_AGENT) == people

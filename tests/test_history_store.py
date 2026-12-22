@@ -37,7 +37,6 @@ from personas.failures import (
     StoreDefectError,
 )
 from personas.memory import PostgresMemory
-from personas.people import people_listed, people_named
 from personas.stored import stored_entry, stored_turn
 from tests.support.history import (
     LATER,
@@ -53,12 +52,12 @@ from tests.support.history import (
 )
 from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
-    PEOPLE_COLUMNS,
     answered_turn_rows,
     kept_history,
     kept_people,
     kept_record,
     named_by_id,
+    named_by_rows,
     ordinals_his_history_holds,
     people_by_subject,
     run_sql,
@@ -139,6 +138,16 @@ async def test_answered_turns_load_in_the_order_they_were_appended_whatever_thei
     await histories.write(AGENT, mine, appended(2, told=[earlier], first_told=2), NO_TURNS_KEPT)
 
     assert (await histories.load(AGENT)).told == (*at_the_same_time, earlier)
+
+
+async def test_a_write_inserts_no_history_entries_row_and_his_history_loads_from_the_record(histories, database):
+    mine = await histories.take_over(AGENT)
+    entries = (said(1, "a"), an_act())
+
+    await histories.write(AGENT, mine, appended(0, *entries, told=[a_turn(2)]), NO_TURNS_KEPT)
+
+    assert kept_history(database, "ordinal") == []
+    assert await histories.load(AGENT) == KeptHistory(0, entries, 0, (a_turn(2),))
 
 
 async def test_an_agent_with_no_history_loads_an_empty_one(histories):
@@ -725,25 +734,19 @@ async def test_a_delta_written_again_after_a_lost_acknowledgement_leaves_the_row
 
 
 @BOTH_SETTINGS
-async def test_a_delta_written_again_after_a_cut_into_it_gives_the_cut_rows_their_json_back_and_his_history_no_hole(
+async def test_a_delta_written_again_after_its_writers_own_cut_leaves_the_cut_as_it_stands(
     histories, database, keeping_record
 ):
     mine = await histories.take_over(AGENT)
-    delta = appended(0, said(1, "a"), said(2, "b"), said(3, "c"))
+    delta = appended(0, said(1, "a"), said(2, "b"), said(3, "c"), told=[a_turn(1), a_turn(3, minutes=1)])
     await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
     await histories.write(AGENT, mine, delta_that_lets_go(3, 2), NO_TURNS_KEPT)
+    cut = kept_record(database, "ordinal", "history_json")
 
     await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
 
-    assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == [(0, False), (1, False), (2, False)]
-    assert await histories.load(AGENT) == KeptHistory(0, delta.entries, 0, ())
-
-
-def named_by_rows(database: DatabaseTarget) -> set[int]:
-    """The people ids the rows of the record name, in their party columns and ``derived_from``, and the answered turns
-    name as their listeners."""
-    named = set[int]().union(*(people_named(*row) for row in kept_record(database, *PEOPLE_COLUMNS)))
-    return named.union(*(people_listed(listeners) for (listeners,) in answered_turn_rows(database, "listeners")))
+    assert kept_record(database, "ordinal", "history_json") == cut
+    assert await histories.load(AGENT) == KeptHistory(2, (said(3, "c"),), 1, (a_turn(3, minutes=1),))
 
 
 async def test_a_cut_frees_the_people_only_the_rows_it_deleted_named_and_keeps_those_a_row_left_names(
