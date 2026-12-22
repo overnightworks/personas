@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 
     from personas.clock import Clock
     from personas.config import AppTarget
-    from personas.entries import DerivedFrom
+    from personas.entries import DerivedFrom, SpeechOutcome
     from personas.holds import HoldInbox, TurnHold
     from personas.mind import Mind
     from personas.model_gate import ModelRun
@@ -280,31 +280,28 @@ class Answering:
         hold = told.held
         self._tally.sentence_released()
         generation, stamp = self._mind.own_act(self._at)
-        ended: SpeakAnswer | SpeakRefusal | CallFailure | asyncio.CancelledError | None = None
-        try:
+
+        def keep(outcome: SpeechOutcome) -> None:
+            self._mind.take(
+                (
+                    SaidAloud(
+                        self._app.mcp_url,
+                        self._place,
+                        first,
+                        outcome,
+                        self._clock.wall(),
+                        generation,
+                        derived_from,
+                        stamp,
+                    ),
+                )
+            )
+
+        with unanswered_kept(keep):
             answer = await self._speak(
                 first, hold.id, style, hold.worded_changes, keeps_queue=ended_as is HoldEnding.SAID_THEN_CONTINUED
             )
-            ended = answer
-        except asyncio.CancelledError as cancelled:
-            ended = cancelled
-            raise
-        finally:
-            if ended is not None:
-                self._mind.take(
-                    (
-                        SaidAloud(
-                            self._app.mcp_url,
-                            self._place,
-                            first,
-                            sent_speech_outcome(ended),
-                            self._clock.wall(),
-                            generation,
-                            derived_from,
-                            stamp,
-                        ),
-                    )
-                )
+        keep(sent_speech_outcome(answer))
         return answer
 
     async def _ended_by(
