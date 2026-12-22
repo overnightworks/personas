@@ -38,6 +38,7 @@ from personas.due import (
     read_in_silence,
     released,
     resumed_turns,
+    sync_waiting_views,
     view_in_silence,
     wait_length,
     waited,
@@ -737,7 +738,7 @@ def test_a_place_he_left_takes_its_waiting_view_with_it():
     """TURNS-176."""
     silence = view_in_silence(_heard((CALL_AT_A, NOW), (TABLE_AT_A, NOW), view=(TABLE_AT_A,)), TABLE_AT_A, waits=True)
 
-    silence = left_silence(silence, lambda at: at == TABLE_AT_A)
+    silence = sync_waiting_views(silence, TABLE_AT_A.app, (active("room-1"),))
 
     assert moment_place(Turns(), silence, frozenset(), NOW) == CALL_AT_A
 

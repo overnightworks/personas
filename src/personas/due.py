@@ -347,11 +347,9 @@ def sync_waiting_views(silence: Silence, app: str, standings: tuple[Standing, ..
 
 
 def left_silence(silence: Silence, leaving: Callable[[AppPlace], bool]) -> Silence:
-    """The silence without the places for which ``leaving`` holds: held again, such a place is read for the first time
-    again."""
-    heard = {at: each for at, each in silence.heard.items() if not leaving(at)}
-    waiting = frozenset(at for at in silence.waiting if not leaving(at))
-    return replace(silence, heard=heard, waiting=waiting)
+    """The silence without what was heard at the places for which ``leaving`` holds: held again, such a place is read
+    for the first time again."""
+    return replace(silence, heard={at: each for at, each in silence.heard.items() if not leaving(at)})
 
 
 def quiet_for(silence: Silence, now: float) -> float | None:
