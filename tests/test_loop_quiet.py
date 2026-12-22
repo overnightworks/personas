@@ -77,7 +77,7 @@ async def a_moment(runner, count: int = 1) -> None:
     ids=["half his number at the lowest draw", "his number at the middle one", "longer at a higher one"],
 )
 async def test_after_a_quiet_he_gets_one_turn_told_why_and_for_how_many_whole_seconds(runner, entry_log, unit, wait):
-    """TURNS-168, TURNS-173, TURNS-179."""
+    """TURNS-168, TURNS-171, TURNS-179."""
     runner.chance = ScriptedChance(unit, 0.5)
     moments = await a_quiet_call(runner)
 

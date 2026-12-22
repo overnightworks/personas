@@ -674,7 +674,7 @@ def test_a_line_at_a_place_with_a_view_starts_the_wait_anew_and_is_when_he_last_
 
 
 def test_the_first_read_of_a_place_starts_the_wait_anew_and_a_later_read_without_lines_does_not():
-    """TURNS-173."""
+    """TURNS-171."""
     silence, first = read_in_silence(Silence(), _visit(CALL_AT_A), (), NOW, talking=True)
 
     silence, later = read_in_silence(silence, _visit(CALL_AT_A), (), NOW + 30, talking=True)
@@ -724,7 +724,7 @@ def test_the_first_read_after_a_takeover_counts_on_from_the_stays_kept_lines(kep
 
 
 def test_a_place_left_before_its_first_read_is_read_as_new():
-    """TURNS-173."""
+    """TURNS-185."""
     silence = resumed_silence((_kept(CALL_AT_A, 90),), NOW, RESUMED_AT)
 
     silence, _ = left_silence(silence, lambda at: at == CALL_AT_A)
