@@ -317,10 +317,20 @@ def test_a_place_due_again_for_a_failure_is_not_due_again_for_the_next_one_with_
     once = _failed_on_its_app(Claim(CALL_AT_A, Due(_lines(1), NOW), mark=0, aloud=False))
     joined = with_due(once, CALL_AT_A, _lines(2), NOW + 1)
 
-    twice = _failed_on_its_app(Claim(CALL_AT_A, joined.due[CALL_AT_A], mark=0, aloud=False))
+    second = Claim(CALL_AT_A, joined.due[CALL_AT_A], mark=0, aloud=False)
+
+    twice = _failed_on_its_app(second)
+    with_a_later_line = cut_unanswered(
+        with_due(Turns(running=CALL_AT_A), CALL_AT_A, _lines(3), NOW + 2),
+        second,
+        History((), left_out=0, heard=0),
+        sending=False,
+        failed=True,
+    )
 
     assert joined.due[CALL_AT_A].occasion == _lines(1, 2)
     assert twice.due == {}
+    assert with_a_later_line.due[CALL_AT_A].occasion == _lines(3)
 
 
 def test_a_pod_that_takes_him_over_does_not_know_of_the_first_failure():

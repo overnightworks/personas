@@ -227,8 +227,7 @@ Ruled by the operator.
   goes on and the next turn asks again; only the own app's refusal of the agent (401 or 403) ends the turn, into the
   loop's reaction, as a refused listing of the own app does.
   A 401 from the turn's own app, at its tool list or on any call or skill read, a block's included, is the loop's: the
-  first renews the token and the line the turn left unanswered is answered after it (TURNS-194), and a second on the
-  renewed token suspends the loop.
+  first renews the token and leaves the turn to TURNS-194, and a second on the renewed token suspends the loop.
 - TURNS-20: Before the turn's next call goes out, once per turn, a line not his own that arrived since the turn
   began holds that call: it is not sent, the model is told all that arrived, and decides again.
 - TURNS-108: A view's revision alone holds nothing.
@@ -418,12 +417,10 @@ Decided by the head.
   no sent sentence.
 - TURNS-194: A turn that ends on a failure its loop backs off from or renews its token for (a connection error, a
   5xx, the own app's first 401) is due again as TURNS-38 says for a stop.
-- TURNS-195: A place is due again for TURNS-194 only once: should that turn fail so too, it is not, so a line does not
-  take turn after turn while its app keeps failing. What arrived before that second turn began shares it, what arrived
-  later gets its own. A pod that takes him over does not know of the first failure.
-- TURNS-196: A request the app refused with 401 did nothing there, so for TURNS-38, TURNS-164 and TURNS-194 it is no
-  relayed call and no sent sentence. A relayed call or sentence that met a connection error or a 5xx may have taken
-  effect and counts as one.
+- TURNS-195: A place is due again for TURNS-194 once: a second such failure drops what that turn was for. What
+  arrived after it began gets its own turn. A pod that takes him over counts anew.
+- TURNS-196: A request the app refused with 401 did nothing there, so TURNS-38, TURNS-164 and TURNS-194 count it as
+  no call and no sentence; one that met a connection error or a 5xx counts.
 - TURNS-166: A due place of an app the configuration no longer has him take turns in is dropped at his takeover.
 
 ## Recall
