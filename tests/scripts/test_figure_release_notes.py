@@ -125,3 +125,17 @@ def test_a_tree_without_a_figure_file_is_refused_and_named(tmp_path, figures):
     assert result.returncode != 0
     assert "figure" in result.stderr
     assert not result.stdout
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    ["beta.vrm", "alpha.wave.vrma", "alpha.room.glb"],
+    ids=["a figure", "a clip", "a room"],
+)
+def test_a_released_file_that_cannot_be_read_fails_the_notes(tmp_path, unreadable):
+    tree = tree_with(tmp_path, {"alpha.vrm": b"the bytes of alpha"})
+    (tree / "src/characters" / unreadable).symlink_to(tree / "missing")
+
+    result = run_from(tree, SCRIPT, VERSION)
+
+    assert result.returncode != 0

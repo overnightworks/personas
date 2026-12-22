@@ -27,7 +27,7 @@ fi
 # The TOML table that names the released file $1.
 reference() {
     local digest
-    digest="$(sha256sum "$1")"
+    digest="$(sha256sum "$1")" || return
     echo "{ url = \"${RELEASE_URL}/v${version}/$(basename "$1")\", sha256 = \"${digest%% *}\""
 }
 
@@ -59,6 +59,7 @@ if [[ "${#rooms[@]}" -gt 0 ]]; then
     echo
     for room in "${rooms[@]}"; do
         name="$(basename "${room}" .room.glb)"
-        echo "${name}: room = $(reference "${room}") }"
+        line="$(reference "${room}")"
+        echo "${name}: room = ${line} }"
     done
 fi
