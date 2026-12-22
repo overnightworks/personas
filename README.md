@@ -37,7 +37,7 @@ Each agent's character is its agent file `src/characters/<name>.md`, which the i
 clips `<name>.<gesture>.vrma` and its room `<name>.room.glb` are described in
 [the architecture](docs/ARCHITECTURE.md), Building Block View. An agent's `[agents.figure]` and `[agents.room]`
 tables name the released figure, with his clips as `gestures`, and room that every accept carries as one figure
-look, with his room when set, never beside a `figure`; a release publishes them beside each other.
+look, with his room when set; a release publishes them beside each other.
 
 ## Release it
 
