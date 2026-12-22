@@ -136,7 +136,7 @@ def people_listed(records: Iterable[PartyRecord] | None) -> set[int]:
     """The ids of the people a column of party records names, as ``parties_column`` wrote it; a column it did not write
     raises a ``ValueError``."""
     with _columns_of_ours():
-        return {_people_id(record) for record in records or ()}
+        return {_people_id(record) for record in _list_column(records) or ()}
 
 
 def _people_id(party: PartyRecord) -> int:
@@ -149,13 +149,17 @@ def _person_id(person: object) -> int:
     return person
 
 
+def _list_column[Item](column: Iterable[Item] | None) -> list[Item] | None:
+    """A column that ``parties_column`` or ``derived_column`` wrote as a list or left null. Any other value raises a
+    ``TypeError``, an empty one too: it would read as nobody, which only an empty list means."""
+    if column is None or isinstance(column, list):
+        return column
+    raise TypeError("A list column holds no list")
+
+
 def _derived_ids(derived_from: Iterable[int] | None) -> list[int]:
-    """The ids of a ``derived_from`` column, which ``derived_column`` writes as a list or leaves null."""
-    if derived_from is None:
-        return []
-    if not isinstance(derived_from, list):
-        raise TypeError("derived_from is not a list")
-    return [_person_id(person) for person in cast("list[object]", derived_from)]
+    """The ids of a ``derived_from`` column, none where it is null."""
+    return [_person_id(person) for person in _list_column(derived_from) or ()]
 
 
 async def stamps_read(
@@ -229,7 +233,8 @@ def _party_read(record: PartyRecord, principals: Mapping[int, Principal]) -> Par
 
 
 def _parties_read(records: Iterable[PartyRecord] | None, principals: Mapping[int, Principal]) -> Parties | None:
-    return None if records is None else tuple(_party_read(record, principals) for record in records)
+    listed = _list_column(records)
+    return None if listed is None else tuple(_party_read(record, principals) for record in listed)
 
 
 def _derived_read(derived_from: Iterable[int] | None, principals: Mapping[int, Principal]) -> DerivedFrom:
