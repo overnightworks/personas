@@ -1,8 +1,0 @@
-claim_id = "452fde25788e4756a1afced45eba84de"
-agent = "Claude df584ff5-685a-4523-be27-14475656e7b1"
-role = "builder"
-base = "b6c7d7c80bc3faf7f5969e436179fe1eeeeaf529"
-branch = "claude/issue-694-an-answered-turn-keeps-its-listeners-as"
-scope = ["docs/ARCHITECTURE.md", "src/personas/circles.py", "src/personas/entries.py", "src/personas/history_store.py", "src/personas/migrations/versions", "src/personas/people.py", "src/personas/stored.py", "src/personas/tables.py", "src/personas/turning.py", "tests/support/postgres.py", "tests/test_circles.py", "tests/test_entries.py", "tests/test_history_store.py", "tests/test_loop_memory_record.py", "tests/test_stored.py"]
-opened_commit = "332252710eccad512acda764875650ee49a89f1d"
-whole_reason = "The column, its writer, its reader and the people freeing that guards it change together, because a column the cut ignores would free a person a remaining turn names, and the load would then refuse that agent."
