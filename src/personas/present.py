@@ -12,6 +12,7 @@ from enum import StrEnum
 from itertools import chain
 from typing import TYPE_CHECKING, Final
 
+from agents.member import SpeakRefusal
 from agents.skills import Skill, SkillEntry, SkillLoad
 from agents.tools import ToolDeclaration, ToolEffect
 from agents.turn import MAX_EVENT_BYTES, RoundCall, ToolRound, TurnMessage, TurnRole
@@ -242,10 +243,12 @@ def arrived_since(current: History, admitted: History) -> Arrived | None:
 
 def spoke_since(history: History, mark: int) -> bool:
     """Whether a call was relayed or a sentence sent for him since ``history`` had taken ``mark`` entries. A call of a
-    tool the app hints is read-only counts too, since the hint is only the app's word. Entries the bound dropped since
-    then may have been either, so a history that dropped any of them says he did."""
+    tool the app hints is read-only counts too, since the hint is only the app's word. A sentence the app refused, or
+    one dropped with it, was heard by nobody and does not count. Entries the bound dropped since then may have been a
+    call or a sentence, so a history that dropped any of them says he did."""
     return history.left_out > mark or any(
-        isinstance(entry, ActDone | SaidAloud) for entry in _entered_since(history, mark)
+        isinstance(entry, ActDone) or (isinstance(entry, SaidAloud) and not isinstance(entry.outcome, SpeakRefusal))
+        for entry in _entered_since(history, mark)
     )
 
 

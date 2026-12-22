@@ -93,6 +93,9 @@ Decided by the head.
 - LOG-56: For a moment's turn `turn_wait.ended` runs from its wait's end to the claim, with `wait_reason` `none`.
   A wait that ended while no moment could start writes no line.
 
+- LOG-58: A `speak.refused` with `reason` `taken` ends the speech of its turn (TURNS-186), so a turn writes it at most
+  once.
+
 - LOG-33: A `claim_write.ended` runs from the turn's start until the store keeps its claim. `turn_wait`, `claim_write`,
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`
   and `session_open` may run beside `claim_write` and `thinking`: their overlap is read from each line's time

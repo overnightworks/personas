@@ -68,7 +68,7 @@ type DropReporter = Callable[[DropReason, int], None]
 _LINE_TEXT: Final = "line must be a non-empty string"
 _STYLE_TEXT: Final = "style must be a non-empty string"
 _STYLE_ALONE_TEXT: Final = "style comes only with a line"
-_REFUSED: Final = frozenset({Answered.REFUSED, Answered.STOPPED})
+_REFUSED: Final = frozenset({Answered.REFUSED, Answered.STOPPED, Answered.TAKEN})
 
 
 def _is_text(value: object) -> bool:
@@ -118,7 +118,15 @@ class Voicing:
     ) -> tuple[Speaking, Answering]:
         """One spoken turn's speech and its answer instead of a hold of his."""
         speaking = Speaking(
-            self.app.mcp_url, place, bound, self.mind, tally, self.report_dropped, told=told, replacing=told is None
+            self.app.mcp_url,
+            place,
+            bound,
+            self.clock,
+            self.mind,
+            tally,
+            self.report_dropped,
+            told=told,
+            replacing=told is None,
         )
         return speaking, Answering(self, place, record, tally, bound, inbox, told, decided, ended_undecided, retold)
 
@@ -334,7 +342,13 @@ class Answering:
         for _ in sentences:
             self._tally.sentence_released()
         self._mind.sentences_released(
-            self._at, sentences, self._bound.ends_at(), self._bound.allowed, derived_from, replacing=False
+            self._at,
+            sentences,
+            self._bound.ends_at(),
+            self._bound.allowed,
+            derived_from,
+            self._clock.wall(),
+            replacing=False,
         )
 
     async def _speak(
@@ -355,8 +369,8 @@ class Speaking:
     turn's bound, and a round that opened with the silent marker counted. The turn's tally counts each sentence
     released. The first sentence a turn told no hold releases replaces the unsent rest of the turns before it, which
     is logged as dropped; a turn told a hold releases nothing while he has not decided it, its text is his answer. His
-    own stop (``cut``) ends the releasing; the sentences the stop drops are the record's. Sending them is the place's
-    ``Sender``'s, also after the turn.
+    own stop (``cut``) ends the releasing; the sentences the stop drops are the record's, and what a turn releases
+    after another agent had the place goes unheard. Sending them is the place's ``Sender``'s, also after the turn.
     """
 
     def __init__(
@@ -364,6 +378,7 @@ class Speaking:
         app: str,
         place: PlaceRef,
         bound: TurnBound,
+        clock: Clock,
         mind: Mind,
         tally: TurnTally,
         report_dropped: DropReporter,
@@ -374,6 +389,7 @@ class Speaking:
         self._at = AppPlace(app, place)
         self._told = told
         self._bound = bound
+        self._clock = clock
         self._mind = mind
         self._tally = tally
         self._report_dropped = report_dropped
@@ -402,6 +418,7 @@ class Speaking:
             self._bound.ends_at(),
             self._bound.allowed,
             derived_from(),
+            self._clock.wall(),
             replacing=self._replacing,
         )
         self._replacing = False
@@ -422,8 +439,9 @@ class Sender:
     never more than one sentence ahead. Nothing goes out while a hold stands. A sentence unsent at its bound is dropped
     and logged, and a request not answered by its bound is given up. Each sentence sent enters the agent's history as
     a ``SaidAloud`` however its request ends, unless the app answered it as held, which keeps it first among the
-    unsent. Any other refusal drops the unsent sentences and is reported; one that his own stop caused is not. It wakes
-    on the place's own event, never on the mind's change.
+    unsent. Any other refusal drops the unsent sentences and is reported; one that his own stop caused is not. One
+    refused as taken also enters those it drops into the history, and its turn says nothing more. It wakes on the
+    place's own event, never on the mind's change.
 
     A ``speak`` that fails as a call ends the sender with the failure, which ends the loop's session. A defect ends the
     runner loud, a cancel included. At its end the request in flight is gone and the unsent sentences drop.
@@ -530,7 +548,7 @@ class Sender:
             raise
         finally:
             answered = answered_as(ended)
-            request = self._mind.speech_answered(self._at, answered)
+            request, unheard = self._mind.speech_answered(self._at, answered)
             outcome = None if ended is None else speech_outcome(ended, cancelling=task_is_being_cancelled())
             if outcome is not None and answered is not Answered.HELD:
                 self._mind.take(
@@ -547,5 +565,6 @@ class Sender:
                         ),
                     )
                 )
+            self._mind.unheard(self._at, unheard, self._clock.wall())
         if isinstance(answer, SpeakRefusal) and answered in _REFUSED and not request.cut_by_stop(answer):
             self._report(Event.SPEAK_REFUSED, answer.value)

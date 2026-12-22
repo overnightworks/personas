@@ -39,6 +39,7 @@ from personas.speech import (
     speech_dropping_ended,
     speech_ended,
     speech_line_said,
+    speech_over,
     speech_stopped,
     speech_unsaid,
     unsent_dropped,
@@ -126,14 +127,25 @@ def test_the_next_sentence_goes_out_unless_a_request_is_open_or_a_hold_stands_an
 def test_the_answer_to_the_open_request_decides_what_stays_unsent(answered, unsent, held_unread):
     record = SpeechRecord(in_flight=Request(ONE), unsent=(TWO,))
 
-    after, _ = speech_answered(record, answered)
+    after, _, _ = speech_answered(record, answered)
 
     assert (after.in_flight, after.unsent, after.held_unread) == (None, unsent, held_unread)
+    assert not speech_over(after, ONE.turn)
+
+
+def test_a_sentence_refused_as_taken_ends_the_speech_of_the_turns_whose_sentences_drop_with_it_and_of_no_later_one():
+    """TURNS-186."""
+    later = replace(TWO, turn=2)
+
+    after, _, unheard = speech_answered(SpeechRecord(in_flight=Request(ONE), unsent=(later,)), Answered.TAKEN)
+
+    assert (after.unsent, unheard) == ((), (later,))
+    assert [speech_over(after, turn) for turn in (ONE.turn, later.turn, 3)] == [True, True, False]
 
 
 def test_a_stopped_the_app_answers_to_a_request_his_own_stop_or_answer_cut_leaves_the_unsent_sentences():
     cut, _ = speech_stopped(SpeechRecord(in_flight=Request(ONE)))
-    answered, _ = speech_answered(replace(cut, unsent=(TWO,)), Answered.STOPPED)
+    answered, _, _ = speech_answered(replace(cut, unsent=(TWO,)), Answered.STOPPED)
 
     assert (answered.in_flight, answered.unsent) == (None, (TWO,))
 
@@ -344,7 +356,7 @@ def test_his_short_line_gives_the_unsent_ones_the_deciding_bound_and_the_stopped
     assert said.unsent == (Sentence("Two.", 500.0, ALLOWED),)
     assert said.in_flight.cut_by_stop(SpeakRefusal.STOPPED)
 
-    stopped, _ = speech_answered(said, Answered.STOPPED)
+    stopped, _, _ = speech_answered(said, Answered.STOPPED)
 
     assert stopped.unsent == (Sentence("One.", 500.0, ALLOWED), Sentence("Two.", 500.0, ALLOWED))
     assert stopped.in_flight is None

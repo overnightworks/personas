@@ -669,7 +669,8 @@ FORM_TEXT: Final = (
     + "; ".join(f"{kind}: {', '.join(fields)}" for kind, fields in ENTRY_FIELDS.items())
     + ". The object holds only what is true or differs: a line's own, spoken, cut (its text then holds the part heard)"
     " and act; a call's is_error, image and code (the app did not answer; its text is then null); a sentence's"
-    " written, refused (with its code) and code. A line, a view and a sentence are of an app and a place, a call"
+    " written, refused (with its code) and code. A sentence refused as `taken` or `stopped` was heard by nobody;"
+    " `taken` means another agent was speaking. A line, a view and a sentence are of an app and a place, a call"
     " of an app. In a message with `woke` an entry is of woke's app and place and was taken at the message's `at`,"
     " unless its object names app, place or `ago`, the seconds it was taken before `at`. Where no `woke` stands, the"
     " object names app, at and, unless the entry is a call, place."
