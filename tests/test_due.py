@@ -329,6 +329,43 @@ def test_a_parked_apps_spoken_place_cuts_no_written_turn_and_passes_over_no_park
     assert after[0].gave_way == frozenset()
 
 
+_UNANSWERED = History((), left_out=0, heard=0)
+_WRITTEN = Claim(TABLE_AT_A, Due(Waiting(2), NOW), mark=0, aloud=False)
+_HOLD_ALONE = Claim(TABLE_AT_A, Due(Lines("g1", frozenset(), missed=False), NOW), mark=0, aloud=False)
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        lambda turns: with_due(turns, TABLE_AT_A, Waiting(1), NOW),
+        lambda turns: without_due(turns, lambda at: at == CALL_AT_A),
+        lambda turns: waited(turns, NOW, _nothing_spoken),
+        lambda turns: claimed(turns, CALL_AT_A.app, NOW, _nothing_spoken)[0],
+        lambda turns: paused_for(turns, NOW, 4),
+        released,
+        lambda turns: cut_unanswered(turns, _WRITTEN, _UNANSWERED, sending=False),
+        lambda turns: cut_for_spoken(turns, _WRITTEN),
+        lambda turns: cut_for_spoken(turns, _HOLD_ALONE),
+    ],
+    ids=[
+        "a place becomes due",
+        "a place leaves",
+        "a wait is named",
+        "a turn is claimed",
+        "a pause starts",
+        "a turn ends",
+        "a turn is cut before its answer",
+        "a turn is cut for a spoken place",
+        "a hold's turn is cut for a spoken place",
+    ],
+)
+def test_a_parked_app_stays_parked_until_its_app_is_read_again(step):
+    """TURNS-162."""
+    turns = parked_at(_due_in_order((CALL_AT_A, Waiting(1)), (CALL_AT_B, Waiting(1))), CALL_AT_B.app, parked=True)
+
+    assert step(turns).parked == {CALL_AT_B.app}
+
+
 def test_the_places_that_leave_are_no_longer_due_and_the_rest_keep_their_order():
     turns = _due_in_order((CALL_AT_A, Waiting(1)), (CALL_AT_B, Waiting(1)), (TABLE_AT_A, Waiting(1)))
 
