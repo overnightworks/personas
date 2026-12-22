@@ -29,8 +29,9 @@ from personas.entries import HistoryDelta, KeptTurns, TurnStateStated, Unanswere
 from personas.failures import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, leaves_of
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
+from personas.turn_states import TurnStates
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import FakeClock, HeldCallTimes
+from tests.support.fakes import FakeClock, HeldCallTimes, SweepClock, app_target, unstored_mind
 from tests.support.gateway import BUDGET_SPENT, Gateway, says
 from tests.support.hopin import CALL, LIMIT_SECONDS, READ, SAY_TOOL
 from tests.support.openers import ClosingHold, opener_whose_request_raises
@@ -535,6 +536,37 @@ async def test_a_stops_statement_that_does_not_go_out_within_its_margin_is_logge
 
     assert isinstance(ended_as, asyncio.CancelledError)
     assert runner.reports.reported(started=False).count((Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)) == 1
+
+
+async def test_a_second_cancel_while_the_cut_statements_wind_down_still_raises_what_stating_raised():
+    margin = 1.0
+    clock = SweepClock(margin)
+    winding_down, wound_down = asyncio.Event(), asyncio.Event()
+    defect = ValueError("a defect")
+
+    async def renew_token() -> None:
+        """Never called: nothing is stated."""
+
+    async def stating() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            winding_down.set()
+            await wound_down.wait()
+            raise defect
+
+    turn_states = TurnStates(renew_token, lambda *_line: None, app_target(), unstored_mind(), clock)
+    waiting = asyncio.create_task(turn_states.state_within(margin, stating()))
+    await clock.until_waiting(1)
+
+    waiting.cancel()
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await winding_down.wait()
+    waiting.cancel()
+    await asyncio.sleep(0)
+    wound_down.set()
+
+    assert await ended_by(waiting) is defect
 
 
 class HistoriesYieldingOnWrite(KeptHistories):
