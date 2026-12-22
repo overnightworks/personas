@@ -22,6 +22,7 @@ from personas.speech import (
     Sentence,
     SpeechRecord,
     Telling,
+    Unheard,
     answered_as,
     hold_decided,
     hold_forgotten,
@@ -121,7 +122,6 @@ def test_the_next_sentence_goes_out_unless_a_request_is_open_or_a_hold_stands_an
         pytest.param(Answered.UNANSWERED, (TWO,), False, id="unanswered leaves the unsent ones"),
         pytest.param(Answered.HELD, (ONE, TWO), True, id="held goes back first among the unsent"),
         pytest.param(Answered.REFUSED, (), False, id="any other refusal drops the unsent ones"),
-        pytest.param(Answered.STOPPED, (), False, id="a stopped he did not cause drops the unsent ones"),
     ],
 )
 def test_the_answer_to_the_open_request_decides_what_stays_unsent(answered, unsent, held_unread):
@@ -133,21 +133,30 @@ def test_the_answer_to_the_open_request_decides_what_stays_unsent(answered, unse
     assert not speech_over(after, ONE.turn)
 
 
-def test_a_sentence_refused_as_taken_ends_the_speech_of_the_turns_whose_sentences_drop_with_it_and_of_no_later_one():
-    """TURNS-186."""
+@pytest.mark.parametrize(
+    ("answered", "refusal"),
+    [(Answered.TAKEN, SpeakRefusal.TAKEN), (Answered.STOPPED, SpeakRefusal.STOPPED)],
+    ids=["taken", "a stopped he did not cause"],
+)
+def test_a_refusal_that_ends_the_speech_ends_it_for_the_turns_whose_sentences_drop_with_it_and_for_no_later_one(
+    answered, refusal
+):
+    """TURNS-27, TURNS-186."""
     later = replace(TWO, turn=2)
 
-    after, _, unheard = speech_answered(SpeechRecord(in_flight=Request(ONE), unsent=(later,)), Answered.TAKEN)
+    after, _, unheard = speech_answered(SpeechRecord(in_flight=Request(ONE), unsent=(later,)), answered)
 
-    assert (after.unsent, unheard) == ((), (later,))
-    assert [speech_over(after, turn) for turn in (ONE.turn, later.turn, 3)] == [True, True, False]
+    assert (after.unsent, unheard) == ((), Unheard((later,), refusal))
+    assert [speech_over(after, turn) for turn in (ONE.turn, later.turn, 3)] == [refusal, refusal, None]
 
 
 def test_a_stopped_the_app_answers_to_a_request_his_own_stop_or_answer_cut_leaves_the_unsent_sentences():
+    """TURNS-186."""
     cut, _ = speech_stopped(SpeechRecord(in_flight=Request(ONE)))
     answered, _, _ = speech_answered(replace(cut, unsent=(TWO,)), Answered.STOPPED)
 
     assert (answered.in_flight, answered.unsent) == (None, (TWO,))
+    assert speech_over(answered, ONE.turn) is None
 
 
 @pytest.mark.parametrize(
@@ -351,6 +360,7 @@ def test_the_end_of_the_sender_drops_the_unsent_sentences_and_keeps_the_hold():
 
 
 def test_his_short_line_gives_the_unsent_ones_the_deciding_bound_and_the_stopped_request_goes_back_first():
+    """TURNS-186."""
     said = speech_line_said(SpeechRecord(in_flight=Request(ONE), unsent=(TWO,)), 500.0)
 
     assert said.unsent == (Sentence("Two.", 500.0, ALLOWED),)
@@ -360,6 +370,7 @@ def test_his_short_line_gives_the_unsent_ones_the_deciding_bound_and_the_stopped
 
     assert stopped.unsent == (Sentence("One.", 500.0, ALLOWED), Sentence("Two.", 500.0, ALLOWED))
     assert stopped.in_flight is None
+    assert speech_over(stopped, ONE.turn) is None
 
 
 def test_his_short_line_with_no_request_in_flight_only_gives_the_unsent_sentences_the_deciding_bound():

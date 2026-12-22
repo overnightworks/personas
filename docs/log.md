@@ -97,8 +97,8 @@ Decided by the head.
   which `turn_state.failed` says, or `cancelled` when the turn ends while it waits, so it writes no `reason` and no
   `error_type`.
 
-- LOG-58: A `speak.refused` with `reason` `taken` ends the speech of its turn (TURNS-186), so a turn writes it at most
-  once.
+- LOG-58: A `speak.refused` of a sentence that named no hold, with `reason` `taken` or `stopped`, ends the speech of its
+  turn (TURNS-186), so a turn writes such a line at most once.
 
 - LOG-33: A `claim_write.ended` runs from the turn's start until the store keeps its claim. `turn_wait`, `claim_write`,
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`

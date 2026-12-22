@@ -283,13 +283,16 @@ async def test_a_refused_sentence_drops_the_unsent_ones_but_not_the_turns_call_a
     assert (refused["text"], refused["outcome"]) == ("First sentence.", {"answered": True, "refused": refusal.value})
 
 
-async def test_a_sentence_refused_as_taken_ends_the_turns_speech_while_the_turn_and_its_calls_go_on(runner):
-    """TURNS-186, TURNS-187, LOG-16, LOG-58."""
+@pytest.mark.parametrize("refusal", [SpeakRefusal.TAKEN, SpeakRefusal.STOPPED], ids=lambda each: each.value)
+async def test_a_sentence_refused_as_taken_or_stopped_ends_the_turns_speech_while_the_turn_and_its_calls_go_on(
+    runner, refusal
+):
+    """TURNS-27, TURNS-186, TURNS-187, LOG-16, LOG-58."""
     first = tool_round(say("Before.", PLACE_ID), content=TWO_SENTENCES)
     second = tool_round(say("After.", PLACE_ID), content="Third sentence.")
     await a_voice_call(runner, first, second, completion("[silent]"), completion("Later."))
     later_round = runner.gateway.hold_request(2)
-    runner.app.speak_outcomes.append(refusing(SpeakRefusal.TAKEN))
+    runner.app.speak_outcomes.append(refusing(refusal))
     say_in_the_call(runner, ADDRESSED)
     await runner.reports.until(Event.SPEAK_REFUSED)
     later_round.set()
@@ -299,8 +302,8 @@ async def test_a_sentence_refused_as_taken_ends_the_turns_speech_while_the_turn_
 
     assert sentences_spoken(runner) == ["Later."]
     assert runner.app.said == [(SUBJECT, PLACE_ID, "Before."), (SUBJECT, PLACE_ID, "After.")]
-    assert runner.reports.reported() == [(Event.STARTED, None), (Event.SPEAK_REFUSED, SpeakRefusal.TAKEN.value)]
-    unheard = {"answered": True, "refused": SpeakRefusal.TAKEN.value}
+    assert runner.reports.reported() == [(Event.STARTED, None), (Event.SPEAK_REFUSED, refusal.value)]
+    unheard = {"answered": True, "refused": refusal.value}
     assert [(each["text"], each["outcome"]) for each in runner.gateway.turns()[1].told("speech")] == [
         ("First sentence.", unheard),
         ("Second sentence.", unheard),
@@ -477,6 +480,7 @@ async def test_a_stop_while_a_sentence_plays_cuts_it_and_stops_the_next_and_none
     assert [(each["text"], each["outcome"]) for each in second.told("speech")] == [
         ("First sentence.", {"answered": True}),
         ("Second sentence.", {"answered": True, "refused": SpeakRefusal.STOPPED.value}),
+        ("Third sentence.", {"answered": True, "refused": SpeakRefusal.STOPPED.value}),
     ]
     assert [(each["text"], each.get("cut")) for each in second.told("line") if each["own"]] == [
         ("First sentence.", True)

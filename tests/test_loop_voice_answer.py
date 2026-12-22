@@ -96,7 +96,7 @@ async def test_text_in_the_round_after_his_decision_says_nothing(runner):
 async def test_a_first_answer_sentence_the_app_refused_sends_no_further_one_and_ends_the_hold_as_the_app_says(
     runner, refusal, outcome, stops
 ):
-    """TURNS-27, LOG-17."""
+    """TURNS-27, TURNS-197, LOG-17."""
     await refused_ends_the_hold_as_the_app_says(
         runner, lambda: answered_in_the_round(runner, completion(ANSWER)), refusal, outcome, stops, unsent=ANSWER_REST
     )

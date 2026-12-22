@@ -10,8 +10,6 @@ import asyncio
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from agents.member import SpeakRefusal
-
 from personas.circles import his_party, own_stamp
 from personas.decision import (
     AppPlace,
@@ -69,6 +67,7 @@ from personas.speech import (
     Request,
     Sentence,
     SpeechRecord,
+    Unheard,
     answerable_lines,
     hold_decided,
     hold_forgotten,
@@ -232,8 +231,10 @@ class Mind:
         views its request held (``derived_from``); how many unsent ones of the turns before it dropped. Those of a turn
         that says nothing more at the place go unheard at ``said_at`` instead."""
         held = self._speech.get(at, NO_SPEECH)
-        if speech_over(held, self._claims):
-            self.unheard(at, (Sentence(text, bound, allowed, derived_from) for text in texts), said_at)
+        refusal = speech_over(held, self._claims)
+        if refusal is not None:
+            sentences = tuple(Sentence(text, bound, allowed, derived_from) for text in texts)
+            self.unheard(at, Unheard(sentences, refusal), said_at)
             return 0
         record, dropped = sentences_released(
             held,
@@ -254,29 +255,29 @@ class Mind:
         self._set_speech(at, record)
         return sentence, expired
 
-    def speech_answered(self, at: AppPlace, answered: Answered) -> tuple[Request, tuple[Sentence, ...]]:
+    def speech_answered(self, at: AppPlace, answered: Answered) -> tuple[Request, Unheard | None]:
         """The request in flight at the place ended; the request it was, and the unsent sentences that went unheard with
         it, which the caller enters after its sentence (``unheard``)."""
         record, request, unheard = speech_answered(self._speech.get(at, NO_SPEECH), answered)
         self._set_speech(at, record)
         return request, unheard
 
-    def unheard(self, at: AppPlace, sentences: Iterable[Sentence], said_at: datetime) -> None:
-        """Sentences of his that were never sent, since another agent had the place: each enters his history as a
-        sentence the app refused as taken."""
+    def unheard(self, at: AppPlace, unheard: Unheard, said_at: datetime) -> None:
+        """Sentences of his that are never sent, since his speech ended without him: each enters his history as a
+        sentence the app refused with the code that ended it."""
         generation, stamp = self.own_act(at)
         self.take(
             SaidAloud(
                 at.app,
                 at.place,
                 each.text,
-                SpeakRefusal.TAKEN,
+                unheard.refusal,
                 said_at,
                 generation,
                 each.derived_from,
                 stamp,
             )
-            for each in sentences
+            for each in unheard.sentences
         )
 
     def speech_unsaid(self, at: AppPlace) -> tuple[str, ...]:

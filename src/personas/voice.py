@@ -370,7 +370,7 @@ class Speaking:
     released. The first sentence a turn told no hold releases replaces the unsent rest of the turns before it, which
     is logged as dropped; a turn told a hold releases nothing while he has not decided it, its text is his answer. His
     own stop (``cut``) ends the releasing; the sentences the stop drops are the record's, and what a turn releases
-    after another agent had the place goes unheard. Sending them is the place's ``Sender``'s, also after the turn.
+    after its speech ended without him goes unheard. Sending them is the place's ``Sender``'s, also after the turn.
     """
 
     def __init__(
@@ -440,8 +440,8 @@ class Sender:
     and logged, and a request not answered by its bound is given up. Each sentence sent enters the agent's history as
     a ``SaidAloud`` however its request ends, unless the app answered it as held, which keeps it first among the
     unsent. Any other refusal drops the unsent sentences and is reported; one that his own stop caused is not. One
-    refused as taken also enters those it drops into the history, and its turn says nothing more. It wakes on the
-    place's own event, never on the mind's change.
+    refused as taken, or as stopped without his doing, also enters those it drops into the history, and its turn says
+    nothing more. It wakes on the place's own event, never on the mind's change.
 
     A ``speak`` that fails as a call ends the sender with the failure, which ends the loop's session. A defect ends the
     runner loud, a cancel included. At its end the request in flight is gone and the unsent sentences drop.
@@ -565,6 +565,7 @@ class Sender:
                         ),
                     )
                 )
-            self._mind.unheard(self._at, unheard, self._clock.wall())
+            if unheard is not None:
+                self._mind.unheard(self._at, unheard, self._clock.wall())
         if isinstance(answer, SpeakRefusal) and answered in _REFUSED and not request.cut_by_stop(answer):
             self._report(Event.SPEAK_REFUSED, answer.value)
