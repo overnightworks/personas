@@ -174,6 +174,15 @@ class AppVoice(AppPlaces):
         self.went_on[place_id] = hold_id
         self._signal_window(place_id)
 
+    def end_hold_for_another(self, place_id: str) -> None:
+        """Another agent's ``speak`` ends the hold: the window states no hold and no id that went on, and the held line
+        is cut with the sentences queued behind it answered stopped."""
+        self.holds.pop(place_id)
+        self.wordless.discard(place_id)
+        self._signal_window(place_id)
+        if self.playing:
+            self.stop_speaking()
+
     def talk_over(self, place_id: str, *said: tuple[str, str]) -> None:
         """What is said over the held member changes, under the same hold."""
         if place_id in self.talked_over:

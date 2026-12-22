@@ -93,6 +93,19 @@ async def test_at_its_going_on_the_result_of_his_waiting_call_tells_he_went_on_a
     assert told_of_going_on(runner) == [3]
 
 
+async def test_at_a_hold_ended_by_another_agents_speak_his_waiting_call_goes(runner):
+    """TURNS-55."""
+    await calling_while_held(runner, completion("[silent]"), wordless=True, words=False)
+    await settled(runner.app)
+    assert said_texts(runner) == ["before"]
+
+    runner.app.end_hold_for_another(PLACE_ID)
+    await runner.app.said_count(2)
+    await runner.reports.until_a_turn_ended()
+
+    assert said_texts(runner) == ["before", "waits"]
+
+
 async def test_at_its_going_on_a_sentence_past_its_bound_that_waited_plays(runner):
     """TURNS-28, TURNS-107, TURNS-103."""
     holding_sentence_ends(runner)
