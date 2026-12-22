@@ -25,8 +25,12 @@ from tests.support.voice import (
     HOLD_ID,
     SAID,
     SECOND,
+    SECOND_ANSWER,
+    SECOND_LINE,
     TWO_SENTENCES,
     a_voice_call,
+    calling_while_held,
+    continuing,
     holding_sentence_ends,
     in_a_voice_call_and_at_a_table,
     refusing,
@@ -342,6 +346,27 @@ async def test_the_first_sentence_of_an_answer_to_a_hold_is_no_earlier_one_for_m
     await runner.reports.until(Event.SPEAK_REFUSED)
 
     assert runner.app.speaks_naming_holds == [(FIRST, HOLD_ID), (SECOND, None)]
+    (refused,) = entry_log.events("speak.refused")
+    assert "mid_answer" not in refused
+
+
+@pytest.mark.parametrize(
+    ("after_the_hold", "named"),
+    [
+        ([completion(SECOND_ANSWER)], SECOND_ANSWER),
+        ([continuing({"line": SECOND_LINE}), completion("[silent]")], SECOND_LINE),
+    ],
+    ids=["the answer to a talk-over", "a continue_speaking line"],
+)
+async def test_a_refused_sentence_that_named_a_hold_never_says_mid_answer(
+    runner, entry_log, after_the_hold: list[object], named: str
+):
+    """LOG-63."""
+    runner.app.speak_outcomes.extend([None, refusing(SpeakRefusal.TAKEN)])
+    await calling_while_held(runner, *after_the_hold)
+    await runner.reports.until(Event.SPEAK_REFUSED)
+
+    assert runner.app.speaks_naming_holds == [(FIRST, None), (named, HOLD_ID)]
     (refused,) = entry_log.events("speak.refused")
     assert "mid_answer" not in refused
 
