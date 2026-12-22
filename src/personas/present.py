@@ -200,18 +200,13 @@ def history_delta(
     untold: tuple[UntoldEntry, ...] = (),
 ) -> HistoryDelta | None:
     """What ``current`` gained and lost since ``written``, an earlier value of the same present that the store holds,
-    the entries to keep in the record from the ordinal ``kept_first`` and the decisions to keep beside them from the
-    position ``untold_first``; ``None`` when nothing. What entered and left again between the two is never written to
-    the history, and is kept."""
-    first = max(written.history.taken, current.history.left_out)
+    the entries to keep in the record from the ordinal ``kept_first``, every one ``current`` gained among them, and the
+    decisions to keep beside them from the position ``untold_first``; ``None`` when nothing."""
     first_told = max(written.answered, current.told_left_out)
-    entries = current.history.entries[first - current.history.left_out :]
     told = current.told[first_told - current.told_left_out :]
-    if not (entries or told or kept or untold) and current.history.left_out == written.history.left_out:
+    if not (told or kept or untold) and current.history.left_out == written.history.left_out:
         return None
-    return HistoryDelta(
-        first, entries, first_told, told, current.history.left_out, kept_first, kept, untold_first, untold
-    )
+    return HistoryDelta(first_told, told, current.history.left_out, kept_first, kept, untold_first, untold)
 
 
 def present_of(kept: KeptHistory) -> Present:

@@ -94,7 +94,7 @@ def test_a_turn_and_a_delta_that_hold_it_show_no_listener_in_their_repr():
     )
 
     assert marker not in repr(turn)
-    assert marker not in repr(HistoryDelta(0, (), 0, (turn,), 0))
+    assert marker not in repr(HistoryDelta(0, (turn,), 0))
 
 
 @pytest.mark.parametrize(

@@ -58,6 +58,14 @@ KIND_OF_ENTRY: Final = {of_kind: kind for kind, of_kind in _ENTRY_KINDS}
 """The stored kind of each type of entry."""
 HISTORY_ONLY_KINDS: Final = tuple(KIND_OF_ENTRY[of_kind] for of_kind in ROUND_ENTRIES)
 """The stored kinds of the entries the record holds a row of only while his history holds the entry."""
+
+
+def kept_beyond_history(kind: str, *, keeping_record: bool) -> bool:
+    """Whether the record keeps a row of this stored kind once his history lets its entry go: with a record, every
+    kind but those it holds only while his history does."""
+    return keeping_record and kind not in HISTORY_ONLY_KINDS
+
+
 _WITHOUT_DERIVED_FROM: Final = (KeptLine, ViewSeen)
 _ANY_ENTRY: Final = TypeAdapter[Entry](Entry)
 _ANY_UNTOLD: Final = TypeAdapter[UntoldEntry](UntoldEntry)
@@ -110,18 +118,23 @@ def entry_restored(stored: object, stamp: Stamp, derived_from: DerivedFrom) -> E
     return replace(entry, stamp=stamp, derived_from=derived_from)
 
 
+def history_begins(first_held: int | None, record_last: int | None) -> int:
+    """The ordinal his history begins at: ``first_held``, that of the first row of the record that holds its
+    ``history_json``; with none held, the one after ``record_last``, the highest the record holds, or 0 with no row."""
+    if first_held is not None:
+        return first_held
+    return 0 if record_last is None else record_last + 1
+
+
 def history_first(held: Sequence[int], record_last: int | None) -> int:
-    """The ordinal of the first entry his history holds, from the ordinals ``held`` in ascending order, those of the
-    record's rows that hold their ``history_json``, and the highest ordinal the record holds, or none. With no entry
-    held, his history resumes after the record's last ordinal, or at 0 with no row. A hole among the held ordinals, or a
-    row above them, is no state a write leaves: it raises a ``ValueError``."""
-    if not held:
-        return 0 if record_last is None else record_last + 1
-    if held[-1] - held[0] + 1 != len(held):
+    """The ordinal his history begins at, from the ordinals ``held`` in ascending order, those of the record's rows
+    that hold their ``history_json``, and the highest ordinal the record holds, or none. A hole among the held
+    ordinals, or a row above them, is no state a write leaves: it raises a ``ValueError``."""
+    if held and held[-1] - held[0] + 1 != len(held):
         raise ValueError("the rows that hold his history have a hole")
-    if record_last != held[-1]:
+    if held and record_last != held[-1]:
         raise ValueError("the record holds a row above his history without its entry")
-    return held[0]
+    return history_begins(held[0] if held else None, record_last)
 
 
 def stored_turn(turn: TurnTold) -> JsonObject:

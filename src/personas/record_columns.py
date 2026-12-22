@@ -7,6 +7,7 @@ import re
 from typing import TYPE_CHECKING, Final
 
 from personas.people import derived_column, party_columns
+from personas.stored import kept_beyond_history
 from personas.tables import REPLACEMENT, without_nul
 
 if TYPE_CHECKING:
@@ -47,10 +48,10 @@ def record_values(
     ids: Mapping[Principal, int],
     owner_generation: int | None = None,
     *,
-    kept: bool,
+    keeping_record: bool,
     in_history: bool,
 ) -> dict[str, object]:
-    """The row's columns: ``kept`` says whether the record keeps it once his history lets it go, and ``in_history``
+    """The row's columns: ``keeping_record`` says whether the record is kept beyond his history, and ``in_history``
     whether his history holds the entry now, which its ``history_json`` then carries."""
     return {
         "client_id": client_id,
@@ -68,5 +69,5 @@ def record_values(
         "untold_seq": row.untold_seq,
         "derived_from": derived_column(row.derived_from, ids),
         "history_json": json.dumps(row.entry) if in_history else None,
-        "kept": kept,
+        "kept": kept_beyond_history(row.kind, keeping_record=keeping_record),
     } | party_columns(row.stamp, ids)

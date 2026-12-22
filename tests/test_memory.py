@@ -57,6 +57,7 @@ from tests.support.line_store import ObservedStore
 from tests.support.memory_search import a_read_in, a_search, a_visit, entries_found, texts_found
 from tests.support.postgres import (
     Forwarder,
+    an_owner_row,
     at_an_unknown_revision,
     kept_lines,
     migrated_to,
@@ -65,8 +66,8 @@ from tests.support.postgres import (
     waiting_statements,
 )
 from tests.support.realm import AGENT_NAME
+from tests.support.standings import AGENT, APP, GENERATION, SECOND_AGENT, active, invited, line, paused
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import APP, GENERATION, SECOND_AGENT, active, invited, line, paused
 from tests.support.told import read_result
 from tests.support.voice import ended_by
 
@@ -409,6 +410,8 @@ async def test_every_line_first_read_before_the_time_is_erased_of_every_agent_wh
 ):
     cutoff = WALL_START + timedelta(days=1)
     visit = a_visit("sweep")
+    for client_id in (AGENT, "agent-gone", SECOND_AGENT):
+        an_owner_row(database, client_id)
     await store.keep(a_read_in(visit, line(1, "Old, configured agent"), hours_after_start=0))
     await store.keep(a_read_in(visit, line(1, "Old, agent no longer configured"), client_id="agent-gone"))
     await store.keep(a_read_in(visit, line(2, "Exactly at the time"), hours_after_start=24))

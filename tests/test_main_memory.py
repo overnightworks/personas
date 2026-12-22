@@ -121,7 +121,7 @@ def a_turn_through(through: int, hours_after_start: float) -> TurnTold:
 
 def a_history_delta(entries: tuple[KeptLine, ...], turns: tuple[TurnTold, ...] = ()) -> HistoryDelta:
     """The delta of a first write that also hands the store its entries to keep in the record."""
-    return HistoryDelta(0, entries, 0, turns, left_out=0, kept_first=0, kept=entries)
+    return HistoryDelta(0, turns, left_out=0, kept_first=0, kept=entries)
 
 
 def histories_kept(target: DatabaseTarget, *histories: tuple[str, HistoryDelta], keeping_record: bool = True) -> None:
@@ -534,12 +534,9 @@ def test_the_list_shows_one_row_per_agents_history_with_its_counts_and_first_and
 
 
 @pytest.mark.postgres
-def test_the_list_counts_the_rows_that_hold_a_history_entry_whatever_the_history_entries_table_holds(
-    files, database, monkeypatch, capsys
-):
+def test_the_list_counts_the_rows_that_hold_a_history_entry(files, database, monkeypatch, capsys):
     spoken = Spoken()
     histories_of_two_agents(database, spoken)
-    run_sql(database, "DELETE FROM history_entries")
     run_sql(
         database,
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 1 AND client_id = :agent",
@@ -565,7 +562,7 @@ def test_the_list_shows_one_row_per_agent_and_kind_of_the_record_with_its_count_
     later_act = an_act(arguments={"text": marker}, at=WALL_START + timedelta(hours=3))
     sentence = a_sentence(text=marker, at=WALL_START + timedelta(hours=2))
     entries = (view, act, sentence, later_act)
-    histories_kept(database, (AGENT, HistoryDelta(0, entries, 0, (), left_out=4, kept_first=0, kept=entries)))
+    histories_kept(database, (AGENT, HistoryDelta(0, (), left_out=4, kept_first=0, kept=entries)))
     configured_for(files, database, monkeypatch)
 
     main(arguments=list(LIST))
@@ -603,19 +600,15 @@ def test_the_list_for_one_agent_shows_only_that_agents_history(files, database, 
 
 @pytest.mark.postgres
 @pytest.mark.parametrize(
-    "of_history_entries",
-    [
-        "DELETE FROM history_entries WHERE client_id = :agent",
-        "INSERT INTO history_entries VALUES (:agent, 99, now(), '{}')",
-    ],
-    ids=["holding none of them", "holding one more, as an earlier release wrote it"],
+    "of_an_earlier_release", [False, True], ids=["holding none of them", "holding one an earlier release wrote"]
 )
 def test_erasing_counts_the_entries_his_history_held_from_the_record_whatever_history_entries_holds(
-    files, database, monkeypatch, capsys, of_history_entries
+    files, database, monkeypatch, capsys, of_an_earlier_release
 ):
     entries = Spoken().history(3, 0)
-    histories_kept(database, (AGENT, HistoryDelta(0, entries, 0, (), left_out=1, kept_first=0, kept=entries)))
-    run_sql(database, of_history_entries, {"agent": AGENT})
+    histories_kept(database, (AGENT, HistoryDelta(0, (), left_out=1, kept_first=0, kept=entries)))
+    if of_an_earlier_release:
+        run_sql(database, "INSERT INTO history_entries VALUES (:agent, 99, now(), '{}')", {"agent": AGENT})
     configured_for(files, database, monkeypatch)
 
     main(arguments=list(ERASE_AGENT))
@@ -652,7 +645,7 @@ def test_erasing_all_removes_every_history_and_the_next_owner_writes_a_new_one(f
     assert capsys.readouterr().out == "4 history entries, 4 kept entries and 2 answered turns erased\n"
     assert history_loaded(database, SECOND_AGENT) == KeptHistory(0, (), 0, ())
     again = spoken.history(1, 6)
-    histories_kept(database, (AGENT, HistoryDelta(0, again, 0, (), left_out=0, kept_first=0, kept=again)))
+    histories_kept(database, (AGENT, HistoryDelta(0, (), left_out=0, kept_first=0, kept=again)))
     assert history_loaded(database, AGENT) == KeptHistory(0, again, 0, ())
 
 
@@ -668,5 +661,5 @@ def test_an_erase_refuses_every_later_write_of_the_owner_who_held_the_agent_befo
     main(arguments=list(arguments))
 
     capsys.readouterr()
-    assert not written_under(database, AGENT, owner, HistoryDelta(0, spoken.history(1, 0), 0, (), left_out=0))
+    assert not written_under(database, AGENT, owner, HistoryDelta(0, (), left_out=0, kept=spoken.history(1, 0)))
     assert history_loaded(database, AGENT) == KeptHistory(0, (), 0, ())

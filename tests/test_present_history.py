@@ -44,6 +44,7 @@ from tests.support.history import (
     an_act,
     said,
 )
+from tests.support.ownership import history_gained
 from tests.support.standings import party
 from tests.support.told import read_message
 
@@ -78,14 +79,16 @@ def test_the_delta_since_a_write_holds_the_entries_and_answered_turns_added_afte
     written = answered_through(took(EMPTY_PRESENT, said(1, "one")), 1)
     current = answered_through(took(written, said(2, "two"), an_act()), 2)
 
-    assert history_delta(written, current) == HistoryDelta(1, (said(2, "two"), an_act()), 1, current.told[1:], 0)
+    added = (said(2, "two"), an_act())
+    assert history_delta(written, current, 1, added) == HistoryDelta(1, current.told[1:], 0, 1, added)
 
 
 def test_what_left_by_the_bound_before_a_write_is_not_written_and_the_delta_says_where_the_history_starts():
     written, current = after_a_cut()
 
-    assert history_delta(written, current) == HistoryDelta(1, (said(2, "two"), said(3, "six")), 1, current.told, 1)
-    assert history_delta(EMPTY_PRESENT, current) == history_delta(written, current)
+    taken = (said(2, "two"), said(3, "six"))
+    assert history_delta(written, current, 1, taken) == HistoryDelta(1, current.told, 1, 1, taken)
+    assert history_delta(EMPTY_PRESENT, current, 1, taken) == history_delta(written, current, 1, taken)
 
 
 def test_the_delta_carries_the_entries_kept_with_the_ordinal_of_the_first_of_them_whatever_the_bound_dropped():
@@ -95,7 +98,7 @@ def test_the_delta_carries_the_entries_kept_with_the_ordinal_of_the_first_of_the
     delta = history_delta(written, current, 0, kept)
 
     assert delta is not None
-    assert (delta.first, delta.entries, delta.left_out) == (1, (said(2, "two"), said(3, "six")), 1)
+    assert (history_gained(delta), delta.left_out) == ((said(2, "two"), said(3, "six")), 1)
     assert (delta.kept_first, delta.kept) == (0, kept)
 
 
@@ -105,7 +108,7 @@ def test_a_present_unchanged_since_its_write_still_has_a_delta_while_entries_wai
     delta = history_delta(current, current, 1, (said(2, "two"),))
 
     assert delta is not None
-    assert (delta.entries, delta.told, delta.kept_first, delta.kept) == ((), (), 1, (said(2, "two"),))
+    assert (delta.told, delta.kept_first, delta.kept) == ((), 1, (said(2, "two"),))
 
 
 def test_taking_names_the_entries_it_appends_leaving_out_a_view_revision_the_history_holds_or_the_take_repeats():
@@ -133,7 +136,7 @@ def test_a_delta_that_only_drops_entries_says_so():
     shrunk = took(written, said(3, "six"), bound=TWO_LINES_BYTES)
 
     assert history_delta(written, current) is None
-    assert history_delta(took(written, said(3, "six")), shrunk) == HistoryDelta(3, (), 0, (), 1)
+    assert history_delta(took(written, said(3, "six")), shrunk) == HistoryDelta(0, (), 1)
 
 
 def test_a_present_resumed_from_its_kept_history_tells_the_next_turn_the_same_messages_byte_for_byte():
@@ -168,7 +171,8 @@ def test_the_first_delta_after_a_resume_continues_the_ordinals_of_the_kept_histo
 
     grown = answered_through(took(resumed, said(4, "four")), 4)
 
-    assert history_delta(resumed, grown) == HistoryDelta(3, (said(4, "four"),), 2, grown.told[-1:], 1)
+    added = (said(4, "four"),)
+    assert history_delta(resumed, grown, 3, added) == HistoryDelta(2, grown.told[-1:], 1, 3, added)
 
 
 def seen_in(messages) -> list[object]:

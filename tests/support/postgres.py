@@ -24,6 +24,7 @@ from personas.people import STAMP_COLUMNS as PEOPLE_READ_COLUMNS
 from personas.people import people_listed, people_named
 from personas.secret import Secret
 from personas.stored import turns_from_stored
+from tests.support.standings import AGENT
 from tests.support.waiting import until
 
 if TYPE_CHECKING:
@@ -196,6 +197,11 @@ def a_line_of_the_lines_table(
 HISTORY_JSON_IS_NULL = column("history_json").is_(None)
 
 
+def an_owner_row(target: DatabaseTarget, client_id: str = AGENT) -> None:
+    """The agent's owner row, as his first takeover writes it."""
+    run_sql(target, "INSERT INTO agent_owner (client_id, generation) VALUES (:client_id, 1)", {"client_id": client_id})
+
+
 def kept_record(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The rows of the record, read with plain SQL in the order of agent and ordinal, rows without one last."""
     return _rows_of(target, _selected(columns, table("kept_entries"), "client_id", "ordinal"))
@@ -207,7 +213,8 @@ def ordinals_his_history_holds(target: DatabaseTarget) -> list[int]:
 
 
 def kept_history(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
-    """The entries of his history, read with plain SQL in the order of agent and ordinal."""
+    """The rows of ``history_entries``, which a release before this one wrote, read with plain SQL in the order of agent
+    and ordinal."""
     return _rows_of(target, _selected(columns, table("history_entries"), "client_id", "ordinal"))
 
 

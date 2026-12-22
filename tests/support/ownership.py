@@ -54,7 +54,7 @@ class KeptHistories:
 
     def entries(self) -> list[Entry]:
         """Every entry written, in order."""
-        return [entry for _, delta in self.written for entry in delta.entries]
+        return [entry for _, delta in self.written for entry in history_gained(delta)]
 
     def recorded(self) -> list[tuple[int, Entry]]:
         """Every entry written for the record, in order, with the ordinal it was handed."""
@@ -103,10 +103,17 @@ class KeptHistories:
         self._wrote.set()
 
 
+def history_gained(delta: HistoryDelta) -> tuple[Entry, ...]:
+    """The entries the delta hands the record that its history holds: those from ``left_out`` on."""
+    return delta.kept[max(delta.left_out - delta.kept_first, 0) :]
+
+
 def _kept_after(kept: KeptHistory, delta: HistoryDelta) -> KeptHistory:
     """What the store keeps of a history once it took ``delta``: the entries and turns it held that the delta does not
-    drop, then the delta's."""
-    entries = (*kept.entries[delta.left_out - kept.first : delta.first - kept.first], *delta.entries)
+    drop, then the delta's; an entry it holds is never written again."""
+    held = kept.entries[delta.left_out - kept.first :]
+    written = max(kept.first + len(kept.entries) - max(delta.kept_first, delta.left_out), 0)
+    entries = (*held, *history_gained(delta)[written:])
     told = (*kept.told[: delta.first_told - kept.first_told], *delta.told)
     dropped = sum(1 for _ in takewhile(lambda turn: turn.through <= delta.left_out, told))
     return KeptHistory(delta.left_out, entries, kept.first_told + dropped, told[dropped:])

@@ -52,7 +52,7 @@ from tests.support.history import (
 from tests.support.history_holding import HistoriesHoldingTheAddressedLine
 from tests.support.hopin import LIMIT_SECONDS, PLAY_TOOL, SAY_TOOL
 from tests.support.hopin_places import ACCEPTED_NAME, ISSUER
-from tests.support.ownership import KeptHistories
+from tests.support.ownership import KeptHistories, history_gained
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
@@ -272,7 +272,7 @@ class HistoriesDownForTheRemark(KeptHistories):
     refusals_left: int = 2
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
-        entries = () if delta is None else delta.entries
+        entries = () if delta is None else history_gained(delta)
         holds_the_remark = any(isinstance(each, KeptLine) and each.text == REMARK for each in entries)
         if holds_the_remark and self.refusals_left:
             self.refusals_left -= 1
@@ -288,7 +288,7 @@ class HistoriesHungOnTheRemark(KeptHistories):
     hung: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
-        entries = () if delta is None else delta.entries
+        entries = () if delta is None else history_gained(delta)
         if not self.hung.is_set() and any(isinstance(each, KeptLine) and each.text == REMARK for each in entries):
             self.hung.set()
             await asyncio.Event().wait()
