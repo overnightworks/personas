@@ -21,12 +21,12 @@ Ruled by the operator.
 - LOG-3: A line holds ids, numbers named with their unit and closed codes: never text a person or an app wrote,
   a table state, a token or a secret. The one exception is the crash line's `exception`, whose messages may
   quote such text; `secret.Secret` keeps every secret and token out of an error message.
-- LOG-4: A turn writes every line it causes in one trace (`trace_id`): that of the newest line that made it due, or
-  of the view revision, or its own when the app gives none or one that cannot be read. A moment's turn has no line's
-  trace to continue and opens its own. Every request to an app, the realm and the gateway carries that trace's
-  `traceparent`. agents adds `model_request.ended` and `tool_call.ended` in the same trace; its `docs/connector.md`
-  lists them. Every step line (`turn.ended`, `turn_wait.ended` and the other timed lines) also carries `span_id` and
-  `parent_span_id`, so a turn's lines form a tree.
+- LOG-4: A turn writes every line it causes in one trace (`trace_id`): that of the newest line that made it due,
+  or of the view revision, or its own when the app gives none or one that cannot be read. Every request to
+  an app, the realm and the gateway carries that trace's `traceparent`. agents adds `model_request.ended`
+  and `tool_call.ended` in the same trace; its `docs/connector.md` lists them. Every step line (`turn.ended`,
+  `turn_wait.ended` and the other timed lines) also carries `span_id` and `parent_span_id`, so a turn's
+  lines form a tree.
 - LOG-5: `personas migrate` and `personas memory` write no JSON line. `personas memory` prints its result on stdout;
   `personas migrate` prints nothing on success and exits 0, which is its result.
 
@@ -83,10 +83,15 @@ Decided by the head.
   place's app or `turn_elsewhere` for one at another app, else `paused` for a pause of his turns; `none` when its
   turn could start at once. It is the first reason, not the longest: a loop reads it only when it tries to claim a turn,
   so what holds the place between two tries is not measured. A join keeps the reason; a place a pod resumes
-  starts with none. For a moment's turn it runs from its wait's end to the claim, with `wait_reason` `none`.
+  starts with none.
 
 - LOG-53: The time a place's app is parked (TURNS-162) counts into its `turn_wait.ended` wait and names no
   `wait_reason`, so `none` can follow a wait as long as the outage.
+
+- LOG-55: A moment's turn has no line's trace to continue and opens its own.
+
+- LOG-56: For a moment's turn `turn_wait.ended` runs from its wait's end to the claim, with `wait_reason` `none`.
+  A wait that ended while no moment could start writes no line.
 
 - LOG-33: A `claim_write.ended` runs from the turn's start until the store keeps its claim. `turn_wait`, `claim_write`,
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`
@@ -115,8 +120,7 @@ Ruled by the operator.
   it), and an `outcome`: `ok` for an answer, `refused` by the gateway,
   `failed` at level error, `cancelled`. `refused` and `failed` carry a `reason`: the gateway's code, the
   reason of the failed call, `defect`, `limit_exceeded` or `no_final_event`.
-- LOG-54: A moment's turn carries `quiet_ms`, the quiet it was told, in milliseconds; no other turn carries it. A wait
-  that ended while no moment could start writes no line.
+- LOG-54: A moment's turn carries `quiet_ms`, the quiet it was told, in milliseconds; no other turn carries it.
 - LOG-38: A written turn that ended at a safe point for a spoken place (TURNS-48) is `cancelled` and carries `cut`
   with the value `spoken`; no other turn carries `cut`.
 - LOG-29: `sentence_count` (released by the turn's reply, whether sent or not), `first_output_ms` (absent when none

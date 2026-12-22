@@ -59,26 +59,34 @@ Ruled by the operator.
 Ruled by the operator.
 
 - TURNS-168: An agent whose entry sets `quiet_seconds` waits for a moment of his own. The wait lasts between half and
-  one and a half times his number and starts anew with every new line at a place he holds, his own included, at the
-  end of every turn of his, and when it ends. It runs only while he holds an active window place without a view.
-- TURNS-169: The quiet counts from the last line not his own at a place he holds, or from the first read of a place he
-  began to hold; his own lines do not end it. Once it is longer than his number it takes the number's place in the
-  wait, so a long quiet thins its moments out. After a restart or a takeover it counts from the first read of each
-  place.
-- TURNS-170: When a wait ends, a moment is his to take until the wait next starts anew, unless a turn of his runs or is
-  due, a pause holds his turns, a sentence of his is unsent or on its way, a hold stands at a place of his, a view he
-  holds waits for him, or he holds no active window place without a view at an app that is not parked. A due place, a
-  waiting view, a standing hold and an unsent sentence count only at an active place he holds, at an app that is not
-  parked. The loop of the place where he last heard someone takes it in the step that claims a turn, after reading the
-  place.
-- TURNS-171: Its message says `"why": "quiet"` and `seconds`, the whole seconds of that quiet at the claim, and no
-  instruction. It is spoken where a turn for lines would be, and he may answer or stay silent.
+  one and a half times his number.
+- TURNS-169: A wait starts anew with every new line at a place he holds, his own included, at the end of every turn
+  of his, and when it ends.
+- TURNS-170: A wait runs only while he holds an active window place without a view.
+- TURNS-171: The quiet counts from the last line not his own at a place he holds, or from the first read of a place he
+  began to hold; his own lines do not end it.
+- TURNS-172: Once the quiet is longer than his number it takes the number's place in the wait, so a long quiet thins
+  its moments out.
+- TURNS-173: After a restart or a takeover the quiet counts from the first read of each place.
+- TURNS-174: When a wait ends, a moment is his to take until the wait next starts anew, unless a turn of his runs or
+  is due or a pause holds his turns.
+- TURNS-175: No moment starts while a sentence of his is unsent or on its way, a hold stands at a place of his, or a
+  view he holds waits for him.
+- TURNS-176: A due place, a waiting view, a standing hold and an unsent sentence count only at an active place he
+  holds, at an app that is not parked.
+- TURNS-177: No moment starts while he holds no active window place without a view at an app that is not parked.
+- TURNS-178: The loop of the place where he last heard someone takes the moment in the step that claims a turn, after
+  reading the place.
+- TURNS-179: Its message says `"why": "quiet"` and `seconds`, the whole seconds of that quiet at the claim, and no
+  instruction.
+- TURNS-180: It is spoken where a turn for lines would be, and he may answer or stay silent.
 
 Decided by the head.
 
-- TURNS-172: A moment makes no place due and is never owed: its turn ended without an answer pauses his turns
-  (TURNS-37) and is not due again, and nothing of a wait or a moment is kept. Its turn adds no message; the next
-  turn's own message tells what he said in it as entries.
+- TURNS-181: A moment makes no place due and is never owed: its turn ended without an answer pauses his turns
+  (TURNS-37) and is not due again.
+- TURNS-182: Nothing of a wait or a moment is kept. Its turn adds no message; the next turn's own message tells what
+  he said in it as entries.
 
 ## What a turn is told
 
@@ -97,7 +105,7 @@ instruction:
 
 1. A header: his name (`you`) and whether older entries have left his history (`older_dropped`).
 2. One message for each earlier answered turn whose entries his history still holds; a moment's turn leaves no
-   message of its own (TURNS-172). A turn whose entries hold skills he read or tools he loaded is told split around
+   message of its own (TURNS-182). A turn whose entries hold skills he read or tools he loaded is told split around
    each one's round: a message of the entries before it, the round, and so on to the turn's message with the entries
    after the last round.
 3. TURNS-9: The turn's own message, which alone says whether the turn is aloud.

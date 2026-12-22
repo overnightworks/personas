@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from personas.chance import SystemChance
+
+pytestmark = pytest.mark.integration
 
 DRAWS = 1_000
 

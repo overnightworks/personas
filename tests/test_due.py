@@ -645,6 +645,7 @@ def test_his_own_line_starts_the_wait_anew_and_does_not_move_when_he_last_heard_
     ids=["a line", "a call's line", "a line more of which follows"],
 )
 def test_a_line_not_his_own_starts_the_wait_anew_and_is_when_he_last_heard_someone(marks):
+    """TURNS-169, TURNS-171."""
     silence, _ = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
 
     silence, anew = read_in_silence(silence, CALL_AT_A, (line(1, "theirs", **marks),), NOW + 30, talking=True)
@@ -654,6 +655,7 @@ def test_a_line_not_his_own_starts_the_wait_anew_and_is_when_he_last_heard_someo
 
 
 def test_the_first_read_of_a_place_starts_the_wait_anew_and_a_later_read_without_lines_does_not():
+    """TURNS-173."""
     silence, first = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
 
     silence, later = read_in_silence(silence, CALL_AT_A, (), NOW + 30, talking=True)
@@ -668,6 +670,7 @@ def test_the_first_read_of_a_place_starts_the_wait_anew_and_a_later_read_without
     ids=["no place", "only a place with a view"],
 )
 def test_no_quiet_counts_and_no_moment_may_start_while_he_holds_no_talking_place(silence):
+    """TURNS-170, TURNS-177."""
     assert quiet_for(silence, NOW + 100) is None
     assert moment_place(Turns(), silence, frozenset(), NOW) is None
 
@@ -679,6 +682,7 @@ def test_a_moment_starts_at_the_talking_place_where_he_last_heard_someone():
 
 
 def test_a_moment_passes_over_the_place_of_a_parked_app_which_still_counts_for_the_quiet():
+    """TURNS-177."""
     silence = _heard((CALL_AT_A, NOW - 30), (CALL_AT_B, NOW - 20))
     turns = parked_at(Turns(), CALL_AT_B.app, parked=True)
 
@@ -699,6 +703,7 @@ IN_THE_WAY = [
 
 @pytest.mark.parametrize(("turns", "silence", "unsaid"), IN_THE_WAY)
 def test_no_moment_may_start_while_something_of_his_stands_in_its_way(turns, silence, unsaid):
+    """TURNS-174, TURNS-175."""
     heard = replace(silence, heard=_heard((CALL_AT_A, NOW), (CALL_AT_B, NOW - 1)).heard)
 
     assert moment_place(turns, heard, unsaid, NOW) is None
@@ -715,12 +720,14 @@ def test_no_moment_may_start_while_something_of_his_stands_in_its_way(turns, sil
     ],
 )
 def test_what_waits_at_a_parked_app_stands_in_no_moments_way(turns, silence, unsaid):
+    """TURNS-176."""
     heard = replace(silence, heard=_heard((CALL_AT_A, NOW), (CALL_AT_B, NOW - 1)).heard)
 
     assert moment_place(parked_at(turns, CALL_AT_B.app, parked=True), heard, unsaid, NOW) == CALL_AT_A
 
 
 def test_a_hold_or_a_sentence_left_at_a_place_he_has_left_stands_in_no_moments_way():
+    """TURNS-176."""
     silence = left_silence(_heard((CALL_AT_A, NOW), (CALL_AT_B, NOW)), lambda at: at == CALL_AT_B)
 
     assert moment_place(Turns(), silence, frozenset({CALL_AT_B}), NOW) == CALL_AT_A
@@ -735,6 +742,7 @@ def test_a_place_he_left_takes_its_waiting_view_with_it():
 
 
 def test_a_moment_is_taken_at_its_apps_claim_with_the_whole_seconds_of_quiet_counted_then():
+    """TURNS-179."""
     silence = moment_offered(_heard((CALL_AT_A, NOW)), Turns(), frozenset(), NOW + 40)
 
     claim = claimed_moment(Turns(), silence, frozenset(), CALL_AT_A.app, NOW + 52.9)
@@ -775,6 +783,7 @@ AFTER_A_MOMENT = [
 
 @pytest.mark.parametrize("ended", AFTER_A_MOMENT)
 def test_a_moment_is_never_due_again(ended):
+    """TURNS-181."""
     assert ended(Turns(running=CALL_AT_B)).due == {}
 
 
