@@ -256,13 +256,21 @@ def _due_again_first(turns: Turns, claim: Claim) -> dict[AppPlace, Due]:
     return {claim.at: replace(claim.due, occasion=occasion), **rest}
 
 
+def _made_due_by_a_hold_alone(turns: Turns, claim: Claim) -> bool:
+    """Whether what the claimed turn was due for, joined with what made its place due meanwhile, is lines with none:
+    only a hold made the place due, and the read after decides it."""
+    held = turns.due.get(claim.at)
+    occasion = claim.due.occasion if held is None else _joined(claim.due.occasion, held.occasion)
+    return isinstance(occasion, Lines) and not occasion.seqs
+
+
 def cut_unanswered(turns: Turns, claim: Claim, history: History, *, sending: bool) -> Turns:
     """The turns once the claimed turn ended before its answer and not for its place: his stop or the end of its loop's
     session cut it, or a 401 his loop renews its token for failed it. One that spoke leaves nothing due, since a line
     said twice is worse than one left unanswered; ``sending`` says a sentence of it is on its way, which counts as
     spoken. One that did not leaves its place due again first, for what it was due for joined with what made it due
-    meanwhile, so it is answered once."""
-    if sending or spoke_since(history, claim.mark):
+    meanwhile, so it is answered once; a place a hold alone made due, with no line, is not."""
+    if sending or spoke_since(history, claim.mark) or _made_due_by_a_hold_alone(turns, claim):
         return turns
     return replace(turns, due=_due_again_first(turns, claim))
 
@@ -270,11 +278,9 @@ def cut_unanswered(turns: Turns, claim: Claim, history: History, *, sending: boo
 def cut_for_spoken(turns: Turns, claim: Claim) -> Turns:
     """The turns once the claimed written turn ended at a safe point for a spoken place. The turn is no running turn
     any more and its place is due again first, for what it was due for joined with what arrived meanwhile, since it
-    first became due; a place a hold alone made due, with no line, is not, since the read after decides it. The place is
-    behind the spoken places until one is claimed."""
-    held = turns.due.get(claim.at)
-    occasion = claim.due.occasion if held is None else _joined(claim.due.occasion, held.occasion)
-    if isinstance(occasion, Lines) and not occasion.seqs:
+    first became due; a place a hold alone made due, with no line, is not. The place is behind the spoken places until
+    one is claimed."""
+    if _made_due_by_a_hold_alone(turns, claim):
         return replace(turns, running=None)
     return replace(turns, running=None, due=_due_again_first(turns, claim), cut=turns.cut | {claim.at})
 

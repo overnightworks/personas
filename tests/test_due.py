@@ -5,6 +5,7 @@ from __future__ import annotations
 import secrets
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 from agents.member import PlaceRef
@@ -514,10 +515,15 @@ def test_a_place_cut_for_lines_joins_the_lines_that_arrived_meanwhile():
     assert after.due[CALL_AT_B].occasion == Lines("g1", frozenset({1, 2, 3}), missed=False)
 
 
-def test_a_place_made_due_by_a_hold_alone_is_not_due_again_after_its_turn_was_cut():
+@pytest.mark.parametrize(
+    "cut",
+    [cut_for_spoken, partial(cut_unanswered, history=History((), left_out=0, heard=0), sending=False)],
+    ids=["for a spoken place", "before its answer"],
+)
+def test_a_place_made_due_by_a_hold_alone_is_not_due_again_after_its_turn_was_cut(cut):
     claim = Claim(CALL_AT_B, Due(Lines("g1", frozenset(), missed=False), NOW), mark=0, aloud=False)
 
-    after = cut_for_spoken(Turns(running=CALL_AT_B), claim)
+    after = cut(Turns(running=CALL_AT_B), claim)
 
     assert after.due == {}
 
