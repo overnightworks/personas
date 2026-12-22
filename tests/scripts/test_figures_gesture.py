@@ -12,6 +12,9 @@ QUARTER = math.pi / 2
 HALF_ROOT = math.sqrt(0.5)
 SIDES = {"leftHand": ("leftUpperArm", 1), "rightHand": ("rightUpperArm", -1)}
 PERSONAS = [wardrobe.name for wardrobe in WARDROBES]
+# figure plays the forearm and the hand of a clip behind the arm by these seconds, linear between the keys.
+LAG_SECONDS = {"LowerArm": 0.05, "Hand": 0.1}
+SAMPLE_SECONDS = 0.025
 
 # figure's shoulders picture, the one a figure draws when the host names none: a level camera that sees this far to
 # either side of the eyes' middle, on a canvas four wide and five high.
@@ -34,6 +37,44 @@ def raised_keys(persona, gesture):
     frames = read_glb(build_clip(GESTURES[persona][gesture])).frames()
     side = "left" if "leftHand" in frames[0] else "right"
     return frames[1:-1], side
+
+
+def lag(bone):
+    return next((seconds for part, seconds in LAG_SECONDS.items() if bone.endswith(part)), 0.0)
+
+
+def between(first, second, share):
+    """The rotation `share` of the way from one quaternion to another, along the shorter arc."""
+    dot = sum(a * b for a, b in zip(first, second, strict=True))
+    if dot < 0:
+        second, dot = [-b for b in second], -dot
+    angle = math.acos(min(dot, 1.0))
+    if angle < 1e-6:
+        return first
+    weights = (math.sin((1 - share) * angle) / math.sin(angle), math.sin(share * angle) / math.sin(angle))
+    return [weights[0] * a + weights[1] * b for a, b in zip(first, second, strict=True)]
+
+
+def played_poses(persona, gesture):
+    """The poses figure shows while the arm is raised, sampled between the keys with each bone behind by its lag, and
+    the side of the arm that makes the gesture. The raised time starts when the first bone reaches the first raised
+    key and ends when the last one leaves the last."""
+    clip = GESTURES[persona][gesture]
+    keys = read_glb(build_clip(clip)).frames()
+    times = [frame.seconds for frame in clip]
+
+    def at(bone, seconds):
+        after = next(index for index, time in enumerate(times) if time >= seconds)
+        share = (seconds - times[after - 1]) / (times[after] - times[after - 1])
+        return between(keys[after - 1][bone], keys[after][bone], share)
+
+    longest = max(LAG_SECONDS.values())
+    start, end = times[1] - longest, times[-2] + longest
+    poses = [
+        {bone: at(bone, start + step * SAMPLE_SECONDS - lag(bone)) for bone in keys[0]}
+        for step in range(round((end - start) / SAMPLE_SECONDS) + 1)
+    ]
+    return poses, "left" if "leftHand" in keys[0] else "right"
 
 
 def covers(triangle, point):
@@ -107,12 +148,12 @@ def test_the_picture_shows_no_gap_between_a_raised_hand_and_its_arm(persona, ges
 @pytest.mark.parametrize("persona", PERSONAS)
 def test_the_waving_hand_stays_in_the_picture_and_beside_the_head(persona, head, built_figure):
     figure = read_glb(built_figure(persona))
-    keys, side = raised_keys(persona, Gesture.WAVE)
+    poses, side = played_poses(persona, Gesture.WAVE)
     outward = 1 if side == "left" else -1
 
-    for turns in keys:
+    for step, turns in enumerate(poses):
         hand, skull = {}, {}
-        for bones, corners in figure.posed_triangles(turns | head):
+        for bones, corners in figure.posed_triangles(turns | head, carried_by={f"{side}Hand", "head"}):
             for bone, corner in zip(bones, corners, strict=True):
                 if bone not in (f"{side}Hand", "head"):
                     continue
@@ -121,6 +162,6 @@ def test_the_waving_hand_stays_in_the_picture_and_beside_the_head(persona, head,
                 if bone == "head":
                     skull[band] = max(skull.get(band, outward * x), outward * x)
                 else:
-                    assert abs(x) < HALF_WIDTH
+                    assert abs(x) < HALF_WIDTH, step
                     hand[band] = min(hand.get(band, outward * x), outward * x)
-        assert all(hand[band] > skull[band] for band in hand.keys() & skull.keys())
+        assert all(hand[band] > skull[band] for band in hand.keys() & skull.keys()), step

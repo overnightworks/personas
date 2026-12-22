@@ -2,9 +2,10 @@
 
 import json
 import struct
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from functools import cached_property
+from typing import Any, NamedTuple
 
 from figures.glb_container import ACCESSOR_WIDTHS, STRUCT_FORMATS, ComponentType
 
@@ -12,6 +13,14 @@ type Position = tuple[float, float, float]
 type Quaternion = Sequence[float]
 # The bone that carries most of each corner of a triangle, and where the corners are.
 type Triangle = tuple[tuple[str, str, str], tuple[Position, Position, Position]]
+
+
+class _Vertex(NamedTuple):
+    """A skinned vertex at rest: where it is, the share of each bone that carries it and the one that carries most."""
+
+    position: Position
+    shares: Mapping[str, float]
+    carrier: str
 
 
 def _product(first: Quaternion, second: Quaternion) -> Quaternion:
@@ -114,27 +123,59 @@ class Glb:
             for position, joint_row, weight_row in rows
         ]
 
-    def posed_triangles(self, turns: Mapping[str, Quaternion]) -> list[Triangle]:
-        """Every triangle of a figure's skinned meshes with the bones in `turns` rotated."""
+    @cached_property
+    def _skinned(self) -> list[tuple[list[_Vertex], list[tuple[int, int, int]]]]:
+        """The vertices and the triangles of every skinned primitive."""
         bone_of = {node: name for name, node in self.humanoid_bones().items()}
-        bind, frames = self._bone_frames(None), self._bone_frames(turns)
-        triangles: list[Triangle] = []
+        skinned: list[tuple[list[_Vertex], list[tuple[int, int, int]]]] = []
         for primitive in (primitive for mesh in self.document["meshes"] for primitive in mesh["primitives"]):
-            vertices: list[tuple[str, Position]] = []
-            for position, carriers in self.carried_vertices(primitive):
-                placed = [0.0, 0.0, 0.0]
-                for node, weight in carriers.items():
-                    origin, rotation = frames[bone_of[node]]
-                    at_rest = bind[bone_of[node]][0]
-                    moved = _turned(rotation, tuple(a - b for a, b in zip(position, at_rest, strict=True)))
-                    for axis in range(3):
-                        placed[axis] += weight / sum(carriers.values()) * (origin[axis] + moved[axis])
-                carrier = bone_of[max(carriers, key=carriers.__getitem__)]
-                vertices.append((carrier, (placed[0], placed[1], placed[2])))
+            vertices: list[_Vertex] = []
+            for (x, y, z), carriers in self.carried_vertices(primitive):
+                total = sum(carriers.values())
+                shares = {bone_of[node]: weight / total for node, weight in carriers.items()}
+                vertices.append(_Vertex((x, y, z), shares, max(shares, key=shares.__getitem__)))
             corners = [int(index) for (index,) in self.accessor(primitive["indices"])]
-            for first in range(0, len(corners), 3):
-                (a, at_a), (b, at_b), (c, at_c) = (vertices[index] for index in corners[first : first + 3])
-                triangles.append(((a, b, c), (at_a, at_b, at_c)))
+            skinned.append((vertices, list(zip(corners[0::3], corners[1::3], corners[2::3], strict=True))))
+        return skinned
+
+    def posed_triangles(
+        self, turns: Mapping[str, Quaternion], carried_by: Container[str] | None = None
+    ) -> list[Triangle]:
+        """Every triangle of a figure's skinned meshes with the bones in `turns` rotated, or with `carried_by` only
+        those of which one of these bones carries a corner."""
+        bind, frames = self._bone_frames(None), self._bone_frames(turns)
+        # Each bone's turned axes, so that moving a vertex costs no quaternion product.
+        axes = {
+            bone: (
+                _turned(rotation, (1.0, 0.0, 0.0)),
+                _turned(rotation, (0.0, 1.0, 0.0)),
+                _turned(rotation, (0.0, 0.0, 1.0)),
+            )
+            for bone, (_, rotation) in frames.items()
+        }
+
+        def placed(vertex: _Vertex) -> Position:
+            place = [0.0, 0.0, 0.0]
+            for bone, share in vertex.shares.items():
+                origin, at_rest = frames[bone][0], bind[bone][0]
+                x_axis, y_axis, z_axis = axes[bone]
+                x, y, z = (vertex.position[axis] - at_rest[axis] for axis in range(3))
+                for axis in range(3):
+                    place[axis] += share * (origin[axis] + x * x_axis[axis] + y * y_axis[axis] + z * z_axis[axis])
+            return place[0], place[1], place[2]
+
+        triangles: list[Triangle] = []
+        for vertices, corners in self._skinned:
+            wanted = [
+                triangle
+                for triangle in corners
+                if carried_by is None or any(vertices[index].carrier in carried_by for index in triangle)
+            ]
+            moved = {index: placed(vertices[index]) for index in {index for triangle in wanted for index in triangle}}
+            for a, b, c in wanted:
+                triangles.append(
+                    ((vertices[a].carrier, vertices[b].carrier, vertices[c].carrier), (moved[a], moved[b], moved[c]))
+                )
         return triangles
 
     def primitives(self, mesh_name: str) -> list[dict[str, Any]]:
