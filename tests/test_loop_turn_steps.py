@@ -56,8 +56,8 @@ async def test_the_waits_of_a_turn_run_in_sequence_from_its_wait_to_its_setup(ru
     """LOG-33."""
     await a_written_turn(runner)
 
-    events = [line["event"] for line in entry_log.of_logger("personas")]
-    assert [event for event in events if event in SEQUENTIAL_STEPS] == list(SEQUENTIAL_STEPS)
+    in_order = entry_log.events(*SEQUENTIAL_STEPS, logger="personas")
+    assert [line["event"] for line in in_order] == list(SEQUENTIAL_STEPS)
 
 
 async def test_every_step_names_the_agent_and_the_app_it_is_at(runner, entry_log):
@@ -211,7 +211,7 @@ async def test_a_turn_woken_by_a_line_without_a_trace_it_can_continue_opens_a_tr
     """LOG-4."""
     await a_written_turn(runner, traceparent)
 
-    traces = {line["trace_id"] for line in entry_log.of_logger("personas") if line["event"] in {"turn.ended", *STEPS}}
+    traces = {line["trace_id"] for line in entry_log.events("turn.ended", *STEPS, logger="personas")}
     (trace_id,) = traces
     assert trace_id is not None
 
