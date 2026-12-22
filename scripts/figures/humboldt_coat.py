@@ -7,6 +7,7 @@ import math
 from typing import TYPE_CHECKING
 
 from figures.figure_body import (
+    ARM_END,
     arm_binder,
     arm_tube,
     both_sides,
@@ -72,7 +73,7 @@ SLEEVE = (
     (0.20, (0.050, 0.049)),
     (0.445, (0.043, 0.042)),
     (0.60, (0.039, 0.038)),
-    (0.665, (0.037, 0.036)),
+    (ARM_END[0], (0.037, 0.036)),
 )
 # Height, then the trousers' half width, depth and how far forward they stand there; they narrow into the waistcoat.
 TROUSERS = (

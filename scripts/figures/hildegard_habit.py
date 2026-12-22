@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from figures.figure_body import arm_binder, arm_tube, both_sides, hands, shoes, trunk_binder
+from figures.figure_body import ARM_END, arm_binder, arm_tube, both_sides, hands, shoes, trunk_binder
 from figures.figure_gown import GOWN_COLUMNS, Pleats, gown, gown_ring
 from figures.figure_parts import Material, Part, part
 from figures.figure_surfaces import patch, spread
@@ -52,7 +52,7 @@ SLEEVE = (
     (0.20, (0.056, 0.055)),
     (0.40, (0.066, 0.062)),
     (0.55, (0.086, 0.074)),
-    (0.665, (0.108, 0.088)),
+    (ARM_END[0], (0.108, 0.088)),
 )
 SLEEVE_MOUTH = ((0.668, (0.100, 0.082)), (0.60, (0.056, 0.048)))
 # The undertunic's cuff, a narrow tube from the forearm to the wrist inside the sleeve's mouth.
