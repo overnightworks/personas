@@ -542,7 +542,7 @@ AN_AGENT = party(SECOND_SUBJECT, PartyKind.AGENT)
     ids=["an agent said it", "an agent's call made it", "a person said it", "the app names no one"],
 )
 async def test_only_a_line_no_agent_is_named_for_ends_the_quiet_the_wait_turns_around(runner, entry_log, marks, wait):
-    """TURNS-171, TURNS-172, TURNS-183."""
+    """TURNS-171, TURNS-172, TURNS-179, TURNS-183."""
     runner.app.serves_parties = True
     moments = await a_quiet_call(runner)
     await after(runner, moments, NUMBER)
