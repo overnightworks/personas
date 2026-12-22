@@ -52,7 +52,7 @@ async def _wait_for_moments(mind: Mind, quiet_seconds: float, clock: Clock, chan
     anew = mind.wait_anew()
     while True:
         anew.clear()
-        quiet = mind.quiet_so_far(clock.now())
+        quiet = mind.thinning_quiet_so_far(clock.now())
         if quiet is None:
             await anew.wait()
         elif await _passed(clock, wait_length(quiet_seconds, quiet, chance.unit()), anew):

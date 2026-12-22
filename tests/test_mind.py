@@ -898,4 +898,4 @@ def test_the_wait_starts_anew_at_the_end_of_a_turn_and_when_the_last_talking_pla
     assert not anew.is_set()
     mind.left(lambda at: at == CALL_AT_A)
     assert anew.is_set()
-    assert mind.quiet_so_far(NOW + 61) is None
+    assert mind.thinning_quiet_so_far(NOW + 61) is None

@@ -83,7 +83,7 @@ Ruled by the operator.
 - TURNS-177: No moment starts while he holds no active window place without a view at an app that is not parked.
 - TURNS-178: The loop of the place where he last heard someone takes the moment in the step that claims a turn, after
   reading the place.
-- TURNS-179: Its message says `"why": "quiet"` and `seconds`, the whole seconds of that quiet at the claim, and no
+- TURNS-179: Its message says `"why": "quiet"` and `seconds`, the whole seconds of the quiet he is told at the claim, and no
   instruction.
 - TURNS-180: It is spoken where a turn for lines would be, and he may answer or stay silent.
 

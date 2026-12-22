@@ -699,6 +699,7 @@ def _kept(at: AppPlace, ago: float, *, own: bool = False, by_agent: bool = False
     ("kept", "new", "generation", "quiet", "thinning"),
     [
         ((_kept(CALL_AT_A, 90), _kept(CALL_AT_A, 30, by_agent=True), _kept(CALL_AT_A, 5, own=True)), (), "g1", 30, 90),
+        ((_kept(CALL_AT_A, 90), _kept(CALL_AT_A, 30)), (), "g1", 30, 30),
         ((_kept(CALL_AT_A, 90),), (line(2, "theirs", by=AN_AGENT),), "g1", 0, 90),
         ((_kept(CALL_AT_A, 90),), (line(2, "theirs"),), "g1", 0, 0),
         ((_kept(CALL_AT_A, 90, by_agent=True),), (), "g1", 90, 0),
@@ -707,11 +708,12 @@ def _kept(at: AppPlace, ago: float, *, own: bool = False, by_agent: bool = False
     ],
     ids=[
         "the newest line not his own, and the newest no agent is named for",
+        "a later person's line moves both",
         "an agent's line that came meanwhile leaves the thinning quiet",
         "a person's line that came meanwhile ends both",
         "only agents' lines leave the thinning quiet to the first read",
-        "a new stay",
-        "another place",
+        "a new stay counts from its first read",
+        "another place's lines do not count",
     ],
 )
 def test_the_first_read_after_a_takeover_counts_on_from_the_stays_kept_lines(kept, new, generation, quiet, thinning):

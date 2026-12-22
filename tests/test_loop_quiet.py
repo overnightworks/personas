@@ -605,29 +605,19 @@ async def stopped_for(runner, seconds: float) -> None:
 
 
 @pytest.mark.parametrize(
-    ("first", "second", "new_stay", "wait", "seconds"),
-    [
-        ({}, {"by": AN_AGENT}, False, 540, 1040),
-        ({}, {}, False, 500, 1000),
-        ({"by": AN_AGENT}, {"by": AN_AGENT}, False, 60, 560),
-        ({}, {"by": AN_AGENT}, True, 60, 60),
-    ],
-    ids=[
-        "a person then an agent",
-        "a person then another",
-        "only agents, so the thinning quiet starts at the read",
-        "a new stay counts from its first read",
-    ],
+    ("new_stay", "wait", "seconds"),
+    [(False, 540, 1040), (True, 60, 60)],
+    ids=["a stay that goes on counts from its kept lines", "a new stay counts from its first read"],
 )
 async def test_after_a_takeover_the_quiet_counts_on_from_the_lines_his_history_kept(
-    runner, entry_log, first, second, new_stay, wait, seconds
+    runner, entry_log, new_stay, wait, seconds
 ):
     """TURNS-173, TURNS-184, TURNS-185."""
     runner.app.serves_parties = True
     moments = await a_quiet_call(runner)
-    say_in_the_call(runner, "Waves.", act=True, **first)
+    say_in_the_call(runner, "Waves.", act=True)
     await after(runner, moments, 40)
-    say_in_the_call(runner, "Nods.", act=True, **second)
+    say_in_the_call(runner, "Nods.", act=True, by=AN_AGENT)
     await settled(runner.app)
     if new_stay:
         runner.app.join(PLACE_ID)

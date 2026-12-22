@@ -623,7 +623,7 @@ class Mind:
         """The standing of ``app`` was read: no view waits for him at a place that serves none any more."""
         self._silence = sync_waiting_views(self._silence, app, standings)
 
-    def quiet_so_far(self, now: float) -> float | None:
+    def thinning_quiet_so_far(self, now: float) -> float | None:
         """The seconds at ``now`` since he last heard a person, which the next wait turns around; none while he holds no
         talking place."""
         return thinning_quiet_for(self._silence, now)
