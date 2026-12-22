@@ -112,7 +112,7 @@ def test_a_turn_without_an_answer_makes_its_place_due_again_with_what_it_was_for
     turns = _due_in_order((CALL_AT_B, Waiting(1)))
 
     for occasion in (Waiting(2), Lines("g1", frozenset({3}), missed=True)):
-        again = due_again(turns, CALL_AT_A, occasion, NOW)
+        again = due_again(turns, CALL_AT_A, occasion, NOW, after_failure=False)
 
         assert _occasions(again) == {CALL_AT_B: Waiting(1), CALL_AT_A: occasion}
         assert list(again.due) == [CALL_AT_B, CALL_AT_A]
@@ -125,9 +125,9 @@ def test_a_place_that_became_due_meanwhile_keeps_its_newer_occasion_and_only_lin
         (CALL_AT_B, Lines("g1", frozenset({7}), missed=False)),
     )
 
-    turns = due_again(turns, CALL_AT_A, Lines("g1", frozenset({1}), missed=False), NOW)
-    turns = due_again(turns, TABLE_AT_A, Waiting(2), NOW)
-    turns = due_again(turns, CALL_AT_B, Lines("g1", frozenset({4}), missed=True), NOW)
+    turns = due_again(turns, CALL_AT_A, Lines("g1", frozenset({1}), missed=False), NOW, after_failure=False)
+    turns = due_again(turns, TABLE_AT_A, Waiting(2), NOW, after_failure=False)
+    turns = due_again(turns, CALL_AT_B, Lines("g1", frozenset({4}), missed=True), NOW, after_failure=False)
 
     assert _occasions(turns) == {
         CALL_AT_A: Lines("g2", frozenset({5}), missed=False),
@@ -147,6 +147,7 @@ def test_lines_of_one_generation_join_in_the_trace_of_the_newer_lines_whichever_
         CALL_AT_A,
         Lines("g1", frozenset({1, 2}), missed=False, traceparent=older),
         NOW,
+        after_failure=False,
     )
 
     for after in (joined, retried):
@@ -173,9 +174,9 @@ def test_a_turn_due_again_waits_from_the_moment_given_and_a_place_due_meanwhile_
     turns = with_due(Turns(), CALL_AT_B, Waiting(1), NOW)
     turns = with_due(turns, CALL_AT_A, Lines("g1", frozenset({2}), missed=False), NOW + 2)
 
-    again = due_again(turns, TABLE_AT_A, Waiting(1), NOW + 30)
-    joined = due_again(again, CALL_AT_A, Lines("g1", frozenset({1}), missed=False), NOW + 30)
-    newer = due_again(again, CALL_AT_B, Waiting(0), NOW + 30)
+    again = due_again(turns, TABLE_AT_A, Waiting(1), NOW + 30, after_failure=False)
+    joined = due_again(again, CALL_AT_A, Lines("g1", frozenset({1}), missed=False), NOW + 30, after_failure=False)
+    newer = due_again(again, CALL_AT_B, Waiting(0), NOW + 30, after_failure=False)
 
     assert (_since(again, TABLE_AT_A), _since(joined, CALL_AT_A), _since(newer, CALL_AT_B)) == (NOW + 30, NOW + 2, NOW)
 
@@ -199,7 +200,7 @@ def test_a_turn_that_the_hold_alone_made_due_and_that_ended_without_an_answer_is
     turns = with_due(Turns(), CALL_AT_B, Waiting(1), NOW)
     hold_only = Lines("g1", frozenset(), missed=False)
 
-    assert due_again(turns, CALL_AT_A, hold_only, NOW + 5) is turns
+    assert due_again(turns, CALL_AT_A, hold_only, NOW + 5, after_failure=False) is turns
 
 
 def test_the_claimed_turn_says_since_when_it_was_due():
@@ -331,6 +332,41 @@ def test_a_place_due_again_for_a_failure_is_not_due_again_for_the_next_one_with_
     assert joined.due[CALL_AT_A].occasion == _lines(1, 2)
     assert twice.due == {}
     assert with_a_later_line.due[CALL_AT_A].occasion == _lines(3)
+
+
+def _after_a_model_failure(claim):
+    return due_again(
+        Turns(running=claim.at), claim.at, claim.due.occasion, NOW + 1, after_failure=claim.due.after_failure
+    )
+
+
+@pytest.mark.parametrize(
+    "ended",
+    [_after_a_model_failure],
+    ids=["a model failure"],
+)
+def test_a_failure_still_counts_after_a_turn_that_ended_another_way(ended):
+    """TURNS-195."""
+    once = _failed_on_its_app(Claim(CALL_AT_A, Due(_lines(1), NOW), mark=0, aloud=False))
+    between = ended(Claim(CALL_AT_A, once.due[CALL_AT_A], mark=0, aloud=False))
+
+    assert _failed_on_its_app(Claim(CALL_AT_A, between.due[CALL_AT_A], mark=0, aloud=False)).due == {}
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "after_failure"),
+    [(Waiting(1), True), (Waiting(2), False)],
+    ids=["the same view read again keeps the count", "a newer view counts anew"],
+)
+def test_a_turn_due_again_for_a_view_that_made_the_place_due_meanwhile_counts_its_failure_by_the_view(
+    meanwhile, after_failure
+):
+    """TURNS-195."""
+    turns = with_due(Turns(running=CALL_AT_A), CALL_AT_A, meanwhile, NOW)
+
+    again = due_again(turns, CALL_AT_A, Waiting(1), NOW + 1, after_failure=True)
+
+    assert again.due[CALL_AT_A].after_failure is after_failure
 
 
 def test_a_pod_that_takes_him_over_does_not_know_of_the_first_failure():
@@ -886,7 +922,10 @@ def test_a_wait_that_ended_while_no_moment_might_start_leaves_none_to_take():
 
 A_MOMENT = Claim(CALL_AT_B, Due(Quiet(60), NOW), mark=0, aloud=False)
 AFTER_A_MOMENT = [
-    pytest.param(lambda turns: due_again(turns, CALL_AT_B, A_MOMENT.due.occasion, NOW + 1), id="without an answer"),
+    pytest.param(
+        lambda turns: due_again(turns, CALL_AT_B, A_MOMENT.due.occasion, NOW + 1, after_failure=False),
+        id="without an answer",
+    ),
     pytest.param(
         partial(cut_unanswered, claim=A_MOMENT, history=History((), left_out=0, heard=0), sending=False, failed=False),
         id="cut",

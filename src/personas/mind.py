@@ -623,7 +623,8 @@ class Mind:
         """The turn at ``at`` ended without an answer: the place is due for ``occasion`` again from ``since``, the end
         of the pause the turn left, unless something newer made it due meanwhile. It waits for the running turn to
         end."""
-        self._turns = due_again(self._turns, at, occasion, since)
+        after_failure = self._running_claim().due.after_failure
+        self._turns = due_again(self._turns, at, occasion, since, after_failure=after_failure)
         self._change()
 
     def left(self, leaving: Callable[[AppPlace], bool]) -> None:

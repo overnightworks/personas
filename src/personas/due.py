@@ -135,11 +135,11 @@ def _owed_again(turns: Turns, at: AppPlace, occasion: Occasion) -> Owed | None:
     return None if isinstance(joined, Lines) and not joined.seqs else joined
 
 
-def due_again(turns: Turns, at: AppPlace, occasion: Occasion, since: float) -> Turns:
+def due_again(turns: Turns, at: AppPlace, occasion: Occasion, since: float, *, after_failure: bool) -> Turns:
     """A turn due again at ``at`` for ``occasion`` from ``since``, the end of the pause the turn left, which a turn
     ended without an answer: a place due meanwhile keeps what is newer, except that lines of the same generation join;
     any other place goes to the back of the order. A hold that made it due without a line brings no turn again, and
-    neither does a moment."""
+    neither does a moment. ``after_failure`` is what the ended turn was claimed with, and stays with what it was for."""
     if isinstance(occasion, Quiet) or _owed_again(turns, at, occasion) is None:
         return turns
     held = turns.due.get(at)
@@ -148,8 +148,12 @@ def due_again(turns: Turns, at: AppPlace, occasion: Occasion, since: float) -> T
         and isinstance(occasion, Lines)
         and held.occasion.generation == occasion.generation
     ):
-        return with_due(turns, at, occasion, since)
-    return turns
+        turns = with_due(turns, at, occasion, since)
+    elif held.occasion != occasion:
+        return turns
+    if not after_failure:
+        return turns
+    return replace(turns, due={**turns.due, at: replace(turns.due[at], after_failure=True)})
 
 
 def without_due(turns: Turns, leaving: Callable[[AppPlace], bool]) -> Turns:
