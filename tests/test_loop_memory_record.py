@@ -77,7 +77,7 @@ async def test_a_turn_finds_by_their_words_a_view_revision_and_a_call_the_cut_dr
 
 
 async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_his_next_turn_finds_it_by_its_words(
-    recording_runner, postgres_histories, database
+    recording_runner, postgres_histories, database, store
 ):
     """TURNS-39, TURNS-88."""
     word = secrets.token_hex(4)
@@ -86,6 +86,7 @@ async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_
         tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word})), completion("done")
     )
     await restarted_in_the_call(recording_runner)
+    await store.until_kept(f"Before you came {word}")
     recording_runner.clock.time += ONE_HOUR_SECONDS
 
     await a_turn(recording_runner, 1)
@@ -100,7 +101,7 @@ async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_
 
 
 async def test_a_lookup_is_kept_with_the_ids_of_the_record_rows_its_result_showed(
-    recording_runner, postgres_histories, database
+    recording_runner, postgres_histories, database, store
 ):
     """TURNS-136."""
     word = secrets.token_hex(4)
@@ -109,6 +110,7 @@ async def test_a_lookup_is_kept_with_the_ids_of_the_record_rows_its_result_showe
         tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word})), completion("done")
     )
     await restarted_in_the_call(recording_runner)
+    await store.until_kept(f"Before you came {word}")
     recording_runner.clock.time += ONE_HOUR_SECONDS
     await a_turn(recording_runner, 1)
     await postgres_histories.until_written(

@@ -8,7 +8,6 @@ import math
 import secrets
 import time
 import traceback
-from collections import Counter
 from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -54,6 +53,7 @@ from tests.support.history import (
     url_of,
 )
 from tests.support.hopin import LIMIT_SECONDS
+from tests.support.line_store import ObservedStore
 from tests.support.memory_search import a_read_in, a_search, a_visit, entries_found, texts_found
 from tests.support.postgres import (
     Forwarder,
@@ -69,11 +69,8 @@ from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import APP, GENERATION, SECOND_AGENT, active, invited, line, paused
 from tests.support.told import read_result
 from tests.support.voice import ended_by
-from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-
     from personas.config import DatabaseTarget
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
@@ -87,42 +84,6 @@ RESET_AFTER_CANCEL_SECONDS = 0.5
 BEYOND_64_BITS = 2**63
 REFUSE_EVERY_NEW_ROW = "ALTER TABLE kept_entries ADD CONSTRAINT refuses_every_row CHECK (false) NOT VALID"
 """Its error names the failing row, so only the adapter's own wording keeps the row out of a traceback."""
-
-
-class ObservedStore(PostgresLineStore):
-    """The real store, which tells how many writes have finished, in all and per agent, whatever way they ended."""
-
-    def __init__(self, target: DatabaseTarget) -> None:
-        super().__init__(target)
-        self.finished = 0
-        self._finished_by_client_id = Counter[str]()
-        self._finishing = asyncio.Event()
-
-    async def keep(self, read: WindowRead) -> None:
-        try:
-            await super().keep(read)
-        finally:
-            self.finished += 1
-            self._finished_by_client_id[read.client_id] += 1
-            self._finishing.set()
-
-    async def until_finished(self, count: int) -> None:
-        await until_changed(self._finishing, lambda: self.finished >= count, f"{count} keep(s) finished", LIMIT_SECONDS)
-
-    async def until_finished_for(self, client_id: str) -> None:
-        await until_changed(
-            self._finishing,
-            lambda: bool(self._finished_by_client_id[client_id]),
-            f"a keep finished for client {client_id}",
-            LIMIT_SECONDS,
-        )
-
-
-@pytest.fixture
-async def store(database: DatabaseTarget) -> AsyncIterator[ObservedStore]:
-    kept = ObservedStore(database)
-    yield kept
-    await kept.close()
 
 
 def a_read(*lines: PlaceEntry) -> WindowRead:

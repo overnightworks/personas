@@ -69,6 +69,7 @@ if TYPE_CHECKING:
     from personas.sweep import SweptStore
     from personas.tokens import GrantedToken
     from tests.support.histories_in_postgres import HistoriesInPostgres
+    from tests.support.line_store import ObservedStore
 
 pytest_plugins = ["tests.support.app_session"]
 
@@ -391,11 +392,11 @@ async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[Historie
 
 
 @pytest.fixture
-async def store(database: DatabaseTarget) -> AsyncIterator[PostgresLineStore]:
+async def store(database: DatabaseTarget) -> AsyncIterator[ObservedStore]:
     """The store of the lines, of this test's database."""
-    from personas.memory import PostgresLineStore
+    from tests.support.line_store import ObservedStore
 
-    kept = PostgresLineStore(database)
+    kept = ObservedStore(database)
     yield kept
     await kept.close()
 
