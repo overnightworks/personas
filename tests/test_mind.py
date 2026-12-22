@@ -563,6 +563,35 @@ def test_a_place_dropped_while_no_turn_runs_wakes_every_loop_and_one_dropped_dur
     assert mind.claim(TABLE_AT_A.app, NOW) is None
 
 
+@pytest.mark.parametrize("running", [False, True], ids=["no turn running", "a turn running"])
+def test_an_app_that_parks_with_a_due_place_wakes_every_loop_only_while_no_turn_runs(running):
+    """TURNS-162."""
+    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
+    mind.due(CALL_AT_B, Waiting(1), NOW)
+    if running:
+        assert mind.claim(CALL_AT_B.app, NOW) is not None
+    mind.due(CALL_AT_A, SAID, NOW)
+    wake = mind.wake_event()
+
+    mind.set_parked(CALL.app, parked=True)
+
+    assert wake.is_set() is not running
+
+
+def test_unparking_an_app_with_a_spoken_place_due_asks_the_running_written_turn_for_a_cut():
+    """TURNS-162, TURNS-48."""
+    mind = _mind_with_a_voice_at_a()
+    mind.due(CALL_AT_B, Waiting(1), NOW)
+    mind.claim(CALL_AT_B.app, NOW)
+    mind.set_parked(CALL.app, parked=True)
+    mind.due(CALL_AT_A, SAID, NOW)
+    assert not mind.cut_wanted().is_set()
+
+    mind.set_parked(CALL.app, parked=False)
+
+    assert mind.cut_wanted().is_set()
+
+
 def test_a_mind_holding_lines_views_and_due_places_shows_no_name_no_text_and_no_state_in_its_repr():
     marker = secrets.token_hex(8)
     table = PlaceRef(kind="table", id="table-1")
