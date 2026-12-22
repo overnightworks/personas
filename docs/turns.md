@@ -406,9 +406,10 @@ Decided by the head.
 - TURNS-168: While a pod serves an agent, it keeps his token for each scope in memory, shared by his loops, turns
   and hold decisions, and asks the realm again at the first use once 60 seconds of its lifetime remain.
 - TURNS-169: No session is opened and no call or listing is started under a kept token once 60 seconds of its
-  lifetime remain, so a right withdrawn at the realm can be used for new ones until then; one already started and an
-  open listening stream end on their own bounds. At a lifetime of 60 seconds or less every renewal asks the realm.
-- TURNS-170: An app's 401 or 403 to a turn's request in a session of its own drops the token: the refused request is
+  lifetime remain, so a right withdrawn at the realm can be used for new ones until then.
+- TURNS-170: A session, call or listing already started, and an open listening stream, end on their own bounds.
+  At a lifetime of 60 seconds or less every renewal asks the realm.
+- TURNS-171: An app's 401 or 403 to a turn's request in a session of its own drops the token: the refused request is
   not sent again, and the next one carries a new token.
 
 ## Turn state

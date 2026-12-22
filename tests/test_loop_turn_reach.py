@@ -101,6 +101,7 @@ async def test_each_app_sees_only_the_bearers_issued_for_its_own_scope(runner, s
 async def test_a_second_turn_asks_for_the_token_of_another_app_only_once_the_kept_one_is_due(
     runner, songmaker, passed, requests
 ):
+    """TURNS-168."""
     second = ToolsOnlyApp()
     async with second.serving() as second_url:
         runner.add_tools_only_app(second, second_url, "mcp-second")
@@ -130,6 +131,8 @@ async def test_a_second_turn_asks_for_the_token_of_another_app_only_once_the_kep
 async def test_a_token_that_becomes_due_before_a_request_of_a_turn_goes_out_is_asked_for_again_first(
     runner, songmaker, request_before, nth, shelf, replies
 ):
+    """TURNS-169."""
+
     def the_lifetime_passes() -> None:
         runner.clock.time += LIFETIME_SECONDS
         songmaker.bearers.clear()
@@ -169,6 +172,7 @@ async def test_a_token_that_becomes_due_while_the_loops_session_opens_is_asked_f
 async def test_an_app_that_refused_a_turns_call_is_not_sent_it_again_and_gets_a_new_token_at_the_next_request(
     runner, songmaker, status
 ):
+    """TURNS-171."""
     songmaker.refuse_with, songmaker.refused_method = status, CALL
     runner.gateway = Gateway(
         calling(CREATE_SONG), completion("done"), calling(CREATE_SONG, prefix="again"), completion("done")

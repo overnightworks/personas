@@ -52,7 +52,7 @@ flowchart LR
   loop waits to retry or he stops.
 - **The tokens** (`tokens.py`) are one agent's, one per scope, in memory only: `runner.py` makes them when the pod
   takes him up to serve him, and they go with that service. His loops, turns and hold decisions share them, and each
-  is asked for by one caller at a time (TURNS-168 to TURNS-170).
+  is asked for by one caller at a time (TURNS-168 to TURNS-171).
 - **The mind** (`mind.py`) holds one agent's present in memory: his history, the answered turns it tells,
   his due places in the order they are claimed, his pause, one turn at a time across all his apps, and per place a speech record, in
   memory only: the request in flight, the sentences released and not yet sent, each with its turn's time bound, the

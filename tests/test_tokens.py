@@ -276,6 +276,7 @@ async def test_a_kept_token_is_asked_for_again_only_once_it_is_due(seconds_left,
 
 
 async def test_a_token_that_lives_no_longer_than_the_margin_is_asked_for_at_every_renewal():
+    """TURNS-170."""
     clock = FakeClock()
     short = grant(RENEW_BEFORE_EXPIRY_SECONDS)
     source = FakeTokens(clock, [short, grant(RENEW_BEFORE_EXPIRY_SECONDS)])
