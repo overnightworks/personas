@@ -7,6 +7,7 @@ import secrets
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PartyKind, PlaceRef, PlaceView
@@ -47,6 +48,9 @@ from personas.speech import Answered, HoldKey
 from personas.stored import stored_turns, turns_from_stored
 from tests.support.history import a_hold_decision, message_texts
 from tests.support.standings import line, party
+
+if TYPE_CHECKING:
+    from agents.member import Parties
 
 READ_AT = datetime(2026, 11, 11, 20, 0, tzinfo=UTC)
 CALL = Visit("https://app.test/mcp", PlaceRef(kind="call", id="room-7"), "generation-1")
@@ -939,9 +943,9 @@ def a_holds_turn(mind: Mind) -> None:
     assert mind.claim(CALL.app, NOW) is not None
 
 
-def releases(mind: Mind, text: str) -> None:
-    """The running turn releases a sentence at ``CALL_AT_A``, behind those not said yet."""
-    mind.sentences_released(CALL_AT_A, (text,), NOW + 100, 100.0, None, None, READ_AT, replacing=False)
+def releases(mind: Mind, *texts: str, listeners: Parties | None = None) -> None:
+    """The running turn releases these sentences at ``CALL_AT_A``, behind those not said yet."""
+    mind.sentences_released(CALL_AT_A, texts, NOW + 100, 100.0, None, listeners, READ_AT, replacing=False)
 
 
 def sends(mind: Mind) -> None:
@@ -961,15 +965,12 @@ def test_sentences_of_two_turns_that_go_unheard_in_one_refusal_each_keep_the_aud
     mind = _mind_with_a_voice_at_a()
     after_a_read_of(mind)
 
-    def releases_heard_by(listener: str, *texts: str) -> None:
-        mind.sentences_released(CALL_AT_A, texts, NOW + 100, 100.0, None, (party(listener),), READ_AT, replacing=False)
-
     a_line_turn(mind)
-    releases_heard_by(ADA, "Sent.", "Of the first.")
+    releases(mind, "Sent.", "Of the first.", listeners=(party(ADA),))
     sends(mind)
     mind.release()
     a_line_turn(mind, 2)
-    releases_heard_by(BO, "Of the second.")
+    releases(mind, "Of the second.", listeners=(party(BO),))
     _, unheard = mind.speech_answered(CALL_AT_A, Answered.TAKEN)
     assert unheard is not None
     mind.unheard(CALL_AT_A, unheard, READ_AT)

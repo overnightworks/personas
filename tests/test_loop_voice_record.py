@@ -239,18 +239,37 @@ async def stamps_said(runner, *texts: str) -> list[Stamp]:
     return [said()[text] for text in texts]
 
 
-async def test_a_sentence_said_after_someone_joined_names_him_as_present_and_not_in_its_audience(runner):
-    """TURNS-208."""
-    anna, peter, him = anna_in_the_call(runner.app)
+async def a_second_sentence_after(runner, *present) -> Stamp:
+    """The stamp of a turn's second sentence, said once the call's window serves these parties as present."""
     await a_voice_call(runner, completion("done"))
     reply = runner.gateway.pause_request(1, "First sentence. Sec", "ond sentence.")
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.app.spoken_count(1)
 
-    await present_in_the_call(runner.app, anna, peter, him)
+    await present_in_the_call(runner.app, *present)
     reply.release()
 
-    assert await stamps_said(runner, SECOND) == [Stamp(him, (anna, him), (anna, peter, him), him)]
+    (stamp,) = await stamps_said(runner, SECOND)
+    return stamp
+
+
+async def test_a_sentence_said_after_someone_joined_names_him_as_present_and_not_in_its_audience(runner):
+    """TURNS-208."""
+    anna, peter, him = anna_in_the_call(runner.app)
+
+    stamp = await a_second_sentence_after(runner, anna, peter, him)
+
+    assert stamp == Stamp(him, (anna, him), (anna, peter, him), him)
+
+
+async def test_a_sentence_of_a_turn_whose_listeners_are_unknown_has_an_unknown_audience(runner):
+    """TURNS-210."""
+    anna, _, him = anna_in_the_call(runner.app)
+    del runner.app.present[PLACE_ID]
+
+    stamp = await a_second_sentence_after(runner, anna, him)
+
+    assert stamp == Stamp(him, None, (anna, him), him)
 
 
 @pytest.mark.parametrize(
