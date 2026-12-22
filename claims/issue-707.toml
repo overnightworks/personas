@@ -1,0 +1,8 @@
+claim_id = "4b07e298699a4686a65aabb330e86ee9"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
+role = "builder"
+base = "c8512e80b0eed885dc314e2447779ee5603606ee"
+branch = "claude/issue-707-acts-carry-their-turns-circle"
+scope = ["docs/ARCHITECTURE.md", "docs/turns.md", "src/personas/circles.py", "src/personas/held_tools.py", "src/personas/holds.py", "src/personas/mind.py", "src/personas/skill_reads.py", "src/personas/speech.py", "src/personas/turning.py", "src/personas/voice.py", "tests/test_circles.py", "tests/test_held_tools.py", "tests/test_loop_acts.py", "tests/test_loop_voice_record.py", "tests/test_mind.py", "tests/test_speech.py", "tests/test_stored.py", "tests/test_voice.py"]
+opened_commit = "642840fbd7800bd39481267255e9383d1b5f66cd"
+whole_reason = "one rule, who heard an act or a sentence, is applied where each kind is kept; a part alone would leave stamps that disagree"
