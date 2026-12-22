@@ -53,7 +53,7 @@ flowchart LR
   loop waits to retry or he stops.
 - **The tokens** (`tokens.py`) are one agent's, one per scope, in memory only: `runner.py` makes them when the pod
   takes him up to serve him, and they go with that service. His loops, turns and hold decisions share them, and each
-  is asked for by one caller at a time (TURNS-168 to TURNS-171).
+  is asked for by one caller at a time (TURNS-190 to TURNS-193).
 - **The waiter** (`runner.py`) is one task beside the loops for each agent whose entry sets `quiet_seconds`: it sleeps
   on the clock for a wait that `due.py` sizes from a draw of the `Chance` port (`chance.py`), starts over when the mind
   says the wait starts anew, and at its end has the mind offer a moment of his own, which a loop takes in the step
@@ -304,7 +304,7 @@ trusted. Secrets enter only as files the configuration names, are held in `secre
 log line, error or repr. Each agent signs in as itself with its own client. The realm decides which apps it
 reaches; each app decides what its tools let it do. The runner keeps no list of allowed tools, and each
 request to an app carries a token of that app's scope only. That token is kept until it is due, so a right
-withdrawn at the realm can still be used for a while (TURNS-169). People in the apps are untrusted. Their lines,
+withdrawn at the realm can still be used for a while (TURNS-191). People in the apps are untrusted. Their lines,
 table states and tool answers reach the model as user messages, none of them an instruction; nothing but
 the apps' tools and the gateway's budget bounds what the model then does. A turn holds the tools of every
 configured app and calls the tools-only apps and the listening apps where the agent sits, so what is said in

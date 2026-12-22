@@ -459,7 +459,7 @@ async def test_a_stop_while_a_sentence_plays_cuts_it_and_stops_the_next_and_none
 
 
 async def test_a_turn_that_outlives_its_token_speaks_its_next_sentence_with_a_renewed_one(runner):
-    """TURNS-170."""
+    """TURNS-192."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(TWO_SENTENCES), max_duration_seconds=2 * LIFETIME_SECONDS)
     answer = runner.app.hold_next_speak()

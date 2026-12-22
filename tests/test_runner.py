@@ -76,7 +76,7 @@ class ServedAgain(AllAgentsOwned):
 
 
 async def test_an_agent_served_again_by_the_same_pod_asks_for_tokens_of_his_own_anew(runner):
-    """TURNS-168."""
+    """TURNS-190."""
     lost = asyncio.Event()
     runner.ownership = partial(ServedAgain, lost)
     scope = runner.config.apps[0].scope

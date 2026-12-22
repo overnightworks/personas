@@ -258,7 +258,7 @@ class HeldRealm:
 
 
 async def test_a_token_that_lives_no_longer_than_the_margin_is_asked_for_at_every_renewal():
-    """TURNS-170."""
+    """TURNS-192."""
     clock = FakeClock()
     short = grant(RENEW_BEFORE_EXPIRY_SECONDS)
     source = FakeTokens(clock, [short, grant(RENEW_BEFORE_EXPIRY_SECONDS)])
@@ -271,7 +271,7 @@ async def test_a_token_that_lives_no_longer_than_the_margin_is_asked_for_at_ever
 
 
 async def test_a_tokens_lifetime_is_counted_from_before_its_request_left():
-    """TURNS-169."""
+    """TURNS-191."""
     realm, clock = HeldRealm(), FakeClock()
     token = AgentTokens(realm, credentials(), clock).of("mcp-app")
     granted = grant()

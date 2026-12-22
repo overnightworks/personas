@@ -46,7 +46,7 @@ Decided by the head.
 | LOG-12 | `turn.ended` | every turn, however it ends | see below |
 | LOG-13 | `turn_wait.ended`, `claim_write.ended`, `thinking.ended`, `session_open.ended`, `tool_list.ended`, `skill_list.ended`, `skill_read.ended`, `turn_setup.ended` | each step of a turn | `duration_ms`, `outcome`; `reason` and `error_type` of a failed `session_open`, `tool_list`, `skill_list`, `skill_read` or `turn_setup`, and `entry`, the index of the entry a malformed skills listing broke a rule at, never its text (`session_open` is a session the turn opens to another app, since the turn's own app is served on the loop's session; a place's own app that does not list its tools within its `call_seconds`, or lists one tool twice, fails the `tool_list` step and the turn goes on without them, and `tool_list` is written only for a listing that was sent, so a turn that uses the list its app's stream kept writes none; `skill_list` is written only for a `skills/list` that was sent, so an app that declares no skills extension writes none, and an app whose listing fails keeps its tools and has no skill lines and no block in that turn; `skill_read` is written for each read of a turn's block that is sent on the loop's session, and ends failed with `reason` and `error_type` when the read fails or times out, the turn going on without it, and with `reason` `too_large` for a text past one result's bound at any app, whose other failures stay `held_app.failed`; `turn_wait` ends when the turn starts and `claim_write` only waits for the store's writer, so neither fails; `thinking` is the statement that the turn is thinking, answered by the app; `turn_setup` is what the turn still waited for after its thinking was answered); `wait_reason` on `turn_wait.ended` |
 | LOG-51 | `view_read.ended` | a view turn's read of its view after an answer that is no error and entered his history, no call held back | `duration_ms`, `outcome`; `reason`, `error_type` (`CallTimedOut` past the call time) of a failed read, the turn going on |
-| LOG-14 | `token_request.ended` | each token request sent, in the trace of the caller that sent it; a caller served by a kept token (TURNS-168) or by another's request writes none | `duration_ms`, `outcome`; `reason` and `error_type` of a failed request |
+| LOG-14 | `token_request.ended` | each token request sent, in the trace of the caller that sent it; a caller served by a kept token (TURNS-190) or by another's request writes none | `duration_ms`, `outcome`; `reason` and `error_type` of a failed request |
 | LOG-15 | `turns.paused` | a turn without an answer pauses his turns | `reason` (the turn's code, `budget_spent` among them), `pause_ms` |
 | LOG-16 | `speak.refused` | the app refused a sentence, which drops the unsent ones at its place; his own stop's or answer's refusal of a request it cut is not logged | `reason` (the app's code) |
 | LOG-36 | `speech.dropped` | sentences were dropped unsent, once per drop | `reason` (LOG-45, LOG-46), `sentence_count` |
@@ -88,14 +88,14 @@ Decided by the head.
 - LOG-53: The time a place's app is parked (TURNS-162) counts into its `turn_wait.ended` wait and names no
   `wait_reason`, so `none` can follow a wait as long as the outage.
 
-- LOG-54: `thinking.ended` never fails: it ends `ok` even when the app refused or did not answer the statement,
-  which `turn_state.failed` says, or `cancelled` when the turn ends while it waits, so it writes no `reason` and no
-  `error_type`.
-
 - LOG-55: A moment's turn has no line's trace to continue and opens its own.
 
 - LOG-56: For a moment's turn `turn_wait.ended` runs from its wait's end to the claim, with `wait_reason` `none`.
   A wait that ended while no moment could start writes no line.
+
+- LOG-57: `thinking.ended` never fails: it ends `ok` even when the app refused or did not answer the statement,
+  which `turn_state.failed` says, or `cancelled` when the turn ends while it waits, so it writes no `reason` and no
+  `error_type`.
 
 - LOG-33: A `claim_write.ended` runs from the turn's start until the store keeps its claim. `turn_wait`, `claim_write`,
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`
