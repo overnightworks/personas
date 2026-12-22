@@ -177,7 +177,10 @@ def test_the_waving_hand_is_raised_above_its_shoulder_on_its_own_side(persona, g
     "poses",
     [
         pytest.param(lambda persona: [{}], id="at-rest"),
-        pytest.param(lambda persona: raised_keys(persona, Gesture.WAVE), id="in-his-own-wave"),
+        *(
+            pytest.param(lambda persona, gesture=gesture: raised_keys(persona, gesture), id=f"in-his-own-{gesture}")
+            for gesture in Gesture
+        ),
         pytest.param(lambda persona: NEUTRAL_WAVE, id="in-the-neutral-wave"),
     ],
 )
