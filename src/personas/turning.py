@@ -465,7 +465,7 @@ class Turning:
             await self._sessions.renew(self._app)
             await self._holds.stop_undecided(session, place, held)
         elif self._mind.hold_makes_due(at):
-            return self._mind.due_for_hold(at, window.generation, self._clock.now())
+            return self._mind.due_without_a_line(at, window.generation, self._clock.now())
         return False
 
     def _view_ending(self, session: MemberSession, admitted: Admitted, hold: HoldBack) -> ViewEnding | None:

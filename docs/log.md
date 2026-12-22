@@ -48,7 +48,7 @@ Decided by the head.
 | LOG-51 | `view_read.ended` | a view turn's read of its view after an answer that is no error and entered his history, no call held back | `duration_ms`, `outcome`; `reason`, `error_type` (`CallTimedOut` past the call time) of a failed read, the turn going on |
 | LOG-14 | `token_request.ended` | each token request sent, in the trace of the caller that sent it; a caller served by a kept token (TURNS-190) or by another's request writes none | `duration_ms`, `outcome`; `reason` and `error_type` of a failed request |
 | LOG-15 | `turns.paused` | a turn without an answer pauses his turns | `reason` (the turn's code, `budget_spent` among them), `pause_ms` |
-| LOG-16 | `speak.refused` | the app refused a sentence, which drops the unsent ones at its place; his own stop's or answer's refusal of a request it cut is not logged | `reason` (the app's code) |
+| LOG-16 | `speak.refused` | the app refused a sentence, which drops the unsent ones at its place; his own stop's or answer's refusal of a request it cut is not logged | `reason` (the app's code), `mid_answer` (LOG-63) |
 | LOG-36 | `speech.dropped` | sentences were dropped unsent, once per drop | `reason` (LOG-45, LOG-46), `sentence_count` |
 | LOG-17 | `hold.decided` | once per hold id the app took a decision of, or the runner dropped | `reason`: a `HoldEnding` value (`continued`, `finished`, `said_then_continued`, `stopped`, `answered`, `dropped`); `hold_id` |
 | LOG-40 | `skill.refused` | the app served a skill file that is not what its listing promised, so `read_skill` answered an error or a turn's block left that read out | `reason` (the refusal's code), never a name or text |
@@ -99,6 +99,8 @@ Decided by the head.
 
 - LOG-58: A `speak.refused` of a sentence that named no hold, with `reason` `taken` or `stopped`, ends the speech of its
   turn (TURNS-186), so a turn writes such a line at most once.
+- LOG-63: A `speak.refused` carries `mid_answer` `true` only when an earlier sentence of its turn at the place was spoken
+  or written. The first sentence of an answer to a hold does not count as an earlier one.
 
 - LOG-33: A `claim_write.ended` runs from the turn's start until the store keeps its claim. `turn_wait`, `claim_write`,
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`
@@ -110,14 +112,16 @@ Decided by the head.
 - LOG-52: In a turn TURNS-153 ended, `results_bytes` and the tools LOG-43 counts include the last round, though no
   request carried it.
 
-- LOG-37: A `turn.fell_due` is written once for a place that a pass makes due while it was not due: by a line that wakes
-  him, by a view revision that waits for him, or by a hold that may be told. `read_ms` runs from the pass's start
-  of reading the standing to that moment, on the monotonic scale of `Clock.now`. It stands in the trace of the
-  line or revision that made the place due, so it joins that place's `turn_wait.ended`; a hold carries no trace, so
-  its event has none. A line that joins a place already due, a wake that makes nothing due, a place due again after
-  a turn without an answer and a place a pod resumes write none. The event carries no line's kind, text or
-  name.
-  - `turn.fell_due`; written when: a pass made a place due that was not due; fields beyond the ids: `occasion` (`line`, `view` or `hold`), `spoken` (whether its turn would be spoken), `read_ms`
+- LOG-37: A `turn.fell_due` is written once for a place that a pass makes due while it was not due: by a line, a view
+  revision that waits for him, a hold that may be told, or the place read free (TURNS-199).
+- LOG-59: A `turn.fell_due` carries `occasion` (`line`, `view`, `hold` or `free`), `spoken` (whether its turn would be
+  spoken) and `read_ms`, and no line's kind, text or name.
+- LOG-60: Its `read_ms` runs from the pass's start of reading the standing to the moment the place fell due, on the
+  monotonic scale of `Clock.now`.
+- LOG-61: It stands in the trace of the line or revision that made the place due, so it joins that place's
+  `turn_wait.ended`. A hold and a free place carry no trace, so theirs has none.
+- LOG-62: A line that joins a place already due, a wake that makes nothing due, a place due again after a turn without an
+  answer and a place a pod resumes write no `turn.fell_due`.
 
 ## `turn.ended`
 

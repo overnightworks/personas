@@ -18,6 +18,7 @@ from agents.member import (
     DroppedSpeaking,
     HoldPlace,
     PartialSpeech,
+    PlaceFloor,
     SpeakArguments,
     SpeakRefusal,
     SpeakRefused,
@@ -79,6 +80,8 @@ class AppVoice(AppPlaces):
     written_speaks: int = 0
     """How many of the next ``speak`` calls the app answers as written to the place instead of voiced."""
     voice_states: dict[str, VoiceState] = field(default_factory=dict[str, VoiceState])
+    floors: dict[str, PlaceFloor] = field(default_factory=dict[str, PlaceFloor])
+    """What each place's windows state of whether the place is free; those of a place not named state nothing."""
     held_speak: asyncio.Event | None = None
     declares_hold_tools: bool = True
     """Whether the app declares ``continue_speaking`` and ``stop_speaking``, as one that can hold the member does."""
@@ -214,6 +217,13 @@ class AppVoice(AppPlaces):
         else:
             self.voice_states[place_id] = state
         self._signal_window(place_id)
+
+    def state_floor(self, place_id: str, floor: PlaceFloor, *, signals: bool = True) -> None:
+        """Sets what every window of the place states of whether it is free and signals it, as an app does once it
+        turns free, unless it ``signals`` nothing."""
+        self.floors[place_id] = floor
+        if signals:
+            self._signal_window(place_id)
 
     def hold_next_speak(self) -> asyncio.Event:
         """The next ``speak`` that arrives is answered once the event is set."""

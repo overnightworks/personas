@@ -454,7 +454,7 @@ class Sender:
         place: PlaceRef,
         clock: Clock,
         renew_token: Callable[[], Awaitable[None]],
-        report: Callable[[Event, str | None], None],
+        report: LoopReport,
         report_dropped: DropReporter,
         mind: Mind,
     ) -> None:
@@ -469,6 +469,7 @@ class Sender:
         self._at = AppPlace(app, place)
         self._wake = mind.speech_wake(self._at)
         self._record = TaskRecord()
+        self._said_in: int | None = None
 
     async def run(self) -> None:
         """Sends until it is cancelled, wrapped like a turn's task: a defect ends the runner loud whatever way the
@@ -568,4 +569,6 @@ class Sender:
             if unheard is not None:
                 self._mind.unheard(self._at, unheard, self._clock.wall())
         if isinstance(answer, SpeakRefusal) and answered in _REFUSED and not request.cut_by_stop(answer):
-            self._report(Event.SPEAK_REFUSED, answer.value)
+            self._report(Event.SPEAK_REFUSED, answer.value, mid_answer=sentence.turn == self._said_in)
+        if answered in {Answered.SPOKEN, Answered.WRITTEN}:
+            self._said_in = sentence.turn

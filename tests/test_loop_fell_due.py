@@ -6,6 +6,7 @@ import secrets
 
 import pytest
 from agents.backend.fake_gateway import completion
+from agents.member import PlaceFloor, SpeakRefusal
 
 from personas.decision import BACKOFF_BASE_SECONDS
 from personas.reporting import Event
@@ -17,7 +18,7 @@ from tests.support.history import OTHER_CALL_ID, REMARK, SPEAKER, TABLE, serving
 from tests.support.hopin import a_traceparent, trace_id_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
-from tests.support.voice import a_voice_call, holding_sentence_ends
+from tests.support.voice import a_voice_call, holding_sentence_ends, refusing
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -32,7 +33,7 @@ def event_keys(line: dict[str, object]) -> set[str]:
 
 
 async def test_a_line_that_makes_a_place_due_writes_one_event_in_the_trace_its_turn_wait_ends_in(runner, entry_log):
-    """LOG-37."""
+    """LOG-37, LOG-59, LOG-60, LOG-61."""
     runner.gateway = Gateway(*says(PLACE_ID, "Here."))
     await restarted_in_the_call(runner)
     traceparent = a_traceparent()
@@ -49,7 +50,7 @@ async def test_a_line_that_makes_a_place_due_writes_one_event_in_the_trace_its_t
 
 
 async def test_a_view_revision_that_waits_for_him_writes_one_event_in_the_trace_the_view_moved_in(runner, entry_log):
-    """LOG-37."""
+    """LOG-37, LOG-61."""
     runner.gateway = Gateway(*says(TABLE.id, ANSWER))
     runner.app.stand(SUBJECT, active(TABLE.id, TABLE.kind, serves_view=True))
     traceparent = a_traceparent()
@@ -64,7 +65,7 @@ async def test_a_view_revision_that_waits_for_him_writes_one_event_in_the_trace_
 
 
 async def test_a_hold_that_makes_a_place_due_writes_one_event_with_no_trace(runner, entry_log):
-    """LOG-37."""
+    """LOG-37, LOG-61."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(ANSWER), completion("[silent]"))
     say_in_the_call(runner, ADDRESSED, spoken=True)
@@ -83,8 +84,27 @@ async def test_a_hold_that_makes_a_place_due_writes_one_event_with_no_trace(runn
     assert not hold.get("trace_id")
 
 
+async def test_a_place_read_free_that_falls_due_writes_one_event_with_no_trace(runner, entry_log):
+    """LOG-37, LOG-59, LOG-61."""
+    await a_voice_call(runner, completion(ANSWER), completion("[silent]"))
+    runner.app.speak_outcomes.append(refusing(SpeakRefusal.TAKEN))
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.reports.until(Event.SPEAK_REFUSED)
+    await runner.reports.until_a_turn_completed()
+    before = len(entry_log.events("turn.fell_due"))
+
+    runner.app.state_floor(PLACE_ID, PlaceFloor.FREE)
+    await runner.reports.until_a_turn_completed(count=2)
+
+    (free,) = [line for line in entry_log.events("turn.fell_due") if line["occasion"] == "free"]
+    assert len(entry_log.events("turn.fell_due")) == before + 1
+    assert event_keys(free) == FIELDS
+    assert free["spoken"] is True
+    assert not free.get("trace_id")
+
+
 async def test_a_wake_that_makes_nothing_due_writes_no_event(runner, entry_log):
-    """LOG-37."""
+    """LOG-62."""
     await restarted_in_the_call(runner)
     runner.app.stand(SUBJECT, active(PLACE_ID))
     await settled(runner.app)
@@ -164,7 +184,7 @@ async def a_view_that_awaits_him_is_read_again_while_its_place_is_due(runner, ot
     ],
 )
 async def test_a_pass_that_makes_no_place_newly_due_writes_no_event(runner, other, entry_log, arranged):
-    """LOG-37."""
+    """LOG-62."""
     fell = await arranged(runner, other)
 
     assert len(entry_log.events("turn.fell_due")) == fell

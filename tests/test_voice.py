@@ -110,7 +110,7 @@ class Scenario:
             PLACE,
             self.clock,
             self._renew,
-            lambda event, code: self.reported.append((event, code)),
+            lambda event, code, **_counted: self.reported.append((event, code)),
             lambda reason, count: self.report_dropped(reason, count),
             self.mind,
         )

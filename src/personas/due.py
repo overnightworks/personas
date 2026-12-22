@@ -1,6 +1,6 @@
 """Which of his places has a turn due and in which order they are claimed, when his next turn may start, when a running
-turn gives way to a spoken one, when a quiet gives him a moment of his own and where, and what a pod that takes him
-over keeps of his turns; with no process, network or clock.
+turn gives way to a spoken one, which place owes him one more turn once it is free, when a quiet gives him a moment of
+his own and where, and what a pod that takes him over keeps of his turns; with no process, network or clock.
 
 It imports ``entries``, ``decision`` and ``present`` and is imported by none of them: ``entries`` <- ``recall`` <-
 ``decision`` <- ``present`` <- ``due``.
@@ -28,7 +28,7 @@ from personas.entries import (
 from personas.present import spoke_since
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence, Set
     from datetime import datetime
 
     from agents.member import PlaceEntry, Standing
@@ -111,23 +111,64 @@ def with_due(turns: Turns, at: AppPlace, occasion: Owed, since: float) -> Turns:
     return Turns(turns.running, {**turns.due, at: due}, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
 
-def lines_of_a_hold(generation: str) -> Lines:
-    """What a hold makes a place due for: lines of the window's generation with none."""
+def no_lines(generation: str) -> Lines:
+    """What a hold or a place that fell free makes a place due for: lines of the window's generation with none."""
     return Lines(generation, frozenset(), missed=False)
 
 
-def due_for_hold(turns: Turns, at: AppPlace, generation: str, since: float) -> Turns:
-    """A hold that may be told stands at ``at``: the place is due from ``since`` for lines of the window's generation
-    with none, unless it is due already, when the turn it has is the one that is told the hold."""
+def due_without_a_line(turns: Turns, at: AppPlace, generation: str, since: float) -> Turns:
+    """A hold that may be told stands at ``at``, or a turn is owed there and the place is free: it is due from ``since``
+    for lines of the window's generation with none, unless it is due already, when the turn it has is that one."""
     if at in turns.due:
         return turns
-    return with_due(turns, at, lines_of_a_hold(generation), since)
+    return with_due(turns, at, no_lines(generation), since)
+
+
+@dataclass(frozen=True)
+class LineTurn:
+    """The newest turn a line gave at a place: its number among his claimed turns, the window's generation it answered,
+    and whether another agent had the place when it spoke, which owes him one more turn there once the place is free."""
+
+    number: int
+    generation: str
+    refused: bool = False
+
+
+type LineTurns = Mapping[AppPlace, LineTurn]
+"""The newest turn a line gave at each place, until a read states the place free for what it is owed."""
+
+
+def turn_began(line_turns: LineTurns, at: AppPlace, occasion: Occasion, number: int) -> LineTurns:
+    """The line turns once turn ``number`` was claimed at ``at``; one that no line gave changes nothing."""
+    if not isinstance(occasion, Lines) or not occasion.seqs:
+        return line_turns
+    return {**line_turns, at: LineTurn(number, occasion.generation)}
+
+
+def turns_refused(line_turns: LineTurns, at: AppPlace, numbers: Set[int]) -> LineTurns:
+    """The line turns once the app refused a sentence as taken: ``numbers`` are the turns of that sentence and of those
+    dropped with it."""
+    turn = line_turns.get(at)
+    return line_turns if turn is None or turn.number not in numbers else {**line_turns, at: replace(turn, refused=True)}
+
+
+def owed_once_free(line_turns: LineTurns, at: AppPlace) -> bool:
+    """Whether he is owed one more turn at ``at`` once the place is free."""
+    turn = line_turns.get(at)
+    return turn is not None and turn.refused
+
+
+def read_free(line_turns: LineTurns, at: AppPlace, generation: str) -> tuple[LineTurns, bool]:
+    """The line turns once a read stated ``at`` free, which spends what is owed there, and whether that gives him a
+    turn: only in a window of the ``generation`` the refused turn answered."""
+    rest = {each: turn for each, turn in line_turns.items() if each != at}
+    return rest, owed_once_free(line_turns, at) and line_turns[at].generation == generation
 
 
 def _owed_again(turns: Turns, at: AppPlace, occasion: Occasion) -> Owed | None:
     """What a turn at ``at`` for ``occasion`` that ended before its answer leaves its place due for again: what it was
     for, joined with what made the place due meanwhile. None for a moment, which is never owed, and none for lines
-    with none, since a hold alone made the place due and the read after decides it."""
+    with none: the read after decides a hold, and a place that fell free gives its turn once."""
     if isinstance(occasion, Quiet):
         return None
     held = turns.due.get(at)
@@ -138,7 +179,7 @@ def _owed_again(turns: Turns, at: AppPlace, occasion: Occasion) -> Owed | None:
 def due_again(turns: Turns, at: AppPlace, occasion: Occasion, since: float, *, after_failure: bool) -> Turns:
     """A turn due again at ``at`` for ``occasion`` from ``since``, the end of the pause the turn left, which a turn
     ended without an answer: a place due meanwhile keeps what is newer, except that lines of the same generation join;
-    any other place goes to the back of the order. A hold that made it due without a line brings no turn again, and
+    any other place goes to the back of the order. A place due without a line brings no turn again, and
     neither does a moment. ``after_failure`` is what the ended turn was claimed with, and stays with what it was for."""
     if isinstance(occasion, Quiet) or _owed_again(turns, at, occasion) is None:
         return turns
@@ -293,8 +334,8 @@ def cut_unanswered(turns: Turns, claim: Claim, history: History, *, sending: boo
     session cut it, or, ``failed``, it failed on a request to its app that his loop renews its token or backs off for.
     One that spoke or acted leaves nothing due, since a line said twice is worse than one left unanswered; ``sending``
     says a sentence of it is on its way, which counts as spoken. One that did not leaves its place due again first, for
-    what it was due for joined with what made it due meanwhile, so it is answered once; a place a hold alone made due,
-    with no line, is not, and neither is a moment's. A place is due again for a failure only once, so an app that keeps
+    what it was due for joined with what made it due meanwhile, so it is answered once; a place due without a line
+    is not, and neither is a moment's. A place is due again for a failure only once, so an app that keeps
     failing does not take turn after turn for one line."""
     again = _owed_again(turns, claim.at, claim.due.occasion)
     failed_twice = failed and claim.due.after_failure
@@ -307,7 +348,7 @@ def cut_unanswered(turns: Turns, claim: Claim, history: History, *, sending: boo
 def cut_for_spoken(turns: Turns, claim: Claim) -> Turns:
     """The turns once the claimed written turn ended at a safe point for a spoken place. The turn is no running turn
     any more and its place is due again first, for what it was due for joined with what arrived meanwhile, since it
-    first became due; a place a hold alone made due, with no line, is not, and neither is a moment's. The place is
+    first became due; a place due without a line is not, and neither is a moment's. The place is
     behind the spoken places until one is claimed."""
     again = _owed_again(turns, claim.at, claim.due.occasion)
     if again is None:

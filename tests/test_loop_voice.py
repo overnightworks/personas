@@ -311,6 +311,25 @@ async def test_a_sentence_refused_as_taken_or_stopped_ends_the_turns_speech_whil
     ]
 
 
+@pytest.mark.parametrize("written_instead", [0, 1], ids=["after a spoken sentence", "after a written one"])
+async def test_a_refused_sentence_says_mid_answer_only_when_an_earlier_one_of_its_turn_was_said(
+    runner, entry_log, written_instead: int
+):
+    """LOG-63."""
+    await a_voice_call(runner, completion(TWO_SENTENCES), completion("Third sentence."), completion("[silent]"))
+    runner.app.written_speaks = written_instead
+    runner.app.speak_outcomes.extend([None, refusing(SpeakRefusal.TAKEN), refusing(SpeakRefusal.TAKEN)])
+    say_in_the_call(runner, ADDRESSED)
+    await runner.reports.until(Event.SPEAK_REFUSED)
+    await runner.reports.until_a_turn_completed()
+    say_in_the_call(runner, f"{ADDRESSED} Again.")
+    await runner.reports.until(Event.SPEAK_REFUSED, count=2)
+
+    second_of_its_turn, first_of_a_later_turn = entry_log.events("speak.refused")
+    assert second_of_its_turn["mid_answer"] is True
+    assert "mid_answer" not in first_of_a_later_turn
+
+
 async def test_a_turn_at_a_place_whose_window_says_his_voice_is_unavailable_is_written_and_a_say_call_goes_through(
     runner,
 ):

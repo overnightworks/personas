@@ -85,8 +85,9 @@ class StateChange:
     invitation the loop leaves out says its place's kind and the reason as the code. A call declined as busy says
     the place that holds him, with its app. A pause of his turns says its reason as the code and its wait in
     seconds. Tools left out for an earlier app's of the same name say how many. Sentences dropped unsent say how
-    many and why, as the code. Lines that never came say how many. A hold decided says its id. A call that failed
-    says its failure: the line holds its HTTP status, the MCP method that failed and a closed reason.
+    many and why, as the code. A refused sentence says whether an earlier one of its turn was said. Lines that never
+    came say how many. A hold decided says its id. A call that failed says its failure: the line holds its HTTP status,
+    the MCP method that failed and a closed reason.
     """
 
     event: Event
@@ -104,6 +105,7 @@ class StateChange:
     failure: CallFailure | None = None
     sentences: int | None = None
     hold_id: str | None = None
+    mid_answer: bool = False
 
 
 type Reporter = Callable[[StateChange], None]
@@ -125,6 +127,7 @@ class LoopReport(Protocol):
         failure: CallFailure | None = None,
         *,
         hold_id: str | None = None,
+        mid_answer: bool = False,
     ) -> None: ...
 
 
@@ -200,6 +203,8 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
         fields["model"] = change.model
     if change.hold_id is not None:
         fields["hold_id"] = change.hold_id
+    if change.mid_answer:
+        fields["mid_answer"] = True
     return fields
 
 
@@ -293,6 +298,7 @@ class DueOccasion(StrEnum):
     LINE = "line"
     VIEW = "view"
     HOLD = "hold"
+    FREE = "free"
 
 
 def report_fell_due(agent_id: str, app: str, occasion: DueOccasion, *, spoken: bool, read_ms: int) -> None:
