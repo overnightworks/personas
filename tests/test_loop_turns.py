@@ -4,7 +4,6 @@ that has one due gets it in the order it became due, and a line that is not his 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import replace
 from http import HTTPStatus
 
 import pytest
@@ -12,11 +11,11 @@ from agents.backend.fake_gateway import Reply, completion
 from agents.turn import Principal, RejectionCode, person_fingerprint
 
 from personas.decision import BACKOFF_BASE_SECONDS
-from personas.entries import FORM_TEXT
+from personas.entries import FORM_TEXT, KeptDue, KeptHistory, KeptTurns, Lines
 from personas.failures import NETWORK_FAILURE_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
-from tests.support.call import ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.call import ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, SweepClock, refused_turn
 from tests.support.gateway import BUDGET_SPENT, Gateway, says, says_after_a_hold
 from tests.support.history import (
@@ -558,22 +557,15 @@ async def test_a_loop_that_backs_off_or_suspends_keeps_its_due_places_which_hold
     assert [each.get("state") for each in turn.room["history"]["entries"] if each["entry"] == "view"] == [table]
 
 
-async def test_a_place_due_at_an_app_he_is_configured_for_no_more_holds_up_none_of_his_places(runner, other):
+async def test_a_place_due_at_an_app_he_is_configured_for_no_more_holds_up_none_of_his_places(runner):
     """TURNS-162."""
-    running = await a_call_turn_that_waits_for_the_model(runner, other)
-    await said_and_taken(other, OTHER_CALL_ID, AGAIN)
-    reads = runner.app.window_reads(PLACE_ID)
-    runner.task.cancel()
-    await asyncio.gather(runner.task, return_exceptions=True)
-    running.set()
-    runner.config = replace(runner.config, apps=runner.config.apps[:1])
+    gone = KeptDue("https://gone.test/mcp", CALL_PLACE, Lines("g1", frozenset({1}), missed=False))
+    runner.histories.kept[runner.agent.client_id] = KeptHistory(0, (), 0, (), KeptTurns((), (gone,), 0, None))
+    await restarted_in_the_call(runner)
 
-    runner.start()
-    await runner.app.until_window_read(PLACE_ID, reads + 1)
+    say_in_the_call(runner, REMARK)
+
     await runner.gateway.until_turns(1, why="lines")
-    await said_and_taken(runner.app, PLACE_ID, "A younger line.")
-
-    await runner.gateway.until_turns(2, why="lines")
 
 
 @pytest.mark.parametrize(
