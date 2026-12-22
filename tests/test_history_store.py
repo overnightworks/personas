@@ -314,6 +314,25 @@ async def test_a_takeover_resumes_the_turns_unless_a_release_that_keeps_none_ser
     assert (await histories.load(AGENT)).turns == resumed
 
 
+@pytest.mark.parametrize(
+    ("stored", "read"),
+    [("NULL", None), ("'null'", None), ("'[]'", ())],
+    ids=["sql null stays unknown", "json null stays unknown", "an empty list stays nobody"],
+)
+async def test_a_party_list_column_that_names_no_one_loads_as_it_was_written(histories, database, stored, read):
+    mine = await histories.take_over(AGENT)
+    await histories.write(
+        AGENT, mine, appended(0, replace(said(1, "a"), stamp=STAMPED), told=[a_turn(1)]), some_turns()
+    )
+    run_sql(database, f"UPDATE kept_entries SET audience = {stored}, present = {stored}")
+    run_sql(database, f"UPDATE answered_turns SET listeners = {stored}")
+
+    loaded = await histories.load(AGENT)
+
+    stamp = loaded.entries[0].stamp
+    assert (stamp.audience, stamp.present, loaded.told[0].listeners) == (read, read, read)
+
+
 NO_ENTRY = pytest.mark.parametrize(
     "stored",
     ['{"entry": "dream", "text": "held"}', "null", '["held"]', '"held"', "not json held"],
@@ -346,6 +365,16 @@ LISTENERS_RUINED_BY_NO_WRITE = {
 }
 
 
+PARTY_LISTS_THAT_ARE_NO_LIST = {
+    "an audience that is an empty object": "UPDATE kept_entries SET audience = CAST('{}' AS jsonb)",
+    "an audience that is empty text": """UPDATE kept_entries SET audience = CAST('""' AS jsonb)""",
+    "a present that is an empty object": "UPDATE kept_entries SET present = CAST('{}' AS jsonb)",
+    "a present that is empty text": """UPDATE kept_entries SET present = CAST('""' AS jsonb)""",
+    "a turn's listeners that are an empty object": setting_listeners("{}"),
+    "a turn's listeners that are empty text": setting_listeners('""'),
+}
+
+
 @pytest.mark.parametrize(
     "ruin",
     [
@@ -360,6 +389,7 @@ LISTENERS_RUINED_BY_NO_WRITE = {
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 1",
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 2",
         *LISTENERS_RUINED_BY_NO_WRITE.values(),
+        *PARTY_LISTS_THAT_ARE_NO_LIST.values(),
         setting_listeners('[{"people_id": 1, "kind": "dream"}]'),
         setting_listeners('[{"people_id": 999999, "kind": "person"}]'),
         "UPDATE answered_turns SET turn = '[\"held\"]'",
@@ -377,6 +407,7 @@ LISTENERS_RUINED_BY_NO_WRITE = {
         "a hole in his history",
         "a row above his history",
         *LISTENERS_RUINED_BY_NO_WRITE,
+        *PARTY_LISTS_THAT_ARE_NO_LIST,
         "a turn's listener of no kind",
         "a turn's listener of a person no row holds",
         "an answered turn that is no turn",
@@ -401,8 +432,9 @@ async def test_rows_no_write_left_load_as_a_defect_of_that_agent_that_names_no_a
     [
         """UPDATE kept_entries SET origin = CAST('{"kind": "person"}' AS jsonb) WHERE ordinal = 0""",
         *LISTENERS_RUINED_BY_NO_WRITE.values(),
+        *PARTY_LISTS_THAT_ARE_NO_LIST.values(),
     ],
-    ids=["an origin without an id", *LISTENERS_RUINED_BY_NO_WRITE],
+    ids=["an origin without an id", *LISTENERS_RUINED_BY_NO_WRITE, *PARTY_LISTS_THAT_ARE_NO_LIST],
 )
 async def test_a_write_whose_cut_meets_a_column_no_write_made_is_a_plain_defect_that_changes_nothing(
     histories, database, ruin
