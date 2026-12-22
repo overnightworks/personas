@@ -130,6 +130,7 @@ def test_the_answer_to_the_open_request_decides_what_stays_unsent(answered, unse
     after, _, _ = speech_answered(record, answered)
 
     assert (after.in_flight, after.unsent, after.held_unread) == (None, unsent, held_unread)
+    assert not speech_over(after, ONE.turn)
 
 
 def test_a_sentence_refused_as_taken_ends_the_speech_of_the_turns_whose_sentences_drop_with_it_and_of_no_later_one():
