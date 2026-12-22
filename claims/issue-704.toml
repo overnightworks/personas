@@ -1,7 +1,0 @@
-claim_id = "378668379c894320ad2e66a2ac605bcb"
-agent = "Claude df584ff5-685a-4523-be27-14475656e7b1"
-role = "builder"
-base = "1b8e0119a8031f95d03017a55ba6b2bdf1b2011c"
-branch = "claude/issue-704-personas-takes-logline-v1-23-0-logstream"
-scope = ["pyproject.toml", "tests/test_loop_turn_steps.py", "uv.lock"]
-opened_commit = "98553c474afb4a1663aae473c856242120983a80"
