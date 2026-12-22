@@ -26,9 +26,9 @@ fi
 
 # The TOML table that names the released file $1.
 reference() {
-    local digest
-    digest="$(sha256sum "$1")" || return
-    echo "{ url = \"${RELEASE_URL}/v${version}/$(basename "$1")\", sha256 = \"${digest%% *}\""
+    local file="$1" digest
+    digest="$(sha256sum "${file}")" || return
+    echo "{ url = \"${RELEASE_URL}/v${version}/$(basename "${file}")\", sha256 = \"${digest%% *}\""
 }
 
 echo "## Agent figures"
