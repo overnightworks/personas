@@ -60,6 +60,15 @@ async def reads_give_no_turn(runner, entry_log, turns: int) -> None:
     assert started(entry_log) == turns
 
 
+async def every_read_asked(runner) -> int:
+    """Every read a signal so far calls for has reached the app, so whatever happens next is read by no pass already
+    under way. How many reads of the call's window there were."""
+    reads = runner.app.window_reads(PLACE_ID)
+    await settled(runner.app)
+    await runner.app.until_window_read(PLACE_ID, reads + 2)
+    return runner.app.window_reads(PLACE_ID)
+
+
 def fell_due(entry_log) -> list[object]:
     return [line["occasion"] for line in entry_log.events("turn.fell_due")]
 
@@ -110,14 +119,15 @@ async def test_a_line_that_gives_no_turn_does_not_end_what_is_owed(runner, entry
 
 async def test_a_place_that_fell_free_before_the_refusal_arrived_is_read_again_and_gives_the_turn(runner, entry_log):
     """TURNS-203."""
+    runner.app.state_floor(PLACE_ID, PlaceFloor.FREE)
     await a_voice_call(runner, completion(TWO_SENTENCES), completion(SILENT))
+    reads = await every_read_asked(runner)
     answering = runner.app.hold_next_speak()
     runner.app.speak_outcomes.append(refusing(SpeakRefusal.TAKEN))
     say_in_the_call(runner, ADDRESSED, spoken=True)
-    await runner.app.until_called(1)
     await runner.reports.until_a_turn_completed()
-    runner.app.state_floor(PLACE_ID, PlaceFloor.FREE)
-    await reads_give_no_turn(runner, entry_log, 1)
+    await runner.app.until_window_read(PLACE_ID, reads + 2)
+    assert started(entry_log) == 1
 
     answering.set()
     await runner.reports.until_a_turn_completed(count=2)
@@ -133,7 +143,7 @@ async def test_a_read_begun_before_the_refusal_gives_no_turn_however_free_it_sta
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.app.until_called(1)
     await runner.reports.until_a_turn_completed()
-    await settled(runner.app)
+    await every_read_asked(runner)
     reading = runner.app.hold_next_window_read()
     runner.app.state_floor(PLACE_ID, PlaceFloor.FREE)
     await runner.app.until_window_read_held()
@@ -156,9 +166,14 @@ async def test_a_refusal_while_the_turn_still_runs_a_call_makes_the_place_due_at
     said = runner.app.hold_next_say()
     first = tool_round(say("Written.", PLACE_ID), content=TWO_SENTENCES)
     await a_voice_call(runner, first, completion(SILENT))
+    answering = runner.app.hold_next_speak()
     runner.app.speak_outcomes.append(refusing(SpeakRefusal.TAKEN))
     say_in_the_call(runner, ADDRESSED, spoken=True)
-    await runner.reports.until(Event.SPEAK_REFUSED)
+    await runner.app.until_called(2)
+    reads = await every_read_asked(runner)
+
+    answering.set()
+    await runner.app.until_window_read(PLACE_ID, reads + 1)
     await settled(runner.app)
 
     assert fell_due(entry_log) == ["line", "free"]
