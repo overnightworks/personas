@@ -4,6 +4,7 @@ carry that trace to the app."""
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import datetime, timedelta
 from http import HTTPStatus
 from urllib.parse import urlsplit
@@ -22,6 +23,7 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 SHORT_CALL_SECONDS = 0.3
 CLOCK_SKEW = timedelta(milliseconds=1)
+HELD_SECONDS = 3600.0
 
 STEPS = (
     "turn_wait.ended",
@@ -58,6 +60,26 @@ async def test_the_waits_of_a_turn_run_in_sequence_from_its_wait_to_its_setup(ru
 
     in_order = entry_log.events(*SEQUENTIAL_STEPS, logger="personas")
     assert [line["event"] for line in in_order] == list(SEQUENTIAL_STEPS)
+
+
+async def test_the_claim_write_step_lasts_until_the_store_has_kept_the_claim(runner, entry_log, monkeypatch):
+    """LOG-33."""
+    runner.gateway = Gateway(*says(PLACE_ID, "Here."))
+    await restarted_in_the_call(runner)
+    runner.histories.may_write.clear()
+    say_in_the_call(runner, ADDRESSED)
+    # The turn's listing starts beside its gate, so the claim's step has begun once the listing has ended.
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await entry_log.await_for("tool_list.ended")
+
+    real_counter = time.perf_counter
+    monkeypatch.setattr(time, "perf_counter", lambda: real_counter() + HELD_SECONDS)
+    assert not entry_log.events("claim_write.ended")
+    runner.histories.may_write.set()
+    await runner.reports.until_a_turn_ended()
+
+    (claim,) = entry_log.events("claim_write.ended")
+    assert float(claim["duration_ms"]) >= HELD_SECONDS * 1000
 
 
 async def test_every_step_names_the_agent_and_the_app_it_is_at(runner, entry_log):

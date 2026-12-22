@@ -29,15 +29,23 @@ class SchemaAtHead:
         return None
 
 
+def _set_event() -> asyncio.Event:
+    event = asyncio.Event()
+    event.set()
+    return event
+
+
 @dataclass
 class KeptHistories:
     """Each agent's history as a test sets it, his generation renewed at each takeover, every delta written, in order,
-    and the turns written last; a write under a generation not current is refused."""
+    and the turns written last; a write under a generation not current is refused. A test holds the writes by clearing
+    ``may_write``."""
 
     kept: dict[str, KeptHistory] = field(default_factory=dict[str, KeptHistory])
     generations: dict[str, int] = field(default_factory=dict[str, int])
     written: list[tuple[str, HistoryDelta]] = field(default_factory=list[tuple[str, HistoryDelta]])
     turns: dict[str, KeptTurns] = field(default_factory=dict[str, KeptTurns])
+    may_write: asyncio.Event = field(default_factory=_set_event, repr=False)
     _wrote: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
 
     async def until_written(self, holds: Callable[[], bool]) -> None:
@@ -81,6 +89,11 @@ class KeptHistories:
         return self.kept.get(client_id, NOTHING_KEPT)
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
+        await self.may_write.wait()
+        await self._take(client_id, generation, delta, turns)
+
+    async def _take(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
+        """Takes a write the gate let through."""
         if generation != self.generations.get(client_id):
             raise StaleGenerationError
         if delta is not None:

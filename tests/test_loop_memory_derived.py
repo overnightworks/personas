@@ -190,7 +190,7 @@ async def test_a_hold_decision_of_his_is_kept_as_unknown_when_the_talk_over_it_n
 
 
 async def test_a_call_after_a_lookup_showed_a_line_with_no_party_is_unknown_and_the_lookup_before_it_is_not(
-    recording_runner, postgres_histories, database
+    recording_runner, postgres_histories, database, store
 ):
     earlier, now = Subjects(), Subjects()
     word = secrets.token_hex(4)
@@ -201,6 +201,7 @@ async def test_a_call_after_a_lookup_showed_a_line_with_no_party_is_unknown_and_
         completion("done"),
     )
     await restarted_in_the_call(recording_runner)
+    await store.until_kept(f"Before you came {word}")
     recording_runner.clock.time += ONE_HOUR_SECONDS
 
     recording_runner.app.speak(PLACE_ID, PERSON, "Bo", ADDRESSED, **now.said_over())
