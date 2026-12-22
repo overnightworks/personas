@@ -1,5 +1,5 @@
-"""How a turn reaches another app: in a session of its own for each request, under the token for that app's scope and
-within its call time."""
+"""How a turn reaches another app: in a session of its own for each request, under the token the agent keeps for that
+app's scope and within its call time."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from logline import StepTimer
 
-from personas.decision import decisive_failure
+from personas.decision import decisive_failure, is_not_granted
 from personas.failures import leaves_of, raise_if_cancelled, within_call_time
 from personas.reporting import LOG, agent_app_fields, stepping
 from personas.task_record import ending_loud_when_cancelled, unreachable_unless_cancelling
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from personas.config import AgentCredentials, AppTarget
     from personas.secret import Secret
     from personas.task_record import TaskRecord
-    from personas.tokens import TokenSource
+    from personas.tokens import AgentTokens
 
 
 @dataclass(frozen=True)
@@ -34,8 +34,13 @@ class TurnSessions:
 
     clock: Clock
     agent: AgentCredentials
-    tokens: TokenSource
+    tokens: AgentTokens
     open_session: SessionOpener
+
+    async def renew(self, app: AppTarget) -> None:
+        """Makes his token for ``app``'s scope one that is not due; a session is opened and a request sent under it
+        only after this."""
+        await self.tokens.of(app.scope).renewed()
 
     async def ask_elsewhere[Answer](
         self,
@@ -51,7 +56,8 @@ class TurnSessions:
 
         The session lives only for this request. A failure of the call, a session that died of its own child and
         an expiry of the app's call time come back as the failure; any other error is raised, and a turn whose
-        place left stops. A defect recorded in the turn ends the request, raised from the failure.
+        place left stops. A defect recorded in the turn ends the request, raised from the failure. A refusal of the
+        agent drops the token for the app's scope, so the next request is under a new one.
         """
         try:
             return await ending_loud_when_cancelled(
@@ -63,6 +69,8 @@ class TurnSessions:
             failure = decisive_failure(tuple(leaves_of(error)), already_renewed=False)
             if failure is None:
                 raise
+            if is_not_granted(failure):
+                self.tokens.of(app.scope).drop()
             defect = record.defect
             if defect is not None:
                 raise defect from failure
@@ -96,11 +104,12 @@ class TurnSessions:
             if listing:
                 with call_time.paused():
                     return await self._noted(ask, session, record)
+            await self.renew(app)
             return await self._noted(ask, session, record)
 
     async def _session_at(self, opened: AsyncExitStack, app: AppTarget, *, opening: bool) -> MemberSession:
-        granted = await self.tokens.fetch(self.agent, app.scope)
-        return await self.opened(opened, app, lambda: granted.value, measured=opening)
+        await self.renew(app)
+        return await self.opened(opened, app, self.tokens.of(app.scope).bearer, measured=opening)
 
     @staticmethod
     async def _noted[Answer](

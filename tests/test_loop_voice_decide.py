@@ -85,6 +85,15 @@ async def test_a_hold_with_words_where_no_turn_of_his_speaks_makes_his_turn_due_
     assert Event.SPEAK_REFUSED not in [event for event, _ in runner.reports.reported()]
 
 
+async def test_a_hold_decision_in_the_turns_own_app_goes_under_the_token_his_loop_holds(runner):
+    await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), completion(TWO_SENTENCES))
+
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+
+    assert await decided(runner) == ["continued"]
+    assert len(runner.realm.issued_for[runner.config.apps[0].scope]) == 1
+
+
 @pytest.mark.parametrize("arrival", ["words", "record gone"])
 async def test_a_hold_without_words_makes_no_turn_due_until_it_has_words_or_its_record_is_gone(runner, arrival):
     await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), completion("[silent]"))

@@ -14,6 +14,7 @@ from agents.tools import ToolOutcome
 from mcp_types import INVALID_PARAMS, UNSUPPORTED_PROTOCOL_VERSION, ListToolsResult, Tool
 
 from personas.config import load_config
+from personas.decision import RENEW_BEFORE_EXPIRY_SECONDS
 from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
@@ -23,6 +24,7 @@ from tests.support.call import (
     ADDRESSED,
     ANSWER,
     PLACE_ID,
+    a_turn,
     addressed_in_the_call,
     restarted_in_the_call,
     say_in_the_call,
@@ -32,6 +34,7 @@ from tests.support.gateway import Gateway
 from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTEN, SAY_TOOL
 from tests.support.openers import (
     ClosingHold,
+    opener_running_after,
     opener_whose_cancelled_close_fails,
     opener_whose_close_adds_a_defect,
     opener_whose_close_adds_a_late_answer,
@@ -39,6 +42,8 @@ from tests.support.openers import (
     opener_whose_request_raises,
     opener_whose_session_loses_a_child,
 )
+from tests.support.realm import LIFETIME_SECONDS
+from tests.support.skills import Shelf, a_skill_file
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG, SCOPE, ToolsOnlyApp, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.voice import ended_by, leaf_names_of
@@ -86,6 +91,84 @@ async def test_each_app_sees_only_the_bearers_issued_for_its_own_scope(runner, s
     assert songmaker_bearers <= set(runner.realm.issued_for[SCOPE])
     assert hopin_bearers <= set(runner.realm.issued_for[runner.config.apps[0].scope])
     assert songmaker_bearers.isdisjoint(hopin_bearers)
+
+
+@pytest.mark.parametrize(
+    ("passed", "requests"),
+    [(0, 1), (LIFETIME_SECONDS - RENEW_BEFORE_EXPIRY_SECONDS, 2)],
+    ids=["the kept token is not due", "the kept token is due"],
+)
+async def test_a_second_turn_asks_for_the_token_of_another_app_only_once_the_kept_one_is_due(
+    runner, songmaker, passed, requests
+):
+    second = ToolsOnlyApp()
+    async with second.serving() as second_url:
+        runner.add_tools_only_app(second, second_url, "mcp-second")
+        runner.gateway = Gateway(completion("done"))
+        await restarted_in_the_call(runner)
+        await a_turn(runner, 1)
+        runner.clock.time += passed
+
+        await a_turn(runner, 2)
+
+        assert {scope: len(issued) for scope, issued in runner.realm.issued_for.items()} == {
+            runner.config.apps[0].scope: requests,
+            SCOPE: requests,
+            "mcp-second": requests,
+        }
+
+
+@pytest.mark.parametrize(
+    ("request_before", "nth", "shelf", "replies"),
+    [
+        (None, 1, None, [completion("done")]),
+        ("declared_tools", 1, Shelf({"songmaker": a_skill_file("songmaker")}), [completion("done")]),
+        (None, 2, None, [calling(CREATE_SONG), completion("done")]),
+    ],
+    ids=["as the listing session opens", "between the tool list and the skill list", "as the call's session opens"],
+)
+async def test_a_token_that_becomes_due_before_a_request_of_a_turn_goes_out_is_asked_for_again_first(
+    runner, songmaker, request_before, nth, shelf, replies
+):
+    def the_lifetime_passes() -> None:
+        runner.clock.time += LIFETIME_SECONDS
+        songmaker.bearers.clear()
+
+    songmaker.shelf = shelf
+    runner.open_session = opener_running_after(
+        the_lifetime_passes, request_before, nth=nth, of_url=songmaker_url(runner), inner=runner.real_session
+    )
+    runner.gateway = Gateway(*replies)
+
+    await addressed_in_the_call(runner)
+    await runner.reports.until_a_turn_ended()
+
+    assert songmaker.refusals.empty()
+    assert len(runner.realm.issued_for[SCOPE]) == 2
+    assert len(songmaker.called) == len(replies) - 1
+
+
+@pytest.mark.parametrize("status", [HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN])
+async def test_an_app_that_refused_a_turns_call_is_not_sent_it_again_and_gets_a_new_token_at_the_next_request(
+    runner, songmaker, status
+):
+    songmaker.refuse_with, songmaker.refused_method = status, CALL
+    runner.gateway = Gateway(
+        calling(CREATE_SONG), completion("done"), calling(CREATE_SONG, prefix="again"), completion("done")
+    )
+    await addressed_in_the_call(runner)
+    await runner.gateway.until_requested(2)
+    assert runner.gateway.tool_results(2)[0].startswith("Error")
+    assert songmaker.log.count(CALL) == 1
+    songmaker.refuse_with = None
+
+    await a_turn(runner, 3)
+    await runner.gateway.until_requested(4)
+
+    issued = runner.realm.issued_for[SCOPE]
+    refused, *later = [issued.index(bearer) for bearer in songmaker.list_bearers]
+    assert (refused, set(later)) == (0, {1})
+    assert songmaker.called == [(CREATE_SONG, SUBJECT)]
 
 
 @pytest.mark.parametrize(
@@ -406,6 +489,7 @@ async def test_a_token_the_realm_refuses_in_mid_turn_for_the_tools_only_scope_is
     await addressed_in_the_call(runner)
     await runner.gateway.until_requested(1)
     runner.realm.refused_scopes.add(SCOPE)
+    runner.clock.time += LIFETIME_SECONDS
     first_round.set()
     await runner.app.said_count(1)
 
@@ -539,6 +623,7 @@ async def test_a_leaf_the_token_source_raises_that_is_no_call_failure_is_a_defec
     if armed_at == "call":
         await runner.gateway.until_requested(1)
         armed.set()
+        runner.clock.time += LIFETIME_SECONDS
         first_round.set()
 
     ended = await ended_by(runner.task)

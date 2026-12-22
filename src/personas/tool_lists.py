@@ -19,7 +19,7 @@ from personas.failures import CallTimedOut, failure_code, within_call_time
 from personas.reporting import LOG, Event, agent_app_fields, report_failed, stepping
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable
+    from collections.abc import AsyncGenerator
 
     from agents.mcp_client import MemberSession
     from agents.tools import ToolDeclaration
@@ -59,7 +59,6 @@ class ToolLists:
         sessions: TurnSessions,
         mind: Mind,
         clock: Clock,
-        renew_token: Callable[[], Awaitable[None]],
         report: LoopReport,
     ) -> None:
         self._agent = agent
@@ -68,7 +67,6 @@ class ToolLists:
         self._sessions = sessions
         self._mind = mind
         self._clock = clock
-        self._renew_token = renew_token
         self._report = report
 
     async def listed(self, session: MemberSession, record: TaskRecord) -> tuple[Listed, ...]:
@@ -133,7 +131,7 @@ class ToolLists:
         with stepping(timer):
             try:
                 async with within_call_time(self._clock.timeout, self._app.call_seconds):
-                    await self._renew_token()
+                    await self._sessions.renew(self._app)
                     try:
                         return await session.declared_tools()
                     except UnusableAnswer as failure:
@@ -153,6 +151,7 @@ class ToolLists:
             turn_goes_on=True,
         ):
             async with within_call_time(self._clock.timeout, app.call_seconds):
+                await self._sessions.renew(app)
                 return await session.declared_tools()
 
     async def _list(self, app: AppTarget, session: MemberSession) -> Listed:
@@ -175,13 +174,11 @@ class ToolLists:
 
     @asynccontextmanager
     async def _listing_skills(self, app: AppTarget) -> AsyncGenerator[None]:
-        """A ``skills/list`` that is sent: a step of its own, within the app's call time. The loop's token is renewed
-        for its own app alone; another app's listing runs under that app's own token."""
+        """A ``skills/list`` that is sent: a step of its own, within the app's call time."""
         with stepping(
             StepTimer("skill_list.ended", LOG, **agent_app_fields(self._agent.client_id, app.mcp_url)),
             turn_goes_on=True,
         ):
             async with within_call_time(self._clock.timeout, app.call_seconds):
-                if app.mcp_url == self._app.mcp_url:
-                    await self._renew_token()
+                await self._sessions.renew(app)
                 yield

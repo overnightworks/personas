@@ -8,12 +8,13 @@ import pytest
 from agents.backend.fake_gateway import completion
 from agents.member_outcomes import status_code
 
-from personas.decision import SUSPENDED_RETRY_SECONDS
+from personas.decision import RENEW_BEFORE_EXPIRY_SECONDS, SUSPENDED_RETRY_SECONDS
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway
 from tests.support.hopin import LIST_TOOLS, SKILLS_LIST
 from tests.support.pods import SECOND_AGENT, SECOND_SUBJECT
+from tests.support.realm import LIFETIME_SECONDS
 from tests.support.skills import Shelf, a_skill_file
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG, SCOPE, songmaker_url
 from tests.support.standings import AGENT_SUBJECT, active
@@ -113,6 +114,23 @@ async def test_a_tools_only_app_comes_back_to_a_turn_once_the_retry_is_due_and_t
 
     assert [song_tools_offered(runner, turn) for turn in (2, 3, 4)] == [set(), SONG_TOOLS, SONG_TOOLS]
     assert runner.reports.reported(started=False) == [(Event.SUSPENDED, code), (Event.RESUMED, None)]
+
+
+async def test_a_scope_the_realm_withdraws_is_used_until_its_token_is_due_and_then_the_app_is_left_out_once(
+    runner, songmaker
+):
+    runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(runner)
+    await a_turn(runner, 1)
+    refused_by_the_realm(runner, songmaker)
+
+    await a_turn(runner, 2)
+    runner.clock.time += LIFETIME_SECONDS - RENEW_BEFORE_EXPIRY_SECONDS
+    await a_turn(runner, 3)
+    await a_turn(runner, 4)
+
+    assert [song_tools_offered(runner, turn) for turn in (2, 3, 4)] == [SONG_TOOLS, set(), set()]
+    assert runner.reports.reported(started=False) == [(Event.SUSPENDED, status_code(HTTPStatus.UNAUTHORIZED))]
 
 
 async def test_a_still_refused_tools_only_app_is_asked_again_at_the_retry_and_logged_once(runner, songmaker):

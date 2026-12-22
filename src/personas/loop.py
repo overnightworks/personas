@@ -154,7 +154,8 @@ class AgentLoop:
     listing, relayed calls and speak run on this loop's session, so a failure of them goes into the one reaction of the
     loop. The turn also holds the tools of the tools-only apps and of the other apps where the agent holds an active
     place when it is admitted, which the loops of those apps record in his mind: each request to one runs in a session
-    of its own under the token for its own scope, and its failure never reaches the reaction. Each call the turn relays,
+    of its own under the token for its own scope, and its failure never reaches the reaction. A token is kept per scope
+    in the agent's ``AgentTokens``, which his loops and turns share. Each call the turn relays,
     to this app or another, enters the agent's history when its request ends. In an app that declares ``speak``, for an
     agent whose entry has a voice table, a turn at a call place is spoken: the sentences of its text are released into
     the mind's record, and the place's sender, a task of this loop's serving group on its session, says them one by one
@@ -179,11 +180,10 @@ class AgentLoop:
             agent,
             app,
             apps,
-            boundaries.tokens,
+            tokens,
             boundaries.open_session,
             mind,
             boundaries.clock,
-            self._renew_token,
             self._report,
             self._report_pause,
             self._report_tools_left_out,
