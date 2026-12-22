@@ -1,8 +1,0 @@
-claim_id = "5291866cc7af423582b625ff1b29f68f"
-agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
-role = "builder"
-base = "2b84d6f5fb2b1306e0cfc7024a2b03a144308f77"
-branch = "claude/issue-721-after-a-quiet-he-gets-a-moment"
-scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "docs/log.md", "docs/turns.md", "pyproject.toml", "src/characters", "src/personas/chance.py", "src/personas/config.py", "src/personas/decision.py", "src/personas/due.py", "src/personas/entries.py", "src/personas/holds.py", "src/personas/loop.py", "src/personas/main.py", "src/personas/mind.py", "src/personas/present.py", "src/personas/reporting.py", "src/personas/runner.py", "src/personas/turning.py", "tests/conftest.py", "tests/support/fakes.py", "tests/support/voice.py", "tests/test_chance.py", "tests/test_config.py", "tests/test_config_characters.py", "tests/test_decision_apps.py", "tests/test_due.py", "tests/test_loop.py", "tests/test_loop_quiet.py", "tests/test_main.py", "tests/test_mind.py", "tests/test_present.py", "tests/test_reporting.py"]
-opened_commit = "d92f0f6d468de37f41ba784f5aeebf574e2a11e5"
-whole_reason = "The wait, the claim, what the turn is told, the setting and the characters' two sentences are one proof: none of them shows anything without the others."
