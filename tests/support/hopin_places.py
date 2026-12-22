@@ -53,6 +53,8 @@ class AppPlaces:
     present: dict[str, Parties] = field(default_factory=dict[str, Parties])
     """Who is at each place, as the app serves its window to an agent account."""
     content: set[str] = field(default_factory=lambda: {ACCEPTED_NAME})
+    parties: dict[str, Party] = field(default_factory=dict[str, Party])
+    """Who the app names on every line an account said, unless the line is stamped otherwise."""
 
     def __post_init__(self) -> None:
         self._announcing: set[asyncio.Task[None]] = set()
@@ -95,7 +97,21 @@ class AppPlaces:
         place_lines = self.lines.setdefault(place_id, [])
         seq = place_lines[-1].seq + 1 if place_lines else 1
         place_lines.append(
-            Line(seq, author, name, text, spoken, cut, act, continues, traceparent, by, audience, present, origin)
+            Line(
+                seq,
+                author,
+                name,
+                text,
+                spoken,
+                cut,
+                act,
+                continues,
+                traceparent,
+                by or self.parties.get(author),
+                audience,
+                present,
+                origin,
+            )
         )
         del place_lines[:-WINDOW_LINES]
         self.content.add(text)

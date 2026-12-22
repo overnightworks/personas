@@ -545,8 +545,9 @@ class AgentLoop:
         perception = perceive(window, checkpoint)
         self._mind.move_checkpoint(at, perception.checkpoint)
         self._mind.window_read(at, window.generation, window.present)
-        self._mind.window_heard(at, perception.new, talking=not serves_view, now=self._boundaries.clock.now())
-        self._mind.take(taken_lines(Visit(self._app.mcp_url, place, window.generation), perception.new, read_at))
+        visit = Visit(self._app.mcp_url, place, window.generation)
+        self._mind.window_heard(visit, perception.new, talking=not serves_view, now=self._boundaries.clock.now())
+        self._mind.take(taken_lines(visit, perception.new, read_at))
         answerable = self._mind.answerable_lines(at, perception.new)
         if serves_view and perception.missed:
             self._missed_at_views.add(place)
