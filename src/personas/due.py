@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 class WaitReason(StrEnum):
     """What first stood directly in front of a due place once its wait began: a due place that goes before it, else
     his running turn at the place's app or at another, else a pause of his turns; nothing when its turn could start at
-    once."""
+    once. The time the place's app is parked counts into the wait and names no reason."""
 
     NONE = "none"
     OLDER_DUE = "older_due"
@@ -61,6 +61,9 @@ class Turns:
     A written place gives way to a spoken place at most once until its turn has run to its end: ``gave_way`` holds the
     places that were passed over for a spoken place and ``cut`` those whose turn was cut for one that is not claimed
     yet; both stop a turn at the place from being cut.
+
+    ``parked`` holds the apps whose loop waits to retry: their due places stay due, but no turn starts at them and
+    they stand in front of no other place.
     """
 
     running: AppPlace | None = None
@@ -68,6 +71,7 @@ class Turns:
     not_before: float = 0.0
     gave_way: frozenset[AppPlace] = frozenset()
     cut: frozenset[AppPlace] = frozenset()
+    parked: frozenset[str] = frozenset()
 
 
 def _joined(held: Occasion | None, occasion: Occasion) -> Occasion:
@@ -88,7 +92,7 @@ def with_due(turns: Turns, at: AppPlace, occasion: Occasion, since: float) -> Tu
         if held is None
         else Due(_joined(held.occasion, occasion), min(held.since, since), held.waited_on)
     )
-    return Turns(turns.running, {**turns.due, at: due}, turns.not_before, turns.gave_way, turns.cut)
+    return Turns(turns.running, {**turns.due, at: due}, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
 
 def lines_of_a_hold(generation: str) -> Lines:
@@ -125,13 +129,24 @@ def without_due(turns: Turns, leaving: Callable[[AppPlace], bool]) -> Turns:
     """The turns without the due places for which ``leaving`` holds."""
     gone = frozenset(at for at in turns.due if leaving(at))
     due = {at: held for at, held in turns.due.items() if at not in gone}
-    return Turns(turns.running, due, turns.not_before, turns.gave_way - gone, turns.cut - gone)
+    return Turns(turns.running, due, turns.not_before, turns.gave_way - gone, turns.cut - gone, turns.parked)
+
+
+def parked_at(turns: Turns, app: str, *, parked: bool) -> Turns:
+    """The turns once the loop of ``app`` parked, or has read its app again."""
+    apps = turns.parked | {app} if parked else turns.parked - {app}
+    return Turns(turns.running, turns.due, turns.not_before, turns.gave_way, turns.cut, apps)
+
+
+def _claimable(turns: Turns) -> dict[AppPlace, Due]:
+    """The due places a turn may start at, in the order they became due: not those of a parked app."""
+    return {at: due for at, due in turns.due.items() if at.app not in turns.parked}
 
 
 def _claim_order(turns: Turns, spoken: Spoken) -> list[AppPlace]:
-    """The due places in the order they are claimed: a written place that gave way before the spoken places, those in
-    the order they became due, then the written places, a place cut for a spoken one among them; within each kind the
-    place that became due first goes first."""
+    """The claimable places in the order they are claimed: a written place that gave way before the spoken places, those
+    in the order they became due, then the written places, a place cut for a spoken one among them; within each kind
+    the place that became due first goes first."""
 
     def rank(at: AppPlace) -> int:
         if at in turns.cut:
@@ -140,11 +155,11 @@ def _claim_order(turns: Turns, spoken: Spoken) -> list[AppPlace]:
             return 0
         return 1 if spoken(at, turns.due[at]) else 2
 
-    return sorted(turns.due, key=rank)
+    return sorted(_claimable(turns), key=rank)
 
 
 def _in_front(turns: Turns, at: AppPlace, now: float, spoken: Spoken) -> WaitReason:
-    """What stands directly in front of the due place ``at`` at ``now``."""
+    """What stands directly in front of the claimable place ``at`` at ``now``."""
     if _claim_order(turns, spoken)[0] != at:
         return WaitReason.OLDER_DUE
     if turns.running is not None:
@@ -155,23 +170,24 @@ def _in_front(turns: Turns, at: AppPlace, now: float, spoken: Spoken) -> WaitRea
 
 
 def waited(turns: Turns, now: float, spoken: Spoken) -> Turns:
-    """The turns once each due place whose wait has begun by ``now`` and that nothing kept waiting yet names what stands
-    in front of it now; a place keeps the first reason it named."""
+    """The turns once each claimable place whose wait has begun by ``now`` and that nothing kept waiting yet names what
+    stands in front of it now; a place keeps the first reason it named."""
+    claimable = _claimable(turns)
     due = {
-        at: held
-        if held.waited_on is not WaitReason.NONE or held.since > now
-        else replace(held, waited_on=_in_front(turns, at, now, spoken))
+        at: replace(held, waited_on=_in_front(turns, at, now, spoken))
+        if at in claimable and held.waited_on is WaitReason.NONE and held.since <= now
+        else held
         for at, held in turns.due.items()
     }
-    return Turns(turns.running, due, turns.not_before, turns.gave_way, turns.cut)
+    return Turns(turns.running, due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
 
 def _first_in(turns: Turns, app: str, spoken: Spoken) -> tuple[AppPlace, Due] | None:
     """The place that is claimed first and what its turn is for, when that place is in ``app``."""
-    if not turns.due:
+    order = _claim_order(turns, spoken)
+    if not order or order[0].app != app:
         return None
-    at = _claim_order(turns, spoken)[0]
-    return (at, turns.due[at]) if at.app == app else None
+    return order[0], turns.due[order[0]]
 
 
 def claimed(turns: Turns, app: str, now: float, spoken: Spoken) -> tuple[Turns, AppPlace, Due] | None:
@@ -184,15 +200,16 @@ def claimed(turns: Turns, app: str, now: float, spoken: Spoken) -> tuple[Turns, 
     at, due = first
     passed = frozenset[AppPlace]()
     if spoken(at, due):
-        order = list(turns.due)
+        order = list(_claimable(turns))
         passed = frozenset(each for each in order[: order.index(at)] if not spoken(each, turns.due[each]))
     rest = {each: held for each, held in turns.due.items() if each != at}
-    return Turns(at, rest, turns.not_before, turns.gave_way | passed, turns.cut - passed), at, due
+    after = Turns(at, rest, turns.not_before, turns.gave_way | passed, turns.cut - passed, turns.parked)
+    return after, at, due
 
 
 def paused_for(turns: Turns, now: float, seconds: float) -> Turns:
     """The turns while no turn of his may start for ``seconds`` from ``now``."""
-    return Turns(turns.running, turns.due, now + seconds, turns.gave_way, turns.cut)
+    return Turns(turns.running, turns.due, now + seconds, turns.gave_way, turns.cut, turns.parked)
 
 
 def pause_left(turns: Turns, app: str, now: float, spoken: Spoken) -> float:
@@ -207,7 +224,7 @@ def released(turns: Turns) -> Turns:
     """The turns once the running turn ended; what is due stays. A place whose turn ran to its end has not given way
     any more."""
     gone = frozenset[AppPlace]() if turns.running is None else frozenset({turns.running})
-    return Turns(None, turns.due, turns.not_before, turns.gave_way - gone, turns.cut - gone)
+    return Turns(None, turns.due, turns.not_before, turns.gave_way - gone, turns.cut - gone, turns.parked)
 
 
 @dataclass(frozen=True)
@@ -228,7 +245,7 @@ def yields_to_spoken(turns: Turns, claim: Claim, spoken: Spoken) -> bool:
         not claim.aloud
         and claim.at not in turns.gave_way
         and claim.at not in turns.cut
-        and any(spoken(at, due) for at, due in turns.due.items())
+        and any(spoken(at, due) for at, due in _claimable(turns).items())
     )
 
 
@@ -241,25 +258,35 @@ def _due_again_first(turns: Turns, claim: Claim) -> dict[AppPlace, Due]:
     return {claim.at: replace(claim.due, occasion=occasion), **rest}
 
 
-def cut_by_stop(turns: Turns, claim: Claim, history: History) -> Turns:
-    """The turns once his stop cut the claimed turn. One that spoke leaves nothing due, since a line said twice is worse
-    than one left unanswered. One that did not leaves its place due again first, for what it was due for joined with
-    what made it due meanwhile, so the pod that takes him over answers it once."""
-    if spoke_since(history, claim.mark):
+def _made_due_by_a_hold_alone(turns: Turns, claim: Claim) -> bool:
+    """Whether what the claimed turn was due for, joined with what made its place due meanwhile, is lines with none:
+    only a hold made the place due, and the read after decides it."""
+    held = turns.due.get(claim.at)
+    occasion = claim.due.occasion if held is None else _joined(claim.due.occasion, held.occasion)
+    return isinstance(occasion, Lines) and not occasion.seqs
+
+
+def cut_unanswered(turns: Turns, claim: Claim, history: History, *, sending: bool) -> Turns:
+    """The turns once the claimed turn ended before its answer and not for its place: his stop or the end of its loop's
+    session cut it, or a 401 his loop renews its token for failed it. One that spoke leaves nothing due, since a line
+    said twice is worse than one left unanswered; ``sending`` says a sentence of it is on its way, which counts as
+    spoken. One that did not leaves its place due again first, for what it was due for joined with what made it due
+    meanwhile, so it is answered once; a place a hold alone made due, with no line, is not."""
+    if sending or spoke_since(history, claim.mark) or _made_due_by_a_hold_alone(turns, claim):
         return turns
-    return Turns(turns.running, _due_again_first(turns, claim), turns.not_before, turns.gave_way, turns.cut)
+    due = _due_again_first(turns, claim)
+    return Turns(turns.running, due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
 
 def cut_for_spoken(turns: Turns, claim: Claim) -> Turns:
     """The turns once the claimed written turn ended at a safe point for a spoken place. The turn is no running turn
     any more and its place is due again first, for what it was due for joined with what arrived meanwhile, since it
-    first became due; a place a hold alone made due, with no line, is not, since the read after decides it. The place is
-    behind the spoken places until one is claimed."""
-    held = turns.due.get(claim.at)
-    occasion = claim.due.occasion if held is None else _joined(claim.due.occasion, held.occasion)
-    if isinstance(occasion, Lines) and not occasion.seqs:
-        return Turns(None, turns.due, turns.not_before, turns.gave_way, turns.cut)
-    return Turns(None, _due_again_first(turns, claim), turns.not_before, turns.gave_way, turns.cut | {claim.at})
+    first became due; a place a hold alone made due, with no line, is not. The place is behind the spoken places until
+    one is claimed."""
+    if _made_due_by_a_hold_alone(turns, claim):
+        return Turns(None, turns.due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
+    due = _due_again_first(turns, claim)
+    return Turns(None, due, turns.not_before, turns.gave_way, turns.cut | {claim.at}, turns.parked)
 
 
 def left_standing(app: str, standings: tuple[Standing, ...]) -> Callable[[AppPlace], bool]:

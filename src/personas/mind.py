@@ -24,10 +24,11 @@ from personas.due import (
     Claim,
     TurnState,
     claimed,
-    cut_by_stop,
     cut_for_spoken,
+    cut_unanswered,
     due_again,
     due_for_hold,
+    parked_at,
     pause_left,
     paused_for,
     released,
@@ -123,6 +124,7 @@ class Mind:
         self._next_write = asyncio.Event()
         self._turns = resumed.turns
         self._claim: Claim | None = None
+        self._claims = 0
         self._stopping = False
         self._cut_wanted = asyncio.Event()
         self._voice_apps = frozenset[str]()
@@ -130,7 +132,6 @@ class Mind:
         self._him: Party | None = None
         self._served: dict[AppPlace, tuple[str, Parties | None]] = {}
         self._placed = frozenset[str]()
-        self._parked = frozenset[str]()
         self._active: dict[str, frozenset[PlaceRef]] = {}
         self._claimed: dict[str, frozenset[PlaceRef]] = {}
         self._not_granted: dict[str, float] = {}
@@ -213,7 +214,13 @@ class Mind:
         """A spoken turn released sentences with its bound, which it gave for ``allowed`` seconds, and whose words and
         views its request held (``derived_from``); how many unsent ones of the turns before it dropped."""
         record, dropped = sentences_released(
-            self._speech.get(at, NO_SPEECH), texts, bound, allowed, derived_from, replacing=replacing
+            self._speech.get(at, NO_SPEECH),
+            texts,
+            bound,
+            allowed,
+            derived_from,
+            replacing=replacing,
+            turn=self._claims,
         )
         self._set_speech(at, record)
         return dropped
@@ -511,13 +518,18 @@ class Mind:
         return app in self._placed
 
     def set_parked(self, app: str, *, parked: bool) -> None:
-        """Records whether the loop of ``app`` is parked: it backs off or waits out a refusal, and the listings skip
-        the app meanwhile."""
-        self._parked = self._parked | {app} if parked else self._parked - {app}
+        """Records whether the loop of ``app`` is parked: it backs off or waits out a refusal. Meanwhile the listings
+        skip the app, and its due places stay due, but no turn starts at them; with no turn running a younger place
+        may then go first. Unparked, a spoken one among them may cut the running turn."""
+        self._turns = parked_at(self._turns, app, parked=parked)
+        if not parked:
+            self._ask_for_a_cut()
+        elif self._turns.running is None and any(at.app == app for at in self._turns.due):
+            self.wake()
 
     def is_parked(self, app: str) -> bool:
         """Whether the loop of ``app`` is parked."""
-        return app in self._parked
+        return app in self._turns.parked
 
     def held_apps(self, own: str) -> frozenset[str]:
         """The apps, other than ``own``, where he holds an active place."""
@@ -599,6 +611,7 @@ class Mind:
             return None
         self._turns, at, due = taken
         self._claim = Claim(at, due, self._present.history.taken, self.spoken(at, due))
+        self._claims += 1
         self._cut_wanted.clear()
         self._change()
         return at, due
@@ -635,25 +648,20 @@ class Mind:
         self._stopping = True
 
     def cut(self) -> None:
-        """The running turn was cancelled before its answer, and not for its place. While he stops, a turn that relayed
-        no call and sent no sentence leaves its place due again, so the pod that takes him over answers it once."""
-        if self._stopping:
-            self._leave_due_unless_acted()
-
-    def _running_claim(self) -> Claim:
-        return known(self._claim, "a turn runs only from its claim until its release")
-
-    def cut_for_renewal(self) -> None:
-        """The running turn failed on a 401 the loop renews its token for: unless it relayed a call or sent a sentence,
-        its place is due again, so the renewed token answers it without a new line."""
-        self._leave_due_unless_acted()
-
-    def _leave_due_unless_acted(self) -> None:
+        """The running turn ended before its answer and not for its place: it was cancelled as his stop or the end of
+        its loop's session cut it, or it failed on a 401 the loop renews its token for. Unless it relayed a call or
+        sent a sentence, its place is due again, so it is answered once without a new line, by this pod or the one
+        that takes him over."""
         claim = self._running_claim()
-        turns = cut_by_stop(self._turns, claim, self._present.history)
+        request = self._speech.get(claim.at, NO_SPEECH).in_flight
+        sending = request is not None and request.sentence.turn == self._claims
+        turns = cut_unanswered(self._turns, claim, self._present.history, sending=sending)
         if turns != self._turns:
             self._turns = turns
             self._change()
+
+    def _running_claim(self) -> Claim:
+        return known(self._claim, "a turn runs only from its claim until its release")
 
     def cut_for_spoken(self) -> None:
         """The running written turn ended at a safe point for a spoken place: its place is due again for what it was

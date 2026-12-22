@@ -357,6 +357,15 @@ Decided by the head.
   stop (a SIGTERM or a lost lock) hands a turn it cut to the new holder only if the turn had relayed no call
   and sent no sentence, since a line said twice is worse than one unanswered. The first turn with an answer
   ends the pausing.
+- TURNS-167: A turn that only a hold made due, with no line, is never due again: the next read decides the hold.
+- TURNS-162: A lost stream, a backoff or a suspension drops no due place; while its app's loop waits to retry, a
+  due place is claimed by nobody and holds up no other place.
+- TURNS-163: Once the app is read again, a due place he still holds gets its turn, joined with what arrived
+  meanwhile; a place he left or lost gets none.
+- TURNS-164: A turn cut by the end of its loop's session (a lost stream, refusal or token renewal) is due again
+  as TURNS-38 says for a stop.
+- TURNS-165: For that rule and for a stop, a sentence still on its way counts as sent.
+- TURNS-166: A due place of an app the configuration no longer has him take turns in is dropped at his takeover.
 
 ## Recall
 

@@ -11,11 +11,11 @@ from agents.backend.fake_gateway import Reply, completion
 from agents.turn import Principal, RejectionCode, person_fingerprint
 
 from personas.decision import BACKOFF_BASE_SECONDS
-from personas.entries import FORM_TEXT
+from personas.entries import FORM_TEXT, KeptDue, KeptHistory, KeptTurns, Lines
 from personas.failures import NETWORK_FAILURE_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
-from tests.support.call import ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.call import ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, SweepClock, refused_turn
 from tests.support.gateway import BUDGET_SPENT, Gateway, says, says_after_a_hold
 from tests.support.history import (
@@ -512,12 +512,21 @@ async def test_a_place_that_leaves_as_the_slot_frees_gets_no_turn_and_a_younger_
     assert turn_order(runner) == [(0, "lines"), (0, "lines")]
 
 
-@pytest.mark.parametrize(
+PARKS = pytest.mark.parametrize(
     "status", [HTTPStatus.SERVICE_UNAVAILABLE, HTTPStatus.FORBIDDEN], ids=["it backs off", "it suspends"]
 )
-async def test_a_loop_that_backs_off_or_suspends_drops_its_due_places_and_holds_up_no_place_of_his_other_apps(
-    runner, other, status
+
+
+@PARKS
+@pytest.mark.parametrize(
+    ("meanwhile", "woken"),
+    [("nothing", [[1]]), ("a line", [[1, 2]]), ("gone", []), ("paused", [])],
+    ids=["nothing happens meanwhile", "a line arrives meanwhile", "the call is gone", "the call is paused"],
+)
+async def test_a_loop_that_backs_off_or_suspends_keeps_its_due_places_which_hold_up_no_place_of_his_other_apps(
+    runner, other, status, meanwhile, woken
 ):
+    """TURNS-162, TURNS-163."""
     sleeps = HeldSleeps(runner)
     running = await a_call_turn_that_waits_for_the_model(runner, other)
     await said_and_taken(other, OTHER_CALL_ID, AGAIN)
@@ -531,12 +540,32 @@ async def test_a_loop_that_backs_off_or_suspends_drops_its_due_places_and_holds_
     running.set()
     await runner.gateway.until_written_turn(PLACE_ID, 2)
     assert turn_order(runner) == [(0, "lines"), (0, "lines")]
+    match meanwhile:
+        case "a line":
+            other.speak(OTHER_CALL_ID, PERSON, "Ada", "While it was away.")
+        case "gone":
+            other.stand(SUBJECT, serving())
+        case "paused":
+            other.stand(SUBJECT, paused(OTHER_CALL_ID), serving())
     sleeps.release.set()
     await runner.gateway.until_turns(1, why="view")
 
+    assert turn_order(runner)[2:] == [(1, "lines")] * len(woken) + [(1, "view")]
+    assert [each.woke_seqs for each in runner.gateway.openings()[2:-1]] == woken
     (turn,) = view_turns(runner)
     assert turn.room["woke"]["app"] == url_of(runner, 1)
     assert [each.get("state") for each in turn.room["history"]["entries"] if each["entry"] == "view"] == [table]
+
+
+async def test_a_place_due_at_an_app_he_is_configured_for_no_more_holds_up_none_of_his_places(runner):
+    """TURNS-166."""
+    gone = KeptDue("https://gone.test/mcp", CALL_PLACE, Lines("g1", frozenset({1}), missed=False))
+    runner.histories.kept[runner.agent.client_id] = KeptHistory(0, (), 0, (), KeptTurns((), (gone,), 0, None))
+    await restarted_in_the_call(runner)
+
+    say_in_the_call(runner, REMARK)
+
+    await runner.gateway.until_turns(1, why="lines")
 
 
 @pytest.mark.parametrize(

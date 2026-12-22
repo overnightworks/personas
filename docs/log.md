@@ -85,6 +85,9 @@ Decided by the head.
   so what holds the place between two tries is not measured. A join keeps the reason; a place a pod resumes
   starts with none.
 
+- LOG-53: The time a place's app is parked (TURNS-162) counts into its `turn_wait.ended` wait and names no
+  `wait_reason`, so `none` can follow a wait as long as the outage.
+
 - LOG-33: A `claim_write.ended` runs from the turn's start until the store keeps its claim. `turn_wait`, `claim_write`,
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`
   and `session_open` may run beside `claim_write` and `thinking`: their overlap is read from each line's time
