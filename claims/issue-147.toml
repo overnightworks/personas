@@ -1,5 +1,5 @@
 claim_id = "a8176e9815534bc99586d86b5c32fbb0"
-agent = "Claude df584ff5-685a-4523-be27-14475656e7b1"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
 role = "builder"
 base = "fa43ab756911de73a83fd620744ebeb9972feb5c"
 branch = "claude/issue-147-each-persona-has-his-own-gestures-checke"
