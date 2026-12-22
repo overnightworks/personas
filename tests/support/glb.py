@@ -96,34 +96,41 @@ class Glb:
         moved_x, moved_y, moved_z = _turned(rotation, offset)
         return x + moved_x, y + moved_y, z + moved_z
 
+    def carried_vertices(self, primitive: dict[str, Any]) -> list[tuple[tuple[float, ...], dict[int, float]]]:
+        """Each vertex of a skinned primitive: its position and the weight of each bone's node that carries it."""
+        joints = self.document["skins"][0]["joints"]
+        attributes = primitive["attributes"]
+        rows = zip(
+            self.accessor(attributes["POSITION"]),
+            self.accessor(attributes["JOINTS_0"]),
+            self.accessor(attributes["WEIGHTS_0"]),
+            strict=True,
+        )
+        return [
+            (
+                position,
+                {joints[int(joint)]: weight for joint, weight in zip(joint_row, weight_row, strict=True) if weight},
+            )
+            for position, joint_row, weight_row in rows
+        ]
+
     def posed_triangles(self, turns: Mapping[str, Quaternion]) -> list[Triangle]:
         """Every triangle of a figure's skinned meshes with the bones in `turns` rotated."""
-        joints = self.document["skins"][0]["joints"]
         bone_of = {node: name for name, node in self.humanoid_bones().items()}
         bind, frames = self._bone_frames(None), self._bone_frames(turns)
         triangles: list[Triangle] = []
         for primitive in (primitive for mesh in self.document["meshes"] for primitive in mesh["primitives"]):
-            attributes = primitive["attributes"]
-            rows = zip(
-                self.accessor(attributes["POSITION"]),
-                self.accessor(attributes["JOINTS_0"]),
-                self.accessor(attributes["WEIGHTS_0"]),
-                strict=True,
-            )
             vertices: list[tuple[str, Position]] = []
-            for position, joint_row, weight_row in rows:
-                carriers = {
-                    bone_of[joints[int(joint)]]: weight
-                    for joint, weight in zip(joint_row, weight_row, strict=True)
-                    if weight
-                }
+            for position, carriers in self.carried_vertices(primitive):
                 placed = [0.0, 0.0, 0.0]
-                for bone, weight in carriers.items():
-                    origin, rotation = frames[bone]
-                    moved = _turned(rotation, tuple(a - b for a, b in zip(position, bind[bone][0], strict=True)))
+                for node, weight in carriers.items():
+                    origin, rotation = frames[bone_of[node]]
+                    at_rest = bind[bone_of[node]][0]
+                    moved = _turned(rotation, tuple(a - b for a, b in zip(position, at_rest, strict=True)))
                     for axis in range(3):
                         placed[axis] += weight / sum(carriers.values()) * (origin[axis] + moved[axis])
-                vertices.append((max(carriers, key=carriers.__getitem__), (placed[0], placed[1], placed[2])))
+                carrier = bone_of[max(carriers, key=carriers.__getitem__)]
+                vertices.append((carrier, (placed[0], placed[1], placed[2])))
             corners = [int(index) for (index,) in self.accessor(primitive["indices"])]
             for first in range(0, len(corners), 3):
                 (a, at_a), (b, at_b), (c, at_c) = (vertices[index] for index in corners[first : first + 3])

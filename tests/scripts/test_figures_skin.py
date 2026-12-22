@@ -11,17 +11,8 @@ PAST_THE_WRIST = 0.02
 
 def carried_vertices(figure, mesh_name):
     """Per vertex of a mesh: its material, its position and the weight of each bone's node that carries it."""
-    joints = figure.document["skins"][0]["joints"]
     for primitive in figure.primitives(mesh_name):
-        attributes = primitive["attributes"]
-        rows = zip(
-            figure.accessor(attributes["POSITION"]),
-            figure.accessor(attributes["JOINTS_0"]),
-            figure.accessor(attributes["WEIGHTS_0"]),
-            strict=True,
-        )
-        for position, joint_row, weight_row in rows:
-            carriers = {joints[joint]: weight for joint, weight in zip(joint_row, weight_row, strict=True) if weight}
+        for position, carriers in figure.carried_vertices(primitive):
             yield figure.material_name(primitive), position, carriers
 
 
