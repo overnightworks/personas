@@ -53,7 +53,7 @@ class Due[Woken: Occasion]:
     """What a due place's turn, or a moment, is for, ``since``, the earliest moment the place was due that the turn
     answers, on the clock's monotonic scale, and what first kept it waiting; a turn due again after one with no answer
     is due from the end of its pause, and a moment from the end of its wait. ``after_failure`` says a turn of it failed
-    on a request to its app, so it is not due again should the next one fail so too; a pod that takes him over does not
+    on a request to its app, so it is not due again should a later one fail so too; a pod that takes him over does not
     know."""
 
     occasion: Woken
