@@ -682,7 +682,7 @@ def test_a_moment_starts_at_the_talking_place_where_he_last_heard_someone():
 
 
 def test_a_moment_passes_over_the_place_of_a_parked_app_which_still_counts_for_the_quiet():
-    """TURNS-177."""
+    """TURNS-171, TURNS-177."""
     silence = _heard((CALL_AT_A, NOW - 30), (CALL_AT_B, NOW - 20))
     turns = parked_at(Turns(), CALL_AT_B.app, parked=True)
 
@@ -734,6 +734,7 @@ def test_a_hold_or_a_sentence_left_at_a_place_he_has_left_stands_in_no_moments_w
 
 
 def test_a_place_he_left_takes_its_waiting_view_with_it():
+    """TURNS-176."""
     silence = view_in_silence(_heard((CALL_AT_A, NOW), (TABLE_AT_A, NOW), view=(TABLE_AT_A,)), TABLE_AT_A, waits=True)
 
     silence = left_silence(silence, lambda at: at == TABLE_AT_A)
