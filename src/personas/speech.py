@@ -42,6 +42,8 @@ class Sentence:
     """The seconds the bound was given for, which a going on gives the sentence again."""
     derived_from: DerivedFrom = field(default=None, repr=False)
     """Whose words and views the request that yielded the sentence held, which the entry of its saying keeps."""
+    turn: int = 0
+    """The number of the claimed turn that released it, which tells it from one an earlier turn left on its way."""
 
 
 @dataclass(frozen=True)
@@ -139,12 +141,13 @@ def sentences_released(
     derived_from: DerivedFrom,
     *,
     replacing: bool,
+    turn: int = 0,
 ) -> tuple[SpeechRecord, int]:
     """The record once a turn released sentences with its bound, and how many unsent ones it dropped: the first
     sentence of a spoken turn replaces the rest of the turns before it, the sentence in flight
     staying."""
     kept = () if replacing else record.unsent
-    released = tuple(Sentence(text, bound, allowed, derived_from) for text in texts)
+    released = tuple(Sentence(text, bound, allowed, derived_from, turn) for text in texts)
     return replace(record, unsent=(*kept, *released)), len(record.unsent) - len(kept)
 
 

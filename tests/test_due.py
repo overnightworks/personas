@@ -5,6 +5,7 @@ from __future__ import annotations
 import secrets
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 from agents.member import PlaceRef
@@ -17,12 +18,13 @@ from personas.due import (
     TurnState,
     WaitReason,
     claimed,
-    cut_by_stop,
     cut_for_spoken,
+    cut_unanswered,
     due_again,
     due_for_hold,
     kept_turns,
     left_standing,
+    parked_at,
     pause_deadline,
     pause_left,
     paused_for,
@@ -179,6 +181,7 @@ def test_a_hold_makes_its_place_due_for_no_line_unless_the_place_is_due_already_
 
 
 def test_a_turn_that_the_hold_alone_made_due_and_that_ended_without_an_answer_is_not_due_again():
+    """TURNS-167."""
     turns = with_due(Turns(), CALL_AT_B, Waiting(1), NOW)
     hold_only = Lines("g1", frozenset(), missed=False)
 
@@ -275,24 +278,92 @@ def test_a_released_turn_leaves_what_is_due_and_lets_the_next_one_start():
     ],
     ids=["same-generation", "new-generation"],
 )
-def test_a_turn_his_stop_cut_before_it_spoke_is_due_first_joined_with_what_made_its_place_due_meanwhile(
-    meanwhile, occasion
-):
+def test_a_turn_cut_before_it_spoke_is_due_first_joined_with_what_made_its_place_due_meanwhile(meanwhile, occasion):
     claim = Claim(CALL_AT_A, Due(Lines("g1", frozenset({1, 2}), missed=False), NOW - 7), mark=0, aloud=False)
     turns = replace(_due_in_order((CALL_AT_B, Waiting(1)), (CALL_AT_A, meanwhile)), running=TABLE_AT_A)
 
-    after = cut_by_stop(turns, claim, History((), left_out=0, heard=0))
+    after = cut_unanswered(turns, claim, History((), left_out=0, heard=0), sending=False)
 
     assert list(after.due) == [CALL_AT_A, CALL_AT_B]
     assert (after.due[CALL_AT_A].occasion, after.due[CALL_AT_A].since) == (occasion, NOW - 7)
 
 
-def test_a_turn_his_stop_cut_after_the_bound_dropped_entries_since_its_claim_counts_as_spoken_and_is_not_due():
+def test_a_turn_cut_after_the_bound_dropped_entries_since_its_claim_counts_as_spoken_and_is_not_due():
     claim = Claim(CALL_AT_A, Due(Waiting(1), NOW), mark=0, aloud=False)
 
-    after = cut_by_stop(Turns(running=CALL_AT_A), claim, ONCE_DROPPED)
+    after = cut_unanswered(Turns(running=CALL_AT_A), claim, ONCE_DROPPED, sending=False)
 
     assert after.due == {}
+
+
+def test_a_parked_apps_due_places_stay_due_and_stand_in_front_of_no_place_until_the_app_is_read_again():
+    """TURNS-162, LOG-53."""
+    turns = _due_in_order((CALL_AT_A, Waiting(1)), (CALL_AT_B, Waiting(1)))
+
+    parked = waited(parked_at(turns, CALL_AT_A.app, parked=True), NOW, _spoken_at())
+
+    at_b = claimed(parked, CALL_AT_B.app, NOW, _spoken_at()) or pytest.fail("the other app's place is claimed")
+    assert claimed(parked, CALL_AT_A.app, NOW, _spoken_at()) is None
+    assert at_b[1] == CALL_AT_B
+    assert [(at, due.waited_on) for at, due in parked.due.items()] == [
+        (CALL_AT_A, WaitReason.NONE),
+        (CALL_AT_B, WaitReason.NONE),
+    ]
+    unparked = parked_at(parked, CALL_AT_A.app, parked=False)
+    assert unparked.due[CALL_AT_A].since == NOW
+    assert _claim_in_order(unparked, _spoken_at()) == [CALL_AT_A, CALL_AT_B]
+
+
+def test_a_parked_apps_spoken_place_cuts_no_written_turn_and_passes_over_no_parked_written_place():
+    """TURNS-162, TURNS-48."""
+    spoken = _spoken_at(CALL_AT_A)
+    turns = parked_at(_due_in_order((CALL_AT_A, Waiting(1))), CALL_AT_A.app, parked=True)
+    written = Claim(TABLE_AT_A, Due(Waiting(2), NOW), mark=0, aloud=False)
+    behind_a_parked_place = parked_at(
+        _due_in_order((CALL_AT_B, Waiting(1)), (CALL_AT_A, Waiting(1))), CALL_AT_B.app, parked=True
+    )
+
+    after = claimed(behind_a_parked_place, CALL_AT_A.app, NOW, spoken) or pytest.fail("the spoken place is claimed")
+
+    assert not yields_to_spoken(turns, written, spoken)
+    assert after[0].gave_way == frozenset()
+
+
+_UNANSWERED = History((), left_out=0, heard=0)
+_WRITTEN = Claim(TABLE_AT_A, Due(Waiting(2), NOW), mark=0, aloud=False)
+_HOLD_ALONE = Claim(TABLE_AT_A, Due(Lines("g1", frozenset(), missed=False), NOW), mark=0, aloud=False)
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        lambda turns: with_due(turns, TABLE_AT_A, Waiting(1), NOW),
+        lambda turns: without_due(turns, lambda at: at == CALL_AT_A),
+        lambda turns: waited(turns, NOW, _nothing_spoken),
+        lambda turns: claimed(turns, CALL_AT_A.app, NOW, _nothing_spoken)[0],
+        lambda turns: paused_for(turns, NOW, 4),
+        released,
+        lambda turns: cut_unanswered(turns, _WRITTEN, _UNANSWERED, sending=False),
+        lambda turns: cut_for_spoken(turns, _WRITTEN),
+        lambda turns: cut_for_spoken(turns, _HOLD_ALONE),
+    ],
+    ids=[
+        "a place becomes due",
+        "a place leaves",
+        "a wait is named",
+        "a turn is claimed",
+        "a pause starts",
+        "a turn ends",
+        "a turn is cut before its answer",
+        "a turn is cut for a spoken place",
+        "a hold's turn is cut for a spoken place",
+    ],
+)
+def test_a_parked_app_stays_parked_until_its_app_is_read_again(step):
+    """TURNS-162."""
+    turns = parked_at(_due_in_order((CALL_AT_A, Waiting(1)), (CALL_AT_B, Waiting(1))), CALL_AT_B.app, parked=True)
+
+    assert step(turns).parked == {CALL_AT_B.app}
 
 
 def test_the_places_that_leave_are_no_longer_due_and_the_rest_keep_their_order():
@@ -484,10 +555,16 @@ def test_a_place_cut_for_lines_joins_the_lines_that_arrived_meanwhile():
     assert after.due[CALL_AT_B].occasion == Lines("g1", frozenset({1, 2, 3}), missed=False)
 
 
-def test_a_place_made_due_by_a_hold_alone_is_not_due_again_after_its_turn_was_cut():
+@pytest.mark.parametrize(
+    "cut",
+    [cut_for_spoken, partial(cut_unanswered, history=History((), left_out=0, heard=0), sending=False)],
+    ids=["for a spoken place", "before its answer"],
+)
+def test_a_place_made_due_by_a_hold_alone_is_not_due_again_after_its_turn_was_cut(cut):
+    """TURNS-167."""
     claim = Claim(CALL_AT_B, Due(Lines("g1", frozenset(), missed=False), NOW), mark=0, aloud=False)
 
-    after = cut_for_spoken(Turns(running=CALL_AT_B), claim)
+    after = cut(Turns(running=CALL_AT_B), claim)
 
     assert after.due == {}
 

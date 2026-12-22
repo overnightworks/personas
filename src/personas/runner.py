@@ -46,6 +46,9 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
             resumed,
             keeping_record=boundaries.memory is not None,
         )
+        # A kept due place of an app no loop takes turns in would stand in front of every other place for good.
+        turn_apps = {app.mcp_url for app in config.apps if app.listens and app.binds_tools}
+        mind.undue(lambda at: at.app not in turn_apps)
         if boundaries.memory is not None:
             mind.aged_out(swept_before(clock.wall(), boundaries.memory.keep_days))
         agent = agents[owned.client_id]

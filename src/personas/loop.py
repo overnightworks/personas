@@ -244,8 +244,8 @@ class AgentLoop:
                 self._turn_states.session_ended(session)
 
     async def _end_turn_before_session(self) -> None:
-        """A turn in flight ends cancelled while the session it shares is still open, so its place stays due and its
-        request is not answered with a closed connection."""
+        """A turn in flight ends cancelled while the session it shares is still open, so its request is not answered
+        with a closed connection; its place stays due unless the turn acted."""
         turn = self._turn
         if turn is not None and not turn.task.done():
             turn.task.cancel()
@@ -313,8 +313,8 @@ class AgentLoop:
             # A window the app lost dropped its place's checkpoint: the standing says where the place stands now.
             await self._take_standing(session)
         self._turn_states.restate_after_full_pass()
-        await self._start_due_turn(turns, session)
         self._served()
+        await self._start_due_turn(turns, session)
 
     async def _take_standing(self, session: MemberSession) -> tuple[Standing, ...]:
         """Reads the standing, keeps the checkpoints in line with it and accepts what it invites to."""
@@ -641,7 +641,7 @@ class AgentLoop:
         ending = turn_ending(cancelled=cancelled, error=error, stop_code=tally.stop_code, answered=tally.answered)
         self._renewal = renewal_after_turn(self._renewal, cancelled=cancelled, error=error)
         if self._renewal.turn_pending:
-            self._mind.cut_for_renewal()
+            self._mind.cut()
         cut = cut_after_turn(
             yielded=turn.yielded, cancelled=cancelled, answered=tally.answered, cancel_requested=turn.cancel_requested
         )
@@ -752,10 +752,9 @@ class AgentLoop:
 
     def _park(self) -> None:
         """A parked app holds up no place of his other apps, none of its places counts as held and it counts as placed
-        for none of their turns: its due places are dropped and its place unrecorded; it reads them again after.
-        Listings for other apps' turns skip it meanwhile."""
+        for none of their turns: its place is unrecorded and its due places stay due, unclaimed; it reads its places
+        again after. Listings for other apps' turns skip it meanwhile."""
         self._mind.set_parked(self._app.mcp_url, parked=True)
-        self._mind.undue(lambda at: at.app == self._app.mcp_url)
         self._mind.stand_at(self._app.mcp_url, holds=False)
         self._mind.hold_places(self._app.mcp_url, frozenset())
 
