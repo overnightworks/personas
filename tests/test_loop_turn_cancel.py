@@ -7,12 +7,14 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
+import anyio
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
-from agents.member import STANDING_URI, place_window_uri
+from agents.member import SET_TURN_STATE_TOOL, STANDING_URI, place_window_uri
 from agents.member_outcomes import Unreachable, status_code
 from agents.turn import StopOutcome
 
+from personas.decision import DEFECT_REASON
 from personas.failures import leaves_of
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -145,6 +147,29 @@ async def test_a_runner_cancelled_during_a_turn_ends_cancelled_and_reports_nothi
 
     assert isinstance(await ended_by(runner.task), asyncio.CancelledError)
     assert without_lost_statements(runner) == [(Event.STARTED, None)]
+
+
+async def test_a_twice_cancelled_turn_ends_as_the_defect_of_the_listing_it_waits_for(runner):
+    listing = ClosingHold()
+    runner.open_session = listing.opener_holding_cancelled(
+        "declared_tools", raising=ValueError("a defect"), inner=runner.real_session
+    )
+    runner.app.script(SET_TURN_STATE_TOOL, hangs)
+    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await listing.closing.wait()
+
+    runner.app.stand(SUBJECT)
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await listing.cancelled.wait()
+    runner.task.cancel()
+    await anyio.wait_all_tasks_blocked()
+    listing.release.set()
+    await runner.reports.until_a_turn_ended()
+
+    assert runner.reports.turn_endings == [TurnEnded("failed", DEFECT_REASON)]
 
 
 async def test_a_turns_backend_is_closed_once_the_turn_was_cancelled(runner):
