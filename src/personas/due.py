@@ -14,7 +14,17 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from personas.decision import AppPlace, Checkpoint, Joined, active_view_places, active_window_places
-from personas.entries import KeptCheckpoint, KeptDue, KeptLine, KeptTurns, Lines, Quiet, Reading, Visit, stamp_of
+from personas.entries import (
+    KeptCheckpoint,
+    KeptDue,
+    KeptLine,
+    KeptTurns,
+    Lines,
+    Quiet,
+    Reading,
+    Visit,
+    stamp_of,
+)
 from personas.present import spoke_since
 
 if TYPE_CHECKING:
@@ -23,7 +33,7 @@ if TYPE_CHECKING:
 
     from agents.member import PlaceEntry, Standing
 
-    from personas.entries import Entry, History, Occasion, Owed
+    from personas.entries import Entry, History, Occasion, Owed, Stamp
 
 
 class WaitReason(StrEnum):
@@ -337,17 +347,26 @@ NO_SILENCE: Final = Silence()
 """The silence of an agent whose history holds no line of anyone else."""
 
 
+def _lets_him_hear(*, own: bool, stamp: Stamp) -> tuple[bool, bool]:
+    """Whether a line lets him hear someone, which one of his own does not, and whether a person, which one an agent is
+    named for does not either."""
+    return not own, not own and not stamp.made_by_an_agent()
+
+
 def resumed_silence(entries: Sequence[Entry], now: float, wall: datetime) -> Silence:
     """The silence a pod resumes him with at ``now`` and ``wall``, from the lines not his own his history holds in the
     order they came."""
     kept: dict[Visit, KeptQuiet] = {}
     for line in entries:
-        if not isinstance(line, KeptLine) or line.own:
+        if not isinstance(line, KeptLine):
+            continue
+        someone, person = _lets_him_hear(own=line.own, stamp=line.stamp)
+        if not someone:
             continue
         at = now - max(0.0, (wall - line.first_read_at).total_seconds())
         held = kept.get(line.visit)
         person_at = None if held is None else held.person_at
-        kept[line.visit] = KeptQuiet(at, person_at if line.stamp.made_by_an_agent() else at)
+        kept[line.visit] = KeptQuiet(at, at if person else person_at)
     return Silence(kept=kept)
 
 
@@ -364,9 +383,9 @@ def read_in_silence(
     counts as both, except that it takes them from his kept history where the stay goes on."""
     at = _visit_of(visit)
     held = silence.heard.get(at)
-    others = tuple(line for line in new if not line.own)
-    someone = bool(others)
-    person = any(not stamp_of(line).made_by_an_agent() for line in others)
+    lets = tuple(_lets_him_hear(own=line.own, stamp=stamp_of(line)) for line in new)
+    someone = any(someone for someone, _ in lets)
+    person = any(person for _, person in lets)
     if held is None:
         before = silence.kept.get(visit)
         someone_at = now if before is None else before.someone_at
