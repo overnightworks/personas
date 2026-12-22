@@ -320,7 +320,7 @@ def session_end(request, runner):
 
 
 async def test_a_turn_cut_as_its_loops_session_ends_before_it_acted_is_answered_once(runner, session_end):
-    """TURNS-162, TURNS-38."""
+    """TURNS-164, TURNS-38."""
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     runner.gateway.hold_request(1)
     await restarted_in_the_call(runner)
@@ -352,7 +352,7 @@ async def test_a_turn_cut_by_a_lost_stream_with_its_call_in_flight_is_not_answer
 
 
 async def test_a_turn_cut_by_a_lost_stream_with_a_sentence_on_its_way_is_not_answered_again(runner):
-    """TURNS-38."""
+    """TURNS-165."""
     said, lost, sending = asyncio.Event(), asyncio.Event(), asyncio.Event()
     runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
     runner.app.script(LISTEN, lost_on_demand(said, lost, place_window_uri(CALL_PLACE)))

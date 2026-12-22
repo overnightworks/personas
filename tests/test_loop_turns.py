@@ -526,7 +526,7 @@ PARKS = pytest.mark.parametrize(
 async def test_a_loop_that_backs_off_or_suspends_keeps_its_due_places_which_hold_up_no_place_of_his_other_apps(
     runner, other, status, meanwhile, woken
 ):
-    """TURNS-162, TURNS-38."""
+    """TURNS-162, TURNS-163."""
     sleeps = HeldSleeps(runner)
     running = await a_call_turn_that_waits_for_the_model(runner, other)
     await said_and_taken(other, OTHER_CALL_ID, AGAIN)
@@ -558,7 +558,7 @@ async def test_a_loop_that_backs_off_or_suspends_keeps_its_due_places_which_hold
 
 
 async def test_a_place_due_at_an_app_he_is_configured_for_no_more_holds_up_none_of_his_places(runner):
-    """TURNS-162."""
+    """TURNS-166."""
     gone = KeptDue("https://gone.test/mcp", CALL_PLACE, Lines("g1", frozenset({1}), missed=False))
     runner.histories.kept[runner.agent.client_id] = KeptHistory(0, (), 0, (), KeptTurns((), (gone,), 0, None))
     await restarted_in_the_call(runner)

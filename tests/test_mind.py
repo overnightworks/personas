@@ -441,7 +441,7 @@ TABLE_WAITING = (TABLE_AT_A, Waiting(2))
 def test_a_turn_cut_before_it_spoke_leaves_its_place_due_first_and_any_other_cut_turn_leaves_none(
     taken: tuple[Entry, ...], due_after: list[tuple[AppPlace, Occasion]]
 ):
-    """TURNS-38, TURNS-162."""
+    """TURNS-38, TURNS-164."""
     mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
     mind.due(CALL_AT_B, Waiting(1), NOW)
     mind.due(TABLE_AT_A, Waiting(2), NOW)
@@ -462,7 +462,7 @@ def test_a_turn_cut_before_it_spoke_leaves_its_place_due_first_and_any_other_cut
 def test_a_turn_cut_with_a_sentence_on_its_way_is_due_again_only_when_the_sentence_is_not_its_own(
     released_before_it: bool, due_after: list[tuple[AppPlace, Occasion]]
 ):
-    """TURNS-38."""
+    """TURNS-165."""
     mind = _mind_with_a_voice_at_a()
     if released_before_it:
         one_sentence_sent(mind, CALL_AT_A)

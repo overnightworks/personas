@@ -353,15 +353,18 @@ Decided by the head.
   turns: 1 second, doubling with each such turn in a row, up to `budget_pause_cap_seconds` for a spent
   budget and 30 seconds otherwise, logged once as `turns.paused`.
 - TURNS-38: After the pause the place is due again with what the turn was for, joined with what arrived meanwhile. A
-  place he left gets no turn, and a turn cancelled by his leaving or running at a kill is not retried. A turn cut by
-  a stop (a SIGTERM or a lost lock) or by the end of its loop's session (a lost stream, a refusal or a token renewal)
-  is due again, for the new holder after a stop, only if it had relayed no call and sent no sentence, one still on
-  its way included, since a line said twice is worse than one unanswered. The first turn with an answer ends the
-  pausing.
-- TURNS-162: A lost stream, a backoff or a suspension drops no due place. While an app's loop waits to retry, its due
-  places are claimed by nobody and hold up no place of his other apps; once it has read the app again, a place he
-  still holds gets its turn, joined with what arrived meanwhile, and a place he left or lost gets none. A due place
-  of an app the configuration no longer has him take turns in is dropped when he is taken over.
+  place he left gets no turn, and a turn cancelled by his leaving or running at a kill is not retried. A
+  stop (a SIGTERM or a lost lock) hands a turn it cut to the new holder only if the turn had relayed no call
+  and sent no sentence, since a line said twice is worse than one unanswered. The first turn with an answer
+  ends the pausing.
+- TURNS-162: A lost stream, a backoff or a suspension drops no due place; while its app's loop waits to retry, a
+  due place is claimed by nobody and holds up no other place.
+- TURNS-163: Once the app is read again, a due place he still holds gets its turn, joined with what arrived
+  meanwhile; a place he left or lost gets none.
+- TURNS-164: A turn cut by the end of its loop's session (a lost stream, refusal or token renewal) is due again
+  as TURNS-38 says for a stop.
+- TURNS-165: For that rule and for a stop, a sentence still on its way counts as sent.
+- TURNS-166: A due place of an app the configuration no longer has him take turns in is dropped at his takeover.
 
 ## Recall
 
