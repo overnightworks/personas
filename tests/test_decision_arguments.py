@@ -28,19 +28,18 @@ def test_an_accept_names_its_place_invitation_and_epoch():
 def test_an_accept_without_a_figure_or_voices_carries_neither_look_nor_voices():
     arguments = accept_arguments(Accept(PLACE, "inv-3", 2))
 
-    assert (arguments.figure, arguments.looks, arguments.voices) == (None, None, None)
+    assert (arguments.looks, arguments.voices) == (None, None)
 
 
 def test_a_room_without_a_figure_carries_no_look():
     assert accept_arguments(Accept(PLACE, "inv-3", 2, room=_room())).looks is None
 
 
-def test_a_figure_without_a_room_carries_one_look_without_a_room_and_no_figure_argument():
+def test_a_figure_without_a_room_carries_one_look_without_a_room():
     figure = _figure()
 
     arguments = accept_arguments(Accept(PLACE, "inv-3", 2, figure))
 
-    assert arguments.figure is None
     assert arguments.looks is not None
     [look] = arguments.looks
     assert (look.kind, look.url, look.sha256, look.room) == ("figure", figure.url, figure.sha256, None)
@@ -53,7 +52,7 @@ def test_a_figure_with_a_room_carries_one_look_of_both():
 
     assert arguments.looks is not None
     [look] = arguments.looks
-    assert (arguments.figure, look.url, look.sha256, look.room) == (None, figure.url, figure.sha256, room)
+    assert (look.url, look.sha256, look.room) == (figure.url, figure.sha256, room)
 
 
 def test_voices_travel_as_listed():
