@@ -370,7 +370,7 @@ def resumed_silence(entries: Sequence[Entry], now: float, wall: datetime) -> Sil
     return Silence(kept=kept)
 
 
-def _visit_of(visit: Visit) -> AppPlace:
+def _place_of(visit: Visit) -> AppPlace:
     return AppPlace(visit.app, visit.place)
 
 
@@ -381,7 +381,7 @@ def read_in_silence(
     new line does, his own included, and so does the first read of a place he began to hold. Only a line not his own is
     when he last heard someone there, and only one no agent is named for when he last heard a person; the first read
     counts as both, except that it takes them from his kept history where the stay goes on."""
-    at = _visit_of(visit)
+    at = _place_of(visit)
     held = silence.heard.get(at)
     lets = tuple(_lets_him_hear(own=line.own, stamp=stamp_of(line)) for line in new)
     someone = any(someone for someone, _ in lets)
@@ -393,7 +393,7 @@ def read_in_silence(
     else:
         someone_at, person_at = held.someone_at, held.person_at
     heard = {**silence.heard, at: Heard(now if someone else someone_at, now if person else person_at, talking)}
-    kept = {each: quiet for each, quiet in silence.kept.items() if _visit_of(each) != at}
+    kept = {each: quiet for each, quiet in silence.kept.items() if _place_of(each) != at}
     anew = bool(new) or held is None or held.talking != talking
     return Silence(heard, silence.waiting, silence.moment_since, kept), anew
 
@@ -420,7 +420,7 @@ def left_silence(silence: Silence, leaving: Callable[[AppPlace], bool]) -> tuple
     """The silence without what was heard at the places for which ``leaving`` holds: held again, such a place is read
     for the first time again. And whether his last talking place left with them, which ends the wait."""
     heard = {at: each for at, each in silence.heard.items() if not leaving(at)}
-    kept = {visit: quiet for visit, quiet in silence.kept.items() if not leaving(_visit_of(visit))}
+    kept = {visit: quiet for visit, quiet in silence.kept.items() if not leaving(_place_of(visit))}
     left = Silence(heard, silence.waiting, silence.moment_since, kept)
     return left, _holds_a_talking_place(silence) and not _holds_a_talking_place(left)
 
