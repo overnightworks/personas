@@ -281,6 +281,16 @@ async def test_a_sentence_of_a_turn_whose_listeners_are_unknown_has_an_unknown_a
     assert stamp == Stamp(him, None, (anna, him), him)
 
 
+async def a_voice_turn_after(replies, runner, peter_joins) -> None:
+    """A spoken turn whose first round, answered by ``replies``, is held back until ``peter_joins`` ran."""
+    await a_voice_call(runner, *replies)
+    started = runner.gateway.hold_request(1)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.gateway.until_requested(1)
+    await peter_joins()
+    started.set()
+
+
 @pytest.mark.parametrize(
     "joins_after_the_turn_began", [False, True], ids=["he listened to the turn", "he joined after the turn began"]
 )
@@ -290,12 +300,9 @@ async def test_a_queued_sentence_names_nowhere_someone_who_left_before_it_played
     if not joins_after_the_turn_began:
         runner.app.present[PLACE_ID] = (anna, peter, him)
     holding_sentence_ends(runner)
-    await a_voice_call(runner, completion(TWO_SENTENCES))
-    started = runner.gateway.hold_request(1)
-    say_in_the_call(runner, ADDRESSED, spoken=True)
-    await runner.gateway.until_requested(1)
-    await present_in_the_call(runner.app, anna, peter, him)
-    started.set()
+    await a_voice_turn_after(
+        (completion(TWO_SENTENCES),), runner, partial(present_in_the_call, runner.app, anna, peter, him)
+    )
     await runner.app.until_called(2)
 
     await present_in_the_call(runner.app, anna, him)
@@ -368,45 +375,24 @@ async def test_a_round_that_begins_after_someone_joined_counts_him_as_listening_
     assert await stamps_said(runner, *texts) == [Stamp(him, (anna, peter, him), (anna, peter, him), him)] * len(texts)
 
 
-async def a_short_line_after(runner, peter_joins) -> None:
-    round_held = await a_round_held(runner, continuing({"line": SECOND_LINE}))
+async def a_hold_round_after(reply, runner, peter_joins) -> None:
+    round_held = await a_round_held(runner, reply)
     await peter_joins()
     round_held.set()
-
-
-async def a_tool_decision_after(runner, peter_joins) -> None:
-    round_held = await a_round_held(runner, deciding(CONTINUE_SPEAKING_TOOL))
-    await peter_joins()
-    round_held.set()
-
-
-async def a_lookup_after(runner, peter_joins) -> None:
-    recall = tool_round(tool_call("recall", RECALL_TOOL, {"text": "fox"}))
-    await a_voice_call(runner, recall, completion())
-    started = runner.gateway.hold_request(1)
-    say_in_the_call(runner, ADDRESSED, spoken=True)
-    await runner.gateway.until_requested(1)
-    await peter_joins()
-    started.set()
-
-
-async def a_turn_end_after(runner, peter_joins) -> None:
-    await a_voice_call(runner, completion())
-    started = runner.gateway.hold_request(1)
-    say_in_the_call(runner, ADDRESSED, spoken=True)
-    await runner.gateway.until_requested(1)
-    await peter_joins()
-    started.set()
 
 
 @pytest.mark.parametrize(
     ("act_after", "kind", "nth"),
     [
-        (a_short_line_after, HoldDecisionSent, 1),
-        (a_tool_decision_after, HoldDecisionSent, 1),
-        (a_lookup_after, LookupMade, 1),
+        (partial(a_hold_round_after, continuing({"line": SECOND_LINE})), HoldDecisionSent, 1),
+        (partial(a_hold_round_after, deciding(CONTINUE_SPEAKING_TOOL)), HoldDecisionSent, 1),
+        (
+            partial(a_voice_turn_after, (tool_round(tool_call("recall", RECALL_TOOL, {"text": "fox"})), completion())),
+            LookupMade,
+            1,
+        ),
         # The first state, thinking, goes out before the first round and so before he joined.
-        (a_turn_end_after, TurnStateStated, 2),
+        (partial(a_voice_turn_after, (completion(),)), TurnStateStated, 2),
     ],
     ids=["the decision of a short line", "a decision made with the tools", "a lookup", "the state that ends a turn"],
 )
