@@ -280,7 +280,7 @@ async def test_no_moment_starts_while_a_sentence_of_his_is_not_said_yet(runner, 
 
 
 async def test_no_moment_starts_while_a_hold_stands_a_wordless_one_included(runner, entry_log):
-    """TURNS-169, TURNS-175."""
+    """TURNS-169, TURNS-175, LOG-56."""
     moments = runner.give_quiet(NUMBER)
     runner.give_voice(LONG_DURATION_SECONDS)
     runner.gateway = Gateway(completion("done"))
@@ -477,6 +477,23 @@ async def test_with_two_agents_in_one_call_the_first_ones_sentence_starts_the_ot
     await after(runner, moments, 30)
 
     assert [turn.own["woke"]["why"] for turn in runner.gateway.turns()] == ["quiet", "lines"]
+
+
+async def test_a_moments_turn_wait_runs_from_its_waits_end_to_the_claim(runner, entry_log):
+    """LOG-56."""
+    moments = await a_quiet_call(runner)
+    await settled(runner.app)
+    release = runner.app.hold_next_window_read()
+
+    moments.pass_time(NUMBER)
+    await runner.app.until_window_read_held()
+    moments.pass_time(12)
+    release.set()
+    await a_moment(runner)
+
+    (line,) = entry_log.events("turn_wait.ended")
+    assert line["wait_reason"] == "none"
+    assert line["duration_ms"] == pytest.approx(12_000, abs=500)
 
 
 async def test_only_a_moments_turn_says_how_long_the_quiet_was_and_it_opens_a_trace_of_its_own(runner, entry_log):
