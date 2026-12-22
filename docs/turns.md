@@ -266,8 +266,7 @@ Ruled by the operator.
 - TURNS-27: A refused sentence (`stopped` included) drops every unsent sentence at the place, is logged as
   `speak.refused`, and the turn goes on; a sentence answered as held stays first among the unsent and waits
   for his decision. A refusal as `stopped` of a request his own stop or answer cut is no refusal and drops
-  nothing. The sentences any other refusal as `stopped` drops enter his history too, each once, as a sentence
-  refused `stopped`. A sentence the app wrote instead is entered as written. A `speak` that fails as a call ends the
+  nothing. A sentence the app wrote instead is entered as written. A `speak` that fails as a call ends the
   loop's session, and a turn running on it, into the loop's reaction.
 - TURNS-28: The persona's `maxDurationSeconds` bounds the turn and each sentence it released: a turn past it ends
   `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands.
@@ -280,14 +279,13 @@ Ruled by the operator.
 
 Decided by the head.
 
-- TURNS-186: A sentence the app refused as `taken`, since another agent has the place, or as `stopped` without his own
-  stop or answer, since another agent's `speak` ended his hold, also ends the speech of its turn and of each turn whose
-  sentence drops with it; the turn and its calls go on. An app that follows HEARING-162 and HEARING-182 of
-  overnightworks/agents never refuses an answer to a hold as `taken`; one that does is handled as any refused answer
-  (TURNS-68, TURNS-74, TURNS-75).
+- TURNS-186: A sentence refused as `taken`, or as `stopped` without his own stop or answer, also ends the speech of its
+  turn and of each turn whose sentence drops with it; the turn and its calls go on.
 - TURNS-187: Each sentence that goes unsaid that way, the refused one, the dropped ones and those of a later round,
   enters his history as a sentence refused with the code that ended the speech.
 - TURNS-189: A moment's opener refused as `taken` is told the same way and leaves no place due (TURNS-181).
+- TURNS-197: An answer to a hold refused `taken`, which no app following HEARING-162 and HEARING-182 of
+  overnightworks/agents sends, is handled as any refused answer or line (TURNS-68, TURNS-74, TURNS-75).
 
 ## Holds
 
@@ -323,7 +321,7 @@ Ruled by the operator.
 - TURNS-52: A turn told a hold sends no other call until he decided: after a stop its sentences play at once, after a continue they follow the rest.
 - TURNS-53: A round or turn that ends without a decision stops him and drops what waited unsaid. Each hold id of a window generation is logged once as `hold.decided`; a decision the app took none of is logged as none.
 - TURNS-54: A call made while a hold stands at the place where the turn speaks waits for his decision; a call already sent runs to its answer.
-- TURNS-55: A call waits so for a wordless hold too, and so does a sentence the app refused as held; both go once the hold no longer stands, whether he decided it or the app ended it, by itself or for another agent's `speak`.
+- TURNS-55: A call waits so for a wordless hold too, as does a sentence refused as held; both go once the hold stands no more, whether he decided it or the app ended it, also for another agent's `speak`.
 - TURNS-56: When the turn's deadline passes first, the turn ends `limit_exceeded`, its waiting call is never sent and its unsent sentences drop, as for any failed turn; the runner ends no wordless hold, which lasts as long as someone speaks.
 - TURNS-57: When the app states how many changes of words the talk-over made (`worded_changes`), his `continue_speaking`, `stop_speaking` and the `speak` naming the hold carry the count he was told (`told_changes`); the app refuses a decision told fewer as `stale`.
 - TURNS-58: A `stale` decision is no decision: nothing is logged, nothing that waited is dropped, and his call's result tells what was said since, as for a call held back (`sent` false, `talked_over`), so that he decides again.

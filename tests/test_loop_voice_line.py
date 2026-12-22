@@ -111,7 +111,7 @@ async def test_a_styled_short_line_reaches_speak_with_its_style(runner):
 async def test_a_short_line_the_app_refused_sends_no_further_sentence_and_ends_the_hold_as_the_app_says(
     runner, told, refusal, outcome, stops
 ):
-    """TURNS-30, TURNS-46, TURNS-74, TURNS-75, LOG-17."""
+    """TURNS-30, TURNS-46, TURNS-74, TURNS-75, TURNS-197, LOG-17."""
     await refused_ends_the_hold_as_the_app_says(
         runner,
         lambda: held_deciding(runner, told, {"line": LINE}),
