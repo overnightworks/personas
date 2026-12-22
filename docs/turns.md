@@ -279,8 +279,8 @@ Ruled by the operator.
 
 Decided by the head.
 
-- TURNS-186: A sentence refused as `taken`, or as `stopped` without his own stop or answer, also ends the speech of its
-  turn and of each turn whose sentence drops with it; the turn and its calls go on.
+- TURNS-186: A sentence refused as `taken`, or as `stopped` without his own stop, short line or answer, also ends the
+  speech of its turn and of each turn whose sentence drops with it; the turn and its calls go on.
 - TURNS-187: Each sentence that goes unsaid that way, the refused one, the dropped ones and those of a later round,
   enters his history as a sentence refused with the code that ended the speech.
 - TURNS-189: A moment's opener refused as `taken` is told the same way and leaves no place due (TURNS-181).
