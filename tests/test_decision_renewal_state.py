@@ -79,20 +79,22 @@ def test_a_suspension_forgets_every_renewal():
 
 
 @pytest.mark.parametrize(
-    ("yielded", "cancelled", "answered", "cancel_requested", "error", "cut"),
+    ("yielded", "cancelled", "answered", "cancel_requested", "error", "already_renewed", "cut"),
     [
-        (True, True, False, False, None, Cut.SPOKEN),
-        (True, True, False, True, None, Cut.SPOKEN),
-        (True, True, True, False, None, Cut.NONE),
-        (True, False, False, False, None, Cut.NONE),
-        (False, True, False, False, None, Cut.PLAIN),
-        (False, True, False, True, None, Cut.NONE),
-        (False, True, True, False, None, Cut.NONE),
-        (False, False, False, False, None, Cut.NONE),
-        (False, False, False, False, Unreachable("down"), Cut.FAILED),
-        (False, False, True, False, Unreachable("down"), Cut.NONE),
-        (False, False, False, False, StatusFailure(HTTPStatus.FORBIDDEN), Cut.NONE),
-        (False, False, False, False, ValueError("a defect"), Cut.NONE),
+        (True, True, False, False, None, False, Cut.SPOKEN),
+        (True, True, False, True, None, False, Cut.SPOKEN),
+        (True, True, True, False, None, False, Cut.NONE),
+        (True, False, False, False, None, False, Cut.NONE),
+        (False, True, False, False, None, False, Cut.PLAIN),
+        (False, True, False, True, None, False, Cut.NONE),
+        (False, True, True, False, None, False, Cut.NONE),
+        (False, False, False, False, None, False, Cut.NONE),
+        (False, False, False, False, Unreachable("down"), False, Cut.FAILED),
+        (False, False, True, False, Unreachable("down"), False, Cut.NONE),
+        (False, False, False, False, StatusFailure(HTTPStatus.FORBIDDEN), False, Cut.NONE),
+        (False, False, False, False, ValueError("a defect"), False, Cut.NONE),
+        (False, False, False, False, StatusFailure(HTTPStatus.UNAUTHORIZED), False, Cut.FAILED),
+        (False, False, False, False, StatusFailure(HTTPStatus.UNAUTHORIZED), True, Cut.NONE),
     ],
     ids=[
         "a yielded cancelled turn cuts for spoken words",
@@ -107,16 +109,20 @@ def test_a_suspension_forgets_every_renewal():
         "an answered turn whose session then failed does not cut",
         "a turn that failed on a request the loop suspends for does not cut",
         "a turn that failed on a defect does not cut",
+        "a turn that failed on a first 401 cuts for the failure",
+        "a turn that failed on a 401 with the renewed token does not cut",
     ],
 )
-def test_an_ended_turn_cuts_by_how_it_ended(yielded, cancelled, answered, cancel_requested, error, cut):
+def test_an_ended_turn_cuts_by_how_it_ended(
+    yielded, cancelled, answered, cancel_requested, error, already_renewed, cut
+):
     chosen = cut_after_turn(
         yielded=yielded,
         cancelled=cancelled,
         answered=answered,
         cancel_requested=cancel_requested,
         error=error,
-        already_renewed=False,
+        already_renewed=already_renewed,
     )
 
     assert chosen is cut
