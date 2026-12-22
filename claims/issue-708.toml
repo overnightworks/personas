@@ -1,0 +1,8 @@
+claim_id = "fbdbbc91fddf4106bd33e60264e0a39b"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
+role = "builder"
+base = "68d6f274b0f6edfdf62f6b04b7b7a4bdd3994faf"
+branch = "claude/issue-708-nothing-inserts-into-history-entries"
+scope = ["docs/ARCHITECTURE.md", "src/personas/entries.py", "src/personas/history_store.py", "src/personas/memory.py", "src/personas/migrations/versions/0016_unnamed_people_leave.py", "src/personas/present.py", "src/personas/record_columns.py", "src/personas/stored.py", "src/personas/sweep.py", "tests/support/history_holding.py", "tests/support/ownership.py", "tests/support/postgres.py", "tests/test_entries.py", "tests/test_history_store.py", "tests/test_loop_history.py", "tests/test_loop_memory_derived.py", "tests/test_main_memory.py", "tests/test_main_migrate.py", "tests/test_memory.py", "tests/test_memory_record.py", "tests/test_memory_untold.py", "tests/test_ownership.py", "tests/test_present_history.py", "tests/test_sweep_database.py", "tests/test_write_through.py"]
+opened_commit = "07733a0275200dac108121b2a72af953c68c9855"
+whole_reason = "the write's cut, the sweep, the erase count and migration 0016 are one rule about which rows and people stay; a part alone would leave a release that disagrees with its own cut"
