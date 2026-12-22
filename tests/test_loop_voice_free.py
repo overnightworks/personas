@@ -61,8 +61,8 @@ async def reads_give_no_turn(runner, entry_log, turns: int) -> None:
 
 
 async def every_read_asked(runner) -> int:
-    """Every read a signal so far calls for has reached the app, so whatever happens next is read by no pass already
-    under way. How many reads of the call's window there were."""
+    """Returns once the call's window was read for both standing signals sent here, so an idle loop reads nothing more
+    until something new happens; how many reads of it there were."""
     reads = runner.app.window_reads(PLACE_ID)
     await settled(runner.app)
     await runner.app.until_window_read(PLACE_ID, reads + 2)
