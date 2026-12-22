@@ -39,6 +39,7 @@ from tests.support.history import (
     bounded_history,
     entry,
     histories,
+    history_gained,
     history_of,
     serving,
     told_line_bytes,
@@ -272,7 +273,7 @@ class HistoriesDownForTheRemark(KeptHistories):
     refusals_left: int = 2
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
-        entries = () if delta is None else delta.entries
+        entries = () if delta is None else history_gained(delta)
         holds_the_remark = any(isinstance(each, KeptLine) and each.text == REMARK for each in entries)
         if holds_the_remark and self.refusals_left:
             self.refusals_left -= 1
@@ -288,7 +289,7 @@ class HistoriesHungOnTheRemark(KeptHistories):
     hung: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
-        entries = () if delta is None else delta.entries
+        entries = () if delta is None else history_gained(delta)
         if not self.hung.is_set() and any(isinstance(each, KeptLine) and each.text == REMARK for each in entries):
             self.hung.set()
             await asyncio.Event().wait()

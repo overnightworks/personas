@@ -40,6 +40,7 @@ from tests.support.history import a_hold_decision, a_lookup, a_statement
 from tests.support.memory_search import a_read_in, a_search, a_visit, entries_found, texts_found
 from tests.support.postgres import (
     PARTY_COLUMNS,
+    an_owner_row,
     kept_lines,
     kept_marks,
     kept_people,
@@ -109,9 +110,7 @@ async def recorded(
     """The record takes these entries at the ordinals from ``first``, as his history took them, and the decisions of
     his that no turn is told."""
     generation = await histories.take_over(client_id)
-    delta = HistoryDelta(
-        first, tuple(entries), 0, (), 0, kept_first=first, kept=tuple(entries), untold_first=0, untold=decisions
-    )
+    delta = HistoryDelta(0, (), 0, kept_first=first, kept=tuple(entries), untold_first=0, untold=decisions)
     await histories.write(client_id, generation, delta, NO_TURNS_KEPT)
 
 
@@ -648,7 +647,7 @@ async def test_erasing_every_agent_deletes_every_people_row_and_keeps_every_mark
 )
 async def test_an_erase_waits_for_a_keep_in_flight_and_deletes_the_person_it_added(store, database, erase):
     ada, bo = two_people()
-    run_sql(database, "INSERT INTO agent_owner (client_id, generation) VALUES (:client_id, 1)", {"client_id": AGENT})
+    an_owner_row(database)
     with uncommitted_behind_a_lock(database, "kept_entries", []) as commit:
         keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
         await until_a_statement_waits(database)
@@ -751,7 +750,7 @@ async def test_a_write_with_kept_and_untold_rows_locks_an_earlier_untold_person_
     generation = await histories.take_over(AGENT)
     kept_line = replace(a_line_of(2, "later"), stamp=stamp_of(line(2, "later", by=party(late))))
     lookup = replace(a_lookup(app=APP, place=CALL_ROOM), derived_from=(party(early).principal,))
-    delta = HistoryDelta(0, (kept_line,), 0, (), 0, kept_first=0, kept=(kept_line,), untold_first=0, untold=(lookup,))
+    delta = HistoryDelta(0, (), 0, kept_first=0, kept=(kept_line,), untold_first=0, untold=(lookup,))
     lock_earliest = 'SELECT id FROM people ORDER BY iss COLLATE "C", sub COLLATE "C" LIMIT 1 FOR UPDATE'
 
     with uncommitted_session(database, [lock_earliest]) as holder:
@@ -816,7 +815,7 @@ async def test_two_stores_keeping_one_place_at_once_over_rounds_abort_no_keep(da
 async def test_a_keep_chosen_as_a_deadlock_victim_leaves_as_a_store_conflict(store, database):
     """LOG-20."""
     ada, bo = two_people()
-    run_sql(database, "INSERT INTO agent_owner (client_id, generation) VALUES (:client_id, 1)", {"client_id": AGENT})
+    an_owner_row(database)
     renewal = text("UPDATE agent_owner SET generation = generation + 1 WHERE client_id = :client_id").bindparams(
         client_id=AGENT
     )

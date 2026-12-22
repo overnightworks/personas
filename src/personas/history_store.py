@@ -12,7 +12,7 @@ from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from personas.database import PostgresStore
-from personas.entries import NO_TURNS_KEPT, KeptHistory, entry_time
+from personas.entries import NO_TURNS_KEPT, KeptHistory
 from personas.failures import (
     STORE_DEFECT_CODE,
     AgentRowsDefectError,
@@ -36,9 +36,10 @@ from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
 from personas.stored import (
     HISTORY_ONLY_KINDS,
     entry_restored,
+    history_begins,
     history_first,
+    kept_beyond_history,
     record_rows,
-    stored_entry,
     stored_turn,
     stored_turns,
     turn_from_stored,
@@ -48,11 +49,11 @@ from personas.stored import (
 from personas.tables import AGENT_OWNER, AGENT_TURNS, ANSWERED_TURNS, HISTORY_ENTRIES, KEPT_ENTRIES
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from datetime import datetime
 
     from agents.turn import Principal
-    from sqlalchemy import ColumnElement, Update
+    from sqlalchemy import ColumnElement, Select, Update
     from sqlalchemy.ext.asyncio import AsyncConnection
 
     from personas.config import DatabaseTarget
@@ -85,13 +86,6 @@ class KeptRecord:
     last_at: datetime
 
 
-def _entry_rows(client_id: str, delta: HistoryDelta) -> list[dict[str, object]]:
-    return [
-        {"client_id": client_id, "ordinal": ordinal, "at": entry_time(entry), "entry": json.dumps(stored_entry(entry))}
-        for ordinal, entry in enumerate(delta.entries, start=delta.first)
-    ]
-
-
 def _turn_rows(client_id: str, delta: HistoryDelta, ids: Mapping[Principal, int]) -> list[dict[str, object]]:
     return [
         {
@@ -114,7 +108,7 @@ class PostgresHistoryStore(PostgresStore):
 
     Every entry his history takes is a row of the record while his history holds it. ``keeping_record`` says whether
     the runner keeps the record beyond his history: its rows are then kept, except those of a skill and a load, and
-    otherwise they leave with the cut.
+    otherwise they leave with the cut. A row the record holds is never written again, so a cut stands.
     """
 
     def __init__(self, target: DatabaseTarget, *, keeping_record: bool) -> None:
@@ -152,7 +146,9 @@ class PostgresHistoryStore(PostgresStore):
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
         """Writes the delta, if any, and the turns in one transaction while ``generation`` is the agent's current one,
-        or raises ``StaleGenerationError`` and writes nothing. Writing a delta again changes nothing."""
+        or raises ``StaleGenerationError`` and writes nothing. It cuts his history at the later of the delta's first
+        entry and the store's, so a delta written again brings back nothing a cut removed while the record holds a row
+        at or after that cut."""
         async with self._bounded_transaction() as connection:
             # The row lock holds a take-over, a sweep and a second write of his back until this write has committed,
             # and so does the line keep of ``PostgresLineStore``, the record's second writer when the runner keeps it:
@@ -175,43 +171,46 @@ class PostgresHistoryStore(PostgresStore):
             if delta is not None:
                 await self._append(connection, client_id, generation, delta)
 
-    def _keeps(self, row: RecordRow) -> bool:
-        """Whether the record keeps the row once his history lets it go."""
-        return self._keeping_record and row.kind not in HISTORY_ONLY_KINDS
-
     async def _kept_rows(
-        self, connection: AsyncConnection, client_id: str, first: int, entries: Sequence[Entry], left_out: int
+        self,
+        connection: AsyncConnection,
+        client_id: str,
+        first: int,
+        entries: Sequence[Entry],
+        left_out: int,
+        before: int,
     ) -> list[tuple[RecordRow, bool]]:
         """The rows of ``entries``, the first of them at the ordinal ``first``, that the record has to write, each with
-        whether his history holds its entry, which it does from the ordinal ``left_out`` on.
+        whether his history holds its entry, which it does from the ordinal ``before`` on, where the write cuts it.
+        ``left_out`` is the delta's own first entry, at or below ``before``.
 
-        A row the record holds with its ``history_json`` is written already. A row it holds without, at an ordinal his
-        history holds, is written again: a write states which ordinals his history holds, and the record follows it,
-        as a sweep's cut into a delta whose acknowledgement was lost leaves it. An unkept row of an entry his history no
-        longer holds is never written. An ordinal the record holds with another time or kind is no entry written
-        again, but one an erase by an older release left behind: it raises ``OrdinalReusedError``, and the transaction
-        takes nothing.
+        A row the record holds is never written again. An entry below ``left_out`` left his history before this write
+        and is written only when the record keeps it; one from ``left_out`` up to ``before`` left by a cut the store
+        already made, and stays gone. An ordinal the record holds with another time or kind is no entry written again,
+        but one an erase by an older release left behind: it raises ``OrdinalReusedError``, and the transaction takes
+        nothing.
         """
         rows = record_rows(first, entries)
         if not rows:
             return []
-        held = select(KEPT_ENTRIES.c.ordinal, KEPT_ENTRIES.c.at, KEPT_ENTRIES.c.kind, _HISTORY_HELD).where(
+        held = select(KEPT_ENTRIES.c.ordinal, KEPT_ENTRIES.c.at, KEPT_ENTRIES.c.kind).where(
             KEPT_ENTRIES.c.client_id == client_id,
             KEPT_ENTRIES.c.ordinal.between(first, first + len(rows) - 1),
         )
-        held_as: dict[int, tuple[datetime, str]] = {}
-        written: set[int] = set()
-        for ordinal, at, kind, with_history_json in await connection.execute(held):
-            held_as[ordinal] = (at, kind)
-            if with_history_json:
-                written.add(ordinal)
+        held_as: dict[int, tuple[datetime, str]] = {
+            ordinal: (at, kind) for ordinal, at, kind in await connection.execute(held)
+        }
         numbered = list(enumerate(rows, start=first))
         if any(held_as.get(ordinal, (row.at, row.kind)) != (row.at, row.kind) for ordinal, row in numbered):
             raise OrdinalReusedError(STORE_DEFECT_CODE)
         return [
-            (row, ordinal >= left_out)
+            (row, ordinal >= before)
             for ordinal, row in numbered
-            if ordinal not in written and (ordinal >= left_out or self._keeps(row))
+            if ordinal not in held_as
+            and (
+                ordinal >= before
+                or (ordinal < left_out and kept_beyond_history(row.kind, keeping_record=self._keeping_record))
+            )
         ]
 
     async def _insert_kept(
@@ -221,25 +220,16 @@ class PostgresHistoryStore(PostgresStore):
         rows: Sequence[tuple[RecordRow, bool]],
         ids: Mapping[Principal, int],
     ) -> None:
-        """Inserts the rows of told entries in bounded batches, keyed by ordinal. A row the record holds without its
-        ``history_json`` takes the entry and ``history_json`` of the new one, whose party columns and ``derived_from``
-        the held row keeps: a delta written again after a sweep cut into it gives the rows of the cut range their JSON
-        back, so that his history has no hole."""
+        """Inserts the rows of told entries in bounded batches."""
         values = [
-            record_values(client_id, row, ids, kept=self._keeps(row), in_history=in_history) for row, in_history in rows
+            record_values(client_id, row, ids, keeping_record=self._keeping_record, in_history=in_history)
+            for row, in_history in rows
         ]
         for batch in batched(values, RECORD_ROWS_PER_STATEMENT, strict=False):
-            added = insert(KEPT_ENTRIES).values(batch)
-            await connection.execute(
-                added.on_conflict_do_update(
-                    index_elements=[KEPT_ENTRIES.c.client_id, KEPT_ENTRIES.c.ordinal],
-                    set_={"entry": added.excluded.entry, "history_json": added.excluded.history_json},
-                    where=and_(KEPT_ENTRIES.c.history_json.is_(None), added.excluded.history_json.is_not(None)),
-                )
-            )
+            await connection.execute(insert(KEPT_ENTRIES).values(batch))
 
-    @staticmethod
     async def _insert_untold(
+        self,
         connection: AsyncConnection,
         client_id: str,
         rows: Sequence[RecordRow],
@@ -252,7 +242,17 @@ class PostgresHistoryStore(PostgresStore):
             await connection.execute(
                 insert(KEPT_ENTRIES)
                 .values(
-                    [record_values(client_id, row, ids, owner_generation, kept=True, in_history=False) for row in batch]
+                    [
+                        record_values(
+                            client_id,
+                            row,
+                            ids,
+                            owner_generation,
+                            keeping_record=self._keeping_record,
+                            in_history=False,
+                        )
+                        for row in batch
+                    ]
                 )
                 .on_conflict_do_nothing(
                     index_elements=[
@@ -264,7 +264,15 @@ class PostgresHistoryStore(PostgresStore):
             )
 
     async def _append(self, connection: AsyncConnection, client_id: str, generation: int, delta: HistoryDelta) -> None:
-        kept = await self._kept_rows(connection, client_id, delta.kept_first, delta.kept, delta.left_out)
+        # Read under the owner lock: a sweep may have cut past the delta's own first entry since it was made.
+        begins = select(
+            select(func.min(KEPT_ENTRIES.c.ordinal))
+            .where(KEPT_ENTRIES.c.client_id == client_id, HISTORY_HELD)
+            .scalar_subquery(),
+            _record_last(client_id).scalar_subquery(),
+        )
+        before = max(delta.left_out, history_begins(*(await connection.execute(begins)).one()))
+        kept = await self._kept_rows(connection, client_id, delta.kept_first, delta.kept, delta.left_out, before)
         untold = untold_rows(delta.untold_first, delta.untold)
         # The people of the kept and untold rows and of the turns' listeners are resolved together before any row is
         # inserted, so the locks are taken in one order.
@@ -276,15 +284,11 @@ class PostgresHistoryStore(PostgresStore):
         )
         await self._insert_kept(connection, client_id, kept, ids)
         await self._insert_untold(connection, client_id, untold, ids, generation)
-        if delta.entries:
-            await connection.execute(
-                insert(HISTORY_ENTRIES).values(_entry_rows(client_id, delta)).on_conflict_do_nothing()
-            )
         if delta.told:
             await connection.execute(
                 insert(ANSWERED_TURNS).values(_turn_rows(client_id, delta, ids)).on_conflict_do_nothing()
             )
-        await history_left(connection, client_id, delta.left_out)
+        await history_left(connection, client_id, before)
 
     async def load(self, client_id: str) -> KeptHistory:
         """The agent's history and turns as one committed write left them, read in one snapshot: his history is the rows
@@ -296,10 +300,9 @@ class PostgresHistoryStore(PostgresStore):
         """
         held = (
             select(KEPT_ENTRIES.c.ordinal, KEPT_ENTRIES.c.history_json, *STAMP_COLUMNS)
-            .where(KEPT_ENTRIES.c.client_id == client_id, _HISTORY_HELD)
+            .where(KEPT_ENTRIES.c.client_id == client_id, HISTORY_HELD)
             .order_by(KEPT_ENTRIES.c.ordinal)
         )
-        record_last = select(func.max(KEPT_ENTRIES.c.ordinal)).where(KEPT_ENTRIES.c.client_id == client_id)
         told = (
             select(ANSWERED_TURNS.c.ordinal, ANSWERED_TURNS.c.turn, ANSWERED_TURNS.c.listeners)
             .where(ANSWERED_TURNS.c.client_id == client_id)
@@ -309,7 +312,7 @@ class PostgresHistoryStore(PostgresStore):
         try:
             async with self._bounded_transaction(repeatable_read=True) as connection:
                 rows = (await connection.execute(held)).all()
-                last = (await connection.execute(record_last)).scalar_one()
+                last = (await connection.execute(_record_last(client_id))).scalar_one()
                 turn_rows = (await connection.execute(told)).all()
                 turns = (await connection.execute(kept_turns)).scalar_one_or_none()
                 stamp_rows = [stamp_columns_of(row) for row in rows]
@@ -348,7 +351,7 @@ class PostgresHistoryStore(PostgresStore):
                 func.min(KEPT_ENTRIES.c.at),
                 func.max(KEPT_ENTRIES.c.at),
             )
-            .where(_HISTORY_HELD)
+            .where(HISTORY_HELD)
             .outerjoin(turns, turns.c.client_id == KEPT_ENTRIES.c.client_id)
             .group_by(KEPT_ENTRIES.c.client_id)
             .order_by(KEPT_ENTRIES.c.client_id)
@@ -379,20 +382,34 @@ class PostgresHistoryStore(PostgresStore):
         return tuple(KeptRecord(*row) for row in rows)
 
 
-_HISTORY_HELD: Final = KEPT_ENTRIES.c.history_json.is_not(None)
+HISTORY_HELD: Final = KEPT_ENTRIES.c.history_json.is_not(None)
 """A row of the record whose entry his history holds."""
 
 _KEPT_UNMARKED: Final = and_(KEPT_ENTRIES.c.kind.not_in(HISTORY_ONLY_KINDS), ~KEPT_ENTRIES.c.kept)
 """A row of a kind a record keeps (not a skill read or a tool load) that no owner with a record has marked kept."""
 
 
+def _record_last(client_id: str) -> Select[int | None]:
+    """The highest ordinal the record holds of the agent, or none."""
+    return select(func.max(KEPT_ENTRIES.c.ordinal)).where(KEPT_ENTRIES.c.client_id == client_id)
+
+
 def _marked_kept(client_id: str) -> Update:
     """Marks as kept every row of the agent his history holds, except a skill and a load."""
     return (
         update(KEPT_ENTRIES)
-        .where(KEPT_ENTRIES.c.client_id == client_id, _HISTORY_HELD, _KEPT_UNMARKED)
+        .where(KEPT_ENTRIES.c.client_id == client_id, HISTORY_HELD, _KEPT_UNMARKED)
         .values(kept=True)
     )
+
+
+def _all_named(named: Iterable[set[int]]) -> set[int]:
+    """The people any of the deleted rows or turns named, ``named`` holding those of each; a column no write made is a
+    ``StoreDefectError``."""
+    try:
+        return set[int]().union(*named)
+    except ValueError:
+        raise StoreDefectError(STORE_DEFECT_CODE) from None
 
 
 async def _record_left(connection: AsyncConnection, client_id: str, before: int) -> tuple[int, set[int]]:
@@ -400,7 +417,7 @@ async def _record_left(connection: AsyncConnection, client_id: str, before: int)
     does not keep are deleted, and the others lose their ``history_json`` and stay. Returns how many rows that were and
     the people the deleted rows named. A row without ``history_json`` is no concern of the cut. A row that names a
     person by a column no write made is a ``StoreDefectError``, and the cut changes nothing."""
-    held_before = and_(KEPT_ENTRIES.c.client_id == client_id, KEPT_ENTRIES.c.ordinal < before, _HISTORY_HELD)
+    held_before = and_(KEPT_ENTRIES.c.client_id == client_id, KEPT_ENTRIES.c.ordinal < before, HISTORY_HELD)
     deleted = (
         await connection.execute(
             delete(KEPT_ENTRIES).where(held_before, ~KEPT_ENTRIES.c.kept).returning(*STAMP_COLUMNS)
@@ -409,19 +426,15 @@ async def _record_left(connection: AsyncConnection, client_id: str, before: int)
     cleared = await connection.execute(
         update(KEPT_ENTRIES).where(held_before, KEPT_ENTRIES.c.kept).values(history_json=None)
     )
-    try:
-        named = set[int]().union(*(people_named(*row) for row in deleted))
-    except ValueError:
-        raise StoreDefectError(STORE_DEFECT_CODE) from None
-    return len(deleted) + cleared.rowcount, named
+    return len(deleted) + cleared.rowcount, _all_named(people_named(*row) for row in deleted)
 
 
 async def history_left(connection: AsyncConnection, client_id: str, before: int) -> tuple[int, int]:
-    """Deletes the agent's history entries before the ordinal ``before`` and the answered turns whose message ends at or
-    before it, lets the record go of those entries, and returns how many entries and turns left his history: the
-    entries are the record's rows that held ``history_json``. The people only the deleted rows and turns named are
-    freed, once both are gone; a turn that names a person by a column no write made is a ``StoreDefectError``, and the
-    cut changes nothing."""
+    """Deletes the answered turns whose message ends at or before the ordinal ``before``, lets the record go of the
+    entries before it, deletes their rows of ``history_entries``, which only a release before this one wrote, and
+    returns how many entries and turns left his history: the entries are the record's rows that held ``history_json``.
+    The people only the deleted rows and turns named are freed, once both are gone; a turn that names a person by a
+    column no write made is a ``StoreDefectError``, and the cut changes nothing."""
     turns = (
         await connection.execute(
             delete(ANSWERED_TURNS)
@@ -433,11 +446,8 @@ async def history_left(connection: AsyncConnection, client_id: str, before: int)
     await connection.execute(
         delete(HISTORY_ENTRIES).where(HISTORY_ENTRIES.c.client_id == client_id, HISTORY_ENTRIES.c.ordinal < before)
     )
-    try:
-        named = named.union(*(people_listed(listeners) for (listeners,) in turns))
-    except ValueError:
-        raise StoreDefectError(STORE_DEFECT_CODE) from None
-    await people_freed(connection, client_id, named)
+    listed = _all_named(people_listed(listeners) for (listeners,) in turns)
+    await people_freed(connection, client_id, named | listed)
     return entries, len(turns)
 
 
@@ -450,7 +460,7 @@ async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int
         ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through >= ordinal
     )
     unmarked = select(func.min(KEPT_ENTRIES.c.ordinal)).where(
-        KEPT_ENTRIES.c.client_id == client_id, KEPT_ENTRIES.c.ordinal >= ordinal, _HISTORY_HELD, _KEPT_UNMARKED
+        KEPT_ENTRIES.c.client_id == client_id, KEPT_ENTRIES.c.ordinal >= ordinal, HISTORY_HELD, _KEPT_UNMARKED
     )
     ends = (await connection.execute(end)).scalar_one()
     if ends is None:
@@ -459,43 +469,62 @@ async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int
     return ends if first_unmarked is None else min(ends, first_unmarked)
 
 
-async def history_aged(connection: AsyncConnection, first_read_before: datetime) -> tuple[int, int]:
-    """Deletes from each agent's history the prefix of entries that ends before the first one first read, seen or done
-    at or after the time, rounded up to the end of the answered message that holds the newest entry before it, with the
-    answered turns it ended, and returns how many entries and turns left. His entries are the record's rows that hold
-    ``history_json``. A pod that loads the history then tells the messages the pod that cut it by age told; the cut
-    stops short of an in-period entry whose row is of a kind a record keeps and that no owner with a record has marked
-    kept, which a runner without a record wrote and its next owner keeps first. An aged entry leaves whatever its row.
+async def cut_delete_and_free_aged(connection: AsyncConnection, first_read_before: datetime) -> tuple[int, int, int]:
+    """Cuts from each agent's history the prefix of entries that ends before the first one first read, seen or done at
+    or after the time, rounded up to the end of the answered message that holds the newest entry before it, with the
+    answered turns it ended, deletes every row of the record that entered before the time and that no history holds,
+    frees the people only those deletes named, and returns how many rows of the record, entries and answered turns
+    left. Only the agents whose owner rows it locked lose anything.
 
-    The prefix is cut by ordinal, never by ``at`` alone, so an entry out of time order behind a newer one stays and the
-    ordinals that stay have no gap; an agent whose every entry is older loses all of them.
+    His entries are the record's rows that hold ``history_json``. A pod that loads the history then tells the messages
+    the pod that cut it by age told; the cut stops short of an in-period entry whose row is of a kind a record keeps
+    and that no owner with a record has marked kept, which a runner without a record wrote and its next owner keeps
+    first. An aged entry leaves whatever its row. The prefix is cut by ordinal, never by ``at`` alone, so an entry out
+    of time order behind a newer one stays and the ordinals that stay have no gap; an agent whose every entry is older
+    loses all of them.
     """
     first_ordinal = func.min(KEPT_ENTRIES.c.ordinal)
     first_inside = func.min(KEPT_ENTRIES.c.ordinal).filter(KEPT_ENTRIES.c.at >= first_read_before)
     cut = func.coalesce(first_inside, func.max(KEPT_ENTRIES.c.ordinal) + 1)
     aged_cuts = (
         select(KEPT_ENTRIES.c.client_id, cut)
-        .where(_HISTORY_HELD)
+        .where(HISTORY_HELD)
         .group_by(KEPT_ENTRIES.c.client_id)
         .having(cut > first_ordinal)
     )
-    aged = sorted(client_id for client_id, _ in (await connection.execute(aged_cuts)).all())
+    aged_unheld = and_(KEPT_ENTRIES.c.at < first_read_before, ~HISTORY_HELD)
+    with_aged_unheld = select(KEPT_ENTRIES.c.client_id).where(aged_unheld).distinct()
+    aged = {client_id for client_id, _ in (await connection.execute(aged_cuts)).all()}
+    aged.update((await connection.execute(with_aged_unheld)).scalars())
     if not aged:
-        return 0, 0
+        return 0, 0, 0
     # An owner's write holds his row. The lock waits for one under way and holds the next back, so that the cuts read
-    # after it, and the rounding that follows each, see the history as it stays until the sweep commits.
-    await connection.execute(
+    # after it, and the rounding that follows each, see the history as it stays until the sweep commits, and a person
+    # freed below is one no write names. One statement takes every lock, in one order.
+    owners = (
         select(AGENT_OWNER.c.client_id)
         .where(AGENT_OWNER.c.client_id.in_(aged))
         .order_by(AGENT_OWNER.c.client_id)
         .with_for_update()
     )
-    cuts = (await connection.execute(aged_cuts.where(KEPT_ENTRIES.c.client_id.in_(aged)))).all()
+    locked = (await connection.execute(owners)).scalars().all()
+    cuts = (await connection.execute(aged_cuts.where(KEPT_ENTRIES.c.client_id.in_(locked)))).all()
     left = [
         await history_left(connection, client_id, await _cut_rounded(connection, client_id, before))
         for client_id, before in cuts
     ]
-    return sum(entries for entries, _ in left), sum(turns for _, turns in left)
+    # The cuts come first, so that the rows whose entries they took are no longer held here.
+    deleted = (
+        await connection.execute(
+            delete(KEPT_ENTRIES)
+            .where(aged_unheld, KEPT_ENTRIES.c.client_id.in_(locked))
+            .returning(KEPT_ENTRIES.c.client_id, *STAMP_COLUMNS)
+        )
+    ).all()
+    for client_id in locked:
+        stamps = (stamp for owner, *stamp in deleted if owner == client_id)
+        await people_freed(connection, client_id, _all_named(people_named(*stamp) for stamp in stamps))
+    return len(deleted), sum(entries for entries, _ in left), sum(turns for _, turns in left)
 
 
 def renewed(owners: ColumnElement[bool]) -> Update:

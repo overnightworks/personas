@@ -29,7 +29,7 @@ ROW_COLUMNS = (
 
 def stated(first: int, *decisions) -> HistoryDelta:
     """A delta that hands the record the decisions, the first of them at the position ``first``."""
-    return HistoryDelta(0, (), 0, (), 0, untold_first=first, untold=tuple(decisions))
+    return HistoryDelta(0, (), 0, untold_first=first, untold=tuple(decisions))
 
 
 async def test_a_decision_is_kept_without_an_ordinal_as_his_own_in_its_place_under_its_owners_generation(
@@ -109,7 +109,7 @@ async def test_a_decision_is_listed_by_its_kind_beside_the_told_entries_and_is_n
     histories, database
 ):
     mine = await histories.take_over(AGENT)
-    delta = HistoryDelta(0, (said(1, "told"),), 0, (), 0, kept_first=0, kept=(said(1, "told"),))
+    delta = HistoryDelta(0, (), 0, kept_first=0, kept=(said(1, "told"),))
     await histories.write(AGENT, mine, delta, NO_TURNS_KEPT)
     await histories.write(AGENT, mine, stated(0, a_statement()), NO_TURNS_KEPT)
 

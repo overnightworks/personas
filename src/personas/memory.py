@@ -23,7 +23,7 @@ from sqlalchemy.dialects.postgresql import insert
 from personas.database import PostgresStore
 from personas.entries import ReadMark, Visit, WindowRead, lines_past
 from personas.failures import STORE_DEFECT_CODE, AgentRowsDefectError
-from personas.history_store import history_aged, renewed, turns_carried
+from personas.history_store import HISTORY_HELD, cut_delete_and_free_aged, renewed, turns_carried
 from personas.people import people_deleted, people_ids, stamp_columns_of, stamps_read
 from personas.recall import Hit
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
@@ -42,10 +42,11 @@ from personas.tables import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from datetime import datetime
 
     from agents.member import PlaceEntry, PlaceWindow
-    from sqlalchemy import ColumnElement, Delete, Insert
+    from sqlalchemy import ColumnElement, Insert, Table
     from sqlalchemy.ext.asyncio import AsyncConnection
 
     from personas.entries import ToldEntry
@@ -54,10 +55,6 @@ if TYPE_CHECKING:
 LINES_PER_KEEP: Final = 250
 """The most lines one keep transaction takes, so that a window of thousands of lines, each naming people the record has
 not met, keeps in transactions that each stay far below the default ``write_seconds``."""
-
-
-_ERASED_TABLES: Final = (HISTORY_ENTRIES, KEPT_ENTRIES, ANSWERED_TURNS)
-"""The tables an erase empties, in the order ``MemoryErased`` counts them."""
 
 
 @dataclass(frozen=True)
@@ -157,6 +154,8 @@ class PostgresLineStore(PostgresStore):
         The locks come in one order: the agent's owner row first, so an erase waits for this keep and would otherwise
         miss the people row it adds; the place's advisory lock; then the mark row and the people rows, in
         ``(iss, sub)`` order as an erase locks them, so no two deadlock.
+
+        Its rows are those of a record kept beyond his history: the runner has a line store only with a ``[memory]``.
         """
         async with self._bounded_transaction() as connection:
             await _owner_held(connection, read.client_id)
@@ -173,7 +172,7 @@ class PostgresLineStore(PostgresStore):
                 await connection.execute(
                     insert(KEPT_ENTRIES).values(
                         [
-                            record_values(read.client_id, row, ids, kept=True, in_history=False)
+                            record_values(read.client_id, row, ids, keeping_record=True, in_history=False)
                             for row in rows_of_statement
                         ]
                     )
@@ -230,16 +229,13 @@ class PostgresLineStore(PostgresStore):
         )
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
-        """Deletes, in one transaction, the prefix of each agent's history that was first read before the time with the
-        answered turns it ended, and every entry of the record that entered before it and whose row holds no
-        ``history_json``, and returns how many of each."""
-        entries = delete(KEPT_ENTRIES).where(
-            KEPT_ENTRIES.c.at < first_read_before, KEPT_ENTRIES.c.history_json.is_(None)
-        )
+        """Deletes, in one transaction and of the agents whose owner rows it locks, the prefix of each history that was
+        first read before the time with the answered turns it ended, and every entry of the record that entered before
+        it and whose row holds no ``history_json``, frees the people only those deletes named, and returns how many of
+        each left."""
         async with self._bounded_transaction() as connection:
-            # The history goes first, so that the record's entries it held are no longer held when they are deleted.
-            history, turns = await history_aged(connection, first_read_before)
-            return Swept((await connection.execute(entries)).rowcount, history, turns)
+            entries, history, turns = await cut_delete_and_free_aged(connection, first_read_before)
+            return Swept(entries, history, turns)
 
 
 class PostgresMemory(PostgresStore):
@@ -254,23 +250,25 @@ class PostgresMemory(PostgresStore):
     async def erase_agent(self, client_id: str) -> MemoryErased:
         """Deletes the agent's history and record, and the people they name, in one transaction, renewing his
         generation, and returns how much."""
-        return await self._erase(
-            AGENT_OWNER.c.client_id == client_id,
-            PEOPLE.c.client_id == client_id,
-            [delete(table).where(table.c.client_id == client_id) for table in _ERASED_TABLES],
-        )
+        return await self._erase(lambda table: table.c.client_id == client_id)
 
     async def erase_all(self) -> MemoryErased:
         """Deletes every agent's history, record and people in one transaction, renewing every generation, and
         returns how much; the schema stays."""
-        return await self._erase(true(), true(), [delete(table) for table in _ERASED_TABLES])
+        return await self._erase(lambda _: true())
 
-    async def _erase(
-        self, owners: ColumnElement[bool], people: ColumnElement[bool], deletes: list[Delete]
-    ) -> MemoryErased:
+    async def _erase(self, erased: Callable[[Table], ColumnElement[bool]]) -> MemoryErased:
+        """Erases, in one transaction, the rows ``erased`` selects of each table. The history entries it counts are the
+        record's rows that held ``history_json``; the rows of ``history_entries``, which a release before this one
+        wrote, leave uncounted."""
+        record = delete(KEPT_ENTRIES).where(erased(KEPT_ENTRIES)).returning(HISTORY_HELD.label("held")).cte("erased")
+        counts = select(func.count().filter(record.c.held), func.count()).select_from(record)
+        turns = delete(ANSWERED_TURNS).where(erased(ANSWERED_TURNS))
         async with self._bounded_transaction() as connection:
-            await connection.execute(renewed(owners))
-            await connection.execute(turns_carried(owners))
+            await connection.execute(renewed(erased(AGENT_OWNER)))
+            await connection.execute(turns_carried(erased(AGENT_OWNER)))
             # The renewal above waited for every keep in flight, so the people delete sees the people each added.
-            await people_deleted(connection, people)
-            return MemoryErased(*[(await connection.execute(each)).rowcount for each in deletes])
+            await people_deleted(connection, erased(PEOPLE))
+            await connection.execute(delete(HISTORY_ENTRIES).where(erased(HISTORY_ENTRIES)))
+            entries, kept_entries = (await connection.execute(counts)).one()
+            return MemoryErased(entries, kept_entries, (await connection.execute(turns)).rowcount)
