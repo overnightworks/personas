@@ -15,10 +15,13 @@ from personas.entries import (
     UNSTAMPED,
     ActDone,
     Answered,
+    HistoryDelta,
     KeptLine,
+    Lines,
     ReadMark,
     Room,
     Stamp,
+    TurnTold,
     Unanswered,
     ViewSeen,
     entry_room,
@@ -76,6 +79,22 @@ def test_a_history_its_lines_and_its_views_show_no_name_no_text_and_no_state_in_
     assert marker not in repr(history_holding((line, view)))
     assert marker not in repr(line)
     assert marker not in repr(view)
+
+
+def test_a_turn_and_a_delta_that_hold_it_show_no_listener_in_their_repr():
+    marker = secrets.token_hex(8)
+    turn = TurnTold(
+        LATER,
+        APP,
+        MORNING.place,
+        Lines("morning", frozenset({1}), missed=False),
+        aloud=True,
+        through=1,
+        listeners=(party(marker),),
+    )
+
+    assert marker not in repr(turn)
+    assert marker not in repr(HistoryDelta(0, (), 0, (turn,), 0))
 
 
 @pytest.mark.parametrize(
