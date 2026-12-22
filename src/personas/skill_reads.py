@@ -4,6 +4,7 @@ a turn appends at the end of its request."""
 from __future__ import annotations
 
 from contextlib import nullcontext
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING, Final
 
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from agents.mcp_client import MemberSession
+    from agents.member import Parties
 
     from personas.admission import Admitted
     from personas.clock import Clock
@@ -100,18 +102,24 @@ class SkillReads:
         return self._mind.skill_read(stamp, app, skill.name, uri, skill.body, wall, derived_from)
 
     async def block(
-        self, session: MemberSession, admitted: Admitted, offered: TurnOffer, record: TaskRecord
+        self,
+        session: MemberSession,
+        admitted: Admitted,
+        offered: TurnOffer,
+        audience: Parties | None,
+        record: TaskRecord,
     ) -> tuple[SkillRead | ToolsLoaded, ...]:
         """The entries that end a turn's request, told as rounds: for each skill of the apps he holds a place at that is
         due (``blocks_due``), its read when its app answered it, then its load. Every read is fetched before the first
         entry joins his history, so no line the loop takes meanwhile comes between the block's rounds. A read that
         fails, is refused or is too large is left out, and its load enters all the same; the own app's refusal of the
-        agent is raised. No model request yields these entries, so their ``derived_from`` is unknown."""
+        agent is raised. No model request yields these entries, so their ``derived_from`` is unknown. Each is stamped
+        with the turn's ``audience``, whoever is present when it is read."""
         present = admitted.apps | {self._app.mcp_url}
         at = self._app.at(admitted.place)
         reads: list[tuple[BlockDue, Stamp, Skill | None]] = []
         for due in blocks_due(offered.offers, present, offered.deferred, admitted.history):
-            stamp = self._mind.own_act(at)[1]
+            stamp = replace(self._mind.own_act(at)[1], audience=audience)
             reads.append((due, stamp, await self._read(session, due, record) if due.read else None))
         entries: list[SkillRead | ToolsLoaded] = []
         for due, stamp, skill in reads:
@@ -119,7 +127,7 @@ class SkillReads:
                 entries.append(self._enter(stamp, due.app, skill, None))
             if due.tools:
                 entries.append(
-                    self._mind.tools_loaded(at, due.app, due.skill.name, due.tools, self._clock.wall(), None)
+                    self._mind.tools_loaded(stamp, due.app, due.skill.name, due.tools, self._clock.wall(), None)
                 )
         return tuple(entries)
 

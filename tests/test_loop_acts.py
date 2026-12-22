@@ -673,5 +673,8 @@ async def test_every_read_and_load_of_a_turns_block_names_who_listened_to_the_tu
     await runner.reports.until_a_turn_completed()
 
     block = [each for each in runner.histories.entries() if isinstance(each, SkillRead | ToolsLoaded)]
-    assert {(type(each), each.app) for each in block} >= {(SkillRead, url_of(runner, 1)), (ToolsLoaded, url_of(runner, 1))}
+    assert {(type(each), each.app) for each in block} >= {
+        (SkillRead, url_of(runner, 1)),
+        (ToolsLoaded, url_of(runner, 1)),
+    }
     assert [each.stamp.audience for each in block] == [(anna, peter, him)] * len(block)

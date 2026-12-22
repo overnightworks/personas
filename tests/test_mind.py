@@ -746,7 +746,7 @@ def test_the_newest_entry_stays_when_it_alone_is_past_the_kept_bytes():
 
 def one_sentence_sent(mind: Mind, at: AppPlace) -> None:
     """The sender at the place sent a sentence, which stays in flight."""
-    mind.sentences_released(at, ("One.",), 100.0, 30.0, None, READ_AT, replacing=False)
+    mind.sentences_released(at, ("One.",), 100.0, 30.0, None, None, READ_AT, replacing=False)
     sentence, _ = mind.sentence_to_send(at, 0.0)
     assert sentence is not None
 
@@ -757,7 +757,7 @@ def test_a_change_of_the_speech_record_wakes_the_sender_of_its_place_only_and_no
     waiting_here, waiting_there = mind.speech_wake(here), mind.speech_wake(there)
     mind.changed().clear()
 
-    mind.sentences_released(here, ("One.",), 100.0, 30.0, None, READ_AT, replacing=False)
+    mind.sentences_released(here, ("One.",), 100.0, 30.0, None, None, READ_AT, replacing=False)
 
     assert (waiting_here.is_set(), waiting_there.is_set(), mind.changed().is_set()) == (True, False, False)
 
@@ -847,9 +847,7 @@ def test_a_place_claimed_in_another_app_is_named_as_held_until_released_or_read_
             SkillRead,
         ),
         (
-            lambda mind: partial(
-                mind.tools_loaded, AppPlace(CALL.app, CALL.place), CALL.app, "greeting", ("say", "play"), READ_AT, None
-            ),
+            lambda mind: partial(mind.tools_loaded, Stamp(), CALL.app, "greeting", ("say", "play"), READ_AT, None),
             ToolsLoaded,
         ),
     ],
@@ -943,7 +941,7 @@ def a_holds_turn(mind: Mind) -> None:
 
 def releases(mind: Mind, text: str) -> None:
     """The running turn releases a sentence at ``CALL_AT_A``, behind those not said yet."""
-    mind.sentences_released(CALL_AT_A, (text,), NOW + 100, 100.0, None, READ_AT, replacing=False)
+    mind.sentences_released(CALL_AT_A, (text,), NOW + 100, 100.0, None, None, READ_AT, replacing=False)
 
 
 def sends(mind: Mind) -> None:
@@ -964,9 +962,7 @@ def test_sentences_of_two_turns_that_go_unheard_in_one_refusal_each_keep_the_aud
     after_a_read_of(mind)
 
     def releases_heard_by(listener: str, *texts: str) -> None:
-        mind.sentences_released(
-            CALL_AT_A, texts, NOW + 100, 100.0, None, (party(listener),), READ_AT, replacing=False
-        )
+        mind.sentences_released(CALL_AT_A, texts, NOW + 100, 100.0, None, (party(listener),), READ_AT, replacing=False)
 
     a_line_turn(mind)
     releases_heard_by(ADA, "Sent.", "Of the first.")

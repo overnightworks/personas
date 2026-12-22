@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from agents.floor import HoldEnding
-    from agents.member import PartialSpeech, PlaceEntry, PlaceWindow
+    from agents.member import PartialSpeech, Parties, PlaceEntry, PlaceWindow
 
     from personas.entries import DerivedFrom
 
@@ -44,6 +44,8 @@ class Sentence:
     """Whose words and views the request that yielded the sentence held, which the entry of its saying keeps."""
     turn: int = 0
     """The number of the claimed turn that released it, which tells it from one an earlier turn left on its way."""
+    listeners: Parties | None = field(default=None, repr=False)
+    """Who listened to the turn or hold round that released it, none where that is unknown."""
 
 
 @dataclass(frozen=True)
@@ -162,6 +164,7 @@ def sentences_released(
     bound: float,
     allowed: float,
     derived_from: DerivedFrom,
+    listeners: Parties | None,
     *,
     replacing: bool,
     turn: int = 0,
@@ -170,7 +173,7 @@ def sentences_released(
     sentence of a spoken turn replaces the rest of the turns before it, the sentence in flight
     staying."""
     kept = () if replacing else record.unsent
-    released = tuple(Sentence(text, bound, allowed, derived_from, turn) for text in texts)
+    released = tuple(Sentence(text, bound, allowed, derived_from, turn, listeners) for text in texts)
     return replace(record, unsent=(*kept, *released)), len(record.unsent) - len(kept)
 
 
@@ -228,10 +231,10 @@ def _speech_ended_by(
     return record, request, Unheard(ended.unsent, refusal)
 
 
-def speech_unsaid(record: SpeechRecord) -> tuple[str, ...]:
+def speech_unsaid(record: SpeechRecord) -> tuple[Sentence, ...]:
     """The sentences not said yet: the one in flight, then the unsent ones in order."""
     open_ = () if record.in_flight is None else (record.in_flight.sentence,)
-    return tuple(each.text for each in (*open_, *record.unsent))
+    return (*open_, *record.unsent)
 
 
 def speech_stopped(record: SpeechRecord) -> tuple[SpeechRecord, int]:

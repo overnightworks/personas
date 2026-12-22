@@ -78,7 +78,7 @@ def test_a_request_is_answered_as_spoken_written_held_refused_or_not_at_all(ende
 def test_the_sentences_a_turn_releases_are_added_to_the_unsent_ones_or_replace_them(replacing, unsent):
     record = SpeechRecord(in_flight=Request(Sentence("Sent.", 100.0, ALLOWED)), unsent=(ONE,))
 
-    released, dropped = sentences_released(record, ("Two.", "Three."), 100.0, ALLOWED, None, replacing=replacing)
+    released, dropped = sentences_released(record, ("Two.", "Three."), 100.0, ALLOWED, None, None, replacing=replacing)
 
     assert released.unsent == unsent
     assert dropped == (1 if replacing else 0)
@@ -168,7 +168,7 @@ def test_a_stopped_the_app_answers_to_a_request_his_own_stop_or_answer_cut_leave
     ids=["nothing", "the one in flight and the unsent ones"],
 )
 def test_the_sentences_not_said_yet_are_the_one_in_flight_and_the_unsent_ones_in_order(record, unsaid):
-    assert speech_unsaid(record) == unsaid
+    assert tuple(sentence.text for sentence in speech_unsaid(record)) == unsaid
 
 
 def test_his_stop_drops_the_unsent_sentences_and_marks_the_request_in_flight_cut_which_runs_to_its_answer():

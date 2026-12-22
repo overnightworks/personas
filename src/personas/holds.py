@@ -14,6 +14,7 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from agents.member_outcomes import CallFailure
 from agents.tools import ToolDeclaration, ToolEffect
 
+from personas.circles import listeners
 from personas.decision import AppPlace, call_within_bound, round_seconds
 from personas.entries import (
     HoldDecisionSent,
@@ -45,7 +46,14 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Generator
 
     from agents.mcp_client import MemberSession
-    from agents.member import ContinueSpeakingRefusal, PartialSpeech, PlaceRef, PlaceWindow, StopSpeakingRefusal
+    from agents.member import (
+        ContinueSpeakingRefusal,
+        PartialSpeech,
+        Parties,
+        PlaceRef,
+        PlaceWindow,
+        StopSpeakingRefusal,
+    )
     from agents.member_outcomes import Delivery
     from agents.turn import JsonObject, Principal
     from agents.turn_events import FinalEvent, ToolCallEvent
@@ -162,8 +170,10 @@ class TurnHold:
     was told, its every other call is answered that he decides first, and the sentences wait unsent in the mind's
     record, where the hold stands."""
 
-    def __init__(self, held: Held) -> None:
+    def __init__(self, held: Held, listeners: Parties | None) -> None:
         self.held = held
+        self.listeners = listeners
+        """Who listened to the turn or round that was told it, none where that is unknown."""
         self.outcome: HoldEnding | NotDecided | None = None
         self._decisions = 0
 
@@ -486,11 +496,11 @@ class HoldDeciding:
         nothing."""
         admitted, speaking, inbox = voiced.admitted, voiced.speaking, voiced.inbox
         inbox.told = hold.speech
-        turn_hold = TurnHold(hold)
         turn = voiced.turn
-        current = TurnRecord(
-            turn.at, turn.app, turn.place, turn.occasion, turn.aloud, self._mind.history.taken, turn.listeners
-        )
+        stamp = self._mind.own_act(self._app.at(admitted.place))[1]
+        heard = listeners(stamp.speaker, stamp.present)
+        turn_hold = TurnHold(hold, heard)
+        current = TurnRecord(turn.at, turn.app, turn.place, turn.occasion, turn.aloud, self._mind.history.taken, heard)
         own: list[OwnMessage] = []
         if self._mind.went_on_to_tell(self._app.at(admitted.place)):
             own.append(WentOn())
@@ -544,7 +554,7 @@ class HoldDeciding:
             return await voiced.answering.line_decided(told, arguments, derived_from)
         if not told.take_decision():
             return told_refusal(DECISIONS_BOUND_TEXT)
-        unsaid = self._mind.speech_unsaid(at)
+        unsaid = self._unsaid_texts(at)
         ended = await self.end_hold(
             voiced.admitted.place, voiced.record, told.held, outcome, voiced.bound, derived_from
         )
@@ -568,12 +578,13 @@ class HoldDeciding:
         hearing.cancel()
         return None if waiting is None else waiting.name
 
-    def stop_speech(self, place: PlaceRef) -> tuple[str, ...]:
-        """The unsent sentences at the place drop; the sentences not said yet, which a request in flight may still
-        answer."""
-        unsaid, dropped = self._mind.speech_stopped(self._app.at(place))
-        self._report_dropped(DropReason.STOPPED, dropped)
-        return unsaid
+    def stop_speech(self, place: PlaceRef) -> None:
+        """The unsent sentences at the place drop."""
+        self._report_dropped(DropReason.STOPPED, self._mind.speech_stopped(self._app.at(place)))
+
+    def _unsaid_texts(self, at: AppPlace) -> tuple[str, ...]:
+        """The text of each sentence not said yet at the place, the one in flight first."""
+        return tuple(each.text for each in self._mind.speech_unsaid(at))
 
     def _report_told_hold_dropped(self, voiced: Voiced) -> None:
         """A round for a newer hold cut the speech before the turn decided the hold it was told, which the app may have
@@ -650,7 +661,7 @@ class HoldDeciding:
         new."""
         at = self._app.at(place)
         self._mind.talk_told(at, held.speech)
-        unsaid = tuple(self._mind.speech_unsaid(at))
+        unsaid = self._unsaid_texts(at)
         return HoldStanding(held.id, held.place, unsaid, tuple(map(held_part, held.speech)), waiting)
 
     async def retold(self, place: PlaceRef, record: TaskRecord, told: TurnHold) -> ToolAnswer:
@@ -728,7 +739,7 @@ class HoldDeciding:
         if not deciding.take_decision():
             return told_refusal(DECISIONS_BOUND_TEXT)
         deciding.outcome = outcome
-        unsaid = self._mind.speech_unsaid(self._app.at(place))
+        unsaid = self._unsaid_texts(self._app.at(place))
         ended = await self.end_hold(place, record, deciding.held, outcome, bound, derived_from)
         if ended is None:
             deciding.outcome = None

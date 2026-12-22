@@ -10,7 +10,7 @@ import asyncio
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from personas.circles import his_party, own_stamp
+from personas.circles import his_party, narrowed, own_stamp
 from personas.decision import (
     AppPlace,
     backoff_delay,
@@ -228,17 +228,18 @@ class Mind:
         bound: float,
         allowed: float,
         derived_from: DerivedFrom,
+        listeners: Parties | None,
         said_at: datetime,
         *,
         replacing: bool,
     ) -> int:
-        """A spoken turn released sentences with its bound, which it gave for ``allowed`` seconds, and whose words and
-        views its request held (``derived_from``); how many unsent ones of the turns before it dropped. Those of a turn
-        that says nothing more at the place go unheard at ``said_at`` instead."""
+        """A spoken turn released sentences with its bound, which it gave for ``allowed`` seconds, whose words and views
+        its request held (``derived_from``) and who listened to it (``listeners``); how many unsent ones of the turns
+        before it dropped. Those of a turn that says nothing more at the place go unheard at ``said_at`` instead."""
         held = self._speech.get(at, NO_SPEECH)
         refusal = speech_over(held, self._claims)
         if refusal is not None:
-            sentences = tuple(Sentence(text, bound, allowed, derived_from) for text in texts)
+            sentences = tuple(Sentence(text, bound, allowed, derived_from, listeners=listeners) for text in texts)
             self.unheard(at, Unheard(sentences, refusal), said_at)
             return 0
         record, dropped = sentences_released(
@@ -247,6 +248,7 @@ class Mind:
             bound,
             allowed,
             derived_from,
+            listeners,
             replacing=replacing,
             turn=self._claims,
         )
@@ -285,22 +287,20 @@ class Mind:
                 said_at,
                 generation,
                 each.derived_from,
-                stamp,
+                narrowed(stamp, each.listeners),
             )
             for each in unheard.sentences
         )
 
-    def speech_unsaid(self, at: AppPlace) -> tuple[str, ...]:
+    def speech_unsaid(self, at: AppPlace) -> tuple[Sentence, ...]:
         """The sentences not said yet at the place: the one in flight, then the unsent ones."""
         return speech_unsaid(self._speech.get(at, NO_SPEECH))
 
-    def speech_stopped(self, at: AppPlace) -> tuple[tuple[str, ...], int]:
-        """His stop at the place: the sentences not said yet, and how many unsent ones dropped. A request in flight runs
-        to its answer."""
-        record = self._speech.get(at, NO_SPEECH)
-        stopped, dropped = speech_stopped(record)
+    def speech_stopped(self, at: AppPlace) -> int:
+        """His stop at the place: how many unsent sentences dropped. A request in flight runs to its answer."""
+        stopped, dropped = speech_stopped(self._speech.get(at, NO_SPEECH))
         self._set_speech(at, stopped)
-        return speech_unsaid(record), dropped
+        return dropped
 
     def unsent_dropped(self, at: AppPlace) -> int:
         """The unsent sentences at the place drop: how many."""
@@ -413,11 +413,10 @@ class Mind:
         return entry
 
     def tools_loaded(
-        self, place: AppPlace, app: str, skill: str, tools: tuple[str, ...], at: datetime, derived_from: DerivedFrom
+        self, stamp: Stamp, app: str, skill: str, tools: tuple[str, ...], at: datetime, derived_from: DerivedFrom
     ) -> ToolsLoaded:
-        """Appends the entry of tools the agent loaded in a turn at ``place``, under a call id minted as a read's is,
-        and returns it."""
-        _, stamp = self.own_act(place)
+        """Appends the entry of tools the agent loaded in a turn, under a call id minted as a read's is, with the
+        ``stamp`` the load went out with, and returns it."""
         entry = ToolsLoaded(app, skill, tools, at, round_call_id(self.history.taken), derived_from, stamp)
         self.take((entry,))
         return entry
