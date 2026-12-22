@@ -1,8 +1,0 @@
-claim_id = "798a5ffee5a24218a4615e3d6dffffdc"
-agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
-role = "builder"
-base = "546ed48fdaa864e2eb92d2e505ad1154de608c76"
-branch = "claude/issue-733-told-what-the-apps-stop-dropped"
-scope = ["docs/turns.md", "src/personas/mind.py", "src/personas/speech.py", "src/personas/voice.py", "tests/test_loop_voice.py", "tests/test_speech.py"]
-opened_commit = "d6e2c7215865c126218a47457b8da428325314f0"
-whole_reason = "one answer of the app, its decision, its telling, its sentence and its tests"
