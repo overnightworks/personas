@@ -81,6 +81,7 @@ async def test_an_agent_with_a_room_brings_it_in_the_look_of_his_figure(runner):
 
 
 async def test_an_agent_with_his_own_gesture_clips_brings_them_in_the_look_of_his_figure(runner):
+    """CONFIG-40."""
     figure = a_figure()
     clip = a_figure()
     brings(runner, figure)

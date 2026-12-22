@@ -40,8 +40,8 @@ release changes the runner, its characters, their figures and their rooms togeth
 1. Dispatch the `Release` workflow (`.github/workflows/release.yml`) on `main` with the version as
    `YYYY.MM.DD.N`, for example `2026.11.08.1`.
 2. Expect quality's gate to refuse a commit whose checks are not green. Otherwise the image is pushed to
-   GHCR with an attestation, and the tag `v<version>` is created with the figures `src/characters/*.vrm`
-   and the rooms `src/characters/*.room.glb` as assets.
+   GHCR with an attestation, and the tag `v<version>` is created with the figures `src/characters/*.vrm`,
+   their gesture clips `src/characters/*.vrma` and the rooms `src/characters/*.room.glb` as assets.
 3. The release notes open with the configuration changes, written by
    `scripts/configuration_release_notes.sh`: each field of the runner's file added, removed, newly
    required or changed in what it takes (its type, its bounds, a map's key or value type) or in its
@@ -51,7 +51,8 @@ release changes the runner, its characters, their figures and their rooms togeth
    its own, and they say what a `<kind>` placeholder asks for. The deployment's bump applies them all
    to its runner configuration.
 4. Then come one `figure` line per agent and one `room` line per agent that has a room, written by
-   `scripts/figure_release_notes.sh`, each with the sha256 of the file the release carries: paste them,
+   `scripts/figure_release_notes.sh`, each with the sha256 of the file the release carries, a `figure` line
+   with his clips as `gestures`: paste them,
    without the name and its colon, into that agent's `[[agents]]` entry. An app that shows figures and
    rooms fetches them only from the prefix its platform allows (hopin accepts
    `https://github.com/overnightworks/personas/releases/download/`).

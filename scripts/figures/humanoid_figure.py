@@ -10,8 +10,7 @@ from figures.figure_eyes import eyes
 from figures.figure_head import ears, head_skin
 from figures.figure_mouth import mouth
 from figures.figure_parts import ROUGHNESS, Layer, Material
-from figures.figure_shapes import subtract
-from figures.figure_skeleton import BONE_INDEX, BONE_POSITION, BONES
+from figures.figure_skeleton import BONE_INDEX, BONE_POSITION, BONES, bone_nodes
 from figures.glb_container import ROUNDING, ComponentType, GlbBuilder, JsonObject, linear
 
 if TYPE_CHECKING:
@@ -65,7 +64,7 @@ def build_figure(wardrobe: Wardrobe) -> bytes:
         {"name": "body", "primitives": _primitives(builder, still, materials, None)},
         {"name": "face", "primitives": _primitives(builder, moving, materials, marks(face))},
     ]
-    nodes = [*_bone_nodes(), {"name": "bodyMesh", "mesh": 0, "skin": 0}, {"name": "faceMesh", "mesh": 1, "skin": 0}]
+    nodes = [*bone_nodes(), {"name": "bodyMesh", "mesh": 0, "skin": 0}, {"name": "faceMesh", "mesh": 1, "skin": 0}]
     body_node, face_node = len(BONES), len(BONES) + 1
     document: JsonObject = {
         "asset": {"version": "2.0", "generator": "personas figure generator"},
@@ -150,21 +149,6 @@ def _weights(binding: Binding) -> tuple[int, int, int, int]:
 def _byte(channel: int) -> int:
     """The linear byte of an sRGB channel."""
     return round(FULL * linear(channel))
-
-
-def _bone_nodes() -> list[JsonObject]:
-    nodes: list[JsonObject] = []
-    for bone in BONES:
-        parent = BONE_POSITION[bone.parent] if bone.parent else (0.0, 0.0, 0.0)
-        node: JsonObject = {
-            "name": bone.name,
-            "translation": [round(value, ROUNDING) for value in subtract(bone.position, parent)],
-        }
-        children = [index for index, child in enumerate(BONES) if child.parent == bone.name]
-        if children:
-            node["children"] = children
-        nodes.append(node)
-    return nodes
 
 
 def _inverse_bind_matrices(builder: GlbBuilder) -> int:

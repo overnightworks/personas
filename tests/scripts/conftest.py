@@ -1,18 +1,33 @@
+from __future__ import annotations
+
+import functools
+from typing import TYPE_CHECKING
+
 import pytest
 
 from figures.humanoid_figure import build_figure
 from figures.persona_wardrobes import LEONARDO, MOZART
 from figures.room_glb import build_room
 from tests.support.glb import Glb, read_glb
-from write_figures import ROOMS
+from write_figures import ROOMS, WARDROBES
 
-PERSONAS = {wardrobe.name: wardrobe for wardrobe in (MOZART, LEONARDO)}
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+PERSONAS = (MOZART.name, LEONARDO.name)
+WARDROBES_BY_PERSONA = {wardrobe.name: wardrobe for wardrobe in WARDROBES}
 ROOMS_BY_PERSONA = {room.name: room for room in ROOMS}
 
 
 @pytest.fixture(scope="session")
-def figure_bytes() -> dict[str, bytes]:
-    return {name: build_figure(wardrobe) for name, wardrobe in PERSONAS.items()}
+def built_figure() -> Callable[[str], bytes]:
+    """Any persona's figure file, each built once for the whole session."""
+    return functools.cache(lambda name: build_figure(WARDROBES_BY_PERSONA[name]))
+
+
+@pytest.fixture(scope="session")
+def figure_bytes(built_figure: Callable[[str], bytes]) -> dict[str, bytes]:
+    return {name: built_figure(name) for name in PERSONAS}
 
 
 @pytest.fixture(params=sorted(PERSONAS))

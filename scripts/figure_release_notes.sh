@@ -2,8 +2,8 @@
 # Print the release notes' figure and room lines: scripts/figure_release_notes.sh <version>
 #
 # One line per src/characters/*.vrm and per src/characters/*.room.glb in name order, ready for the runner's TOML: the
-# address the file has in the release v<version> and the sha256 of the file as checked out. The release workflow
-# publishes those very files.
+# address the file has in the release v<version> and the sha256 of the file as checked out. A figure's line carries its
+# clips, src/characters/<name>.<gesture>.vrma, as `gestures`. The release workflow publishes those very files.
 set -euo pipefail
 shopt -s nullglob
 
@@ -24,14 +24,30 @@ if [[ "${#figures[@]}" -eq 0 ]]; then
     exit 1
 fi
 
+# The TOML table that names the released file $1.
+reference() {
+    local file="$1" digest
+    digest="$(sha256sum "${file}")" || return
+    echo "{ url = \"${RELEASE_URL}/v${version}/$(basename "${file}")\", sha256 = \"${digest%% *}\""
+}
+
 echo "## Agent figures"
 echo
 echo "Each line is an agent's \`figure\` for the runner's configuration: paste it, without the name and its colon, into that agent's \`[[agents]]\` entry:"
 echo
 for figure in "${figures[@]}"; do
     name="$(basename "${figure}" .vrm)"
-    digest="$(sha256sum "${figure}")"
-    echo "${name}: figure = { url = \"${RELEASE_URL}/v${version}/${name}.vrm\", sha256 = \"${digest%% *}\" }"
+    gestures=()
+    for clip in "src/characters/${name}".*.vrma; do
+        gesture="$(basename "${clip}" .vrma)"
+        gestures+=("${gesture#"${name}".} = $(reference "${clip}") }")
+    done
+    line="$(reference "${figure}")"
+    if [[ "${#gestures[@]}" -gt 0 ]]; then
+        joined="$(printf ', %s' "${gestures[@]}")"
+        line+=", gestures = { ${joined:2} }"
+    fi
+    echo "${name}: figure = ${line} }"
 done
 
 # A character may have no room; the lines are then none.
@@ -43,7 +59,7 @@ if [[ "${#rooms[@]}" -gt 0 ]]; then
     echo
     for room in "${rooms[@]}"; do
         name="$(basename "${room}" .room.glb)"
-        digest="$(sha256sum "${room}")"
-        echo "${name}: room = { url = \"${RELEASE_URL}/v${version}/${name}.room.glb\", sha256 = \"${digest%% *}\" }"
+        line="$(reference "${room}")"
+        echo "${name}: room = ${line} }"
     done
 fi
