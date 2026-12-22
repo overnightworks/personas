@@ -10,7 +10,7 @@ from operator import eq
 from typing import TYPE_CHECKING, Final, Literal, NoReturn
 
 from agents.mcp_client import ToolsWake
-from agents.member import DeclineInvitationRefusal
+from agents.member import DeclineInvitationRefusal, PlaceFloor
 from agents.member_outcomes import CallFailure, Delivery, UnrecognisedRefusal
 from logline import StepTimer, unit_trace
 
@@ -58,7 +58,7 @@ from personas.decision import (
     view_turn_due,
     waking_line,
 )
-from personas.due import left_standing, lines_of_a_hold
+from personas.due import left_standing, no_lines
 from personas.entries import (
     Lines,
     Quiet,
@@ -429,16 +429,20 @@ class AgentLoop:
         lost = False
         for place in active_window_places(standings):
             await self._renew_token()
+            at = self._app.at(place)
+            owed = self._mind.owed_once_free(at)
             window = await session.read_place(place)
             if window is None:
-                self._mind.move_checkpoint(self._app.at(place), None)
+                self._mind.move_checkpoint(at, None)
                 lost = True
                 continue
             read_at = self._boundaries.clock.wall()
             taken = self._take_lines(place, window, read_at, began, serves_view=place in serving_view)
+            free = owed and window.place_floor is PlaceFloor.FREE
+            if free and self._mind.read_free(at, window.generation, self._boundaries.clock.now()):
+                self._report_fell_due(at, no_lines(window.generation), DueOccasion.FREE, began)
             if await self._turning.hold(session, place, window):
-                at = self._app.at(place)
-                self._report_fell_due(at, lines_of_a_hold(window.generation), DueOccasion.HOLD, began)
+                self._report_fell_due(at, no_lines(window.generation), DueOccasion.HOLD, began)
             await self._remembering.keep(
                 WindowRead(self._agent.client_id, self._app.mcp_url, place, window, read_at, taken)
             )
@@ -548,7 +552,8 @@ class AgentLoop:
         return frozenset(line.seq for line in perception.new)
 
     def _report_fell_due(self, at: AppPlace, occasion: Owed, kind: DueOccasion, began: float) -> None:
-        """Writes that the pass made ``at`` due, in the occasion's trace when it carries one; a hold has none."""
+        """Writes that the pass made ``at`` due, in the occasion's trace when it carries one; a hold and a place that
+        fell free have none."""
         spoken = self._mind.speaks(at, occasion)
         read_ms = round((self._boundaries.clock.now() - began) * 1000)
         with nullcontext() if occasion.traceparent is None else unit_trace(occasion.traceparent):
@@ -781,6 +786,7 @@ class AgentLoop:
         model: str | None = None,
         sentence_count: int | None = None,
         hold_id: str | None = None,
+        mid_answer: bool = False,
     ) -> None:
         self._boundaries.report(
             StateChange(
@@ -794,5 +800,6 @@ class AgentLoop:
                 failure=failure,
                 sentences=sentence_count,
                 hold_id=hold_id,
+                mid_answer=mid_answer,
             )
         )

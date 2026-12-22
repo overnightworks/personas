@@ -31,16 +31,20 @@ from personas.due import (
     cut_for_spoken,
     cut_unanswered,
     due_again,
-    due_for_hold,
+    due_without_a_line,
     left_silence,
     moment_offered,
+    owed_once_free,
     parked_at,
     pause_left,
     paused_for,
+    read_free,
     read_in_silence,
     released,
     sync_waiting_views,
     thinning_quiet_for,
+    turn_began,
+    turns_refused,
     view_in_silence,
     waited,
     with_due,
@@ -100,7 +104,7 @@ if TYPE_CHECKING:
     from agents.turn import Principal
 
     from personas.decision import Checkpoint
-    from personas.due import ClaimedDue, Due
+    from personas.due import ClaimedDue, Due, LineTurns
     from personas.entries import DerivedFrom, Entry, History, Occasion, Owed, Stamp, TurnRecord, UntoldEntry, Visit
     from personas.present import Present
 
@@ -138,6 +142,7 @@ class Mind:
         self._turns = resumed.turns
         self._claim: Claim | None = None
         self._claims = 0
+        self._line_turns: LineTurns = {}
         self._stopping = False
         self._cut_wanted = asyncio.Event()
         self._voice_apps = frozenset[str]()
@@ -260,6 +265,11 @@ class Mind:
         it, which the caller enters after its sentence (``unheard``)."""
         record, request, unheard = speech_answered(self._speech.get(at, NO_SPEECH), answered)
         self._set_speech(at, record)
+        if unheard is not None and answered is Answered.TAKEN:
+            numbers = {each.turn for each in (request.sentence, *unheard.sentences)}
+            self._line_turns = turns_refused(self._line_turns, at, numbers)
+            if self.owed_once_free(at):
+                self.wake()
         return request, unheard
 
     def unheard(self, at: AppPlace, unheard: Unheard, said_at: datetime) -> None:
@@ -594,8 +604,8 @@ class Mind:
         return self._not_granted.pop(app, None) is not None
 
     def wake_event(self) -> asyncio.Event:
-        """A new event a loop waits on; the end of a turn or of a pause sets it, and so does a place dropped while no
-        turn runs."""
+        """A new event a loop waits on; the end of a turn or of a pause sets it, and so do a place dropped while no
+        turn runs and a refusal of a sentence as taken that owes him a turn."""
         event = asyncio.Event()
         self._wake_events.append(event)
         return event
@@ -609,10 +619,19 @@ class Mind:
         self._ask_for_a_cut()
         return became_due
 
-    def due_for_hold(self, at: AppPlace, generation: str, since: float) -> bool:
-        """A hold that may be told stands at the place: it is due from ``since`` as lines of the window's generation
-        with none, unless it is due already, when the turn that comes is told the hold. Whether it became due."""
-        turns = due_for_hold(self._turns, at, generation, since)
+    def owed_once_free(self, at: AppPlace) -> bool:
+        """Whether he is owed one more turn at the place once it is free; a read asks before it begins."""
+        return owed_once_free(self._line_turns, at)
+
+    def read_free(self, at: AppPlace, generation: str, since: float) -> bool:
+        """A read begun while a turn was owed at the place stated it free. Whether the place became due."""
+        self._line_turns, owed = read_free(self._line_turns, at, generation)
+        return owed and self.due_without_a_line(at, generation, since)
+
+    def due_without_a_line(self, at: AppPlace, generation: str, since: float) -> bool:
+        """A hold that may be told stands at the place, or it fell free for a turn he is owed: it is due from ``since``
+        as lines of the window's generation with none, unless it is due already. Whether it became due."""
+        turns = due_without_a_line(self._turns, at, generation, since)
         if turns is self._turns:
             return False
         self._turns = turns
@@ -634,6 +653,7 @@ class Mind:
         for at in [each for each in self._speech if leaving(each)]:
             self._set_speech(at, hold_forgotten(self._speech[at]))
         self.undue(leaving)
+        self._line_turns = {at: turn for at, turn in self._line_turns.items() if not leaving(at)}
         self._silence, last_talking_place_left = left_silence(self._silence, leaving)
         if last_talking_place_left:
             # The wait that runs ends now and no other one starts.
@@ -700,6 +720,7 @@ class Mind:
         self._turns, at, due = taken
         self._claim = Claim(at, due, self._present.history.taken, self.speaks(at, due.occasion))
         self._claims += 1
+        self._line_turns = turn_began(self._line_turns, at, due.occasion, self._claims)
         self._cut_wanted.clear()
         self._change()
         return at, due
@@ -766,6 +787,7 @@ class Mind:
         self.wake()
 
     def wake(self) -> None:
-        """Wakes every loop of his: the end of a pause is as much a reason to claim as the end of a turn."""
+        """Wakes every loop of his: the end of a pause is as much a reason to claim as the end of a turn, and a refusal
+        that owes him a turn as much a reason to read the place again."""
         for event in self._wake_events:
             event.set()

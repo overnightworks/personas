@@ -22,6 +22,11 @@ def waits(app: FakeApp, revision: int, place: PlaceRef = TABLE) -> dict[str, str
     return state
 
 
+def started(entry_log) -> int:
+    """How many turns have started: each writes its wait's line in the step that claims it."""
+    return len(entry_log.events("turn_wait.ended"))
+
+
 def said_texts(runner) -> list[str]:
     return [text for *_, text in runner.app.said]
 

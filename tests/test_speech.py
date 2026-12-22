@@ -183,6 +183,7 @@ def test_his_stop_drops_the_unsent_sentences_and_marks_the_request_in_flight_cut
 
 @pytest.mark.parametrize("cut_before", [False, True], ids=["uncut request", "request his stop cut"])
 def test_a_decision_the_app_took_none_of_leaves_the_request_in_flight_as_cut_as_before_it_was_sent(cut_before):
+    """TURNS-186."""
     record = SpeechRecord(in_flight=Request(ONE, cut=cut_before), unsent=(TWO,))
 
     dropping = speech_dropping(record)

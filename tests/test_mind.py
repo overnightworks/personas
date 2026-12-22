@@ -19,7 +19,7 @@ from personas.decision import (
     Paused,
     Restarted,
 )
-from personas.due import TurnState
+from personas.due import TurnState, kept_turns, resumed_turns
 from personas.entries import (
     ActDone,
     Entry,
@@ -44,6 +44,7 @@ from personas.mind import Mind
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.present import present_of, round_call_id, told
 from personas.speech import Answered, HoldKey
+from personas.stored import stored_turns, turns_from_stored
 from tests.support.history import a_hold_decision, message_texts
 from tests.support.standings import line, party
 
@@ -792,12 +793,12 @@ def test_a_place_becomes_due_once_however_often_it_is_made_due_and_again_after_i
 
     first = mind.due(CALL_AT_B, lines, NOW)
     joined = mind.due(CALL_AT_B, Lines("generation-1", frozenset({2}), missed=False), NOW)
-    held = mind.due_for_hold(CALL_AT_B, "generation-1", NOW)
+    held = mind.due_without_a_line(CALL_AT_B, "generation-1", NOW)
     assert (first, joined, held) == (True, False, False)
 
     assert _claimed(mind, CALL_AT_B.app, NOW) is not None
     mind.release()
-    assert mind.due_for_hold(CALL_AT_B, "generation-1", NOW) is True
+    assert mind.due_without_a_line(CALL_AT_B, "generation-1", NOW) is True
 
 
 def test_an_active_place_of_any_kind_in_another_app_is_named_as_held_elsewhere_and_a_parked_app_s_is_not():
@@ -926,3 +927,176 @@ def test_the_wait_starts_anew_at_the_end_of_a_turn_and_when_the_last_talking_pla
     mind.left(lambda at: at == CALL_AT_A)
     assert anew.is_set()
     assert mind.thinning_quiet_so_far(NOW + 61) is None
+
+
+def a_line_turn(mind: Mind, seq: int = 1) -> None:
+    """A turn for a line is claimed at ``CALL_AT_A``."""
+    mind.due(CALL_AT_A, Lines("generation-1", frozenset({seq}), missed=False), NOW)
+    assert mind.claim(CALL.app, NOW) is not None
+
+
+def a_holds_turn(mind: Mind) -> None:
+    """A turn that only a hold made due is claimed at ``CALL_AT_A``."""
+    assert mind.due_without_a_line(CALL_AT_A, "generation-1", NOW)
+    assert mind.claim(CALL.app, NOW) is not None
+
+
+def releases(mind: Mind, text: str) -> None:
+    """The running turn releases a sentence at ``CALL_AT_A``, behind those not said yet."""
+    mind.sentences_released(CALL_AT_A, (text,), NOW + 100, 100.0, None, READ_AT, replacing=False)
+
+
+def sends(mind: Mind) -> None:
+    sentence, _ = mind.sentence_to_send(CALL_AT_A, NOW)
+    assert sentence is not None
+
+
+def refused_as_taken(mind: Mind) -> None:
+    """The running turn's sentence goes out and the app refuses it as taken."""
+    releases(mind, "Mine.")
+    sends(mind)
+    mind.speech_answered(CALL_AT_A, Answered.TAKEN)
+
+
+def a_holds_turn_while_the_answer_waits(mind: Mind) -> None:
+    """The line turn's sentence is on its way when a hold makes the place due; the app then refuses it."""
+    a_line_turn(mind)
+    releases(mind, "The rest.")
+    sends(mind)
+    assert mind.due_without_a_line(CALL_AT_A, "generation-1", NOW + 1)
+    mind.speech_answered(CALL_AT_A, Answered.TAKEN)
+
+
+def a_holds_sentence_behind_the_refused_one(mind: Mind) -> None:
+    a_line_turn(mind)
+    releases(mind, "The rest.")
+    sends(mind)
+    mind.release()
+    a_holds_turn(mind)
+    releases(mind, "Of the hold.")
+    mind.speech_answered(CALL_AT_A, Answered.TAKEN)
+
+
+def a_refused_moment_while_the_lines_turn_is_owed(mind: Mind) -> None:
+    mind.window_heard(CALL, (), talking=True, now=NOW)
+    a_line_turn(mind)
+    refused_as_taken(mind)
+    mind.release()
+    mind.offer_moment(NOW + 61)
+    claim = mind.claim(CALL.app, NOW + 61)
+    assert claim is not None
+    assert isinstance(claim[1].occasion, Quiet)
+    refused_as_taken(mind)
+
+
+def a_holds_turn_alone_is_refused(mind: Mind) -> None:
+    a_holds_turn(mind)
+    refused_as_taken(mind)
+
+
+def an_older_turn_is_refused_while_a_newer_one_runs(mind: Mind) -> None:
+    a_line_turn(mind)
+    releases(mind, "Old.")
+    sends(mind)
+    mind.release()
+    a_line_turn(mind, 2)
+    mind.speech_answered(CALL_AT_A, Answered.TAKEN)
+
+
+def a_newer_turns_sentence_drops_with_an_older_refused_one(mind: Mind) -> None:
+    a_line_turn(mind)
+    releases(mind, "Old.")
+    sends(mind)
+    mind.release()
+    a_line_turn(mind, 2)
+    releases(mind, "New.")
+    mind.speech_answered(CALL_AT_A, Answered.TAKEN)
+
+
+@pytest.mark.parametrize(
+    ("arranged", "owed"),
+    [
+        (a_holds_turn_while_the_answer_waits, True),
+        (a_holds_sentence_behind_the_refused_one, True),
+        (a_refused_moment_while_the_lines_turn_is_owed, True),
+        (a_newer_turns_sentence_drops_with_an_older_refused_one, True),
+        (a_holds_turn_alone_is_refused, False),
+        (an_older_turn_is_refused_while_a_newer_one_runs, False),
+    ],
+    ids=[
+        "a holds turn leaves it",
+        "a sentence of a holds turn drops with it",
+        "a moment leaves it",
+        "a newer turns sentence drops with an older one",
+        "a holds turn earns none",
+        "a late refusal of an older turn",
+    ],
+)
+def test_one_more_turn_is_owed_only_for_a_refused_sentence_of_the_newest_turn_for_a_line(arranged, owed: bool):
+    """TURNS-198, TURNS-201, TURNS-202."""
+    mind = _mind_with_a_voice_at_a()
+    arranged(mind)
+    mind.release()
+    while mind.claim(CALL.app, NOW + 61) is not None:
+        mind.release()
+
+    assert mind.owed_once_free(CALL_AT_A) is owed
+    assert mind.read_free(CALL_AT_A, "generation-1", NOW + 61) is owed
+    assert not mind.owed_once_free(CALL_AT_A)
+
+
+def test_a_refused_turn_that_fails_on_its_app_is_answered_once_for_its_line_and_owes_nothing_more():
+    """TURNS-200, TURNS-201."""
+    mind = _mind_with_a_voice_at_a()
+    a_line_turn(mind)
+    refused_as_taken(mind)
+    mind.cut(failed=True)
+    mind.release()
+
+    assert not mind.read_free(CALL_AT_A, "generation-1", NOW)
+
+    assert _claimed(mind, CALL.app, NOW) == (CALL_AT_A, SAID)
+    mind.release()
+    assert not mind.owed_once_free(CALL_AT_A)
+    assert mind.claim(CALL.app, NOW) is None
+
+
+def taken_over(mind: Mind) -> Mind:
+    """The mind of a pod that takes him over from what the store keeps of ``mind``'s turns."""
+    stored = stored_turns(kept_turns(mind.turn_state(), None))
+    return Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS, resumed=resumed_turns(turns_from_stored(stored), NOW, READ_AT))
+
+
+@pytest.mark.parametrize(
+    ("read_free_before", "due_after"),
+    [(False, None), (True, (CALL_AT_A, Lines("generation-1", frozenset(), missed=False)))],
+    ids=["before the place was read free it is lost", "after it was read free it is due"],
+)
+def test_what_is_owed_is_held_in_memory_alone(read_free_before: bool, due_after):
+    """TURNS-205."""
+    mind = _mind_with_a_voice_at_a()
+    a_line_turn(mind)
+    refused_as_taken(mind)
+    mind.release()
+    if read_free_before:
+        assert mind.read_free(CALL_AT_A, "generation-1", NOW)
+
+    after = taken_over(mind)
+
+    assert not after.owed_once_free(CALL_AT_A)
+    assert _claimed(after, CALL.app, NOW) == due_after
+
+
+def test_a_written_turn_elsewhere_gives_way_once_the_place_falls_free():
+    """TURNS-48."""
+    mind = _mind_with_a_voice_at_a()
+    a_line_turn(mind)
+    refused_as_taken(mind)
+    mind.release()
+    mind.due(TABLE_AT_A, Waiting(1), NOW)
+    assert _claimed(mind, TABLE_AT_A.app, NOW) == (TABLE_AT_A, Waiting(1))
+    assert not mind.cut_wanted().is_set()
+
+    mind.read_free(CALL_AT_A, "generation-1", NOW)
+
+    assert mind.cut_wanted().is_set()

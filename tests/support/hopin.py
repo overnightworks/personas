@@ -457,6 +457,7 @@ class FakeApp(AppVoice):
             ),
             went_on=None if place.id not in self.went_on else WentOn(id=self.went_on[place.id]),
             voice_state=self.voice_states.get(place.id),
+            place_floor=self.floors.get(place.id),
         )
 
     async def _say(self, request: PersonRequest, arguments: JsonObject) -> ToolOutcome:

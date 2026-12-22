@@ -94,6 +94,27 @@ Decided by the head.
 - TURNS-182: Nothing of a wait or a moment is kept. Its turn adds no message; the next turn's own message tells what
   he said in it as entries.
 
+## Once the place is free
+
+Decided by the head.
+
+- TURNS-198: A turn for a line owes him one more turn at its place once that place is free, when a sentence of it was
+  refused as `taken` or dropped with one that was (TURNS-186; HEARING-188 of overnightworks/agents).
+- TURNS-199: The place is free when a read of its window begun after the refusal states `place_floor` `free`. An app
+  that states no `place_floor` owes him no such turn.
+- TURNS-200: The first such read gives the one turn there is. Where a line makes the place due before it or in the same
+  read, that line's turn is the one.
+- TURNS-201: A later turn for a line at the place ends what an earlier one is owed there, and earns its own when it is
+  refused as `taken` too.
+- TURNS-202: Only a turn for a line earns one or ends what is owed: a moment, a turn that only a hold made due and the
+  owed turn itself do neither. A turn whose speech a `stopped` ended earns none.
+- TURNS-203: A refusal that owes him a turn wakes his loops at once, so a place that fell free before the refusal
+  arrived is read again.
+- TURNS-204: What is owed ends when he leaves the place or is paused there, and with the `generation` of the window the
+  refused turn answered.
+- TURNS-205: What is owed is held in memory alone, so a restart or a takeover before the place is read free loses it.
+- TURNS-206: The owed turn is told as a line wake with empty `seqs` and is spoken where a turn for lines would be.
+
 ## What a turn is told
 
 Ruled by the operator.
@@ -408,7 +429,8 @@ Decided by the head.
   stop (a SIGTERM or a lost lock) hands a turn it cut to the new holder only if the turn had relayed no call
   and sent no sentence, since a line said twice is worse than one unanswered. The first turn with an answer
   ends the pausing.
-- TURNS-167: A turn that only a hold made due, with no line, is never due again: the next read decides the hold.
+- TURNS-167: A turn that no line made due, but a hold or a place that fell free, is never due again; the next read
+  decides a hold.
 - TURNS-162: A lost stream, a backoff or a suspension drops no due place; while its app's loop waits to retry, a
   due place is claimed by nobody and holds up no other place.
 - TURNS-163: Once the app is read again, a due place he still holds gets its turn, joined with what arrived

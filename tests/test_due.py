@@ -24,23 +24,27 @@ from personas.due import (
     cut_for_spoken,
     cut_unanswered,
     due_again,
-    due_for_hold,
+    due_without_a_line,
     kept_turns,
     left_silence,
     left_standing,
     moment_offered,
     moment_place,
+    owed_once_free,
     parked_at,
     pause_deadline,
     pause_left,
     paused_for,
     quiet_for,
+    read_free,
     read_in_silence,
     released,
     resumed_silence,
     resumed_turns,
     sync_waiting_views,
     thinning_quiet_for,
+    turn_began,
+    turns_refused,
     view_in_silence,
     wait_length,
     waited,
@@ -181,12 +185,12 @@ def test_a_turn_due_again_waits_from_the_moment_given_and_a_place_due_meanwhile_
     assert (_since(again, TABLE_AT_A), _since(joined, CALL_AT_A), _since(newer, CALL_AT_B)) == (NOW + 30, NOW + 2, NOW)
 
 
-def test_a_hold_makes_its_place_due_for_no_line_unless_the_place_is_due_already_and_the_turn_it_has_is_told_the_hold():
+def test_a_place_is_made_due_without_a_line_unless_it_is_due_already_when_the_turn_it_has_is_the_one():
     lines = Lines("g1", frozenset({4}), missed=False)
     turns = with_due(Turns(), CALL_AT_B, Waiting(1), NOW)
 
-    held = due_for_hold(turns, CALL_AT_A, "g1", NOW + 1)
-    already = due_for_hold(held, CALL_AT_B, "g1", NOW + 2)
+    held = due_without_a_line(turns, CALL_AT_A, "g1", NOW + 1)
+    already = due_without_a_line(held, CALL_AT_B, "g1", NOW + 2)
     joined = with_due(held, CALL_AT_A, lines, NOW + 3)
 
     assert _occasions(held) == {CALL_AT_B: Waiting(1), CALL_AT_A: Lines("g1", frozenset(), missed=False)}
@@ -195,12 +199,22 @@ def test_a_hold_makes_its_place_due_for_no_line_unless_the_place_is_due_already_
     assert list(joined.due) == [CALL_AT_B, CALL_AT_A]
 
 
-def test_a_turn_that_the_hold_alone_made_due_and_that_ended_without_an_answer_is_not_due_again():
+def test_a_turn_no_line_made_due_that_ended_without_an_answer_is_not_due_again():
     """TURNS-167."""
     turns = with_due(Turns(), CALL_AT_B, Waiting(1), NOW)
-    hold_only = Lines("g1", frozenset(), missed=False)
+    no_line = Lines("g1", frozenset(), missed=False)
 
-    assert due_again(turns, CALL_AT_A, hold_only, NOW + 5, after_failure=False) is turns
+    assert due_again(turns, CALL_AT_A, no_line, NOW + 5, after_failure=False) is turns
+
+
+def test_a_later_turn_for_a_line_ends_what_an_earlier_one_is_owed():
+    """TURNS-201."""
+    owed = turns_refused(turn_began({}, CALL_AT_A, _lines(1), 1), CALL_AT_A, {1})
+
+    later = turn_began(owed, CALL_AT_A, _lines(2), 2)
+
+    assert (owed_once_free(owed, CALL_AT_A), owed_once_free(later, CALL_AT_A)) == (True, False)
+    assert read_free(later, CALL_AT_A, "g1") == ({}, False)
 
 
 def test_the_claimed_turn_says_since_when_it_was_due():
@@ -661,7 +675,7 @@ def test_a_place_cut_for_lines_joins_the_lines_that_arrived_meanwhile():
     [cut_for_spoken, partial(cut_unanswered, history=History((), left_out=0, heard=0), sending=False, failed=False)],
     ids=["for a spoken place", "before its answer"],
 )
-def test_a_place_made_due_by_a_hold_alone_is_not_due_again_after_its_turn_was_cut(cut):
+def test_a_place_no_line_made_due_is_not_due_again_after_its_turn_was_cut(cut):
     """TURNS-167."""
     claim = Claim(CALL_AT_B, Due(Lines("g1", frozenset(), missed=False), NOW), mark=0, aloud=False)
 
