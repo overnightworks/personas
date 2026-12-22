@@ -5,14 +5,8 @@ from __future__ import annotations
 import pytest
 
 from personas.present import AppOffer, BlockDue, blocks_due, deferred_by_app
-from tests.support.history import (
-    APP,
-    a_declaration,
-    a_skill_of,
-    a_skill_read,
-    a_tools_load,
-    history_holding,
-)
+from tests.support.history import a_declaration, a_skill_of, a_skill_read, a_tools_load, history_holding
+from tests.support.standings import APP
 
 SAY_PLAY = ("say", "play")
 SECOND = "https://second.test/mcp"

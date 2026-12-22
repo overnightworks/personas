@@ -46,10 +46,10 @@ from personas.present import present_of, round_call_id, told
 from personas.speech import Answered, HoldKey
 from personas.stored import stored_turns, turns_from_stored
 from tests.support.history import a_hold_decision, message_texts
-from tests.support.standings import line, party
+from tests.support.standings import APP, line, party
 
 READ_AT = datetime(2026, 11, 11, 20, 0, tzinfo=UTC)
-CALL = Visit("https://app.test/mcp", PlaceRef(kind="call", id="room-7"), "generation-1")
+CALL = Visit(APP, PlaceRef(kind="call", id="room-7"), "generation-1")
 OTHER_CALL = Visit("https://other.test/mcp", PlaceRef(kind="call", id="room-8"), "generation-1")
 
 

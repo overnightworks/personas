@@ -10,7 +10,8 @@ import pytest
 
 from personas.entries import Lines, TurnTold
 from personas.present import EMPTY_PRESENT, Present, aged_out, answered_into, taken_into
-from tests.support.history import APP, LATER, MORNING, ROOMY_BYTES, said
+from tests.support.history import LATER, MORNING, ROOMY_BYTES, said
+from tests.support.standings import APP
 
 if TYPE_CHECKING:
     from datetime import datetime

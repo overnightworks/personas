@@ -55,7 +55,6 @@ from personas.stored import (
     untold_rows,
 )
 from tests.support.history import (
-    APP,
     LATER,
     MORNING,
     NOON,
@@ -71,7 +70,7 @@ from tests.support.history import (
     an_act,
     said,
 )
-from tests.support.standings import line, party, window_of
+from tests.support.standings import APP, line, party, window_of
 
 
 @pytest.mark.parametrize(

@@ -40,7 +40,7 @@ from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
 from tests.support.gateway import Gateway, says
-from tests.support.history import APP, LATER, TABLE, a_sentence, a_skill_read
+from tests.support.history import LATER, TABLE, a_sentence, a_skill_read
 from tests.support.memory_search import a_read_in, a_visit
 from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
@@ -57,7 +57,7 @@ from tests.support.postgres import (
     uncommitted,
     until_a_statement_waits,
 )
-from tests.support.standings import AGENT, SECOND_AGENT, line, party
+from tests.support.standings import AGENT, APP, SECOND_AGENT, line, party
 from tests.support.voice import ended_by
 
 if TYPE_CHECKING:

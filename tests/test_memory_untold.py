@@ -16,7 +16,7 @@ from personas.failures import StaleGenerationError
 from personas.memory import PostgresMemory
 from personas.stored import entry_from_stored
 from tests.support.history import TABLE, a_hold_decision, a_lookup, a_statement, said
-from tests.support.postgres import PARTY_COLUMNS, kept_record, people_by_subject
+from tests.support.postgres import PARTY_COLUMNS, kept_record, named_by_id
 from tests.support.standings import AGENT, SECOND_AGENT, party
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
@@ -135,8 +135,7 @@ async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_
     await histories.write(AGENT, mine, stated(0, *decisions), NO_TURNS_KEPT)
 
     rows = sorted(kept_record(database, "untold_seq", "kind", "ordinal", "own", *PARTY_COLUMNS, "entry"))
-    ids = people_by_subject(database)
-    himself, ada_too = ({"people_id": ids[each.principal.sub], "kind": each.kind.value} for each in (him, ada))
+    himself, ada_too = named_by_id(database, (him, ada))
     assert [row[1:8] for row in rows] == [
         ("hold_decision", None, True, himself, [himself, ada_too], [himself, ada_too], himself),
         ("hold_decision", None, True, himself, [himself, ada_too], [himself, ada_too], himself),

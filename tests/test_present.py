@@ -44,7 +44,6 @@ from personas.present import (
     told_turn,
 )
 from tests.support.history import (
-    APP,
     EMPTY_HISTORY,
     LATER,
     MORNING,
@@ -62,7 +61,7 @@ from tests.support.history import (
     said,
     told_line_bytes,
 )
-from tests.support.standings import party
+from tests.support.standings import APP, party
 from tests.support.told import read_entries, read_message
 
 if TYPE_CHECKING:

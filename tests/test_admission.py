@@ -10,11 +10,12 @@ from personas.admission import Admitted
 from personas.entries import Lines, Visit, Waiting
 from personas.tokens import TokenFacts
 from tests.support.history import a_marked_present
+from tests.support.standings import APP
 
 pytestmark = pytest.mark.integration
 
 PLACE = PlaceRef(kind="table", id="table-1")
-VISIT = Visit("https://app.test/mcp", PLACE, "generation-1")
+VISIT = Visit(APP, PLACE, "generation-1")
 TAKEN_AT = datetime(2026, 11, 11, 20, 0, tzinfo=UTC)
 FACTS = TokenFacts(Principal(iss="https://realm.example", sub="agent-subject"), frozenset(), "Ada")
 
