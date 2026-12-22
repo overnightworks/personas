@@ -181,6 +181,7 @@ def test_a_hold_makes_its_place_due_for_no_line_unless_the_place_is_due_already_
 
 
 def test_a_turn_that_the_hold_alone_made_due_and_that_ended_without_an_answer_is_not_due_again():
+    """TURNS-167."""
     turns = with_due(Turns(), CALL_AT_B, Waiting(1), NOW)
     hold_only = Lines("g1", frozenset(), missed=False)
 
@@ -523,6 +524,7 @@ def test_a_place_cut_for_lines_joins_the_lines_that_arrived_meanwhile():
     ids=["for a spoken place", "before its answer"],
 )
 def test_a_place_made_due_by_a_hold_alone_is_not_due_again_after_its_turn_was_cut(cut):
+    """TURNS-167."""
     claim = Claim(CALL_AT_B, Due(Lines("g1", frozenset(), missed=False), NOW), mark=0, aloud=False)
 
     after = cut(Turns(running=CALL_AT_B), claim)
