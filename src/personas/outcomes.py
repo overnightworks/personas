@@ -78,8 +78,11 @@ def act_outcome(ended: ToolOutcome | BaseException, *, cancelling: bool) -> ActO
     return _unanswered(ended, cancelling=cancelling)
 
 
-def sent_speech_outcome(ended: SpeakAnswer | SpeakRefusal | CallFailure) -> SpeechOutcome:
-    """The outcome of a sentence sent to ``speak`` that ended as its caller saw: the app's answer, else its failure."""
+def sent_speech_outcome(
+    ended: SpeakAnswer | SpeakRefusal | CallFailure | asyncio.CancelledError,
+) -> SpeechOutcome:
+    """The outcome of a sentence sent to ``speak`` that ended as its caller saw: the app's answer, else its failure or
+    the cancel that cut it."""
     return ended if isinstance(ended, SpeakAnswer | SpeakRefusal) else unanswered_by(ended, cancelling=False)
 
 

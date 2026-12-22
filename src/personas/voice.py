@@ -276,28 +276,35 @@ class Answering:
         self, told: TurnHold, first: str, ended_as: HoldEnding, style: str | None, derived_from: DerivedFrom
     ) -> SpeakAnswer | SpeakRefusal | CallFailure:
         """The sentence goes to ``speak`` naming the hold ``told`` and the changes he was told, and enters the history
-        however the app answered."""
+        however its request ends, a cancel included."""
         hold = told.held
         self._tally.sentence_released()
         generation, stamp = self._mind.own_act(self._at)
-        answer = await self._speak(
-            first, hold.id, style, hold.worded_changes, keeps_queue=ended_as is HoldEnding.SAID_THEN_CONTINUED
-        )
-        outcome = sent_speech_outcome(answer)
-        self._mind.take(
-            (
-                SaidAloud(
-                    self._app.mcp_url,
-                    self._place,
-                    first,
-                    outcome,
-                    self._clock.wall(),
-                    generation,
-                    derived_from,
-                    stamp,
-                ),
+        ended: SpeakAnswer | SpeakRefusal | CallFailure | asyncio.CancelledError | None = None
+        try:
+            answer = await self._speak(
+                first, hold.id, style, hold.worded_changes, keeps_queue=ended_as is HoldEnding.SAID_THEN_CONTINUED
             )
-        )
+            ended = answer
+        except asyncio.CancelledError as cancelled:
+            ended = cancelled
+            raise
+        finally:
+            if ended is not None:
+                self._mind.take(
+                    (
+                        SaidAloud(
+                            self._app.mcp_url,
+                            self._place,
+                            first,
+                            sent_speech_outcome(ended),
+                            self._clock.wall(),
+                            generation,
+                            derived_from,
+                            stamp,
+                        ),
+                    )
+                )
         return answer
 
     async def _ended_by(

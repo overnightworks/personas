@@ -23,7 +23,16 @@ from tests.support.openers import ClosingHold, opener_whose_close_adds_a_late_an
 from tests.support.skills import HOPIN, Shelf, a_skill_file
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
-from tests.support.voice import FIRST, a_turn_whose_speak_is_in_flight, a_voice_call, ended_by, gated
+from tests.support.voice import (
+    FIRST,
+    HOLD_ID,
+    SAID,
+    a_turn_whose_speak_is_in_flight,
+    a_voice_call,
+    continuing,
+    ended_by,
+    gated,
+)
 from tests.support.waiting import until_set
 from tests.support.wire import answers_with, hangs, hangs_once_entered, lost_on_demand
 
@@ -372,6 +381,32 @@ async def test_a_turn_cut_by_a_lost_stream_with_a_sentence_on_its_way_is_not_ans
     await runner.reports.until_a_turn_ended(count=2)
 
     assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[1], [2]]
+
+
+@pytest.mark.parametrize(
+    "reply", [completion(ANSWER), continuing({"line": ANSWER})], ids=["a text answer", "a short line"]
+)
+async def test_a_turn_cut_by_a_lost_stream_with_its_sentence_naming_the_hold_on_its_way_is_not_answered_again(
+    runner, reply
+):
+    """TURNS-165, TURNS-66, TURNS-46."""
+    said, lost, sending = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    runner.app.script(LISTEN, lost_on_demand(said, lost, place_window_uri(CALL_PLACE)))
+    runner.app.script(CALL, hangs_once_entered(sending))
+    await a_voice_call(runner, reply, completion("[silent]"))
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    said.set()
+    await until_set(sending, "the sentence naming the hold to reach the app's speak", LIMIT_SECONDS)
+
+    lost.set()
+    await runner.reports.until_a_turn_ended()
+    runner.sleeps.release.set()
+    await runner.reports.until(Event.RESUMED)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.reports.until_a_turn_ended(count=2)
+
+    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[2]]
 
 
 async def a_turn_opening_a_tools_only_session(runner, songmaker, *, only_close):
