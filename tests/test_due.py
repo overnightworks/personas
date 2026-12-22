@@ -296,7 +296,7 @@ def test_a_turn_cut_after_the_bound_dropped_entries_since_its_claim_counts_as_sp
 
 
 def test_a_parked_apps_due_places_stay_due_and_stand_in_front_of_no_place_until_the_app_is_read_again():
-    """TURNS-162."""
+    """TURNS-162, LOG-53."""
     turns = _due_in_order((CALL_AT_A, Waiting(1)), (CALL_AT_B, Waiting(1)))
 
     parked = waited(parked_at(turns, CALL_AT_A.app, parked=True), NOW, _spoken_at())
