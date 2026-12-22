@@ -1,0 +1,7 @@
+claim_id = "3929f5fca4ca4c9fbd9b515b6360f3c9"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
+role = "builder"
+base = "53b663650778ad2fbc0c988f21f59480eea2ebc0"
+branch = "claude/issue-715-a-turn-cancelled-twice-keeps-the-defect"
+scope = ["src/personas/turning.py", "tests/test_loop_hold.py", "tests/test_loop_turn_cancel.py"]
+opened_commit = "3fc9e4b6477b5d0a365839466b63bcdf780a48a3"
