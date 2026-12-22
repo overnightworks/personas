@@ -280,7 +280,7 @@ async def test_no_moment_starts_while_a_sentence_of_his_is_not_said_yet(runner, 
 
 
 async def test_no_moment_starts_while_a_hold_stands_a_wordless_one_included(runner, entry_log):
-    """TURNS-175."""
+    """TURNS-169, TURNS-175."""
     moments = runner.give_quiet(NUMBER)
     runner.give_voice(LONG_DURATION_SECONDS)
     runner.gateway = Gateway(completion("done"))
