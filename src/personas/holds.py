@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Final, Literal
 
@@ -487,7 +487,10 @@ class HoldDeciding:
         admitted, speaking, inbox = voiced.admitted, voiced.speaking, voiced.inbox
         inbox.told = hold.speech
         turn_hold = TurnHold(hold)
-        current = replace(voiced.turn, through=self._mind.history.taken)
+        turn = voiced.turn
+        current = TurnRecord(
+            turn.at, turn.app, turn.place, turn.occasion, turn.aloud, self._mind.history.taken, turn.listeners
+        )
         own: list[OwnMessage] = []
         if self._mind.went_on_to_tell(self._app.at(admitted.place)):
             own.append(WentOn())
