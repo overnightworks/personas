@@ -159,7 +159,7 @@ class ToolLoads:
     calls: Calls
     hold: HoldBack
     reached: Callable[[str], bool]
-    enter: Callable[[str, str, tuple[str, ...], DerivedFrom], None]
+    enter: Callable[[str, str, tuple[str, ...], DerivedFrom], None] = field(repr=False)
 
     async def load(  # NOSONAR(S7503) async handler
         self, _principal: Principal, arguments: JsonObject, derived_from: DerivedFrom
