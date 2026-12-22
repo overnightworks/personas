@@ -71,8 +71,10 @@ class Answered(StrEnum):
     HELD = "held"
     STOPPED = "stopped"
     """The app dropped a queued sentence for his own stop or for the answer that replaced it."""
+    TAKEN = "taken"
+    """Another agent has the place."""
     REFUSED = "refused"
-    """Any refusal but held and stopped."""
+    """Any refusal but held, stopped and taken."""
     UNANSWERED = "unanswered"
     """The request failed, was cut or was given up."""
 
@@ -93,7 +95,8 @@ class SpeechRecord:
     sentences. ``held_unread`` says the app answered a sentence as held and no read of the window
     has stated the hold since. ``went_on`` is the hold the window states as gone on by itself and ``went_on_told`` the
     one a round was told of. ``dropping`` says his decision to drop what waited is on its way to the app, and
-    ``told_talk`` the partials of people a decision was told, which a line of theirs may repeat."""
+    ``told_talk`` the partials of people a decision was told, which a line of theirs may repeat. ``taken_through`` is
+    the number of the newest claimed turn whose speech ended because another agent had the place."""
 
     in_flight: Request | None = None
     unsent: tuple[Sentence, ...] = ()
@@ -104,6 +107,7 @@ class SpeechRecord:
     went_on_told: HoldKey | None = None
     dropping: bool = False
     told_talk: tuple[PartialSpeech, ...] = ()
+    taken_through: int | None = None
 
 
 NO_SPEECH: Final = SpeechRecord()
@@ -114,7 +118,11 @@ def _revised(record: SpeechRecord, **changes: object) -> SpeechRecord:
     return copy.replace(record, **changes)
 
 
-_REFUSALS_ANSWERED: Final = {SpeakRefusal.HELD: Answered.HELD, SpeakRefusal.STOPPED: Answered.STOPPED}
+_REFUSALS_ANSWERED: Final = {
+    SpeakRefusal.HELD: Answered.HELD,
+    SpeakRefusal.STOPPED: Answered.STOPPED,
+    SpeakRefusal.TAKEN: Answered.TAKEN,
+}
 
 
 def answered_as(ended: object) -> Answered:
@@ -165,23 +173,32 @@ def sentence_taken(record: SpeechRecord, now: float) -> tuple[SpeechRecord, Sent
     return replace(record, in_flight=Request(first), unsent=tuple(rest)), first, expired
 
 
-def speech_answered(record: SpeechRecord, answered: Answered) -> tuple[SpeechRecord, Request]:
-    """The open request ended, and the request it was. One answered as held goes back first among the unsent; any other
-    refusal drops the unsent ones."""
+def speech_over(record: SpeechRecord, turn: int) -> bool:
+    """Whether the turn says nothing more at the place, because another agent had it."""
+    return record.taken_through is not None and turn <= record.taken_through
+
+
+def speech_answered(record: SpeechRecord, answered: Answered) -> tuple[SpeechRecord, Request, tuple[Sentence, ...]]:
+    """The open request ended: the request it was, and the unsent sentences that go unheard with it, which only one
+    refused as taken has. One answered as held goes back first among the unsent; any other refusal drops the unsent
+    ones; one refused as taken also ends the speech of its turn and of each turn whose sentence drops with it."""
     request = known(record.in_flight, "an answer ends the request that was sent")
     ended = _revised(record, in_flight=None)
     match answered:
         case Answered.HELD:
-            return _revised(ended, unsent=(request.sentence, *record.unsent), held_unread=True), request
+            return _revised(ended, unsent=(request.sentence, *record.unsent), held_unread=True), request, ()
         case Answered.STOPPED if request.cut:
-            return ended, request
+            return ended, request, ()
         case Answered.STOPPED if request.line_bound is not None:
             unsent = (replace(request.sentence, bound=request.line_bound), *record.unsent)
-            return _revised(ended, unsent=unsent), request
+            return _revised(ended, unsent=unsent), request, ()
         case Answered.REFUSED | Answered.STOPPED:
-            return _revised(ended, unsent=()), request
+            return _revised(ended, unsent=()), request, ()
+        case Answered.TAKEN:
+            newest = max(each.turn for each in (request.sentence, *record.unsent))
+            return _revised(ended, unsent=(), taken_through=newest), request, record.unsent
         case _:
-            return ended, request
+            return ended, request, ()
 
 
 def speech_unsaid(record: SpeechRecord) -> tuple[str, ...]:

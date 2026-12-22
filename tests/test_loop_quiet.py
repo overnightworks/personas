@@ -9,7 +9,7 @@ from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
-from agents.member import STOP_SPEAKING_TOOL, VoiceState
+from agents.member import STOP_SPEAKING_TOOL, SpeakRefusal, VoiceState
 
 from personas.decision import backoff_delay
 from personas.reporting import Event
@@ -28,6 +28,7 @@ from tests.support.voice import (
     deciding,
     ended_by,
     holding_sentence_ends,
+    refusing,
 )
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -451,6 +452,31 @@ async def test_a_moment_cut_by_his_stop_keeps_no_due_place(runner):
     await ended_by(runner.task)
 
     assert runner.histories.turns[runner.agent.client_id].due == ()
+
+
+async def test_a_moments_sentence_refused_as_taken_is_told_as_refused_and_leaves_no_place_due(runner, entry_log):
+    """TURNS-189, TURNS-181, TURNS-187."""
+    moments = runner.give_quiet(NUMBER)
+    runner.give_voice(LONG_DURATION_SECONDS)
+    runner.gateway = Gateway(completion(AN_OPENER), completion("[silent]"))
+    await restarted_in_the_call(runner)
+    runner.app.speak_outcomes.append(refusing(SpeakRefusal.TAKEN))
+    await after(runner, moments, NUMBER)
+    await a_moment(runner)
+    await runner.reports.until(Event.SPEAK_REFUSED)
+    await settled(runner.app)
+
+    assert started(entry_log) == 1
+    say_in_the_call(runner, ADDRESSED)
+    await runner.reports.until_a_turn_completed(count=2)
+
+    assert runner.app.spoken == []
+    assert Event.PAUSED not in [event for event, _ in runner.reports.reported()]
+    following = runner.gateway.turns()[-1]
+    assert following.woke_seqs == [1]
+    assert [(each["text"], each["outcome"]) for each in following.told("speech")] == [
+        (AN_OPENER, {"answered": True, "refused": SpeakRefusal.TAKEN.value})
+    ]
 
 
 async def test_the_turn_after_a_moment_is_told_his_sentence_as_an_entry_and_no_message_of_the_moment(runner):

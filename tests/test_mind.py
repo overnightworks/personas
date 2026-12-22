@@ -719,7 +719,7 @@ def test_the_newest_entry_stays_when_it_alone_is_past_the_kept_bytes():
 
 def one_sentence_sent(mind: Mind, at: AppPlace) -> None:
     """The sender at the place sent a sentence, which stays in flight."""
-    mind.sentences_released(at, ("One.",), 100.0, 30.0, None, replacing=False)
+    mind.sentences_released(at, ("One.",), 100.0, 30.0, None, READ_AT, replacing=False)
     sentence, _ = mind.sentence_to_send(at, 0.0)
     assert sentence is not None
 
@@ -730,7 +730,7 @@ def test_a_change_of_the_speech_record_wakes_the_sender_of_its_place_only_and_no
     waiting_here, waiting_there = mind.speech_wake(here), mind.speech_wake(there)
     mind.changed().clear()
 
-    mind.sentences_released(here, ("One.",), 100.0, 30.0, None, replacing=False)
+    mind.sentences_released(here, ("One.",), 100.0, 30.0, None, READ_AT, replacing=False)
 
     assert (waiting_here.is_set(), waiting_there.is_set(), mind.changed().is_set()) == (True, False, False)
 
@@ -756,7 +756,8 @@ def test_a_place_that_leaves_the_standing_forgets_its_decided_hold_and_keeps_the
     mind.left(lambda at: at == here)
 
     assert (mind.hold_decided_key(here), mind.hold_decided_key(there)) == (None, HoldKey(CALL.generation, "hold-1"))
-    assert mind.speech_answered(here, Answered.SPOKEN).sentence.text == "One."
+    request, _ = mind.speech_answered(here, Answered.SPOKEN)
+    assert request.sentence.text == "One."
 
 
 def test_a_place_becomes_due_once_however_often_it_is_made_due_and_again_after_its_turn_claimed_it():

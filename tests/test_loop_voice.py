@@ -11,7 +11,7 @@ from agents.voice.reply import REPLY_RULES
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
-from tests.support.gateway import Gateway, says, speaks_and_says
+from tests.support.gateway import Gateway, say, says, speaks_and_says
 from tests.support.history import REMARK, SPEAKER, bounded_history
 from tests.support.hopin import PLAY_TOOL, SAY_TOOL, QuietApp
 from tests.support.hopin_places import ISSUER, Line
@@ -260,10 +260,10 @@ async def test_a_table_turn_of_a_voice_call_is_not_told_aloud_and_its_text_is_no
 
 @pytest.mark.parametrize(
     "refusal",
-    [refusal for refusal in SpeakRefusal if refusal not in {SpeakRefusal.STOPPED, SpeakRefusal.HELD}],
+    [each for each in SpeakRefusal if each not in {SpeakRefusal.STOPPED, SpeakRefusal.HELD, SpeakRefusal.TAKEN}],
     ids=lambda each: each.value,
 )
-async def test_a_refused_sentence_ends_the_turns_speech_but_not_the_turn_and_the_next_turn_is_told_the_refusal(
+async def test_a_refused_sentence_drops_the_unsent_ones_but_not_the_turns_call_and_the_next_turn_is_told_the_refusal(
     runner, refusal
 ):
     """TURNS-27, LOG-16."""
@@ -281,6 +281,31 @@ async def test_a_refused_sentence_ends_the_turns_speech_but_not_the_turn_and_the
     assert runner.app.said == [(SUBJECT, PLACE_ID, "Written.")]
     (refused,) = runner.gateway.turns()[1].told("speech")
     assert (refused["text"], refused["outcome"]) == ("First sentence.", {"answered": True, "refused": refusal.value})
+
+
+async def test_a_sentence_refused_as_taken_ends_the_turns_speech_while_the_turn_and_its_calls_go_on(runner):
+    """TURNS-186, TURNS-187, LOG-16, LOG-58."""
+    first = tool_round(say("Before.", PLACE_ID), content=TWO_SENTENCES)
+    second = tool_round(say("After.", PLACE_ID), content="Third sentence.")
+    await a_voice_call(runner, first, second, completion("[silent]"), completion("Later."))
+    later_round = runner.gateway.hold_request(2)
+    runner.app.speak_outcomes.append(refusing(SpeakRefusal.TAKEN))
+    say_in_the_call(runner, ADDRESSED)
+    await runner.reports.until(Event.SPEAK_REFUSED)
+    later_round.set()
+    await runner.reports.until_a_turn_completed()
+    say_in_the_call(runner, f"{ADDRESSED} Again.")
+    await runner.app.spoken_count(1)
+
+    assert sentences_spoken(runner) == ["Later."]
+    assert runner.app.said == [(SUBJECT, PLACE_ID, "Before."), (SUBJECT, PLACE_ID, "After.")]
+    assert runner.reports.reported() == [(Event.STARTED, None), (Event.SPEAK_REFUSED, SpeakRefusal.TAKEN.value)]
+    unheard = {"answered": True, "refused": SpeakRefusal.TAKEN.value}
+    assert [(each["text"], each["outcome"]) for each in runner.gateway.turns()[1].told("speech")] == [
+        ("First sentence.", unheard),
+        ("Second sentence.", unheard),
+        ("Third sentence.", unheard),
+    ]
 
 
 async def test_a_turn_at_a_place_whose_window_says_his_voice_is_unavailable_is_written_and_a_say_call_goes_through(

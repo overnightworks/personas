@@ -8,7 +8,7 @@ from http import HTTPStatus
 import anyio
 import pytest
 from agents.backend.fake_gateway import completion
-from agents.member import SPEAK_TOOL
+from agents.member import SPEAK_TOOL, SpeakRefusal, place_window_uri
 from agents.member_outcomes import INVALID_ANSWER_CODE, status_code
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode
@@ -17,7 +17,14 @@ from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from personas.speech import DropReason
-from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, pulses_the_window_once, say_in_the_call
+from tests.support.call import (
+    ADDRESSED,
+    ANSWER,
+    CALL_PLACE,
+    PLACE_ID,
+    pulses_the_window_once,
+    say_in_the_call,
+)
 from tests.support.configfiles import PERSONA_MAX_DURATION_SECONDS
 from tests.support.fakes import COMPLETED_TURN, failed_turn
 from tests.support.gateway import Gateway, speaks_and_says
@@ -32,9 +39,10 @@ from tests.support.voice import (
     ended_by,
     gated,
     holding_sentence_ends,
+    refusing,
     sentences_spoken,
 )
-from tests.support.wire import cuts
+from tests.support.wire import cuts, lost_on_demand
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -381,3 +389,23 @@ async def test_a_speak_the_app_cuts_ends_the_session_into_the_reaction(runner):
         (Event.RESUMED, None),
     ]
     assert runner.app.spoken == []
+
+
+async def test_a_turn_cut_by_a_lost_stream_after_only_refused_sentences_is_answered_again(runner):
+    """TURNS-188, TURNS-164, TURNS-38."""
+    said, lost = asyncio.Event(), asyncio.Event()
+    runner.app.script(LISTEN, lost_on_demand(said, lost, place_window_uri(CALL_PLACE)))
+    await a_voice_call(runner, completion(ANSWER))
+    runner.gateway.pause_request(1, f"{TWO_SENTENCES} Thi", "rd sentence.")
+    runner.app.speak_outcomes.append(refusing(SpeakRefusal.TAKEN))
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    said.set()
+    await runner.reports.until(Event.SPEAK_REFUSED)
+
+    lost.set()
+    await runner.reports.until_a_turn_ended()
+    gated(runner).release.set()
+    await runner.app.spoken_count(1)
+
+    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[1], [1]]
+    assert sentences_spoken(runner) == [ANSWER]
