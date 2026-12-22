@@ -102,7 +102,7 @@ async def test_each_app_sees_only_the_bearers_issued_for_its_own_scope(runner, s
 async def test_a_second_turn_asks_for_the_token_of_another_app_only_once_the_kept_one_is_due(
     runner, songmaker, entry_log, passed, requests
 ):
-    """TURNS-168, LOG-14."""
+    """TURNS-168, TURNS-170, LOG-14."""
     second = ToolsOnlyApp()
     async with second.serving() as second_url:
         runner.add_tools_only_app(second, second_url, "mcp-second")
@@ -112,7 +112,9 @@ async def test_a_second_turn_asks_for_the_token_of_another_app_only_once_the_kep
         runner.clock.time += passed
 
         await a_turn(runner, 2)
+        await settled(runner.app)
 
+        assert runner.app.log.count(LISTEN) == 1
         assert {scope: len(issued) for scope, issued in runner.realm.issued_for.items()} == {
             runner.config.apps[0].scope: requests,
             SCOPE: requests,
