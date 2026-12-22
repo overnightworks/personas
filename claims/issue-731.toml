@@ -1,8 +1,0 @@
-claim_id = "5e980b68c4c844c5a3dbbc137c2d6122"
-agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
-role = "builder"
-base = "9e1836cce0ed07e4879605a2d9ce043a71e5075a"
-branch = "claude/issue-731-taken-ends-the-turns-speech"
-scope = ["docs/log.md", "docs/turns.md", "src/characters", "src/personas/entries.py", "src/personas/mind.py", "src/personas/present.py", "src/personas/speech.py", "src/personas/voice.py", "tests/test_config_characters.py", "tests/test_loop_quiet.py", "tests/test_loop_voice.py", "tests/test_loop_voice_end.py", "tests/test_present.py", "tests/test_speech.py"]
-opened_commit = "543bd0f004ded5edf5412f98a4553e558a9754d1"
-whole_reason = "One reaction to one refusal, with what he is told of it and what the characters make of it."
