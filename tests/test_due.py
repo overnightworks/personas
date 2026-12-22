@@ -644,7 +644,7 @@ def test_his_own_line_starts_the_wait_anew_and_does_not_move_when_he_last_heard_
     silence, anew = read_in_silence(silence, _visit(CALL_AT_A), (line(1, "mine", own=True),), NOW + 30, talking=True)
 
     assert anew
-    assert quiet_for(silence, NOW + 40) == 40
+    assert (quiet_for(silence, NOW + 40), thinning_quiet_for(silence, NOW + 40)) == (40, 40)
 
 
 @pytest.mark.parametrize(
