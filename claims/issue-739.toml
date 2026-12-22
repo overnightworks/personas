@@ -1,0 +1,8 @@
+claim_id = "dc676f8f374644e5b62489cdb71afb53"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
+role = "builder"
+base = "68d6f274b0f6edfdf62f6b04b7b7a4bdd3994faf"
+branch = "claude/issue-739-hand-meets-arm"
+scope = ["scripts/figures", "src/characters", "tests/scripts", "tests/support/glb.py"]
+opened_commit = "a0f7ab942e2461b322123c22566ede1193d1be62"
+whole_reason = "the figure geometry, the six written figures and the test that sees the joint are one change"
