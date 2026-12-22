@@ -39,6 +39,7 @@ from tests.support.voice import (
     ended_by,
     held_in_the_first_sentence,
     holding_sentence_ends,
+    play_out,
     refusing,
 )
 from tests.support.wire import hangs_once_entered, refuses_with_a_server_error
@@ -274,8 +275,12 @@ async def test_a_queued_sentence_names_nowhere_someone_who_left_before_it_played
 
 
 HOLD_ANSWERS = pytest.mark.parametrize(
-    ("reply", "text"),
-    [(completion(SECOND_ANSWER), SECOND_ANSWER), (continuing({"line": SECOND_LINE}), SECOND_LINE)],
+    ("reply", "texts"),
+    [
+        # The second sentence completes in the reading that answers the hold, the third in a later one.
+        (completion(f"{SECOND_ANSWER} {SECOND} Th", "ird sentence."), (SECOND_ANSWER, SECOND, THIRD)),
+        (continuing({"line": SECOND_LINE}), (SECOND_LINE,)),
+    ],
     ids=["a text answer", "a short line"],
 )
 
@@ -288,19 +293,20 @@ async def a_round_held(runner, reply, **arranging) -> asyncio.Event:
 
 
 @HOLD_ANSWERS
-async def test_what_answers_a_hold_after_someone_joined_the_round_leaves_him_out_of_its_audience(runner, reply, text):
+async def test_what_answers_a_hold_after_someone_joined_the_round_leaves_him_out_of_its_audience(runner, reply, texts):
     """TURNS-208."""
     anna, peter, him = anna_in_the_call(runner.app)
     round_held = await a_round_held(runner, reply)
 
     await present_in_the_call(runner.app, anna, peter, him)
     round_held.set()
+    await play_out(runner, len(texts) + 1)
 
-    assert await stamps_said(runner, text) == [Stamp(him, (anna, him), (anna, peter, him), him)]
+    assert await stamps_said(runner, *texts) == [Stamp(him, (anna, him), (anna, peter, him), him)] * len(texts)
 
 
 @HOLD_ANSWERS
-async def test_what_answers_a_hold_names_nowhere_someone_who_left_before_the_app_took_it(runner, reply, text):
+async def test_what_answers_a_hold_names_nowhere_someone_who_left_before_the_app_took_it(runner, reply, texts):
     """TURNS-207."""
     anna, peter, him = anna_in_the_call(runner.app)
     runner.app.present[PLACE_ID] = (anna, peter, him)
@@ -312,12 +318,13 @@ async def test_what_answers_a_hold_names_nowhere_someone_who_left_before_the_app
 
     await present_in_the_call(runner.app, anna, him)
     taken.set()
+    await play_out(runner, len(texts) + 1)
 
-    assert await stamps_said(runner, text) == [Stamp(him, (anna, him), (anna, him), him)]
+    assert await stamps_said(runner, *texts) == [Stamp(him, (anna, him), (anna, him), him)] * len(texts)
 
 
 @HOLD_ANSWERS
-async def test_a_round_that_begins_after_someone_joined_counts_him_as_listening_to_its_answer(runner, reply, text):
+async def test_a_round_that_begins_after_someone_joined_counts_him_as_listening_to_its_answer(runner, reply, texts):
     """TURNS-208, TURNS-211."""
     anna, peter, him = anna_in_the_call(runner.app)
 
@@ -326,8 +333,9 @@ async def test_a_round_that_begins_after_someone_joined_counts_him_as_listening_
 
     round_held = await a_round_held(runner, reply, before_the_hold=peter_joins)
     round_held.set()
+    await play_out(runner, len(texts) + 1)
 
-    assert await stamps_said(runner, text) == [Stamp(him, (anna, peter, him), (anna, peter, him), him)]
+    assert await stamps_said(runner, *texts) == [Stamp(him, (anna, peter, him), (anna, peter, him), him)] * len(texts)
 
 
 @pytest.mark.parametrize("refusal", [SpeakRefusal.TAKEN, SpeakRefusal.STOPPED])
