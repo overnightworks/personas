@@ -142,6 +142,16 @@ async def _final_event_of(events: AsyncIterator[TurnEvent], tally: TurnTally) ->
     return final
 
 
+async def _until_ended(task: asyncio.Task[object]) -> None:
+    """Returns once the task has ended, however often the caller is cancelled meanwhile; a cancellation that arrived
+    is raised then, and none of them reaches the task."""
+    try:
+        await asyncio.wait((task,))
+    finally:
+        if not task.done():
+            await _until_ended(task)
+
+
 class Turning:
     """Runs the turns of one agent in one app, each over the loop's session, holding the tools of every app in the
     configuration's order, joined or not, except an app its loop parks or mind holds back, after the lookup when
@@ -245,9 +255,11 @@ class Turning:
             yield listing
         finally:
             listing.cancel()
-            await asyncio.wait((listing,))
-            if not listing.cancelled() and isinstance(error := listing.exception(), Exception):
-                record.note(error)
+            try:
+                await _until_ended(listing)
+            finally:
+                if not listing.cancelled() and isinstance(error := listing.exception(), Exception):
+                    record.note(error)
 
     async def _judge_turn(
         self,

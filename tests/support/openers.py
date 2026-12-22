@@ -78,9 +78,12 @@ class ClosingHold:
             self.cancelled.set()
             raise
 
-    def opener_holding_cancelled(self, request: str, *, inner: SessionOpener) -> SessionOpener:
+    def opener_holding_cancelled(
+        self, request: str, *, raising: Exception | None = None, inner: SessionOpener
+    ) -> SessionOpener:
         """A session opener of real sessions whose first ``request`` waits, telling ``closing``, and when cancelled
-        tells ``cancelled`` and unwinds only once ``release`` is set."""
+        tells ``cancelled`` and unwinds only once ``release`` is set, with ``raising`` in place of the cancellation
+        when one is given."""
 
         async def around(real: Callable[[], Awaitable[object]]) -> object:
             if self.closing.is_set():
@@ -91,6 +94,8 @@ class ClosingHold:
             except asyncio.CancelledError:
                 self.cancelled.set()
                 await self.release.wait()
+                if raising is not None:
+                    raise raising from None
                 raise
             return await real()
 
