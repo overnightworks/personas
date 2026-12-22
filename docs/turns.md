@@ -403,8 +403,8 @@ Ruled by the operator.
 
 Decided by the head.
 
-- TURNS-168: While a pod serves him, an agent's token is kept in its memory per scope, shared by his loops, turns
-  and hold decisions, and asked for again once 60 seconds of its lifetime remain.
+- TURNS-168: While a pod serves an agent, it keeps his token for each scope in memory, shared by his loops, turns
+  and hold decisions, and asks the realm again at the first use once 60 seconds of its lifetime remain.
 - TURNS-169: No session is opened and no call or listing is started under a kept token once 60 seconds of its
   lifetime remain, so a right withdrawn at the realm can be used for new ones until then; one already started and an
   open listening stream end on their own bounds. At a lifetime of 60 seconds or less every renewal asks the realm.
