@@ -100,9 +100,9 @@ async def test_each_app_sees_only_the_bearers_issued_for_its_own_scope(runner, s
     ids=["the kept token is not due", "the kept token is due"],
 )
 async def test_a_second_turn_asks_for_the_token_of_another_app_only_once_the_kept_one_is_due(
-    runner, songmaker, passed, requests
+    runner, songmaker, entry_log, passed, requests
 ):
-    """TURNS-168."""
+    """TURNS-168, LOG-14."""
     second = ToolsOnlyApp()
     async with second.serving() as second_url:
         runner.add_tools_only_app(second, second_url, "mcp-second")
@@ -118,6 +118,7 @@ async def test_a_second_turn_asks_for_the_token_of_another_app_only_once_the_kep
             SCOPE: requests,
             "mcp-second": requests,
         }
+        assert len(entry_log.events("token_request.ended")) == sum(map(len, runner.realm.issued_for.values()))
 
 
 @pytest.mark.parametrize(
