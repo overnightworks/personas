@@ -23,6 +23,7 @@ from tests.support.voice import a_voice_call, holding_sentence_ends, refusing
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 HOLD_ID = "hold-1"
+STANDING_READ_SECONDS, WINDOW_READ_SECONDS = 5, 7
 FIELDS = {"agent_id", "app_id", "occasion", "spoken", "read_ms"}
 LOGLINE_KEYS = {"event", "level", "logger", "service", "ts", "version", "trace_id"}
 
@@ -36,8 +37,17 @@ async def test_a_line_that_makes_a_place_due_writes_one_event_in_the_trace_its_t
     """LOG-37, LOG-59, LOG-60, LOG-61."""
     runner.gateway = Gateway(*says(PLACE_ID, "Here."))
     await restarted_in_the_call(runner)
+    standing_answers = runner.app.hold_next_read()
+    runner.app.stand(SUBJECT, active(PLACE_ID))
+    await runner.app.until_read_held()
+    window_answers = runner.app.hold_next_window_read()
     traceparent = a_traceparent()
     say_in_the_call(runner, ADDRESSED, traceparent=traceparent)
+    runner.clock.time += STANDING_READ_SECONDS
+    standing_answers.set()
+    await runner.app.until_window_read_held()
+    runner.clock.time += WINDOW_READ_SECONDS
+    window_answers.set()
     await runner.reports.until_a_turn_ended()
 
     (line,) = entry_log.events("turn.fell_due")
@@ -45,8 +55,7 @@ async def test_a_line_that_makes_a_place_due_writes_one_event_in_the_trace_its_t
     assert line["trace_id"] == wait["trace_id"] == trace_id_of(traceparent)
     assert event_keys(line) == FIELDS
     assert (line["occasion"], line["spoken"]) == ("line", False)
-    assert isinstance(line["read_ms"], int)
-    assert line["read_ms"] >= 0
+    assert line["read_ms"] == (STANDING_READ_SECONDS + WINDOW_READ_SECONDS) * 1000
 
 
 async def test_a_view_revision_that_waits_for_him_writes_one_event_in_the_trace_the_view_moved_in(runner, entry_log):
