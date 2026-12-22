@@ -440,8 +440,8 @@ class Sender:
     and logged, and a request not answered by its bound is given up. Each sentence sent enters the agent's history as
     a ``SaidAloud`` however its request ends, unless the app answered it as held, which keeps it first among the
     unsent. Any other refusal drops the unsent sentences and is reported; one that his own stop caused is not. One
-    refused as taken also enters those it drops into the history, and its turn says nothing more. It wakes on the
-    place's own event, never on the mind's change.
+    refused as taken, or as stopped without his doing, also enters those it drops into the history, and its turn says
+    nothing more. It wakes on the place's own event, never on the mind's change.
 
     A ``speak`` that fails as a call ends the sender with the failure, which ends the loop's session. A defect ends the
     runner loud, a cancel included. At its end the request in flight is gone and the unsent sentences drop.
