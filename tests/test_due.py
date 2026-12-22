@@ -715,7 +715,7 @@ def _kept(at: AppPlace, ago: float, *, own: bool = False, by_agent: bool = False
     ],
 )
 def test_the_first_read_after_a_takeover_counts_on_from_the_stays_kept_lines(kept, new, generation, quiet, thinning):
-    """TURNS-173, TURNS-183."""
+    """TURNS-173, TURNS-183, TURNS-184, TURNS-185."""
     silence = resumed_silence(kept, NOW, RESUMED_AT)
 
     silence, _ = read_in_silence(silence, _visit(CALL_AT_A, generation), new, NOW, talking=True)

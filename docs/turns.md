@@ -68,10 +68,12 @@ Ruled by the operator.
 - TURNS-172: Once the quiet that thins his moments is longer than his number it takes the number's place in the wait,
   so a long quiet thins them out.
 - TURNS-183: A line the app names an agent's starts the wait anew but does not end the quiet that takes the number's
-  place; a line the app names no one for counts as a person's. `seconds` still counts every line not his own.
-- TURNS-173: After a restart or a takeover a place whose stay goes on counts its quiet from the newest line not his own
-  that his kept history holds for it, and the quiet that thins from the newest such line not named an agent's; a place
-  whose stay is new counts from its first read, and so does a quiet of which the history holds no such line.
+  place; a line the app names no one for counts as a person's.
+- TURNS-173: After a restart or a takeover, a place whose stay goes on counts the quiet he is told from the newest line
+  not his own that his kept history holds for it.
+- TURNS-184: There the quiet that thins his moments counts from the newest such line not named an agent's.
+- TURNS-185: A place whose stay is new counts from its first read, and so does a quiet of which his kept history holds
+  no such line.
 - TURNS-174: When a wait ends, a moment is his to take until the wait next starts anew, unless a turn of his runs or
   is due or a pause holds his turns.
 - TURNS-175: No moment starts while a sentence of his is unsent or on its way, a hold stands at a place of his, or a

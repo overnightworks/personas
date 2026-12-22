@@ -622,7 +622,7 @@ async def stopped_for(runner, seconds: float) -> None:
 async def test_after_a_takeover_the_quiet_counts_on_from_the_lines_his_history_kept(
     runner, entry_log, first, second, new_stay, wait, seconds
 ):
-    """TURNS-173."""
+    """TURNS-173, TURNS-184, TURNS-185."""
     runner.app.serves_parties = True
     moments = await a_quiet_call(runner)
     say_in_the_call(runner, "Waves.", act=True, **first)
