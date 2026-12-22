@@ -8,6 +8,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from agents.backend.fake_gateway import completion, tool_round
 from agents.member import STANDING_URI, place_window_uri
 from agents.member_outcomes import Unreachable, status_code
 from agents.turn import StopOutcome
@@ -16,13 +17,15 @@ from personas.failures import leaves_of
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, COMPLETED_TURN, TurnEnded
-from tests.support.gateway import Gateway, says
+from tests.support.gateway import Gateway, reading, says
 from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTEN, READ
 from tests.support.openers import ClosingHold, opener_whose_close_adds_a_late_answer, opener_whose_request_raises
+from tests.support.skills import HOPIN, Shelf, a_skill_file
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, paused
-from tests.support.voice import a_turn_whose_speak_is_in_flight, ended_by, gated
-from tests.support.wire import hangs, hangs_once_entered, lost_on_demand
+from tests.support.voice import FIRST, a_turn_whose_speak_is_in_flight, a_voice_call, ended_by, gated
+from tests.support.waiting import until_set
+from tests.support.wire import answers_with, hangs, hangs_once_entered, lost_on_demand
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -285,6 +288,90 @@ async def test_a_lost_stream_while_a_turns_request_is_in_flight_ends_the_turn_as
     assert runner.reports.turn_endings == [in_flight.ending]
     assert StopOutcome.UNAVAILABLE not in stopped_outcomes(runner)
     assert [event for event, _ in runner.reports.reported(started=False)].count(Event.BACKOFF) == 1
+
+
+@dataclass(frozen=True)
+class SessionEnd:
+    """How the loop's session ends under a turn: ``said`` is set once the line that starts it is said, and ``end``
+    ends the session."""
+
+    said: asyncio.Event
+    end: Callable[[], None]
+
+
+@pytest.fixture(params=["a lost stream", "a backoff", "a suspension", "a token renewal"])
+def session_end(request, runner):
+    """Arranges, before the runner starts, one way its loop's session ends."""
+    said, lost = asyncio.Event(), asyncio.Event()
+    if request.param == "a lost stream":
+        runner.app.script(LISTEN, lost_on_demand(said, lost, place_window_uri(CALL_PLACE)))
+        return SessionEnd(said, lost.set)
+    status = {
+        "a backoff": HTTPStatus.SERVICE_UNAVAILABLE,
+        "a suspension": HTTPStatus.FORBIDDEN,
+        "a token renewal": HTTPStatus.UNAUTHORIZED,
+    }[request.param]
+
+    def refuse_the_next_read():
+        runner.app.script(READ, answers_with(status))
+        runner.app.stand(SUBJECT, active(PLACE_ID))
+
+    return SessionEnd(said, refuse_the_next_read)
+
+
+async def test_a_turn_cut_as_its_loops_session_ends_before_it_acted_is_answered_once(runner, session_end):
+    """TURNS-162, TURNS-38."""
+    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+    runner.gateway.hold_request(1)
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    session_end.said.set()
+    await runner.gateway.until_requested(1)
+
+    session_end.end()
+    await runner.app.said_count(1)
+    await runner.reports.until_a_turn_ended(count=2)
+
+    assert runner.app.said == [(SUBJECT, PLACE_ID, ANSWER)]
+    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[1]]
+    assert runner.reports.turn_endings == [CANCELLED_TURN, COMPLETED_TURN]
+
+
+async def test_a_turn_cut_by_a_lost_stream_with_its_call_in_flight_is_not_answered_again(runner):
+    """TURNS-38."""
+    said, lost = asyncio.Event(), asyncio.Event()
+    runner.app.script(LISTEN, lost_on_demand(said, lost, place_window_uri(CALL_PLACE)))
+    await a_turn_whose_call_is_in_flight(runner, said)
+
+    lost.set()
+    await runner.reports.until(Event.RESUMED)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.reports.until_a_turn_ended(count=2)
+
+    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[1], [2]]
+
+
+async def test_a_turn_cut_by_a_lost_stream_with_a_sentence_on_its_way_is_not_answered_again(runner):
+    """TURNS-38."""
+    said, lost, sending = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    runner.app.shelf = Shelf({HOPIN: a_skill_file(HOPIN)})
+    runner.app.script(LISTEN, lost_on_demand(said, lost, place_window_uri(CALL_PLACE)))
+    runner.app.script(CALL, hangs_once_entered(sending))
+    await a_voice_call(runner, tool_round(reading(HOPIN), content=FIRST), completion("[silent]"))
+    runner.gateway.hold_request(2)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    said.set()
+    await until_set(sending, "the first sentence to reach the app's speak", LIMIT_SECONDS)
+    await runner.gateway.until_requested(2)
+
+    lost.set()
+    await runner.reports.until_a_turn_ended()
+    runner.sleeps.release.set()
+    await runner.reports.until(Event.RESUMED)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.reports.until_a_turn_ended(count=2)
+
+    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[1], [2]]
 
 
 async def a_turn_opening_a_tools_only_session(runner, songmaker, *, only_close):

@@ -4,6 +4,7 @@ that has one due gets it in the order it became due, and a line that is not his 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from http import HTTPStatus
 
 import pytest
@@ -512,12 +513,21 @@ async def test_a_place_that_leaves_as_the_slot_frees_gets_no_turn_and_a_younger_
     assert turn_order(runner) == [(0, "lines"), (0, "lines")]
 
 
-@pytest.mark.parametrize(
+PARKS = pytest.mark.parametrize(
     "status", [HTTPStatus.SERVICE_UNAVAILABLE, HTTPStatus.FORBIDDEN], ids=["it backs off", "it suspends"]
 )
-async def test_a_loop_that_backs_off_or_suspends_drops_its_due_places_and_holds_up_no_place_of_his_other_apps(
-    runner, other, status
+
+
+@PARKS
+@pytest.mark.parametrize(
+    ("meanwhile", "woken"),
+    [("nothing", [[1]]), ("a line", [[1, 2]]), ("gone", []), ("paused", [])],
+    ids=["nothing happens meanwhile", "a line arrives meanwhile", "the call is gone", "the call is paused"],
+)
+async def test_a_loop_that_backs_off_or_suspends_keeps_its_due_places_which_hold_up_no_place_of_his_other_apps(
+    runner, other, status, meanwhile, woken
 ):
+    """TURNS-162, TURNS-38."""
     sleeps = HeldSleeps(runner)
     running = await a_call_turn_that_waits_for_the_model(runner, other)
     await said_and_taken(other, OTHER_CALL_ID, AGAIN)
@@ -531,12 +541,39 @@ async def test_a_loop_that_backs_off_or_suspends_drops_its_due_places_and_holds_
     running.set()
     await runner.gateway.until_written_turn(PLACE_ID, 2)
     assert turn_order(runner) == [(0, "lines"), (0, "lines")]
+    match meanwhile:
+        case "a line":
+            other.speak(OTHER_CALL_ID, PERSON, "Ada", "While it was away.")
+        case "gone":
+            other.stand(SUBJECT, serving())
+        case "paused":
+            other.stand(SUBJECT, paused(OTHER_CALL_ID), serving())
     sleeps.release.set()
     await runner.gateway.until_turns(1, why="view")
 
+    assert turn_order(runner)[2:] == [(1, "lines")] * len(woken) + [(1, "view")]
+    assert [each.woke_seqs for each in runner.gateway.openings()[2:-1]] == woken
     (turn,) = view_turns(runner)
     assert turn.room["woke"]["app"] == url_of(runner, 1)
     assert [each.get("state") for each in turn.room["history"]["entries"] if each["entry"] == "view"] == [table]
+
+
+async def test_a_place_due_at_an_app_he_is_configured_for_no_more_holds_up_none_of_his_places(runner, other):
+    """TURNS-162."""
+    running = await a_call_turn_that_waits_for_the_model(runner, other)
+    await said_and_taken(other, OTHER_CALL_ID, AGAIN)
+    reads = runner.app.window_reads(PLACE_ID)
+    runner.task.cancel()
+    await asyncio.gather(runner.task, return_exceptions=True)
+    running.set()
+    runner.config = replace(runner.config, apps=runner.config.apps[:1])
+
+    runner.start()
+    await runner.app.until_window_read(PLACE_ID, reads + 1)
+    await runner.gateway.until_turns(1, why="lines")
+    await said_and_taken(runner.app, PLACE_ID, "A younger line.")
+
+    await runner.gateway.until_turns(2, why="lines")
 
 
 @pytest.mark.parametrize(
