@@ -494,6 +494,32 @@ def test_a_turn_without_an_answer_is_due_again_once_the_running_turn_ends_and_a_
     assert _claimed(mind, CALL_AT_B.app, NOW) == (CALL_AT_B, Waiting(1))
 
 
+@pytest.mark.parametrize(
+    ("failed_on_the_app_before", "due_after"),
+    [(True, []), (False, [TABLE_AT_A])],
+    ids=["after a failure on the app it is spent", "with none before it is still there"],
+)
+def test_a_turn_without_an_answer_neither_spends_nor_restores_the_once_of_a_failure_on_the_app(
+    failed_on_the_app_before: bool, due_after: list[AppPlace]
+):
+    """TURNS-194, TURNS-195."""
+    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
+    mind.due(TABLE_AT_A, Waiting(1), NOW)
+    assert _claimed(mind, TABLE_AT_A.app, NOW) == (TABLE_AT_A, Waiting(1))
+    if failed_on_the_app_before:
+        mind.cut(failed=True)
+        mind.release()
+        assert _claimed(mind, TABLE_AT_A.app, NOW) == (TABLE_AT_A, Waiting(1))
+    mind.due_again(TABLE_AT_A, Waiting(1), NOW)
+    mind.release()
+    assert _claimed(mind, TABLE_AT_A.app, NOW) == (TABLE_AT_A, Waiting(1))
+
+    mind.cut(failed=True)
+    mind.release()
+
+    assert list(mind.turn_state().turns.due) == due_after
+
+
 def test_the_wait_after_a_turn_without_an_answer_holds_every_claim_until_it_is_over_whatever_ends_the_turn():
     mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
     mind.due(TABLE_AT_A, Waiting(1), NOW)

@@ -646,10 +646,13 @@ class AgentLoop:
         tally = turn.tally
         ending = turn_ending(cancelled=cancelled, error=error, stop_code=tally.stop_code, answered=tally.answered)
         self._renewal = renewal_after_turn(self._renewal, cancelled=cancelled, error=error)
-        if self._renewal.turn_pending:
-            self._mind.cut()
         cut = cut_after_turn(
-            yielded=turn.yielded, cancelled=cancelled, answered=tally.answered, cancel_requested=turn.cancel_requested
+            yielded=turn.yielded,
+            cancelled=cancelled,
+            answered=tally.answered,
+            cancel_requested=turn.cancel_requested,
+            error=error,
+            already_renewed=self._renewal.after_401,
         )
         tally.cut_for_spoken = cut is Cut.SPOKEN
         tally.end(ending)
@@ -663,6 +666,8 @@ class AgentLoop:
                 self._mind.cut_for_spoken()
             case Cut.PLAIN:
                 self._mind.cut()
+            case Cut.FAILED:
+                self._mind.cut(failed=True)
             case remaining:
                 # pyright narrows `remaining` to the one cut left, so a new cut fails the type check here.
                 _: Literal[Cut.NONE] = remaining

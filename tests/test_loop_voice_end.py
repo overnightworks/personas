@@ -42,7 +42,7 @@ from tests.support.voice import (
     refusing,
     sentences_spoken,
 )
-from tests.support.wire import cuts, lost_on_demand
+from tests.support.wire import cuts, lost_on_demand, refuses_the_token
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -389,6 +389,20 @@ async def test_a_speak_the_app_cuts_ends_the_session_into_the_reaction(runner):
         (Event.RESUMED, None),
     ]
     assert runner.app.spoken == []
+
+
+async def test_a_turn_cut_as_the_app_refuses_its_token_for_a_sentence_is_answered_again(runner):
+    """TURNS-196, TURNS-164."""
+    await a_voice_call(runner, completion(ANSWER))
+    runner.gateway.pause_request(1, f"{TWO_SENTENCES} Thi", "rd sentence.")
+    runner.app.script(CALL, refuses_the_token)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.reports.until_a_turn_ended()
+    gated(runner).release.set()
+    await runner.app.spoken_count(1)
+
+    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[1], [1]]
+    assert sentences_spoken(runner) == [ANSWER]
 
 
 @pytest.mark.parametrize(

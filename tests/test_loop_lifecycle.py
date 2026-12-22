@@ -623,7 +623,7 @@ async def test_a_programming_error_in_a_reconciliation_ends_the_runner_loud(runn
 async def test_a_defect_in_the_lifecycle_sessions_body_whose_close_loses_a_child_ends_the_runner_loud(runner):
     defect = ValueError("a defect")
     runner.open_session = opener_whose_close_loses_a_child(
-        inner=opener_whose_request_raises("read_standing", defect, once=True, inner=runner.real_session)
+        inner=opener_whose_request_raises("read_standing", defect, times=1, inner=runner.real_session)
     )
     runner.start()
 

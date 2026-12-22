@@ -9,10 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from http import HTTPStatus
 from itertools import chain
 from typing import TYPE_CHECKING, Final
 
 from agents.member import SpeakRefusal
+from agents.member_outcomes import status_code
 from agents.skills import Skill, SkillEntry, SkillLoad
 from agents.tools import ToolDeclaration, ToolEffect
 from agents.turn import MAX_EVENT_BYTES, RoundCall, ToolRound, TurnMessage, TurnRole
@@ -38,6 +40,7 @@ from personas.entries import (
     ToolsLoaded,
     TurnRecord,
     TurnTold,
+    Unanswered,
     ViewSeen,
     Visit,
     WentOn,
@@ -64,7 +67,7 @@ if TYPE_CHECKING:
     from agents.tools import ToolImage, ToolOutcome
     from agents.turn import JsonObject, Principal
 
-    from personas.entries import ToldEntry, UntoldEntry
+    from personas.entries import ActOutcome, SpeechOutcome, ToldEntry, UntoldEntry
     from personas.recall import LookedUp
 
 
@@ -243,13 +246,18 @@ def arrived_since(current: History, admitted: History) -> Arrived | None:
 
 def spoke_since(history: History, mark: int) -> bool:
     """Whether a call was relayed or a sentence sent for him since ``history`` had taken ``mark`` entries. A call of a
-    tool the app hints is read-only counts too, since the hint is only the app's word. A sentence the app refused, or
-    one dropped with it, was heard by nobody and does not count. Entries the bound dropped since then may have been a
-    call or a sentence, so a history that dropped any of them says he did."""
+    tool the app hints is read-only counts too, since the hint is only the app's word. A request the app refused with
+    401 did nothing there, and a sentence it refused, or one dropped with it, was heard by nobody; neither counts.
+    Entries the bound dropped since then may have been a call or a sentence, so a history that dropped any of them says
+    he did."""
     return history.left_out > mark or any(
-        isinstance(entry, ActDone) or (isinstance(entry, SaidAloud) and not isinstance(entry.outcome, SpeakRefusal))
+        isinstance(entry, ActDone | SaidAloud) and not _took_no_effect(entry.outcome)
         for entry in _entered_since(history, mark)
     )
+
+
+def _took_no_effect(outcome: ActOutcome | SpeechOutcome) -> bool:
+    return isinstance(outcome, SpeakRefusal) or outcome == Unanswered(status_code(HTTPStatus.UNAUTHORIZED))
 
 
 class WakeReason(StrEnum):

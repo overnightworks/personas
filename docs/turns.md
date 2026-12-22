@@ -418,6 +418,12 @@ Decided by the head.
 - TURNS-165: For that rule and for a stop, a sentence still on its way counts as sent.
 - TURNS-188: For TURNS-38 and TURNS-164 a sentence the app refused, or one dropped with it, was heard by nobody and is
   no sent sentence.
+- TURNS-194: A turn that ends on a connection error, a 5xx or the own app's first 401 is due again as TURNS-38 says
+  for a stop, which is also when TURNS-19 answers a line after a renewal.
+- TURNS-195: A place is due again for TURNS-194 once: a second such failure drops what that turn was for. What
+  arrived after it began gets its own turn. A pod that takes him over counts anew.
+- TURNS-196: A request the app refused with 401 did nothing there, so TURNS-38, TURNS-164 and TURNS-194 count it as
+  no call and no sentence; one that met a connection error or a 5xx counts.
 - TURNS-166: A due place of an app the configuration no longer has him take turns in is dropped at his takeover.
 
 ## Recall

@@ -52,11 +52,14 @@ class WaitReason(StrEnum):
 class Due[Woken: Occasion]:
     """What a due place's turn, or a moment, is for, ``since``, the earliest moment the place was due that the turn
     answers, on the clock's monotonic scale, and what first kept it waiting; a turn due again after one with no answer
-    is due from the end of its pause, and a moment from the end of its wait."""
+    is due from the end of its pause, and a moment from the end of its wait. ``after_failure`` says a turn of it failed
+    on a request to its app, so it is not due again should a later one fail so too; a pod that takes him over does not
+    know."""
 
     occasion: Woken
     since: float
     waited_on: WaitReason = WaitReason.NONE
+    after_failure: bool = False
 
 
 type ClaimedDue = Due[Owed] | Due[Quiet]
@@ -103,7 +106,7 @@ def with_due(turns: Turns, at: AppPlace, occasion: Owed, since: float) -> Turns:
     due = (
         Due(occasion, since)
         if held is None
-        else Due(_joined(held.occasion, occasion), min(held.since, since), held.waited_on)
+        else replace(held, occasion=_joined(held.occasion, occasion), since=min(held.since, since))
     )
     return Turns(turns.running, {**turns.due, at: due}, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
@@ -132,11 +135,11 @@ def _owed_again(turns: Turns, at: AppPlace, occasion: Occasion) -> Owed | None:
     return None if isinstance(joined, Lines) and not joined.seqs else joined
 
 
-def due_again(turns: Turns, at: AppPlace, occasion: Occasion, since: float) -> Turns:
+def due_again(turns: Turns, at: AppPlace, occasion: Occasion, since: float, *, after_failure: bool) -> Turns:
     """A turn due again at ``at`` for ``occasion`` from ``since``, the end of the pause the turn left, which a turn
     ended without an answer: a place due meanwhile keeps what is newer, except that lines of the same generation join;
     any other place goes to the back of the order. A hold that made it due without a line brings no turn again, and
-    neither does a moment."""
+    neither does a moment. ``after_failure`` is what the ended turn was claimed with, and stays with what it was for."""
     if isinstance(occasion, Quiet) or _owed_again(turns, at, occasion) is None:
         return turns
     held = turns.due.get(at)
@@ -145,8 +148,13 @@ def due_again(turns: Turns, at: AppPlace, occasion: Occasion, since: float) -> T
         and isinstance(occasion, Lines)
         and held.occasion.generation == occasion.generation
     ):
-        return with_due(turns, at, occasion, since)
-    return turns
+        turns = with_due(turns, at, occasion, since)
+    elif held.occasion != occasion:
+        return turns
+    if not after_failure:
+        return turns
+    due = {**turns.due, at: replace(turns.due[at], after_failure=True)}
+    return Turns(turns.running, due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
 
 def without_due(turns: Turns, leaving: Callable[[AppPlace], bool]) -> Turns:
@@ -273,23 +281,26 @@ def yields_to_spoken(turns: Turns, claim: Claim, spoken: Spoken) -> bool:
     )
 
 
-def _due_again_first(turns: Turns, claim: Claim, occasion: Owed) -> dict[AppPlace, Due[Owed]]:
+def _due_again_first(turns: Turns, claim: Claim, occasion: Owed, *, failed: bool) -> dict[AppPlace, Due[Owed]]:
     """The due places with the claimed turn's place first again for ``occasion``, since it first became due."""
     rest = {at: due for at, due in turns.due.items() if at != claim.at}
-    return {claim.at: Due(occasion, claim.due.since, claim.due.waited_on), **rest}
+    after_failure = failed or claim.due.after_failure
+    return {claim.at: Due(occasion, claim.due.since, claim.due.waited_on, after_failure), **rest}
 
 
-def cut_unanswered(turns: Turns, claim: Claim, history: History, *, sending: bool) -> Turns:
+def cut_unanswered(turns: Turns, claim: Claim, history: History, *, sending: bool, failed: bool) -> Turns:
     """The turns once the claimed turn ended before its answer and not for its place: his stop or the end of its loop's
-    session cut it, or a 401 his loop renews its token for failed it. One that spoke leaves nothing due, since a line
-    said twice is worse than one left unanswered; ``sending`` says a sentence of it is on its way, which counts as
-    spoken. One that did not leaves its place due again first, for what it was due for joined with what made it due
-    meanwhile, so it is answered once; a place a hold alone made due, with no line, is not, and neither is a
-    moment's."""
+    session cut it, or, ``failed``, it failed on a request to its app that his loop renews its token or backs off for.
+    One that spoke or acted leaves nothing due, since a line said twice is worse than one left unanswered; ``sending``
+    says a sentence of it is on its way, which counts as spoken. One that did not leaves its place due again first, for
+    what it was due for joined with what made it due meanwhile, so it is answered once; a place a hold alone made due,
+    with no line, is not, and neither is a moment's. A place is due again for a failure only once, so an app that keeps
+    failing does not take turn after turn for one line."""
     again = _owed_again(turns, claim.at, claim.due.occasion)
-    if sending or again is None or spoke_since(history, claim.mark):
+    failed_twice = failed and claim.due.after_failure
+    if failed_twice or sending or again is None or spoke_since(history, claim.mark):
         return turns
-    due = _due_again_first(turns, claim, again)
+    due = _due_again_first(turns, claim, again, failed=failed)
     return Turns(turns.running, due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
 
@@ -301,7 +312,7 @@ def cut_for_spoken(turns: Turns, claim: Claim) -> Turns:
     again = _owed_again(turns, claim.at, claim.due.occasion)
     if again is None:
         return Turns(None, turns.due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
-    due = _due_again_first(turns, claim, again)
+    due = _due_again_first(turns, claim, again, failed=False)
     return Turns(None, due, turns.not_before, turns.gave_way, turns.cut | {claim.at}, turns.parked)
 
 

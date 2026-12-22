@@ -191,7 +191,7 @@ def opener_whose_request_raises(
     defect: Exception,
     *,
     of_url: str | None = None,
-    once: bool = False,
+    times: int | None = None,
     after: int = 0,
     arrived: asyncio.Event | None = None,
     when_cancelled: bool = False,
@@ -199,19 +199,17 @@ def opener_whose_request_raises(
 ) -> SessionOpener:
     """A session opener of real sessions whose ``request``, a ``MemberSession`` method, raises ``defect``.
 
-    With ``of_url`` only the sessions at that URL raise, and with ``once`` only the first such request does. The
+    With ``of_url`` only the sessions at that URL raise, and with ``times`` only that many such requests do. The
     first ``after`` requests are real. With ``when_cancelled`` the request waits, tells ``arrived`` and raises
     ``defect`` in place of the cancellation that reaches it.
     """
-    raised = False
     made = 0
 
     async def around(real: Callable[[], Awaitable[object]]) -> object:
-        nonlocal raised, made
+        nonlocal made
         made += 1
-        if made <= after or (once and raised):
+        if made <= after or (times is not None and made > after + times):
             return await real()
-        raised = True
         if not when_cancelled:
             raise defect
         if arrived is not None:
