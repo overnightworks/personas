@@ -1,4 +1,5 @@
-"""Who listened to a turn of his: the circle the window served at his latest read, without him."""
+"""Who listened to a turn of his, the circle the window served at his latest read without him, and whom an act of his
+reached."""
 
 from __future__ import annotations
 

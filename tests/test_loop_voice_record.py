@@ -1,6 +1,6 @@
 """The whole runner, the record of a hold: each continue_speaking and stop_speaking sent for him, his or the runner's
 own stop of a hold his turn left undecided, is handed to the record with its hold, its line and style, the changes he
-was told and the app's answer."""
+was told and the app's answer. And whom each sentence of his is kept as heard by."""
 
 from __future__ import annotations
 
