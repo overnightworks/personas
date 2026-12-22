@@ -400,18 +400,17 @@ class TurnTold(TurnRecord):
 
 @dataclass(frozen=True)
 class HistoryDelta:
-    """What one agent's history gained and lost since its last write: the entries appended, the first of them at the
-    ordinal ``first``, the turns answered in their order, the first of them at the ordinal ``first_told``, and
-    ``left_out``, the ordinal of the oldest entry it still holds; every older entry has left it, and so has every
-    answered turn that told none of the rest. An answered turn's ordinal, not its wall time, is its identity and order.
+    """What one agent's history gained and lost since its last write: the turns answered in their order, the first of
+    them at the ordinal ``first_told``, and ``left_out``, the ordinal of the oldest entry it still holds; every older
+    entry has left it, and so has every answered turn that told none of the rest. An answered turn's ordinal, not its
+    wall time, is its identity and order.
 
     ``kept`` are the entries the record takes, the first of them at the ordinal ``kept_first``: every entry taken and
-    not yet kept, whether the history still holds it or not. ``untold`` are the decisions it takes beside them, the
-    first of them at the position ``untold_first`` among those his mind took.
+    not yet kept, whether the history still holds it or not, so the entries the history gained are those of them from
+    ``left_out`` on. ``untold`` are the decisions it takes beside them, the first of them at the position
+    ``untold_first`` among those his mind took.
     """
 
-    first: int
-    entries: tuple[Entry, ...] = field(repr=False)
     first_told: int
     told: tuple[TurnTold, ...]
     left_out: int

@@ -165,7 +165,7 @@ class Pod:
                 raise self.defect_of.pop(client_id)
             if client_id in self.refused_writes:
                 await self.histories.take_over(client_id)
-                await owned.write(HistoryDelta(0, (), 0, (), 0), NO_TURNS_KEPT)
+                await owned.write(HistoryDelta(0, (), 0), NO_TURNS_KEPT)
             if self.writes_through_a_child:
                 async with asyncio.TaskGroup() as group:
                     group.create_task(self._written_through(owned))
@@ -179,14 +179,14 @@ class Pod:
             self.winding_down[client_id].set()
             try:
                 if self.writes_on_his_stop:
-                    await owned.write(HistoryDelta(0, (), 0, (), 0), NO_TURNS_KEPT)
+                    await owned.write(HistoryDelta(0, (), 0), NO_TURNS_KEPT)
                 await self._unwound(client_id)
             finally:
                 self.events.append(("ended", client_id))
 
     @staticmethod
     async def _written_through(owned: Owned) -> None:
-        await owned.write(HistoryDelta(0, (), 0, (), 0), NO_TURNS_KEPT)
+        await owned.write(HistoryDelta(0, (), 0), NO_TURNS_KEPT)
 
     async def _unwound(self, client_id: str) -> None:
         """Returns once ``unwinding`` is set; a cancel meanwhile is noted and passed on after it."""

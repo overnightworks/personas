@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import shutil
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -14,9 +17,15 @@ from agents.member import PlaceRef
 from sqlalchemy.exc import IntegrityError
 
 import personas
+from personas import database as database_module
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE
 from personas.entries import KeptLine, Visit
-from personas.failures import STORE_UNREACHABLE_CODE
+from personas.failures import (
+    STORE_DEFECT_CODE,
+    STORE_UNREACHABLE_CODE,
+    ReleaseBelowFloorError,
+)
+from personas.history_store import PostgresHistoryStore
 from personas.main import (
     CONFIGURATION_ERROR_EXIT_CODE,
     MEMORY_COMMAND,
@@ -357,6 +366,126 @@ def test_migrating_over_a_history_and_a_record_that_disagree_stops_with_the_stor
     after = (tables_of(target), revision_of(target), release_floor_of(target))
     assert after == before
     assert "lines" in before[0]
+
+
+NAMING_ROW: Final = (
+    "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, speaker_id, audience, present, origin,"
+    " derived_from) VALUES ('a', :ordinal, now(), :kind, 'app', false, '{}', CAST(:speaker_id AS jsonb),"
+    " CAST(:audience AS jsonb), CAST(:present AS jsonb), CAST(:origin AS jsonb), CAST(:derived_from AS jsonb))"
+)
+NAMING_TURN: Final = (
+    "INSERT INTO answered_turns (client_id, ordinal, through, turn, listeners)"
+    " VALUES ('a', 0, 1, '{}', CAST(:listeners AS jsonb))"
+)
+
+
+def naming(column: str, person: int) -> tuple[str, dict[str, object]]:
+    """The statement that names the person in ``column``, and its parameters."""
+    party = {"people_id": person, "kind": "person"}
+    named = {"speaker_id": party, "origin": party, "audience": [party], "present": [party], "derived_from": [person]}
+    if column == "listeners":
+        return NAMING_TURN, {"listeners": json.dumps([party])}
+    ordinal, kind = (None, "turn_state") if column == "a decision" else (1, "line")
+    held = "origin" if column == "a decision" else column
+    columns = {each: json.dumps(value) if each == held else None for each, value in named.items()}
+    return NAMING_ROW, {"ordinal": ordinal, "kind": kind} | columns
+
+
+def a_person(target: DatabaseTarget, client_id: str, subject: str) -> int:
+    run_sql(
+        target,
+        "INSERT INTO people (client_id, iss, sub) VALUES (:client_id, 'issuer', :sub)",
+        {"client_id": client_id, "sub": subject},
+    )
+    return int(str(dict(kept_people(target, "sub", "id"))[subject]))
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize(
+    "column",
+    ["speaker_id", "audience", "present", "origin", "derived_from", "a decision", "listeners"],
+)
+@pytest.mark.usefixtures("restored_logging")
+def test_migrating_to_the_freeing_revision_deletes_each_person_nothing_names_and_keeps_every_named_one(
+    files, unmigrated_database, monkeypatch, column
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0015")
+    run_sql(target, "INSERT INTO agent_owner (client_id, generation) VALUES ('a', 1), ('c', 1)")
+    named = a_person(target, "a", "named")
+    a_person(target, "a", "unnamed")
+    a_person(target, "c", "of an agent with no row")
+    run_sql(target, *naming(column, named))
+
+    migrate(files, monkeypatch)
+
+    assert kept_people(target, "sub") == [("named",)]
+
+
+def as_a_release_at(head: str, directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """From here on the migration scripts are those of a release whose head is ``head``."""
+    scripts = directory / "migrations"
+    shutil.copytree(database_module.MIGRATIONS_DIRECTORY, scripts)
+    for script in (scripts / "versions").glob("[0-9]*.py"):
+        if script.name[: len(head)] > head:
+            script.unlink()
+    monkeypatch.setattr(database_module, "MIGRATIONS_DIRECTORY", scripts)
+
+
+def taken_over_by_the_store(target: DatabaseTarget) -> None:
+    async def take_over() -> None:
+        store = PostgresHistoryStore(target, keeping_record=False)
+        try:
+            await store.take_over("a")
+        finally:
+            await store.close()
+
+    asyncio.run(take_over())
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize(
+    ("head", "starting"),
+    [("0014", pytest.raises(ReleaseBelowFloorError)), ("0015", nullcontext())],
+    ids=["a release that may free a person only a turn names is refused", "the release before this one starts"],
+)
+@pytest.mark.usefixtures("restored_logging")
+def test_the_database_that_frees_unnamed_people_admits_no_release_that_may_free_a_person_only_a_turn_names(
+    files, unmigrated_database, monkeypatch, tmp_path, head, starting
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrate(files, monkeypatch)
+    as_a_release_at(head, tmp_path, monkeypatch)
+
+    with starting:
+        taken_over_by_the_store(target)
+
+
+@pytest.mark.postgres
+@pytest.mark.usefixtures("restored_logging")
+def test_migrating_over_a_row_with_history_json_and_no_ordinal_stops_with_the_store_code_and_changes_nothing(
+    files, unmigrated_database, monkeypatch, capsys
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0015")
+    a_person(target, "a", "unnamed")
+    run_sql(
+        target,
+        "INSERT INTO kept_entries (client_id, at, kind, app, own, entry, history_json)"
+        " VALUES ('a', now(), 'speech', 'app', true, '{}', '{}')",
+    )
+    before = (revision_of(target), release_floor_of(target), kept_people(target, "sub"))
+
+    with pytest.raises(SystemExit) as stopped:
+        migrate(files, monkeypatch)
+
+    assert stopped.value.code == STORE_ERROR_EXIT_CODE
+    assert STORE_DEFECT_CODE in capsys.readouterr().err
+    after = (revision_of(target), release_floor_of(target), kept_people(target, "sub"))
+    assert after == before
 
 
 @pytest.mark.postgres

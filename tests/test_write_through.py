@@ -10,7 +10,7 @@ from personas.reporting import Event
 from tests.support.app_driving import said_and_taken
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway, says
-from tests.support.history import REMARK, said
+from tests.support.history import REMARK, history_gained, said
 from tests.support.ownership import KeptHistories
 from tests.support.store import ScriptedStore
 
@@ -23,7 +23,7 @@ class HistoriesDownOnce(KeptHistories):
     failed = False
 
     async def write(self, client_id, generation, delta, turns) -> None:
-        if not self.failed and delta is not None and (delta.entries or delta.untold):
+        if not self.failed and delta is not None and (history_gained(delta) or delta.untold):
             self.failed = True
             raise StoreUnavailableError(STORE_UNREACHABLE_CODE)
         await super().write(client_id, generation, delta, turns)

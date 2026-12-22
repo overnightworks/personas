@@ -32,8 +32,9 @@ class SweptStore(Protocol):
     """What the sweep asks of the store."""
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
-        """Deletes the prefix of each agent's history that was first read before the time, the answered turns it ended,
-        and every entry of the record that entered before it and that no history holds, and returns how many;
+        """Deletes, of each agent it locks, the prefix of his history that was first read before the time, the answered
+        turns it ended and every entry of the record that entered before it and that no history holds, frees the people
+        no row and no answered turn names any more, and returns how many entries and turns left;
         ``StoreUnavailableError`` when it cannot now."""
         ...
 

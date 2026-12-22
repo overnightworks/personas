@@ -21,8 +21,10 @@ from personas.config import DatabaseTarget
 from personas.database import alembic_config, migrate
 from personas.entries import NO_TURNS_KEPT, KeptTurns
 from personas.people import STAMP_COLUMNS as PEOPLE_READ_COLUMNS
+from personas.people import people_listed, people_named
 from personas.secret import Secret
 from personas.stored import turns_from_stored
+from tests.support.standings import AGENT
 from tests.support.waiting import until
 
 if TYPE_CHECKING:
@@ -195,6 +197,11 @@ def a_line_of_the_lines_table(
 HISTORY_JSON_IS_NULL = column("history_json").is_(None)
 
 
+def an_owner_row(target: DatabaseTarget, client_id: str = AGENT) -> None:
+    """The agent's owner row, as his first takeover writes it."""
+    run_sql(target, "INSERT INTO agent_owner (client_id, generation) VALUES (:client_id, 1)", {"client_id": client_id})
+
+
 def kept_record(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
     """The rows of the record, read with plain SQL in the order of agent and ordinal, rows without one last."""
     return _rows_of(target, _selected(columns, table("kept_entries"), "client_id", "ordinal"))
@@ -206,7 +213,8 @@ def ordinals_his_history_holds(target: DatabaseTarget) -> list[int]:
 
 
 def kept_history(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
-    """The entries of his history, read with plain SQL in the order of agent and ordinal."""
+    """The rows of ``history_entries``, which a release before this one wrote, read with plain SQL in the order of agent
+    and ordinal."""
     return _rows_of(target, _selected(columns, table("history_entries"), "client_id", "ordinal"))
 
 
@@ -219,6 +227,13 @@ def people_by_subject(target: DatabaseTarget, client_id: str | None = None) -> d
     """The id of each account's people row, by its subject, of one agent or of all of them."""
     rows = kept_people(target, "client_id", "sub", "id")
     return {str(sub): int(str(person)) for owner, sub, person in rows if client_id in (None, owner)}
+
+
+def named_by_rows(target: DatabaseTarget) -> set[int]:
+    """The people ids the rows of the record name, in their party columns and ``derived_from``, and the answered turns
+    name as their listeners."""
+    named = set[int]().union(*(people_named(*row) for row in kept_record(target, *PEOPLE_COLUMNS)))
+    return named.union(*(people_listed(listeners) for (listeners,) in answered_turn_rows(target, "listeners")))
 
 
 def named_by_id(target: DatabaseTarget, circle: Iterable[Party]) -> list[dict[str, object]]:

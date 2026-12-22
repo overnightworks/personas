@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from personas.entries import HistoryDelta, KeptLine, KeptTurns
 from tests.support.call import ADDRESSED
+from tests.support.history import history_gained
 from tests.support.ownership import KeptHistories
 
 
@@ -26,4 +27,4 @@ class HistoriesHoldingTheAddressedLine(KeptHistories):
 
 
 def _texts_of(delta: HistoryDelta) -> set[str]:
-    return {each.text for each in delta.entries if isinstance(each, KeptLine)}
+    return {each.text for each in history_gained(delta) if isinstance(each, KeptLine)}

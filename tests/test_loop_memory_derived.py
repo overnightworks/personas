@@ -3,7 +3,6 @@ request held, or is unknown, never a smaller set."""
 
 from __future__ import annotations
 
-import json
 import secrets
 from typing import TYPE_CHECKING
 
@@ -11,21 +10,23 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, PartyKind
 
+from personas.entries import ActDone, SkillRead, Stamp, ToolsLoaded
 from personas.recall import RECALL_TOOL
 from tests.support.call import ADDRESSED, PERSON, PLACE_ID, restarted_in_the_call
 from tests.support.gateway import Gateway, loading, reading, say
 from tests.support.history import url_of
-from tests.support.postgres import kept_history, kept_record, people_by_subject
+from tests.support.postgres import kept_record, people_by_subject
 from tests.support.skills import HOPIN, SONGMAKER, Shelf, a_skill_file, skilled
 from tests.support.songmaker import a_song, songmaker_url
+from tests.support.standings import AGENT, Subjects, party
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import Subjects, party
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, continuing, deciding, holding_sentence_ends
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from personas.config import DatabaseTarget
+    from personas.entries import Entry
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
@@ -46,27 +47,22 @@ async def kept_rows(histories, database: DatabaseTarget, kind: str, count: int, 
     return derived_of(database, kind, app)[:count]
 
 
-async def history_entries(histories, database: DatabaseTarget, kind: str, app: str) -> list[dict[str, object]]:
-    """The entries of ``kind`` of ``app`` in his history, as it keeps them in JSON, once one is there."""
+async def history_entries[Told: (ActDone, SkillRead, ToolsLoaded)](histories, kind: type[Told], app: str) -> list[Told]:
+    """The entries of ``kind`` of ``app`` in his history, as the store loads them, once one is there."""
 
-    def entries() -> list[dict[str, object]]:
-        kept = [json.loads(str(entry)) for (entry,) in kept_history(database, "entry")]
-        return [each for each in kept if each["entry"] == kind and each["app"] == app]
+    def of_the_kind(entries: Iterable[Entry]) -> list[Told]:
+        return [each for each in entries if isinstance(each, kind) and each.app == app]
 
-    await histories.until_written(lambda: bool(entries()))
-    return entries()
-
-
-async def history_accounts(histories, database: DatabaseTarget, kind: str, app: str) -> list[list[str]]:
-    """The subjects the ``derived_from`` of each entry of ``kind`` of ``app`` in his history names, sorted; the
-    history's JSON keeps the accounts themselves."""
-    entries = await history_entries(histories, database, kind, app)
-    return [sorted(account["sub"] for account in each["derived_from"]) for each in entries]
+    await histories.until_written(lambda: bool(of_the_kind(histories.entries())))
+    return of_the_kind((await histories.postgres.load(AGENT)).entries)
 
 
-def account(who) -> dict[str, object]:
-    """A party as the history's JSON keeps it."""
-    return who.model_dump(mode="json")
+async def history_accounts[Told: (ActDone, SkillRead, ToolsLoaded)](
+    histories, kind: type[Told], app: str
+) -> list[list[str]]:
+    """The subjects the ``derived_from`` of each entry of ``kind`` of ``app`` in his history names, sorted."""
+    entries = await history_entries(histories, kind, app)
+    return [sorted(account.sub for account in each.derived_from or ()) for each in entries]
 
 
 def people_of(database: DatabaseTarget, subjects: Iterable[str]) -> list[int]:
@@ -257,8 +253,8 @@ async def test_a_sentence_spoken_after_the_answer_of_a_relayed_call_is_unknown_a
 @pytest.mark.parametrize(
     ("call", "kind"),
     [
-        pytest.param(reading(SONGMAKER), "skill", id="a skill read"),
-        pytest.param(loading(SONGMAKER), "load", id="a load"),
+        pytest.param(reading(SONGMAKER), SkillRead, id="a skill read"),
+        pytest.param(loading(SONGMAKER), ToolsLoaded, id="a load"),
     ],
 )
 async def test_a_skill_read_and_a_tool_load_are_kept_with_the_people_their_request_held(
@@ -271,15 +267,15 @@ async def test_a_skill_read_and_a_tool_load_are_kept_with_the_people_their_reque
 
     recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED, **people.said_over())
 
-    kept = await history_accounts(postgres_histories, database, kind, songmaker_url(recording_runner))
+    kept = await history_accounts(postgres_histories, kind, songmaker_url(recording_runner))
     assert kept == [sorted(people.all())]
 
 
 @pytest.mark.parametrize(
     ("call", "kind"),
     [
-        pytest.param(reading(SONGMAKER), "skill", id="a skill read"),
-        pytest.param(loading(SONGMAKER), "load", id="a load"),
+        pytest.param(reading(SONGMAKER), SkillRead, id="a skill read"),
+        pytest.param(loading(SONGMAKER), ToolsLoaded, id="a load"),
     ],
 )
 async def test_a_skill_read_and_a_tool_load_are_kept_in_the_history_with_him_and_the_circle_of_the_turns_place(
@@ -296,9 +292,8 @@ async def test_a_skill_read_and_a_tool_load_are_kept_in_the_history_with_him_and
 
     recording_runner.app.speak(PLACE_ID, PERSON, "Ada", ADDRESSED)
 
-    [kept] = await history_entries(postgres_histories, database, kind, songmaker_url(recording_runner))
-    named = [account(each) for each in circle]
-    assert kept["stamp"] == {"speaker": account(him), "audience": named, "present": named, "origin": account(him)}
+    [kept] = await history_entries(postgres_histories, kind, songmaker_url(recording_runner))
+    assert kept.stamp == Stamp(him, tuple(circle), tuple(circle), him)
 
 
 async def test_a_turn_state_statement_and_the_skill_read_of_a_block_are_unknown_though_the_turn_call_names_people(
@@ -315,12 +310,12 @@ async def test_a_turn_state_statement_and_the_skill_read_of_a_block_are_unknown_
     states = await kept_rows(postgres_histories, database, "turn_state", 2)
     app = url_of(recording_runner, 0)
 
-    blocks = await history_entries(postgres_histories, database, "skill", app)
+    blocks = await history_entries(postgres_histories, SkillRead, app)
     assert (sorted_or_unknown(derived_of(database, "act")), states) == (
         [people_of(database, people.all())],
         [None, None],
     )
-    assert [each["derived_from"] for each in blocks] == [None]
+    assert [each.derived_from for each in blocks] == [None]
 
 
 @pytest.mark.parametrize(

@@ -178,12 +178,12 @@ release path is in [the release runbook](runbooks/release.md).
 
 | Table | Holds | Kept until |
 |---|---|---|
-| `history_entries` | the same entries as the rows of the record that hold `history_json`: written and cut with them, and read by nothing; the age cut and the counts it reports read those rows | the cut past `history_bytes`, with `[memory]` the age past `keep_days`, or `memory erase` |
+| `history_entries` | rows a release before this one wrote; no release from this one on writes or reads one | a write's cut, the sweep or `memory erase` deletes them |
 | `answered_turns` | what each answered turn's message told, and who listened to it: the circle the place served at his latest read, without him, as party records by `people` id, null where unknown | the entries it told left, or `memory erase` |
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
 | `kept_entries` | the record: every entry his history takes, in every runner, a skill read and a tool load included, each as a row that holds the entry's stored JSON (`history_json`) while his history holds it, and with `[memory]` every line no turn was told, each with its app, place and visit, and a party record by `people` id of every line, view, call, sentence, turn state, hold decision and lookup, and a call's, a sentence's, a lookup's and a hold decision's `derived_from` (a list of `people` ids, or null), and every `set_turn_state` stated for him with its arguments and the app's refusal or failure code (`turn_state`), every `continue_speaking` and `stop_speaking` sent for him with its hold, line, style and the app's answer or failure code (`hold_decision`) and every lookup of his with its text and the ids of the rows its result showed, or its refusal (`lookup`), which no history holds and no turn is told, with no ordinal, under his generation and its position among those his mind took, so one handed over again is kept once; `recall` finds by words in it what his history no longer holds | with `[memory]`, a sweep past `keep_days` once his history no longer holds it, which the sweep sees to first, or `memory erase`; without it the cut deletes the row when his history lets the entry go, unless it was kept before, and a skill read's or a tool load's row leaves with the cut in every runner |
-| `people` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | the cut, once no row of his and no answered turn of his names the account; `memory erase` |
+| `people` | the accounts (issuer and subject) the party records of his rows name, one row per agent and account | the cut or the sweep, once no row of his and no answered turn of his names the account; `memory erase` |
 | `read_marks`, with `[memory]` | for each place he read, its visit and the highest line seq kept of it | a new visit replaces it; it stays across `memory erase` and the sweep |
 | `release_floor` | the one row that names the oldest schema revision a release may still run against | a migration that makes an older release unsafe raises it; nothing lowers it |
 
@@ -203,7 +203,9 @@ transaction, each agent's stored history up to the end of the answered message t
 an ordinal prefix, but never past an entry, at or after the aged cut, that the record holds no kept row for (one a
 runner without `[memory]` took and a runner with it has not taken over yet; a skill read and a tool load, which no record keeps, do not stop it), which that owner keeps first, and the
 answered turns it ended, then the record rows his history no longer holds; an aged entry leaves whatever its row, so a pod that loads the history after the sweep tells the messages the pod that cut it told, and one that finds
-no entry left resumes after the last entry the record holds; a lookup admits no row older than the period. Only when no
+no entry left resumes after the last entry the record holds; a lookup admits no row older than the period. The sweep
+locks, in one statement, the owner rows of every agent it cuts or deletes rows of, changes only theirs, and frees each
+account its deletes leave unnamed. Only when no
 entry and no record row is left can the store not tell that entries were dropped, so that pod's first message does not
 say so. A kept line holds its text verbatim, its speaker and
 its first-read time, from which the sweep counts `keep_days`. A line his history took is in the record at its
@@ -240,10 +242,11 @@ smaller set. A sentence of his own is known when its stamp has its speaker, audi
 nobody, an empty list. An entry the runner makes without a model request is no request's yield and keeps `derived_from`
 unknown, null: the `turn_state` rows (the statements of `set_turn_state`, thinking before the first round and stopped
 after the turn), the runner's own stop of a hold, and the skill reads and tool loads of a turn's block, even when the
-call rows of the same turn name people. The history's entry JSON holds the accounts in the field `derived_from` of a
-call, a skill read and a tool load, and in the field `derived_persons` of a sentence. A call, skill read or tool load
-kept before requests named their people loads its set as unknown, and so does a sentence kept with its set under
-`derived_from`, since that set may name agent accounts; the record's `history_json` holds none. A view's present is
+call rows of the same turn name people. Only the `history_entries` rows that a release before this one wrote hold the
+accounts in their entry JSON, in the field `derived_from` of a call, a skill read and a tool load, and in the field
+`derived_persons` of a sentence; the record's `history_json` holds no account. A call, skill read or tool load kept
+before requests named their people loads its set as unknown, and so does a sentence kept with its set under
+`derived_from`, since that set may name agent accounts. A view's present is
 the window's present united with the view's audience, since one who left between the two reads still received the
 view, and is unknown where the window gave none. The keep resolves every account of a batch in one call that locks the
 `people` rows in `(iss, sub)` order, as the erase does, so the two cannot deadlock. A line keep also share-locks the
@@ -277,16 +280,16 @@ or did it and the speaker of another's line. A call that a release before the ro
 place, and a view or a sentence such a release took has no visit; a skill read and a tool load have an app and no
 place or visit. A takeover writes nothing of his history: it renews his generation and, with `[memory]`, marks every row his
 history holds as kept, a skill read and a tool load excepted. His history begins at the lowest ordinal whose row holds
-`history_json`; with none it resumes after the record's last row, or at 0 with no row. A write still gives a row the
-record holds without its JSON, at an ordinal his history holds, its JSON back (its party columns, `derived_from` and
-`kept` stay): a delta written again after a lost acknowledgement may meet a sweep that cut into it meanwhile, and the
-rows of the cut range must hold their JSON again, or his history would have a hole. The entry's JSON holds no party, so the record names
+`history_json`; with none it resumes after the record's last row, or at 0 with no row. A write cuts at the later of its
+own first entry and the store's, and never writes a held row again, so a cut stands. A delta written again brings back
+nothing a cut removed while the record holds a row at or after it. The entry's JSON holds no party, so the record names
 people only through its party columns and `derived_from`, and a view's JSON holds none either. An ordinal is kept
 once and its first row stays; a row with another time or kind at an ordinal a write hands over is a
 store defect: it takes nothing and he stops on this pod (LOG-23) until `memory erase` removes the leftover. Without
-`[memory]` the record is never swept and keeps no line no turn was told. The sweep deletes the rows older than `keep_days` that hold no `history_json`, and the age cut reads his entries, their kind
-and whether a row is kept from the record's rows that hold `history_json`. The release floor (`release_floor`) is the oldest release that keeps `history_json`: a release
-before it fails at start, so none of them can write a history this release would load wrong.
+`[memory]` the record is never swept and keeps no line no turn was told. Of the agents it locked, the sweep deletes the
+rows older than `keep_days` that hold no `history_json`. The age cut reads his entries, their kind and whether a row
+is kept from the record's rows that hold `history_json`. The release floor (`release_floor`) is the oldest release that
+frees no person an answered turn names: one before it fails at start, so none can leave a turn no release loads.
 `recall` reads the record in the turn's own app and place, every visit, for the entries below the ordinal his history
 begins at, of every kind, and the lines no turn was told that were first read before his history; a line his history
 holds is told once. It writes nothing and uses no index of its own.
@@ -315,8 +318,10 @@ one app can lead to a call in another, and so can a lookup's result. Postgres ho
 views, calls and results of the record, which holds each entry his history holds in every runner and, with `[memory]`, keeps them for as long as
 `keep_days`. It also holds the account ids
 (issuer and subject) of the people at each entry an app serves them for; an app serves them only to an agent
-account, and Postgres holds them once per agent in `people` and, until the cut, in the history's entries (a stamp's
-parties and the `derived_from` of what a request yielded). Without `[memory]` the cut deletes the rows and the people only they name when his history lets an entry go. The record names them by `people` id only, in its party
+account, and Postgres holds them once per agent in `people`. Rows of `history_entries` that a release before this one
+wrote hold them in their JSON (a stamp's parties and `derived_from`) until the cut, the sweep or `memory erase`.
+Without `[memory]` the cut deletes the rows and the people only they name when his history lets an entry go. With `[memory]`
+the sweep frees people too. The record names them by `people` id only, in its party
 columns and in `derived_from`, and an answered turn names its listeners by `people` id only, in its `listeners` column;
 no turn's JSON holds an account, and they reach no prompt, log line, error or repr. Whoever holds the
 database password reads it. The runner sets no TLS mode, so the driver's defaults apply;
