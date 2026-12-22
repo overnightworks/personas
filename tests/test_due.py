@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 
 import pytest
-from agents.member import PlaceRef
+from agents.member import PartyKind, PlaceRef
 
 from personas.decision import AppPlace, Joined, Restarted
 from personas.due import (
@@ -37,8 +37,10 @@ from personas.due import (
     quiet_for,
     read_in_silence,
     released,
+    resumed_silence,
     resumed_turns,
     sync_waiting_views,
+    thinning_quiet_for,
     view_in_silence,
     wait_length,
     waited,
@@ -46,14 +48,15 @@ from personas.due import (
     without_due,
     yields_to_spoken,
 )
-from personas.entries import History, Lines, Quiet, Reading, Waiting
+from personas.entries import History, KeptLine, Lines, Quiet, Reading, Stamp, Visit, Waiting
 from tests.support.history import APP, ONCE_DROPPED, TABLE, said
-from tests.support.standings import active, line, paused
+from tests.support.standings import active, line, party, paused
 
 CALL_AT_A = AppPlace("https://a.test/mcp", PlaceRef(kind="call", id="room-1"))
 CALL_AT_B = AppPlace("https://b.test/mcp", PlaceRef(kind="call", id="room-2"))
 TABLE_AT_A = AppPlace("https://a.test/mcp", PlaceRef(kind="table", id="table-1"))
 NOW = 1000.0
+RESUMED_AT = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def _nothing_spoken(_at: AppPlace, _due: Due) -> bool:
@@ -628,13 +631,17 @@ def test_the_waits_of_one_quiet_double_so_even_a_number_of_one_second_gives_no_s
 
 
 def _heard(*places: tuple[AppPlace, float], view: tuple[AppPlace, ...] = ()) -> Silence:
-    return Silence({at: Heard(when, talking=at not in view) for at, when in places})
+    return Silence({at: Heard(when, when, talking=at not in view) for at, when in places})
+
+
+def _visit(at: AppPlace, generation: str = "g1") -> Visit:
+    return Visit(at.app, at.place, generation)
 
 
 def test_his_own_line_starts_the_wait_anew_and_does_not_move_when_he_last_heard_someone():
-    silence, _ = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
+    silence, _ = read_in_silence(Silence(), _visit(CALL_AT_A), (), NOW, talking=True)
 
-    silence, anew = read_in_silence(silence, CALL_AT_A, (line(1, "mine", own=True),), NOW + 30, talking=True)
+    silence, anew = read_in_silence(silence, _visit(CALL_AT_A), (line(1, "mine", own=True),), NOW + 30, talking=True)
 
     assert anew
     assert quiet_for(silence, NOW + 40) == 40
@@ -647,9 +654,9 @@ def test_his_own_line_starts_the_wait_anew_and_does_not_move_when_he_last_heard_
 )
 def test_a_line_not_his_own_starts_the_wait_anew_and_is_when_he_last_heard_someone(marks):
     """TURNS-169, TURNS-171."""
-    silence, _ = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
+    silence, _ = read_in_silence(Silence(), _visit(CALL_AT_A), (), NOW, talking=True)
 
-    silence, anew = read_in_silence(silence, CALL_AT_A, (line(1, "theirs", **marks),), NOW + 30, talking=True)
+    silence, anew = read_in_silence(silence, _visit(CALL_AT_A), (line(1, "theirs", **marks),), NOW + 30, talking=True)
 
     assert anew
     assert quiet_for(silence, NOW + 40) == 10
@@ -657,10 +664,10 @@ def test_a_line_not_his_own_starts_the_wait_anew_and_is_when_he_last_heard_someo
 
 def test_a_line_at_a_place_with_a_view_starts_the_wait_anew_and_is_when_he_last_heard_someone():
     """TURNS-169, TURNS-171."""
-    silence, _ = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
-    silence, _ = read_in_silence(silence, TABLE_AT_A, (), NOW, talking=False)
+    silence, _ = read_in_silence(Silence(), _visit(CALL_AT_A), (), NOW, talking=True)
+    silence, _ = read_in_silence(silence, _visit(TABLE_AT_A), (), NOW, talking=False)
 
-    silence, anew = read_in_silence(silence, TABLE_AT_A, (line(1, "theirs"),), NOW + 30, talking=False)
+    silence, anew = read_in_silence(silence, _visit(TABLE_AT_A), (line(1, "theirs"),), NOW + 30, talking=False)
 
     assert anew
     assert quiet_for(silence, NOW + 40) == 10
@@ -668,12 +675,62 @@ def test_a_line_at_a_place_with_a_view_starts_the_wait_anew_and_is_when_he_last_
 
 def test_the_first_read_of_a_place_starts_the_wait_anew_and_a_later_read_without_lines_does_not():
     """TURNS-173."""
-    silence, first = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
+    silence, first = read_in_silence(Silence(), _visit(CALL_AT_A), (), NOW, talking=True)
 
-    silence, later = read_in_silence(silence, CALL_AT_A, (), NOW + 30, talking=True)
+    silence, later = read_in_silence(silence, _visit(CALL_AT_A), (), NOW + 30, talking=True)
 
     assert (first, later) == (True, False)
     assert quiet_for(silence, NOW + 40) == 40
+
+
+AN_AGENT = party("another-agent", PartyKind.AGENT)
+
+
+def _kept(at: AppPlace, ago: float, *, own: bool = False, by_agent: bool = False) -> KeptLine:
+    """A line of his history first read this long before the wall time of the takeover."""
+    read_at = RESUMED_AT - timedelta(seconds=ago)
+    stamp = Stamp(speaker=AN_AGENT) if by_agent else Stamp()
+    return KeptLine(
+        _visit(at), 1, read_at, "Ada", "message", "text", own=own, spoken=False, cut=False, act=False, stamp=stamp
+    )
+
+
+@pytest.mark.parametrize(
+    ("kept", "new", "generation", "quiet", "thinning"),
+    [
+        ((_kept(CALL_AT_A, 90), _kept(CALL_AT_A, 30, by_agent=True), _kept(CALL_AT_A, 5, own=True)), (), "g1", 30, 90),
+        ((_kept(CALL_AT_A, 90),), (line(2, "theirs", by=AN_AGENT),), "g1", 0, 90),
+        ((_kept(CALL_AT_A, 90),), (line(2, "theirs"),), "g1", 0, 0),
+        ((_kept(CALL_AT_A, 90, by_agent=True),), (), "g1", 90, 0),
+        ((_kept(CALL_AT_A, 90),), (), "g2", 0, 0),
+        ((_kept(CALL_AT_B, 90),), (), "g1", 0, 0),
+    ],
+    ids=[
+        "the newest line not his own, and the newest no agent is named for",
+        "an agent's line that came meanwhile leaves the thinning quiet",
+        "a person's line that came meanwhile ends both",
+        "only agents' lines leave the thinning quiet to the first read",
+        "a new stay",
+        "another place",
+    ],
+)
+def test_the_first_read_after_a_takeover_counts_on_from_the_stays_kept_lines(kept, new, generation, quiet, thinning):
+    """TURNS-173, TURNS-183."""
+    silence = resumed_silence(kept, NOW, RESUMED_AT)
+
+    silence, _ = read_in_silence(silence, _visit(CALL_AT_A, generation), new, NOW, talking=True)
+
+    assert (quiet_for(silence, NOW), thinning_quiet_for(silence, NOW)) == (quiet, thinning)
+
+
+def test_a_place_left_before_its_first_read_is_read_as_new():
+    """TURNS-173."""
+    silence = resumed_silence((_kept(CALL_AT_A, 90),), NOW, RESUMED_AT)
+
+    silence, _ = left_silence(silence, lambda at: at == CALL_AT_A)
+    silence, _ = read_in_silence(silence, _visit(CALL_AT_A), (), NOW, talking=True)
+
+    assert quiet_for(silence, NOW) == 0
 
 
 @pytest.mark.parametrize(

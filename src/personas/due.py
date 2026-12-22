@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from personas.decision import AppPlace, Checkpoint, Joined, active_view_places, active_window_places
-from personas.entries import KeptCheckpoint, KeptDue, KeptTurns, Lines, Quiet, Reading
+from personas.entries import KeptCheckpoint, KeptDue, KeptLine, KeptTurns, Lines, Quiet, Reading, Visit, stamp_of
 from personas.present import spoke_since
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from agents.member import PlaceEntry, Standing
 
-    from personas.entries import History, Occasion, Owed
+    from personas.entries import Entry, History, Occasion, Owed
 
 
 class WaitReason(StrEnum):
@@ -303,41 +303,86 @@ def left_standing(app: str, standings: tuple[Standing, ...]) -> Callable[[AppPla
 
 @dataclass(frozen=True)
 class Heard:
-    """When he last heard someone at a place he holds, or first read it, on the clock's monotonic scale, and whether
-    it is a talking place, a window place that serves no view."""
+    """When he last heard someone at a place he holds, when a person, and whether it is a talking place, a window place
+    that serves no view; both times are on the clock's monotonic scale, and the first read of a place counts as both.
+    A line the app names no one for counts as a person's."""
 
-    at: float
+    someone_at: float
+    person_at: float
     talking: bool
+
+
+@dataclass(frozen=True)
+class KeptQuiet:
+    """When the lines his history kept of one stay last let him hear someone, and a person, on the clock's monotonic
+    scale; no person where every such line is an agent's."""
+
+    someone_at: float
+    person_at: float | None
 
 
 @dataclass(frozen=True)
 class Silence:
     """What a moment of his own is judged by: each window place he holds that his loops have read, which of them hold a
-    view that waits for him, and since when, on the clock's monotonic scale, a moment is his to take. It lives in
-    memory alone: a pod that takes him over counts his quiet from its own first reads."""
+    view that waits for him, since when, on the clock's monotonic scale, a moment is his to take, and what his kept
+    history says of the stays no loop has read yet. It lives in memory alone."""
 
     heard: Mapping[AppPlace, Heard] = field(default_factory=dict[AppPlace, Heard])
     waiting: frozenset[AppPlace] = frozenset()
     moment_since: float | None = None
+    kept: Mapping[Visit, KeptQuiet] = field(default_factory=dict[Visit, KeptQuiet])
+
+
+NO_SILENCE: Final = Silence()
+"""The silence of an agent whose history holds no line of anyone else."""
+
+
+def resumed_silence(entries: Sequence[Entry], now: float, wall: datetime) -> Silence:
+    """The silence a pod resumes him with at ``now`` and ``wall``, from the lines not his own his history holds in the
+    order they came."""
+    kept: dict[Visit, KeptQuiet] = {}
+    for line in entries:
+        if not isinstance(line, KeptLine) or line.own:
+            continue
+        at = now - max(0.0, (wall - line.first_read_at).total_seconds())
+        held = kept.get(line.visit)
+        person_at = None if held is None else held.person_at
+        kept[line.visit] = KeptQuiet(at, person_at if line.stamp.made_by_an_agent() else at)
+    return Silence(kept=kept)
+
+
+def _visit_of(visit: Visit) -> AppPlace:
+    return AppPlace(visit.app, visit.place)
 
 
 def read_in_silence(
-    silence: Silence, at: AppPlace, new: Sequence[PlaceEntry], now: float, *, talking: bool
+    silence: Silence, visit: Visit, new: Sequence[PlaceEntry], now: float, *, talking: bool
 ) -> tuple[Silence, bool]:
-    """The silence once the window of ``at`` was read with the ``new`` lines, and whether the wait starts anew: any new
-    line does, his own included, and so does the first read of a place he began to hold. Only a line not his own, or
-    that first read, is when he last heard someone there."""
+    """The silence once the window of ``visit`` was read with the ``new`` lines, and whether the wait starts anew: any
+    new line does, his own included, and so does the first read of a place he began to hold. Only a line not his own is
+    when he last heard someone there, and only one no agent is named for when he last heard a person; the first read
+    counts as both, except that it takes them from his kept history where the stay goes on."""
+    at = _visit_of(visit)
     held = silence.heard.get(at)
-    last = now if held is None or any(not line.own for line in new) else held.at
-    heard = {**silence.heard, at: Heard(last, talking)}
+    others = tuple(line for line in new if not line.own)
+    someone = bool(others)
+    person = any(not stamp_of(line).made_by_an_agent() for line in others)
+    if held is None:
+        before = silence.kept.get(visit)
+        someone_at = now if before is None else before.someone_at
+        person_at = now if before is None or before.person_at is None else before.person_at
+    else:
+        someone_at, person_at = held.someone_at, held.person_at
+    heard = {**silence.heard, at: Heard(now if someone else someone_at, now if person else person_at, talking)}
+    kept = {each: quiet for each, quiet in silence.kept.items() if _visit_of(each) != at}
     anew = bool(new) or held is None or held.talking != talking
-    return Silence(heard, silence.waiting, silence.moment_since), anew
+    return replace(silence, heard=heard, kept=kept), anew
 
 
 def view_in_silence(silence: Silence, at: AppPlace, *, waits: bool) -> Silence:
     """The silence once the view of ``at`` was read, which waits for him or does not."""
     waiting = silence.waiting | {at} if waits else silence.waiting - {at}
-    return Silence(silence.heard, waiting, silence.moment_since)
+    return replace(silence, waiting=waiting)
 
 
 def sync_waiting_views(silence: Silence, app: str, standings: tuple[Standing, ...]) -> Silence:
@@ -345,7 +390,7 @@ def sync_waiting_views(silence: Silence, app: str, standings: tuple[Standing, ..
     no more, so none waits for him there."""
     active = {AppPlace(app, place) for place in active_view_places(standings)}
     waiting = frozenset(at for at in silence.waiting if at.app != app or at in active)
-    return Silence(silence.heard, waiting, silence.moment_since)
+    return replace(silence, waiting=waiting)
 
 
 def _holds_a_talking_place(silence: Silence) -> bool:
@@ -356,22 +401,31 @@ def left_silence(silence: Silence, leaving: Callable[[AppPlace], bool]) -> tuple
     """The silence without what was heard at the places for which ``leaving`` holds: held again, such a place is read
     for the first time again. And whether his last talking place left with them, which ends the wait."""
     heard = {at: each for at, each in silence.heard.items() if not leaving(at)}
-    left = Silence(heard, silence.waiting, silence.moment_since)
+    kept = {visit: quiet for visit, quiet in silence.kept.items() if not leaving(_visit_of(visit))}
+    left = replace(silence, heard=heard, kept=kept)
     return left, _holds_a_talking_place(silence) and not _holds_a_talking_place(left)
 
 
 def quiet_for(silence: Silence, now: float) -> float | None:
-    """The seconds at ``now`` since he last heard someone at any place he holds, a parked app's included; none while he
-    holds no talking place, when no wait runs."""
+    """The seconds at ``now`` since he last heard someone at any place he holds, a parked app's included, which is what
+    a moment tells him; none while he holds no talking place."""
     if not _holds_a_talking_place(silence):
         return None
-    return now - max(each.at for each in silence.heard.values())
+    return now - max(each.someone_at for each in silence.heard.values())
+
+
+def thinning_quiet_for(silence: Silence, now: float) -> float | None:
+    """The seconds at ``now`` since he last heard a person at any place he holds, a parked app's included, which thins
+    his moments out; none while he holds no talking place, when no wait runs."""
+    if not _holds_a_talking_place(silence):
+        return None
+    return now - max(each.person_at for each in silence.heard.values())
 
 
 def wait_length(number: float, quiet: float, unit: float) -> float:
     """How long a wait for a moment lasts: between half and one and a half times his ``number`` as ``unit``, drawn
-    evenly from [0, 1), says; once the ``quiet`` so far is longer than his number it takes the number's place, so
-    each further moment of one quiet comes later."""
+    evenly from [0, 1), says; once the thinning ``quiet`` so far is longer than his number it takes the number's
+    place, so each further moment of one quiet comes later."""
     return max(number, quiet) * (0.5 + unit)
 
 
@@ -383,14 +437,14 @@ def moment_place(turns: Turns, silence: Silence, unsaid: frozenset[AppPlace], no
     in_the_way = turns.due.keys() | silence.waiting | (unsaid & silence.heard.keys())
     if turns.running is not None or now < turns.not_before or any(at.app not in turns.parked for at in in_the_way):
         return None
-    talking = {at: each.at for at, each in silence.heard.items() if each.talking and at.app not in turns.parked}
+    talking = {at: each.someone_at for at, each in silence.heard.items() if each.talking and at.app not in turns.parked}
     return max(talking, key=talking.__getitem__, default=None)
 
 
 def moment_offered(silence: Silence, turns: Turns, unsaid: frozenset[AppPlace], now: float) -> Silence:
     """The silence once a wait ended at ``now``: a moment is his to take from then when one may start, else none is."""
     may_start = moment_place(turns, silence, unsaid, now) is not None
-    return Silence(silence.heard, silence.waiting, now if may_start else None)
+    return replace(silence, moment_since=now if may_start else None)
 
 
 def claimed_moment(

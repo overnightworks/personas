@@ -63,11 +63,15 @@ Ruled by the operator.
 - TURNS-169: A wait starts anew with every new line at a place he holds, his own included, at the end of every turn
   of his, and when it ends.
 - TURNS-170: A wait runs only while he holds an active window place without a view.
-- TURNS-171: The quiet counts from the last line not his own at a place he holds, or from the first read of a place he
-  began to hold; his own lines do not end it.
-- TURNS-172: Once the quiet is longer than his number it takes the number's place in the wait, so a long quiet thins
-  its moments out.
-- TURNS-173: After a restart or a takeover the quiet counts from the first read of each place.
+- TURNS-171: The quiet he is told counts from the last line not his own at a place he holds, or from the first read of
+  a place he began to hold; his own lines do not end it.
+- TURNS-172: Once the quiet that thins his moments is longer than his number it takes the number's place in the wait,
+  so a long quiet thins them out.
+- TURNS-183: A line the app names an agent's starts the wait anew but does not end the quiet that takes the number's
+  place; a line the app names no one for counts as a person's. `seconds` still counts every line not his own.
+- TURNS-173: After a restart or a takeover a place whose stay goes on counts its quiet from the newest line not his own
+  that his kept history holds for it, and the quiet that thins from the newest such line not named an agent's; a place
+  whose stay is new counts from its first read, and so does a quiet of which the history holds no such line.
 - TURNS-174: When a wait ends, a moment is his to take until the wait next starts anew, unless a turn of his runs or
   is due or a pause holds his turns.
 - TURNS-175: No moment starts while a sentence of his is unsent or on its way, a hold stands at a place of his, or a

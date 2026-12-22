@@ -18,10 +18,31 @@ ANSWER = "Here I am."
 
 
 def say_in_the_call(
-    runner, text, *, author=PERSON, name="Ada", spoken=False, cut=False, act=False, continues=False, traceparent=None
+    runner,
+    text,
+    *,
+    author=PERSON,
+    name="Ada",
+    spoken=False,
+    cut=False,
+    act=False,
+    continues=False,
+    traceparent=None,
+    by=None,
+    origin=None,
 ):
     return runner.app.speak(
-        PLACE_ID, author, name, text, spoken=spoken, cut=cut, act=act, continues=continues, traceparent=traceparent
+        PLACE_ID,
+        author,
+        name,
+        text,
+        spoken=spoken,
+        cut=cut,
+        act=act,
+        continues=continues,
+        traceparent=traceparent,
+        by=by,
+        origin=origin,
     )
 
 
