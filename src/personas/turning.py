@@ -27,7 +27,7 @@ from personas.decision import (
     view_rests,
 )
 from personas.entries import ActDone, OwnMessage, Room, TurnRecord, Waiting, WentOn
-from personas.failures import leaves_of, raise_if_cancelled, task_is_being_cancelled, within_call_time
+from personas.failures import leaves_of, raise_if_cancelled, task_is_being_cancelled, until_ended, within_call_time
 from personas.held_tools import (
     NO_ACTIVE_PLACE_TEXT,
     Calls,
@@ -142,16 +142,6 @@ async def _final_event_of(events: AsyncIterator[TurnEvent], tally: TurnTally) ->
     return final
 
 
-async def _until_ended(task: asyncio.Task[object]) -> None:
-    """Returns once the task has ended, however often the caller is cancelled meanwhile; a cancellation that arrived
-    is raised then, and none of them reaches the task."""
-    try:
-        await asyncio.wait((task,))
-    finally:
-        if not task.done():
-            await _until_ended(task)
-
-
 class Turning:
     """Runs the turns of one agent in one app, each over the loop's session, holding the tools of every app in the
     configuration's order, joined or not, except an app its loop parks or mind holds back, after the lookup when
@@ -254,7 +244,7 @@ class Turning:
         finally:
             listing.cancel()
             try:
-                await _until_ended(listing)
+                await until_ended(listing)
             finally:
                 if not listing.cancelled() and isinstance(error := listing.exception(), Exception):
                     record.note(error)
@@ -667,7 +657,7 @@ class Turning:
                 return answer
         return self._skills.skill_of(app, answer) or told_refusal(_SKILL_REFUSED_TEXT)
 
-    async def _answered_apart(  # NOSONAR(S7503) AnswerHandler is async
+    async def _answered_apart(
         self, text: str, _principal: Principal, _arguments: JsonObject, _derived_from: DerivedFrom
     ) -> ToolAnswer:
         return told_refusal(text)
