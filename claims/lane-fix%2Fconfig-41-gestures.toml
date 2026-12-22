@@ -1,7 +1,0 @@
-claim_id = "75c8a6ca104e45d9920c0ec21b2513f2"
-agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
-role = "builder"
-base = "68d6f274b0f6edfdf62f6b04b7b7a4bdd3994faf"
-branch = "fix/config-41-gestures"
-scope = ["docs/configuration.md", "tests/test_loop_figure.py"]
-opened_commit = "8a1e8138922d6725a002e5fbf47677039deb2310"
