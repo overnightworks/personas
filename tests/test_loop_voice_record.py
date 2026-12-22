@@ -318,7 +318,7 @@ async def test_what_answers_a_hold_names_nowhere_someone_who_left_before_the_app
 
 @HOLD_ANSWERS
 async def test_a_round_that_begins_after_someone_joined_counts_him_as_listening_to_its_answer(runner, reply, text):
-    """TURNS-208."""
+    """TURNS-208, TURNS-211."""
     anna, peter, him = anna_in_the_call(runner.app)
 
     async def peter_joins() -> None:
