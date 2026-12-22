@@ -1,4 +1,5 @@
 import math
+from itertools import pairwise
 
 import pytest
 
@@ -10,7 +11,6 @@ from write_figures import WARDROBES
 
 QUARTER = math.pi / 2
 HALF_ROOT = math.sqrt(0.5)
-SIDES = {"leftHand": ("leftUpperArm", 1), "rightHand": ("rightUpperArm", -1)}
 PERSONAS = [wardrobe.name for wardrobe in WARDROBES]
 # figure plays the forearm and the hand of a clip behind the arm by these seconds, linear between the keys.
 LAG_SECONDS = {"LowerArm": 0.05, "Hand": 0.1}
@@ -25,6 +25,21 @@ PICTURE_MIDDLE = EYE_HEIGHT - 0.075
 THINKING = {"neck": Turn(-0.04, -0.08, 0.064).quaternion(), "head": Turn(-0.2, -0.25, 0.096).quaternion()}
 
 
+# figure's neutral wave of the right arm: the pose its rise starts from and its fall ends at, the raised one and the two
+# turning points of its swing, the upper arm, the forearm and the hand each.
+NEUTRAL_WAVE = tuple(
+    dict(zip(("rightUpperArm", "rightLowerArm", "rightHand"), (turn.quaternion() for turn in turns), strict=True))
+    for turns in (
+        (Turn(-1.3, 0.01, 1.6), Turn(0.05, 2.51, 0), Turn(1.6, 0, -0.5)),
+        (Turn(-1.3, 0.01, 1.38), Turn(0.05, 2.51, 0), Turn(0, 0, 0)),
+        (Turn(-1.3, -0.07, 1.38), Turn(-0.21, 2.51, 0), Turn(0, 0, 0.2)),
+        (Turn(-1.3, -0.02, 1.38), Turn(-0.05, 2.51, 0), Turn(0, 0, -0.2)),
+    )
+)
+# A slant for the line that leaves a solid, so it runs along no edge of the straight tubes.
+SLANT = (0.0123, 0.0071)
+
+
 def seen(point):
     """A point as the picture shows it, in metres on the plane of the eyes."""
     x, y, z = point
@@ -32,11 +47,14 @@ def seen(point):
     return x * scale, PICTURE_MIDDLE + (y - PICTURE_MIDDLE) * scale
 
 
+def waving_arm(pose):
+    """The side of the arm whose hand a clip's key turns, and the sign of x on that side."""
+    return ("left", 1) if "leftHand" in pose else ("right", -1)
+
+
 def raised_keys(persona, gesture):
-    """The keys between the rise and the fall, and the side of the arm that makes the gesture."""
-    frames = read_glb(build_clip(GESTURES[persona][gesture])).frames()
-    side = "left" if "leftHand" in frames[0] else "right"
-    return frames[1:-1], side
+    """The keys between the rise and the fall."""
+    return read_glb(build_clip(GESTURES[persona][gesture])).frames()[1:-1]
 
 
 def lag(bone):
@@ -56,9 +74,9 @@ def between(first, second, share):
 
 
 def played_poses(persona, gesture):
-    """The poses figure shows while the arm is raised, sampled between the keys with each bone behind by its lag, and
-    the side of the arm that makes the gesture. The raised time starts when the first bone reaches the first raised
-    key and ends when the last one leaves the last."""
+    """The poses figure shows while the arm is raised, sampled between the keys with each bone behind by its lag. The
+    raised time starts the longest lag, 0.1 s, before the second key and ends when the last bone leaves the last raised
+    one."""
     clip = GESTURES[persona][gesture]
     keys = read_glb(build_clip(clip)).frames()
     times = [frame.seconds for frame in clip]
@@ -70,22 +88,55 @@ def played_poses(persona, gesture):
 
     longest = max(LAG_SECONDS.values())
     start, end = times[1] - longest, times[-2] + longest
-    poses = [
+    return [
         {bone: at(bone, start + step * SAMPLE_SECONDS - lag(bone)) for bone in keys[0]}
         for step in range(round((end - start) / SAMPLE_SECONDS) + 1)
     ]
-    return poses, "left" if "leftHand" in keys[0] else "right"
 
 
-def covers(triangle, point):
-    (ax, ay), (bx, by), (cx, cy) = triangle
-    x, y = point
-    turns = (
-        (bx - ax) * (y - ay) - (by - ay) * (x - ax),
-        (cx - bx) * (y - by) - (cy - by) * (x - bx),
-        (ax - cx) * (y - cy) - (ay - cy) * (x - cx),
-    )
-    return min(turns) >= 0 or max(turns) <= 0
+def slanted(point):
+    x, y, z = point
+    return x - SLANT[0] * z, y - SLANT[1] * z, z
+
+
+def crossing(triangle, point):
+    """How the line from the point towards the viewer crosses the triangle: 1 out of its solid, -1 into it, 0 not."""
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = triangle
+    x, y, z = point
+    opposite_c = (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+    opposite_a = (cx - bx) * (y - by) - (cy - by) * (x - bx)
+    opposite_b = (ax - cx) * (y - cy) - (ay - cy) * (x - cx)
+    area = opposite_a + opposite_b + opposite_c
+    if area == 0 or min(opposite_a * area, opposite_b * area, opposite_c * area) < 0:
+        return 0
+    if (opposite_a * az + opposite_b * bz + opposite_c * cz) / area <= z:
+        return 0
+    return 1 if area > 0 else -1
+
+
+def beside(triangles, places):
+    """The triangles, slanted, that a line from one of the places can cross."""
+    lows, highs = [min(axis) for axis in zip(*places, strict=True)], [max(axis) for axis in zip(*places, strict=True)]
+    return [
+        corners
+        for corners in (tuple(map(slanted, triangle)) for _, triangle in triangles)
+        if all(max(c[axis] for c in corners) >= lows[axis] for axis in (0, 1, 2))
+        and all(min(c[axis] for c in corners) <= highs[axis] for axis in (0, 1))
+    ]
+
+
+def wrist_places(figure, side, outward, turns):
+    """Places along lines from inside the forearm or its sleeve, through the wrist, to inside the palm."""
+    bones = figure.bone_positions()
+    reach = abs(bones[f"{side}Hand"][0] - bones[f"{side}LowerArm"][0])
+    for up, ahead in ((0.0, 0.0), (0.008, 0.0), (-0.008, 0.0), (0.0, 0.012), (0.0, -0.012)):
+        corners = [
+            figure.bone_point(f"{side}{bone}", (outward * along, up, ahead), turns)
+            for bone, along in (("LowerArm", 0.19), ("LowerArm", reach), ("Hand", 0.0), ("Hand", 0.02))
+        ]
+        for first, second in pairwise(corners):
+            for step in range(9):
+                yield tuple(a + (b - a) * step / 8 for a, b in zip(first, second, strict=True))
 
 
 @pytest.mark.parametrize(
@@ -114,42 +165,42 @@ def test_a_bone_keyed_on_only_some_frames_is_refused():
 def test_the_waving_hand_is_raised_above_its_shoulder_on_its_own_side(persona, gesture):
     clip = read_glb(build_clip(GESTURES[persona][gesture]))
     frames = clip.frames()
-    waving = [hand for hand in SIDES if hand in frames[0]]
+    side, outward = waving_arm(frames[0])
 
-    assert waving
     for turns in frames[1:-1]:
         positions = clip.bone_positions(turns)
-        for hand in waving:
-            upper_arm, side = SIDES[hand]
-            assert positions[hand][1] > positions[upper_arm][1]
-            assert positions[hand][0] * side > 0
+        assert positions[f"{side}Hand"][1] > positions[f"{side}UpperArm"][1]
+        assert positions[f"{side}Hand"][0] * outward > 0
 
 
-@pytest.mark.parametrize("gesture", Gesture)
+@pytest.mark.parametrize(
+    "poses",
+    [
+        pytest.param(lambda persona: [{}], id="at-rest"),
+        pytest.param(lambda persona: raised_keys(persona, Gesture.WAVE), id="in-his-own-wave"),
+        pytest.param(lambda persona: NEUTRAL_WAVE, id="in-the-neutral-wave"),
+    ],
+)
 @pytest.mark.parametrize("persona", PERSONAS)
-def test_the_picture_shows_no_gap_between_a_raised_hand_and_its_arm(persona, gesture, built_figure):
+def test_no_gap_opens_between_a_hand_and_its_arm(persona, poses, built_figure):
     figure = read_glb(built_figure(persona))
-    keys, side = raised_keys(persona, gesture)
-    outward = 1 if side == "left" else -1
-    arm = {f"{side}LowerArm", f"{side}Hand"}
 
-    for turns in keys:
-        triangles = [tuple(map(seen, corners)) for bones, corners in figure.posed_triangles(turns) if set(bones) <= arm]
-        # Lines across the wrist, each from inside the sleeve to inside the palm.
-        for across in (-0.018, -0.009, 0.0, 0.009, 0.018):
-            start = seen(figure.bone_point(f"{side}LowerArm", (outward * 0.19, 0.0, across), turns))
-            end = seen(figure.bone_point(f"{side}Hand", (outward * 0.02, 0.0, across), turns))
-            for step in range(41):
-                point = tuple(a + (b - a) * step / 40 for a, b in zip(start, end, strict=True))
-                assert any(covers(triangle, point) for triangle in triangles), (across, step)
+    for step, turns in enumerate(poses(persona)):
+        # The bind pose turns neither wrist, as rest does, so both arms are looked at; a wave moves one.
+        for side, outward in [waving_arm(turns)] if turns else [("left", 1), ("right", -1)]:
+            arm = {f"{side}LowerArm", f"{side}Hand"}
+            places = [slanted(place) for place in wrist_places(figure, side, outward, turns)]
+            triangles = beside(figure.posed_triangles(turns, carried_by=arm), places)
+            for place in places:
+                assert sum(crossing(triangle, place) for triangle in triangles) > 0, (step, side, place)
 
 
 @pytest.mark.parametrize("head", [pytest.param({}, id="at-rest"), pytest.param(THINKING, id="while-thinking")])
 @pytest.mark.parametrize("persona", PERSONAS)
 def test_the_waving_hand_stays_in_the_picture_and_beside_the_head(persona, head, built_figure):
     figure = read_glb(built_figure(persona))
-    poses, side = played_poses(persona, Gesture.WAVE)
-    outward = 1 if side == "left" else -1
+    poses = played_poses(persona, Gesture.WAVE)
+    side, outward = waving_arm(poses[0])
 
     for step, turns in enumerate(poses):
         hand, skull = {}, {}
