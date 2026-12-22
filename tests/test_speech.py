@@ -151,6 +151,7 @@ def test_a_refusal_that_ends_the_speech_ends_it_for_the_turns_whose_sentences_dr
 
 
 def test_a_stopped_the_app_answers_to_a_request_his_own_stop_or_answer_cut_leaves_the_unsent_sentences():
+    """TURNS-186."""
     cut, _ = speech_stopped(SpeechRecord(in_flight=Request(ONE)))
     answered, _, _ = speech_answered(replace(cut, unsent=(TWO,)), Answered.STOPPED)
 
@@ -359,6 +360,7 @@ def test_the_end_of_the_sender_drops_the_unsent_sentences_and_keeps_the_hold():
 
 
 def test_his_short_line_gives_the_unsent_ones_the_deciding_bound_and_the_stopped_request_goes_back_first():
+    """TURNS-186."""
     said = speech_line_said(SpeechRecord(in_flight=Request(ONE), unsent=(TWO,)), 500.0)
 
     assert said.unsent == (Sentence("Two.", 500.0, ALLOWED),)

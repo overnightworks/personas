@@ -196,9 +196,9 @@ def speech_over(record: SpeechRecord, turn: int) -> SpeakRefusal | None:
 
 def speech_answered(record: SpeechRecord, answered: Answered) -> tuple[SpeechRecord, Request, Unheard | None]:
     """The open request ended: the request it was, and the unsent sentences that go unheard with it. One answered as
-    held goes back first among the unsent. One refused as taken, or as stopped without his stop or answer, ends the
-    speech of its turn and of each turn whose sentence drops with it, and those go unheard; any other refusal drops
-    the unsent ones untold."""
+    held goes back first among the unsent. One refused as taken, or as stopped without his stop, short line or answer,
+    ends the speech of its turn and of each turn whose sentence drops with it, and those go unheard; any other refusal
+    drops the unsent ones untold."""
     request = known(record.in_flight, "an answer ends the request that was sent")
     ended = _revised(record, in_flight=None)
     match answered:
