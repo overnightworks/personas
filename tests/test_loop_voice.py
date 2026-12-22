@@ -21,6 +21,10 @@ from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
 from tests.support.told import read_result
 from tests.support.voice import (
+    FIRST,
+    HOLD_ID,
+    SAID,
+    SECOND,
     TWO_SENTENCES,
     a_voice_call,
     holding_sentence_ends,
@@ -328,6 +332,18 @@ async def test_a_refused_sentence_says_mid_answer_only_when_an_earlier_one_of_it
     second_of_its_turn, first_of_a_later_turn = entry_log.events("speak.refused")
     assert second_of_its_turn["mid_answer"] is True
     assert "mid_answer" not in first_of_a_later_turn
+
+
+async def test_the_first_sentence_of_an_answer_to_a_hold_is_no_earlier_one_for_mid_answer(runner, entry_log):
+    """LOG-63."""
+    await a_voice_call(runner, completion(TWO_SENTENCES))
+    runner.app.speak_outcomes.extend([None, refusing(SpeakRefusal.TAKEN)])
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await runner.reports.until(Event.SPEAK_REFUSED)
+
+    assert runner.app.speaks_naming_holds == [(FIRST, HOLD_ID), (SECOND, None)]
+    (refused,) = entry_log.events("speak.refused")
+    assert "mid_answer" not in refused
 
 
 async def test_a_turn_at_a_place_whose_window_says_his_voice_is_unavailable_is_written_and_a_say_call_goes_through(
