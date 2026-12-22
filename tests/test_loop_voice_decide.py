@@ -29,6 +29,8 @@ from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
 from tests.support.configfiles import PERSONA_MAX_DURATION_SECONDS
 from tests.support.gateway import BUDGET_SPENT, say
 from tests.support.hopin import CALL, SAY_TOOL, SKILLS_GET
+from tests.support.openers import opener_running_after
+from tests.support.realm import LIFETIME_SECONDS
 from tests.support.skills import Shelf, a_skill_file
 from tests.support.store import ScriptedStore
 from tests.support.voice import (
@@ -93,6 +95,30 @@ async def test_a_hold_decision_in_the_turns_own_app_goes_under_the_token_his_loo
 
     assert await decided(runner) == ["continued"]
     assert len(runner.realm.issued_for[runner.config.apps[0].scope]) == 1
+
+
+async def test_a_token_that_becomes_due_while_the_window_is_read_is_asked_for_again_before_the_runners_own_stop(runner):
+    """TURNS-191."""
+    passed: list[bool] = []
+
+    def the_lifetime_passes_once_his_turn_ended() -> None:
+        if runner.reports.turn_endings and not passed:
+            passed.append(True)
+            runner.clock.time += LIFETIME_SECONDS
+            runner.app.bearers.clear()
+
+    runner.open_session = opener_running_after(
+        the_lifetime_passes_once_his_turn_ended, "read_place", of_url=runner.app_url, inner=runner.real_session
+    )
+    await a_voice_call(runner, completion("[silent]"))
+
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await runner.app.until_called(1)
+
+    assert runner.app.refusals.empty()
+    assert len(runner.realm.issued_for[runner.config.apps[0].scope]) == 2
+    assert await decided(runner) == ["dropped"]
+    assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID)]
 
 
 @pytest.mark.parametrize("arrival", ["words", "record gone"])
