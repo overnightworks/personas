@@ -10,6 +10,8 @@ import asyncio
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from agents.member import SpeakRefusal
+
 from personas.circles import his_party, own_stamp
 from personas.decision import (
     AppPlace,
@@ -47,7 +49,7 @@ from personas.due import (
     without_due,
     yields_to_spoken,
 )
-from personas.entries import Reading, SkillRead, ToolsLoaded
+from personas.entries import Reading, SaidAloud, SkillRead, ToolsLoaded
 from personas.failures import known
 from personas.present import (
     EMPTY_PRESENT,
@@ -82,6 +84,7 @@ from personas.speech import (
     speech_dropping_ended,
     speech_ended,
     speech_line_said,
+    speech_over,
     speech_stopped,
     speech_unsaid,
     talk_told,
@@ -221,13 +224,19 @@ class Mind:
         bound: float,
         allowed: float,
         derived_from: DerivedFrom,
+        said_at: datetime,
         *,
         replacing: bool,
     ) -> int:
         """A spoken turn released sentences with its bound, which it gave for ``allowed`` seconds, and whose words and
-        views its request held (``derived_from``); how many unsent ones of the turns before it dropped."""
+        views its request held (``derived_from``); how many unsent ones of the turns before it dropped. Those of a turn
+        that says nothing more at the place go unheard at ``said_at`` instead."""
+        held = self._speech.get(at, NO_SPEECH)
+        if speech_over(held, self._claims):
+            self.unheard(at, (Sentence(text, bound, allowed, derived_from) for text in texts), said_at)
+            return 0
         record, dropped = sentences_released(
-            self._speech.get(at, NO_SPEECH),
+            held,
             texts,
             bound,
             allowed,
@@ -245,11 +254,30 @@ class Mind:
         self._set_speech(at, record)
         return sentence, expired
 
-    def speech_answered(self, at: AppPlace, answered: Answered) -> Request:
-        """The request in flight at the place ended; the request it was."""
-        record, request = speech_answered(self._speech.get(at, NO_SPEECH), answered)
+    def speech_answered(self, at: AppPlace, answered: Answered) -> tuple[Request, tuple[Sentence, ...]]:
+        """The request in flight at the place ended; the request it was, and the unsent sentences that went unheard with
+        it, which the caller enters after its sentence (``unheard``)."""
+        record, request, unheard = speech_answered(self._speech.get(at, NO_SPEECH), answered)
         self._set_speech(at, record)
-        return request
+        return request, unheard
+
+    def unheard(self, at: AppPlace, sentences: Iterable[Sentence], said_at: datetime) -> None:
+        """Sentences of his that were never sent, since another agent had the place: each enters his history as a
+        sentence the app refused as taken."""
+        generation, stamp = self.own_act(at)
+        self.take(
+            SaidAloud(
+                at.app,
+                at.place,
+                each.text,
+                SpeakRefusal.TAKEN,
+                said_at,
+                generation,
+                each.derived_from,
+                stamp,
+            )
+            for each in sentences
+        )
 
     def speech_unsaid(self, at: AppPlace) -> tuple[str, ...]:
         """The sentences not said yet at the place: the one in flight, then the unsent ones."""

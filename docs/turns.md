@@ -141,7 +141,7 @@ An entry is one of:
 | TURNS-11 | `"line"` | `seq`, name, kind, text; in the object `own`, `spoken`, `cut` (its text then the part heard, only when the app cut it) and `act` (only when it says what someone did), each only when true |
 | TURNS-12 | `"view"` | `revision`, whether it waits for him, the state as the app sent it, told whole in the first turn that held it |
 | TURNS-13 | `"act"` | `tool`, the `arguments` he sent, the answer's text or `null`; in the object `is_error` and `image` (a picture came) only when true, `code` when the app did not answer |
-| TURNS-14 | `"speech"` | `text`; in the object `written` when the app wrote it instead, `refused` with its code, or `code` when the app did not answer |
+| TURNS-14 | `"speech"` | `text`; in the object `written` when the app wrote it instead, `refused` with its code, which for a sentence never sent is that of the refusal that dropped it, or `code` when the app did not answer |
 
 - TURNS-15: Every message before the turn's own is byte for byte as the turn before sent it, the rounds that turn
   appended at its end included, so the gateway's cache reads it back; lines that arrived while that turn was set up are
@@ -277,6 +277,14 @@ Ruled by the operator.
   logged as `speech.dropped`; the sentence that plays and the one already sent stay, and the new one queues
   behind them. A silent or written turn keeps them.
 
+Decided by the head.
+
+- TURNS-186: A sentence the app refused as `taken`, since another agent has the place, also ends the speech of its turn
+  and of each turn whose sentence drops with it; the turn and its calls go on.
+- TURNS-187: Each sentence that goes unsaid that way, the refused one, the dropped ones and those of a later round,
+  enters his history as a sentence refused `taken`.
+- TURNS-189: A moment's opener refused as `taken` is told the same way and leaves no place due (TURNS-181).
+
 ## Holds
 
 Ruled by the operator.
@@ -406,6 +414,8 @@ Decided by the head.
 - TURNS-164: A turn cut by the end of its loop's session (a lost stream, refusal or token renewal) is due again
   as TURNS-38 says for a stop.
 - TURNS-165: For that rule and for a stop, a sentence still on its way counts as sent.
+- TURNS-188: For TURNS-38 and TURNS-164 a sentence the app refused, or one dropped with it, was heard by nobody and is
+  no sent sentence.
 - TURNS-166: A due place of an app the configuration no longer has him take turns in is dropped at his takeover.
 
 ## Recall
