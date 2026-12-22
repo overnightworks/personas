@@ -733,15 +733,15 @@ class Mind:
         """This pod stops serving him; a SIGKILL never gets here."""
         self._stopping = True
 
-    def cut(self) -> None:
+    def cut(self, *, failed: bool = False) -> None:
         """The running turn ended before its answer and not for its place: it was cancelled as his stop or the end of
-        its loop's session cut it, or it failed on a 401 the loop renews its token for. Unless it relayed a call or
-        sent a sentence, its place is due again, so it is answered once without a new line, by this pod or the one
-        that takes him over."""
+        its loop's session cut it, or, ``failed``, it failed on a request to its app that the loop renews its token or
+        backs off for. Unless it acted, its place is due again, so it is answered once without a new line, by this pod
+        or the one that takes him over; after a failure only once."""
         claim = self._running_claim()
         request = self._speech.get(claim.at, NO_SPEECH).in_flight
         sending = request is not None and request.sentence.turn == self._claims
-        turns = cut_unanswered(self._turns, claim, self._present.history, sending=sending)
+        turns = cut_unanswered(self._turns, claim, self._present.history, sending=sending, failed=failed)
         if turns != self._turns:
             self._turns = turns
             self._change()

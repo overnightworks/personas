@@ -12,7 +12,7 @@ from agents.member import (
     STANDING_URI,
     place_window_uri,
 )
-from agents.member_outcomes import Unreachable, jsonrpc_code
+from agents.member_outcomes import Unreachable, jsonrpc_code, status_code
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode, RejectionCode, person_fingerprint
 from mcp_types import (
@@ -38,12 +38,22 @@ from tests.support.fakes import SweepClock, failed_turn, refused_turn
 from tests.support.gateway import BUDGET_SPENT, Gateway, says, says_after_a_hold
 from tests.support.history import act_entry, after_start, unanswered, url_of, woke_at_lines
 from tests.support.hopin import CALL, DISCOVER, LIMIT_SECONDS, LIST_TOOLS, LISTEN, READ, SAY_TOOL
-from tests.support.openers import opener_whose_close_adds_a_defect, opener_whose_close_adds_a_late_answer
+from tests.support.openers import (
+    opener_whose_close_adds_a_defect,
+    opener_whose_close_adds_a_late_answer,
+    opener_whose_request_raises,
+)
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active, invited
 from tests.support.voice import leaf_names_of
-from tests.support.wire import answers_invalid_params, cuts, hangs, lists_nothing, refuses_the_token
+from tests.support.wire import (
+    answers_invalid_params,
+    cuts,
+    hangs,
+    refuses_the_token,
+    refuses_with_a_server_error,
+)
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -395,31 +405,66 @@ async def test_a_turn_binds_the_tools_the_app_lists_after_its_last_notice_and_a_
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 
+BACKED_OFF_AND_RESUMED = [(Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)]
+A_SERVER_ERROR = status_code(HTTPStatus.INTERNAL_SERVER_ERROR)
+
+
 @pytest.mark.parametrize(
-    ("fails", "events", "woken"),
+    ("method", "fails", "rounds_spent", "reported", "issued"),
     [
-        (cuts, [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)], [[2]]),
-        # The line the 401 left unanswered is answered after the renewal, in the one turn that also answers the next.
-        (refuses_the_token, [(Event.STARTED, None)], [[1, 2]]),
+        (LIST_TOOLS, cuts, 0, BACKED_OFF_AND_RESUMED, 1),
+        (LIST_TOOLS, refuses_with_a_server_error, 0, [(Event.BACKOFF, A_SERVER_ERROR), (Event.RESUMED, None)], 1),
+        (LIST_TOOLS, refuses_the_token, 0, [], 2),
+        (CALL, refuses_the_token, 1, [], 2),
     ],
-    ids=["tool listing cut", "tool listing refuses the token"],
+    ids=["tool listing cut", "tool listing answers 5xx", "tool listing refuses the token", "say refuses the token"],
 )
-async def test_a_turn_whose_listing_fails_before_the_model_is_asked_leads_to_one_lifecycle_reaction_and_no_second_turn(
-    runner, fails, events, woken
+async def test_a_turn_whose_request_to_its_app_fails_before_it_acted_is_due_again_and_its_line_answered_once(
+    runner, method, fails, rounds_spent, reported, issued
 ):
-    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+    """TURNS-194, TURNS-196, TURNS-19."""
+    runner.gateway = Gateway(*says(PLACE_ID, ANSWER)[:1] * rounds_spent, *says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
-    # The turn lists first; the loop's session then lists the tools to check the answer of the turn's thinking.
-    runner.app.script(LIST_TOOLS, fails, lists_nothing)
+    runner.app.script(method, fails)
     say_in_the_call(runner, ADDRESSED)
-    await runner.app.log.until(LISTEN, 2)
-    await runner.app.log.until(READ, 3)
+    await runner.app.said_count(1)
+    await runner.reports.until_a_turn_ended(count=2)
+
+    assert runner.app.said == [(SUBJECT, PLACE_ID, ANSWER)]
+    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[1]] * (rounds_spent + 1)
+    assert runner.reports.reported() == [(Event.STARTED, None), *reported]
+    assert len(runner.realm.issued) == issued
+
+
+def its_listing_fails_twice(runner):
+    runner.open_session = opener_whose_request_raises(
+        "declared_tools", Unreachable("down"), times=2, inner=runner.real_session
+    )
+
+
+def its_say_refuses_the_token_twice(runner):
+    runner.app.script(CALL, refuses_the_token, refuses_the_token)
+
+
+@pytest.mark.parametrize(
+    ("arrange", "rounds_spent", "passes"),
+    [(its_listing_fails_twice, 0, 2), (its_say_refuses_the_token_twice, 2, 1)],
+    ids=["tool listing", "say refuses the token"],
+)
+async def test_a_line_whose_turn_fails_twice_on_its_app_is_left_and_the_next_line_gets_its_own_turn(
+    runner, arrange, rounds_spent, passes
+):
+    """TURNS-195."""
+    runner.gateway = Gateway(*says(PLACE_ID, ANSWER)[:1] * rounds_spent, *says(PLACE_ID, ANSWER))
+    arrange(runner)
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.reports.until_a_turn_ended(count=2)
+    await runner.reports.until(Event.RESUMED, count=passes)
     say_in_the_call(runner, f"{ADDRESSED} Again.")
     await runner.app.said_count(1)
 
-    assert runner.reports.reported() == events
-    assert [opening.woke_seqs for opening in runner.gateway.openings()] == woken
-    assert len(runner.realm.issued) == (2 if fails is refuses_the_token else 1)
+    assert [opening.woke_seqs for opening in runner.gateway.openings()] == [[1]] * rounds_spent + [[2]]
 
 
 async def relayed_say_fails(runner, fails):
@@ -434,18 +479,23 @@ async def relayed_say_fails(runner, fails):
     ("fails", "events", "issued"),
     [
         (cuts, [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)], 1),
-        (refuses_the_token, [(Event.STARTED, None)], 2),
+        (
+            refuses_with_a_server_error,
+            [(Event.STARTED, None), (Event.BACKOFF, A_SERVER_ERROR), (Event.RESUMED, None)],
+            1,
+        ),
         (
             answers_invalid_params,
             [(Event.STARTED, None), (Event.SUSPENDED, jsonrpc_code(INVALID_PARAMS)), (Event.RESUMED, None)],
             2,
         ),
     ],
-    ids=["transport", "401", "protocol error"],
+    ids=["transport", "server error", "protocol error"],
 )
 async def test_a_relayed_call_that_fails_ends_the_turn_after_one_round_and_leads_to_one_lifecycle_reaction(
     runner, fails, events, issued
 ):
+    """TURNS-196."""
     await relayed_say_fails(runner, fails)
     await runner.app.log.until(LISTEN, 2)
     await runner.app.log.until(READ, 3)

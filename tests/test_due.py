@@ -296,16 +296,46 @@ def test_a_turn_cut_before_it_spoke_is_due_first_joined_with_what_made_its_place
     claim = Claim(CALL_AT_A, Due(Lines("g1", frozenset({1, 2}), missed=False), NOW - 7), mark=0, aloud=False)
     turns = replace(_due_in_order((CALL_AT_B, Waiting(1)), (CALL_AT_A, meanwhile)), running=TABLE_AT_A)
 
-    after = cut_unanswered(turns, claim, History((), left_out=0, heard=0), sending=False)
+    after = cut_unanswered(turns, claim, History((), left_out=0, heard=0), sending=False, failed=False)
 
     assert list(after.due) == [CALL_AT_A, CALL_AT_B]
     assert (after.due[CALL_AT_A].occasion, after.due[CALL_AT_A].since) == (occasion, NOW - 7)
 
 
+def _lines(*seqs):
+    return Lines("g1", frozenset(seqs), missed=False)
+
+
+def _failed_on_its_app(claim):
+    """The turns once the claimed turn failed on its app before it spoke."""
+    nothing = History((), left_out=0, heard=0)
+    return cut_unanswered(Turns(running=claim.at), claim, nothing, sending=False, failed=True)
+
+
+def test_a_place_due_again_for_a_failure_is_not_due_again_for_the_next_one_with_what_joined_it_meanwhile():
+    """TURNS-195."""
+    once = _failed_on_its_app(Claim(CALL_AT_A, Due(_lines(1), NOW), mark=0, aloud=False))
+    joined = with_due(once, CALL_AT_A, _lines(2), NOW + 1)
+
+    twice = _failed_on_its_app(Claim(CALL_AT_A, joined.due[CALL_AT_A], mark=0, aloud=False))
+
+    assert joined.due[CALL_AT_A].occasion == _lines(1, 2)
+    assert twice.due == {}
+
+
+def test_a_pod_that_takes_him_over_does_not_know_of_the_first_failure():
+    """TURNS-195."""
+    once = _failed_on_its_app(Claim(CALL_AT_A, Due(_lines(1), NOW), mark=0, aloud=False))
+
+    resumed = resumed_turns(kept_turns(TurnState(once, {}, unanswered=0), None), NOW, datetime.now(UTC)).turns
+
+    assert _failed_on_its_app(Claim(CALL_AT_A, resumed.due[CALL_AT_A], mark=0, aloud=False)).due != {}
+
+
 def test_a_turn_cut_after_the_bound_dropped_entries_since_its_claim_counts_as_spoken_and_is_not_due():
     claim = Claim(CALL_AT_A, Due(Waiting(1), NOW), mark=0, aloud=False)
 
-    after = cut_unanswered(Turns(running=CALL_AT_A), claim, ONCE_DROPPED, sending=False)
+    after = cut_unanswered(Turns(running=CALL_AT_A), claim, ONCE_DROPPED, sending=False, failed=False)
 
     assert after.due == {}
 
@@ -357,7 +387,7 @@ _HOLD_ALONE = Claim(TABLE_AT_A, Due(Lines("g1", frozenset(), missed=False), NOW)
         lambda turns: claimed(turns, CALL_AT_A.app, NOW, _nothing_spoken)[0],
         lambda turns: paused_for(turns, NOW, 4),
         released,
-        lambda turns: cut_unanswered(turns, _WRITTEN, _UNANSWERED, sending=False),
+        lambda turns: cut_unanswered(turns, _WRITTEN, _UNANSWERED, sending=False, failed=False),
         lambda turns: cut_for_spoken(turns, _WRITTEN),
         lambda turns: cut_for_spoken(turns, _HOLD_ALONE),
     ],
@@ -571,7 +601,7 @@ def test_a_place_cut_for_lines_joins_the_lines_that_arrived_meanwhile():
 
 @pytest.mark.parametrize(
     "cut",
-    [cut_for_spoken, partial(cut_unanswered, history=History((), left_out=0, heard=0), sending=False)],
+    [cut_for_spoken, partial(cut_unanswered, history=History((), left_out=0, heard=0), sending=False, failed=False)],
     ids=["for a spoken place", "before its answer"],
 )
 def test_a_place_made_due_by_a_hold_alone_is_not_due_again_after_its_turn_was_cut(cut):
@@ -848,7 +878,8 @@ A_MOMENT = Claim(CALL_AT_B, Due(Quiet(60), NOW), mark=0, aloud=False)
 AFTER_A_MOMENT = [
     pytest.param(lambda turns: due_again(turns, CALL_AT_B, A_MOMENT.due.occasion, NOW + 1), id="without an answer"),
     pytest.param(
-        partial(cut_unanswered, claim=A_MOMENT, history=History((), left_out=0, heard=0), sending=False), id="cut"
+        partial(cut_unanswered, claim=A_MOMENT, history=History((), left_out=0, heard=0), sending=False, failed=False),
+        id="cut",
     ),
     pytest.param(partial(cut_for_spoken, claim=A_MOMENT), id="cut for a spoken place"),
 ]

@@ -638,7 +638,7 @@ def raising_in_the_tools_only_request(runner, where, defect):
     """The listing session or the first call of the tools-only app raises ``defect`` once."""
     request = "declared_tools" if where == "listing" else "invoke"
     runner.open_session = opener_whose_request_raises(
-        request, defect, of_url=songmaker_url(runner), once=True, inner=runner.real_session
+        request, defect, of_url=songmaker_url(runner), times=1, inner=runner.real_session
     )
 
 

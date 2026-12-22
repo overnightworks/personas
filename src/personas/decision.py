@@ -443,10 +443,16 @@ def reaction_to(failure: CallFailure, *, already_renewed: bool) -> Reaction | Su
             return Reaction.BACKOFF
 
 
+def _carried_on_by(leaves: Sequence[BaseException], *, already_renewed: bool) -> Reaction | None:
+    """How the loop carries on after the failures a turn ended with; none when it suspends or a defect is among them."""
+    failure = decisive_failure(leaves, already_renewed=already_renewed)
+    reaction = None if failure is None else reaction_to(failure, already_renewed=already_renewed)
+    return reaction if isinstance(reaction, Reaction) else None
+
+
 def renews_after(leaves: Sequence[BaseException], *, already_renewed: bool) -> bool:
     """Whether the loop renews its token for the failures a turn ended with."""
-    failure = decisive_failure(leaves, already_renewed=already_renewed)
-    return failure is not None and reaction_to(failure, already_renewed=already_renewed) is Reaction.RENEW
+    return _carried_on_by(leaves, already_renewed=already_renewed) is Reaction.RENEW
 
 
 @dataclass(frozen=True)
@@ -488,18 +494,31 @@ class Cut(StrEnum):
 
     SPOKEN = "spoken"
     PLAIN = "plain"
+    FAILED = "failed"
     NONE = "none"
 
 
-def cut_after_turn(*, yielded: bool, cancelled: bool, answered: bool, cancel_requested: bool) -> Cut:
-    """The cut of a turn that ended: one the loop yielded for a spoken place cuts for it; any other cancelled turn that
-    left its line unanswered cuts plainly unless its cancellation was asked for."""
-    if cancelled and not answered:
+def cut_after_turn(
+    *,
+    yielded: bool,
+    cancelled: bool,
+    answered: bool,
+    cancel_requested: bool,
+    error: BaseException | None,
+    already_renewed: bool,
+) -> Cut:
+    """The cut of a turn that ended without an answer: one the loop yielded for a spoken place cuts for it; any other
+    cancelled turn cuts plainly unless its cancellation was asked for; one that failed on a request the loop renews its
+    token or backs off for cuts for that failure, one the loop suspends for does not."""
+    if answered:
+        return Cut.NONE
+    if cancelled:
         if yielded:
             return Cut.SPOKEN
-        if not cancel_requested:
-            return Cut.PLAIN
-    return Cut.NONE
+        return Cut.NONE if cancel_requested else Cut.PLAIN
+    if error is None or _carried_on_by(tuple(leaves_of(error)), already_renewed=already_renewed) is None:
+        return Cut.NONE
+    return Cut.FAILED
 
 
 def refusal_retry_at(now: float) -> float:
