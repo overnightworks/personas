@@ -639,6 +639,7 @@ def _visit(at: AppPlace, generation: str = "g1") -> Visit:
 
 
 def test_his_own_line_starts_the_wait_anew_and_does_not_move_when_he_last_heard_someone():
+    """TURNS-171."""
     silence, _ = read_in_silence(Silence(), _visit(CALL_AT_A), (), NOW, talking=True)
 
     silence, anew = read_in_silence(silence, _visit(CALL_AT_A), (line(1, "mine", own=True),), NOW + 30, talking=True)
