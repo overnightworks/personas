@@ -184,7 +184,7 @@ class Token:
 
 
 NO_TOKEN: Final = Token(Secret(""), -math.inf)
-"""The cache before a token is fetched and after one is dropped; a token that is due at once, which no session reads."""
+"""The cache before the first grant: a token that is due at once, which no session reads."""
 
 
 @dataclass(frozen=True)

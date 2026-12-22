@@ -14,6 +14,7 @@ from personas.mind import Mind
 from personas.present import present_of
 from personas.recall import swept_before
 from personas.task_record import ending_loud_when_cancelled, unrequested_unless_cancelling
+from personas.tokens import AgentTokens
 from personas.write_through import WriteThrough
 
 if TYPE_CHECKING:
@@ -85,7 +86,8 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
             mind.aged_out(swept_before(clock.wall(), boundaries.memory.keep_days))
         agent = agents[owned.client_id]
         write_through = WriteThrough(mind, owned, boundaries)
-        loops = [AgentLoop(agent, app, boundaries, mind, config.apps) for app in config.apps if app.listens]
+        tokens = AgentTokens(boundaries.tokens, agent, clock)
+        loops = [AgentLoop(agent, app, boundaries, mind, tokens, config.apps) for app in config.apps if app.listens]
         try:
             async with asyncio.TaskGroup() as group:
                 group.create_task(write_through.run())

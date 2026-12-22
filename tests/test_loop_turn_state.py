@@ -181,8 +181,8 @@ async def test_a_turn_cancelled_because_his_seat_ended_states_no_end(runner):
     assert runner.reports.reported(started=False) == []
 
 
-async def test_a_turn_cancelled_while_its_thinking_waits_still_ends_its_thinking(runner):
-    """TURNS-111."""
+async def test_a_turn_cancelled_while_its_thinking_waits_still_ends_its_thinking(runner, entry_log):
+    """TURNS-111, LOG-57."""
     entered, released = asyncio.Event(), asyncio.Event()
 
     async def fails_once_released(reply: AppReply) -> None:
@@ -204,6 +204,8 @@ async def test_a_turn_cancelled_while_its_thinking_waits_still_ends_its_thinking
 
     assert statements(runner) == [ended(None)]
     assert runner.gateway.arrivals == 0
+    (thinking,) = entry_log.events("thinking.ended")
+    assert (thinking["outcome"], thinking.get("reason"), thinking.get("error_type")) == ("cancelled", None, None)
 
 
 def refuses_the_thinking(runner) -> None:
@@ -225,8 +227,8 @@ def fails_every_statement(runner) -> None:
     ],
     ids=["refused", "failed"],
 )
-async def test_a_statement_the_app_refuses_or_fails_is_logged_and_the_turn_goes_on(runner, breaks, reported):
-    """TURNS-115, LOG-34."""
+async def test_a_statement_the_app_refuses_or_fails_is_logged_and_the_turn_goes_on(runner, entry_log, breaks, reported):
+    """TURNS-115, LOG-34, LOG-57."""
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     breaks(runner)
@@ -236,6 +238,8 @@ async def test_a_statement_the_app_refuses_or_fails_is_logged_and_the_turn_goes_
     await runner.reports.until(Event.TURN_STATE_FAILED, count=len(reported))
 
     assert runner.reports.reported(started=False) == reported
+    (thinking,) = entry_log.events("thinking.ended")
+    assert (thinking["outcome"], thinking.get("reason"), thinking.get("error_type")) == ("ok", None, None)
 
 
 def takes_every_statement(runner) -> None:

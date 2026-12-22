@@ -160,6 +160,32 @@ def _opener_arounds(arounds: dict[str, _Around], *, of_url: str | None, inner: S
     return opened
 
 
+def opener_running_after(
+    then: Callable[[], None], request: str | None = None, *, nth: int = 1, of_url: str, inner: SessionOpener
+) -> SessionOpener:
+    """The real sessions, where ``then`` runs once the ``nth`` session at ``of_url`` has opened, or, with a
+    ``request``, once that request of it has been answered."""
+    is_nth = _the_nth_session(nth, of_url)
+
+    async def answered_then(real: Callable[[], Awaitable[object]]) -> object:
+        answer = await real()
+        then()
+        return answer
+
+    @asynccontextmanager
+    async def opened(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+        async with inner(app, bearer, agent_id) as session:
+            if not is_nth(app):
+                yield session
+            elif request is None:
+                then()
+                yield session
+            else:
+                yield cast("MemberSession", _AroundSession(session, {request: answered_then}))
+
+    return opened
+
+
 def opener_whose_request_raises(
     request: str,
     defect: Exception,

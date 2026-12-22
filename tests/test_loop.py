@@ -30,6 +30,7 @@ from personas.failures import NETWORK_FAILURE_CODE, TokenStatusFailure, leaves_o
 from personas.loop import AgentLoop, Boundaries
 from personas.model_gate import ModelGate
 from personas.reporting import Event
+from personas.tokens import AgentTokens
 from tests.support.fakes import (
     BareSession,
     FakeClock,
@@ -325,7 +326,8 @@ class ScriptedSessions(BareSession):
         boundaries = Boundaries(
             tokens, self.open, self.clock, self.reports, FakeReadyMarker(), ScriptedChance(), gate=ModelGate(backend)
         )
-        self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), config.apps)
+        kept = AgentTokens(tokens, config.agents[0], self.clock)
+        self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), kept, config.apps)
 
     @asynccontextmanager
     async def listen(self):
@@ -573,12 +575,14 @@ class TokenFetchSwallowingTheCancellation:
         self.fetching = asyncio.Event()
         self.fetches = 0
         config = load_config(files.write())
-        boundaries = Boundaries(self, self._no_session, FakeClock(), Reports(), FakeReadyMarker(), ScriptedChance())
+        clock = FakeClock()
+        boundaries = Boundaries(self, self._no_session, clock, Reports(), FakeReadyMarker(), ScriptedChance())
         self.loop = AgentLoop(
             config.agents[0],
             config.apps[0],
             boundaries,
             unstored_mind(),
+            AgentTokens(self, config.agents[0], clock),
             config.apps,
         )
 

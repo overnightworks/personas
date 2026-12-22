@@ -1,21 +1,21 @@
-"""How a turn reaches another app: in a session of its own for each request, under the token for that app's scope and
-within its call time."""
+"""How a turn reaches another app: in a session of its own for each request, under the token the agent keeps for that
+app's scope and within its call time."""
 
 from __future__ import annotations
 
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from logline import StepTimer
 
-from personas.decision import decisive_failure
+from personas.decision import decisive_failure, is_not_granted
 from personas.failures import leaves_of, raise_if_cancelled, within_call_time
 from personas.reporting import LOG, agent_app_fields, stepping
 from personas.task_record import ending_loud_when_cancelled, unreachable_unless_cancelling
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Generator
 
     from agents.mcp_client import MemberSession
     from agents.member_outcomes import CallFailure
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from personas.config import AgentCredentials, AppTarget
     from personas.secret import Secret
     from personas.task_record import TaskRecord
-    from personas.tokens import TokenSource
+    from personas.tokens import AgentTokens
 
 
 @dataclass(frozen=True)
@@ -34,8 +34,13 @@ class TurnSessions:
 
     clock: Clock
     agent: AgentCredentials
-    tokens: TokenSource
+    tokens: AgentTokens
     open_session: SessionOpener
+
+    async def renew(self, app: AppTarget) -> None:
+        """Makes his token for ``app``'s scope one that is not due; a session is opened and a request sent under it
+        only after this."""
+        await self.tokens.of(app.scope).renewed()
 
     async def ask_elsewhere[Answer](
         self,
@@ -51,7 +56,8 @@ class TurnSessions:
 
         The session lives only for this request. A failure of the call, a session that died of its own child and
         an expiry of the app's call time come back as the failure; any other error is raised, and a turn whose
-        place left stops. A defect recorded in the turn ends the request, raised from the failure.
+        place left stops. A defect recorded in the turn ends the request, raised from the failure. A refusal of the
+        agent drops the token for the app's scope, so the next request is under a new one.
         """
         try:
             return await ending_loud_when_cancelled(
@@ -92,15 +98,29 @@ class TurnSessions:
         bounds its own requests, so it runs outside that call time, which bounds the token, the session's opening and
         its close."""
         async with within_call_time(self.clock.timeout, app.call_seconds) as call_time, AsyncExitStack() as opened:
-            session = await self._session_at(opened, app, opening=listing)
-            if listing:
-                with call_time.paused():
-                    return await self._noted(ask, session, record)
-            return await self._noted(ask, session, record)
+            with self._dropping_a_refused_token(app):
+                session = await self._session_at(opened, app, opening=listing)
+                if listing:
+                    with call_time.paused():
+                        return await self._noted(ask, session, record)
+                await self.renew(app)
+                return await self._noted(ask, session, record)
+
+    @contextmanager
+    def _dropping_a_refused_token(self, app: AppTarget) -> Generator[None]:
+        """Drops the token for ``app``'s scope where a refusal of the agent surfaces, before the session closes: a
+        close that is cancelled, or outlasts the call time, replaces the refusal."""
+        try:
+            yield
+        except Exception as error:
+            failure = decisive_failure(tuple(leaves_of(error)), already_renewed=False)
+            if failure is not None and is_not_granted(failure):
+                self.tokens.of(app.scope).drop()
+            raise
 
     async def _session_at(self, opened: AsyncExitStack, app: AppTarget, *, opening: bool) -> MemberSession:
-        granted = await self.tokens.fetch(self.agent, app.scope)
-        return await self.opened(opened, app, lambda: granted.value, measured=opening)
+        await self.renew(app)
+        return await self.opened(opened, app, self.tokens.of(app.scope).bearer, measured=opening)
 
     @staticmethod
     async def _noted[Answer](

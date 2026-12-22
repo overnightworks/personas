@@ -106,7 +106,7 @@ if TYPE_CHECKING:
     from personas.present import AppSkill, Told
     from personas.remembering import Remembering
     from personas.task_record import TaskRecord
-    from personas.tokens import TokenSource
+    from personas.tokens import AgentTokens
     from personas.voice import Answering
 
 _CALL_BOUND_TEXT: Final = "this app takes no more calls in this turn"
@@ -160,9 +160,9 @@ class Turning:
     It holds no state across turns beyond what it records into the agent's mind: each relayed call that passed its
     app's bound, once its request ended, and each tools-only app the realm refuses the agent, which no turn holds
     until its retry is due. A call is held back, once per turn, when a line not his own arrived in
-    his history since the turn's admission: it is not sent and the model is told all that arrived. The token, its use on
-    a session and the two reports are the loop's, handed over as callables and read at each call. A lookup reads the
-    memory through the loop's ``Remembering``, takes nothing into the agent's history and is never held back.
+    his history since the turn's admission: it is not sent and the model is told all that arrived. The tokens are the
+    agent's, which his loops and turns share, and the reports are the loop's, handed over as callables. A lookup reads
+    the memory through the loop's ``Remembering``, takes nothing into the agent's history and is never held back.
     """
 
     def __init__(
@@ -170,11 +170,10 @@ class Turning:
         agent: AgentCredentials,
         app: AppTarget,
         apps: tuple[AppTarget, ...],
-        tokens: TokenSource,
+        tokens: AgentTokens,
         open_session: SessionOpener,
         mind: Mind,
         clock: Clock,
-        renew_token: Callable[[], Awaitable[None]],
         report: LoopReport,
         report_pause: Callable[[float, str], None],
         report_tools_left_out: Callable[[AppTarget, int], None],
@@ -186,11 +185,10 @@ class Turning:
         self._apps = tuple(each for each in apps if each.binds_tools)
         self._app_at = {each.mcp_url: each for each in self._apps}
         self._sessions = TurnSessions(clock, agent, tokens, open_session)
-        self._skills = SkillReads(agent, app, self._app_at, self._sessions, mind, clock, renew_token, report)
-        self._lists = ToolLists(agent, app, self._apps, self._sessions, mind, clock, renew_token, report)
+        self._skills = SkillReads(agent, app, self._app_at, self._sessions, mind, clock, report)
+        self._lists = ToolLists(agent, app, self._apps, self._sessions, mind, clock, report)
         self._mind = mind
         self._clock = clock
-        self._renew_token = renew_token
         self._report = report
         self._report_pause = report_pause
         self._report_tools_left_out = report_tools_left_out
@@ -464,6 +462,7 @@ class Turning:
         if self._holds.heard_at(place, window) or held is None or self._aloud_at == place:
             return False
         if held.telling is Telling.UNDECIDED:
+            await self._sessions.renew(self._app)
             await self._holds.stop_undecided(session, place, held)
         elif self._mind.hold_makes_due(at):
             return self._mind.due_for_hold(at, window.generation, self._clock.now())
@@ -482,7 +481,7 @@ class Turning:
         try:
             with stepping(timer, turn_goes_on=True):
                 async with within_call_time(self._clock.timeout, self._app.call_seconds):
-                    await self._renew_token()
+                    await self._sessions.renew(self._app)
                     view = await session.read_view(place)
         except CallFailure:
             return False
@@ -695,7 +694,7 @@ class Turning:
         return hold.telling_went_on(answer_of(sent, acts))
 
     async def _invoke(self, session: MemberSession, name: str, arguments: JsonObject) -> ToolOutcome:
-        await self._renew_token()
+        await self._sessions.renew(self._app)
         return await session.invoke(name, arguments)
 
     async def _relay_elsewhere(

@@ -27,7 +27,7 @@ from personas.readiness import FileReadyMarker
 from personas.remembering import Recollection
 from personas.reporting import MCP_CLIENT_LOGGER, log_state_change
 from personas.secret import Secret
-from personas.tokens import HttpTokenSource
+from personas.tokens import AgentTokens, HttpTokenSource
 from tests.support.configfiles import MAX_TOOL_CALLS, PERSONA_MAX_DURATION_SECONDS, Files
 from tests.support.fakes import (
     FakeClock,
@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from personas.decision import Refusal
     from personas.history_store import PostgresHistoryStore
     from personas.memory import PostgresLineStore
+    from personas.ownership import Ownership
     from personas.remembering import LineStore
     from personas.reporting import StateChange
     from personas.sweep import SweptStore
@@ -92,11 +93,13 @@ class Scenario:
         self.reports = reports
         self.ready = FakeReadyMarker()
         boundaries = Boundaries(tokens, session.open, clock, reports, self.ready, ScriptedChance())
+        agent = credentials()
         self.loop = AgentLoop(
-            credentials(),
+            agent,
             app_target(),
             boundaries,
             unstored_mind(),
+            AgentTokens(tokens, agent, clock),
             (app_target(),),
         )
 
@@ -164,6 +167,8 @@ class Harness:
         self.memory: Recollection | None = None
         self.swept: SweptStore | None = None
         self.histories = KeptHistories()
+        self.ownership: Callable[[KeptHistories], Ownership] = AllAgentsOwned
+        """How the runner owns its agents, over ``histories``, when a scenario chooses."""
         self.handed: list[tuple[HandTool, ...]] = []
         """The tools each turn's backend was handed, in the order handed."""
         self.backends: list[RoundBackend] = []
@@ -273,7 +278,7 @@ class Harness:
             chance=self.chance,
             gate=ModelGate(self._backend),
             memory=self.memory,
-            ownership=AllAgentsOwned(self.histories),
+            ownership=self.ownership(self.histories),
             swept=self.swept,
             schema=SchemaAtHead(),
         )

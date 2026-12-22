@@ -104,10 +104,26 @@ async def test_a_call_turn_answers_in_the_call_and_plays_at_the_table_in_one_tur
     table_bearers = fingerprints(other.presented)
     issued_for_table = fingerprints(runner.realm.issued_for[scope_of_other])
     call_bearers = fingerprints(runner.app.presented)
-    assert table_bearers <= issued_for_table
-    assert len(table_bearers) >= 3
+    assert table_bearers == issued_for_table
+    assert len(issued_for_table) == 1
     assert table_bearers.isdisjoint(call_bearers)
     assert runner.reports.reported(apps=True, started=False) == []
+
+
+@pytest.mark.parametrize("status", [HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN])
+async def test_a_call_from_another_apps_turn_that_is_refused_leaves_that_apps_own_loop_going_on_with_a_new_token(
+    runner, other, status
+):
+    other.refuse_with, other.refused_method, other.refused_tool = status, CALL, PLAY_TOOL
+    await seated_in_the_call(runner, other, tool_round(play(words(1)[0])), completion("done"))
+    say_in_the_call(runner, ADDRESSED)
+    await runner.gateway.until_requested(2)
+
+    await settled(other)
+
+    assert len(runner.realm.issued_for[runner.config.apps[1].scope]) == 2
+    assert "" not in other.presented
+    assert not runner.task.done()
 
 
 async def test_the_table_turn_that_follows_a_call_turn_that_only_wrote_is_told_his_line(runner, other):

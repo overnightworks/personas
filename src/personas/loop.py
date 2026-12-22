@@ -16,7 +16,6 @@ from logline import StepTimer, unit_trace
 
 from personas.admission import Admitted
 from personas.decision import (
-    NO_TOKEN,
     NO_TURNS_CODE,
     SUSPENDED_RETRY_SECONDS,
     AppPlace,
@@ -27,7 +26,6 @@ from personas.decision import (
     Reaction,
     Renewal,
     Suspend,
-    Token,
     accept_arguments,
     accepts_for,
     active_places,
@@ -52,7 +50,6 @@ from personas.decision import (
     renewal_after_renew_reaction,
     renewal_after_suspension,
     renewal_after_turn,
-    renewal_due,
     revisions_after_turn,
     sync_turned_revisions,
     turn_ending,
@@ -110,9 +107,8 @@ if TYPE_CHECKING:
     from personas.mind import Mind
     from personas.model_gate import AgentGate, ModelGate
     from personas.readiness import ReadyMarker
-    from personas.secret import Secret
     from personas.speech import DropReason
-    from personas.tokens import TokenSource
+    from personas.tokens import AgentTokens, TokenSource
 
 _STREAM_ENDED: Final = object()
 
@@ -170,7 +166,8 @@ class AgentLoop:
     listing, relayed calls and speak run on this loop's session, so a failure of them goes into the one reaction of the
     loop. The turn also holds the tools of the tools-only apps and of the other apps where the agent holds an active
     place when it is admitted, which the loops of those apps record in his mind: each request to one runs in a session
-    of its own under the token for its own scope, and its failure never reaches the reaction. Each call the turn relays,
+    of its own under the token for its own scope, and its failure never reaches the reaction. A token is kept per scope
+    in the agent's ``AgentTokens``, which his loops and turns share. Each call the turn relays,
     to this app or another, enters the agent's history when its request ends. In an app that declares ``speak``, for an
     agent whose entry has a voice table, a turn at a call place is spoken: the sentences of its text are released into
     the mind's record, and the place's sender, a task of this loop's serving group on its session, says them one by one
@@ -183,6 +180,7 @@ class AgentLoop:
         app: AppTarget,
         boundaries: Boundaries,
         mind: Mind,
+        tokens: AgentTokens,
         apps: tuple[AppTarget, ...],
     ) -> None:
         self._agent = agent
@@ -194,11 +192,10 @@ class AgentLoop:
             agent,
             app,
             apps,
-            boundaries.tokens,
+            tokens,
             boundaries.open_session,
             mind,
             boundaries.clock,
-            self._renew_token,
             self._report,
             self._report_pause,
             self._report_tools_left_out,
@@ -206,7 +203,7 @@ class AgentLoop:
             self._remembering,
         )
         self._turn_states = TurnStates(self._renew_token, self._report, app, mind, boundaries.clock)
-        self._token = NO_TOKEN
+        self._token = tokens.of(app.scope)
         self._memory = Memory()
         self._failures = 0
         self._renewal = Renewal()
@@ -238,7 +235,7 @@ class AgentLoop:
         await self._renew_token()
         async with (
             asyncio.TaskGroup() as turns,
-            self._boundaries.open_session(self._app, self._bearer, self._agent.client_id) as session,
+            self._boundaries.open_session(self._app, self._token.bearer, self._agent.client_id) as session,
         ):
             turns.create_task(self._turn_states.state_each(session))
             try:
@@ -280,6 +277,7 @@ class AgentLoop:
     async def _is_voice_app(self, session: MemberSession) -> bool:
         """Whether the turns at this app's call places are spoken, decided once for the lifecycle session."""
         has_voice = self._turn_setup is not None and self._agent.voice is not None
+        await self._renew_token()
         declared = await session.declared_tools() if has_voice else ()
         return is_voice_app(has_voice, declared)
 
@@ -354,22 +352,11 @@ class AgentLoop:
             turn.task.cancel()
 
     async def _renew_token(self) -> None:
-        """Makes the cached token one the realm granted for now; a session reads it through ``_bearer`` at each call."""
-        await self._current_token()
-
-    def _bearer(self) -> Secret:
-        """The cached token's value. Every session is opened after a renewal and the cache is cleared only after the
-        sessions have closed, so no session reads the placeholder."""
-        return self._token.value
-
-    async def _current_token(self) -> Token:
-        if renewal_due(self._token, self._boundaries.clock.now()):
-            granted = await self._boundaries.tokens.fetch(self._agent, self._app.scope)
-            expires_at = self._boundaries.clock.now() + granted.lifetime_seconds
-            self._token = Token(granted.value, expires_at)
-            if self._turn_setup is not None:  # only a turn-taking app's token is read for facts
-                self._mind.known_as(facts_of(granted.value).principal)
-        return self._token
+        """Makes his token for this app one that is not due; a session reads its ``bearer`` at each call."""
+        await self._token.renewed()
+        if self._turn_setup is not None:  # only a turn-taking app's token is read for facts
+            # Another loop or a turn of his may have been granted it, so his party is set from the one that is kept.
+            self._mind.known_as(facts_of(self._token.bearer()).principal)
 
     def _served(self) -> None:
         """A full pass of standing, accepts and windows went through: the failure counter starts over, and a
@@ -498,7 +485,8 @@ class AgentLoop:
         setup = self._turn_setup
         if setup is None:
             return
-        facts = facts_of((await self._current_token()).value)
+        await self._renew_token()
+        facts = facts_of(self._token.bearer())
         now = self._boundaries.clock.now()
         claim = self._mind.claim(self._app.mcp_url, now)
         if claim is None:
@@ -702,7 +690,7 @@ class AgentLoop:
         match reaction_to(failure, already_renewed=self._renewal.after_401):
             case Reaction.RENEW:
                 self._renewal = renewal_after_renew_reaction(self._renewal)
-                self._token = NO_TOKEN
+                self._token.drop()
             case Suspend(code=code):
                 await self._suspend(code, failure)
             case remaining:
@@ -717,7 +705,7 @@ class AgentLoop:
             self._report(Event.SUSPENDED, code, None, failure)
         self._backing_off = False
         self._renewal = renewal_after_suspension()
-        self._token = NO_TOKEN
+        self._token.drop()
         await self._wait_parked(SUSPENDED_RETRY_SECONDS, stopped_taking_turns=True)
 
     async def _back_off(self, failure: CallFailure) -> None:
@@ -760,7 +748,7 @@ class AgentLoop:
         """States on a session of its own, outside the loop's; a failure to open it is logged as a failed statement."""
         try:
             await self._renew_token()
-            async with self._boundaries.open_session(self._app, self._bearer, self._agent.client_id) as session:
+            async with self._boundaries.open_session(self._app, self._token.bearer, self._agent.client_id) as session:
                 await state(session)
         except Exception as error:
             failure = decisive_failure(tuple(leaves_of(error)), already_renewed=False)

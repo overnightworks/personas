@@ -18,7 +18,7 @@ from personas.present import blocks_due, skill_text
 from personas.reporting import LOG, Event, agent_app_fields, report_failed, stepping
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping
+    from collections.abc import Mapping
 
     from agents.mcp_client import MemberSession
 
@@ -61,7 +61,6 @@ class SkillReads:
         sessions: TurnSessions,
         mind: Mind,
         clock: Clock,
-        renew_token: Callable[[], Awaitable[None]],
         report: LoopReport,
     ) -> None:
         self._agent = agent
@@ -70,13 +69,12 @@ class SkillReads:
         self._sessions = sessions
         self._mind = mind
         self._clock = clock
-        self._renew_token = renew_token
         self._report = report
 
     async def own(self, session: MemberSession, uri: str) -> Skill | SkillRefused:
         """The skill at ``uri`` of the place's own app, on the loop's session under a renewed token; a failure is
         raised."""
-        await self._renew_token()
+        await self._sessions.renew(self._app)
         return await got_skill(session, uri)
 
     async def elsewhere(self, app: AppTarget, uri: str, record: TaskRecord) -> Skill | SkillRefused | CallFailure:
