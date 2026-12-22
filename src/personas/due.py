@@ -395,13 +395,13 @@ def read_in_silence(
     heard = {**silence.heard, at: Heard(now if someone else someone_at, now if person else person_at, talking)}
     kept = {each: quiet for each, quiet in silence.kept.items() if _visit_of(each) != at}
     anew = bool(new) or held is None or held.talking != talking
-    return replace(silence, heard=heard, kept=kept), anew
+    return Silence(heard, silence.waiting, silence.moment_since, kept), anew
 
 
 def view_in_silence(silence: Silence, at: AppPlace, *, waits: bool) -> Silence:
     """The silence once the view of ``at`` was read, which waits for him or does not."""
     waiting = silence.waiting | {at} if waits else silence.waiting - {at}
-    return replace(silence, waiting=waiting)
+    return Silence(silence.heard, waiting, silence.moment_since, silence.kept)
 
 
 def sync_waiting_views(silence: Silence, app: str, standings: tuple[Standing, ...]) -> Silence:
@@ -409,7 +409,7 @@ def sync_waiting_views(silence: Silence, app: str, standings: tuple[Standing, ..
     no more, so none waits for him there."""
     active = {AppPlace(app, place) for place in active_view_places(standings)}
     waiting = frozenset(at for at in silence.waiting if at.app != app or at in active)
-    return replace(silence, waiting=waiting)
+    return Silence(silence.heard, waiting, silence.moment_since, silence.kept)
 
 
 def _holds_a_talking_place(silence: Silence) -> bool:
@@ -421,7 +421,7 @@ def left_silence(silence: Silence, leaving: Callable[[AppPlace], bool]) -> tuple
     for the first time again. And whether his last talking place left with them, which ends the wait."""
     heard = {at: each for at, each in silence.heard.items() if not leaving(at)}
     kept = {visit: quiet for visit, quiet in silence.kept.items() if not leaving(_visit_of(visit))}
-    left = replace(silence, heard=heard, kept=kept)
+    left = Silence(heard, silence.waiting, silence.moment_since, kept)
     return left, _holds_a_talking_place(silence) and not _holds_a_talking_place(left)
 
 
@@ -463,7 +463,7 @@ def moment_place(turns: Turns, silence: Silence, unsaid: frozenset[AppPlace], no
 def moment_offered(silence: Silence, turns: Turns, unsaid: frozenset[AppPlace], now: float) -> Silence:
     """The silence once a wait ended at ``now``: a moment is his to take from then when one may start, else none is."""
     may_start = moment_place(turns, silence, unsaid, now) is not None
-    return replace(silence, moment_since=now if may_start else None)
+    return Silence(silence.heard, silence.waiting, now if may_start else None, silence.kept)
 
 
 def claimed_moment(
