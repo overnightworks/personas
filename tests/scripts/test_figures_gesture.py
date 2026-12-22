@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from figures.figure_gesture import Gesture, Turn, build_clip
+from figures.figure_gesture import ClipBone, Frame, Gesture, Turn, build_clip
 from figures.persona_gestures import GESTURES
 from tests.support.glb import read_glb
 from write_figures import WARDROBES
@@ -23,6 +23,14 @@ SIDES = {"leftHand": ("leftUpperArm", 1), "rightHand": ("rightUpperArm", -1)}
 )
 def test_a_turn_is_the_rotation_figure_gives_it(turn, quaternion):
     assert turn.quaternion() == pytest.approx(quaternion)
+
+
+def test_a_bone_keyed_on_only_some_frames_is_refused():
+    still = Turn(0, 0, 0)
+    uneven = (Frame(0, {ClipBone.RIGHT_HAND: still}), Frame(1, {ClipBone.RIGHT_HAND: still, ClipBone.CHEST: still}))
+
+    with pytest.raises(KeyError):
+        build_clip(uneven)
 
 
 @pytest.mark.parametrize("gesture", Gesture)
