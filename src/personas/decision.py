@@ -51,6 +51,7 @@ from logline import Outcome
 from personas.entries import (
     Lines,
     Occasion,
+    Quiet,
     Reading,
 )
 from personas.failures import (
@@ -525,9 +526,10 @@ def is_voice_app(has_voice: bool, declared: Iterable[ToolDeclaration]) -> bool:
 
 
 def speaks_aloud(voice_app: bool, occasion: Occasion, checkpoint: Checkpoint | None) -> bool:
-    """Whether a turn is spoken: it is for lines, which a call place gives, in the app of a voice, unless the last
-    window of the place states that his voice is unavailable there. A checkpoint that is no reading states nothing."""
-    return voice_app and isinstance(occasion, Lines) and not _voice_is_unavailable(checkpoint)
+    """Whether a turn is spoken: it is for lines, which a call place gives, or a moment at such a place, in the app of
+    a voice, unless the last window of the place states that his voice is unavailable there. A checkpoint that is no
+    reading states nothing."""
+    return voice_app and isinstance(occasion, Lines | Quiet) and not _voice_is_unavailable(checkpoint)
 
 
 def _voice_is_unavailable(checkpoint: Checkpoint | None) -> bool:

@@ -1,6 +1,6 @@
 """Which of his places has a turn due and in which order they are claimed, when his next turn may start, when a running
-turn gives way to a spoken one, and what a pod that takes him over keeps of his turns; with no process, network or
-clock.
+turn gives way to a spoken one, when a quiet gives him a moment of his own and where, and what a pod that takes him
+over keeps of his turns; with no process, network or clock.
 
 It imports ``entries``, ``decision`` and ``present`` and is imported by none of them: ``entries`` <- ``recall`` <-
 ``decision`` <- ``present`` <- ``due``.
@@ -14,16 +14,16 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from personas.decision import AppPlace, Checkpoint, Joined, active_window_places
-from personas.entries import KeptCheckpoint, KeptDue, KeptTurns, Lines, Reading
+from personas.entries import KeptCheckpoint, KeptDue, KeptTurns, Lines, Quiet, Reading
 from personas.present import spoke_since
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
     from datetime import datetime
 
-    from agents.member import Standing
+    from agents.member import PlaceEntry, Standing
 
-    from personas.entries import History, Occasion
+    from personas.entries import History, Occasion, Owed
 
 
 class WaitReason(StrEnum):
@@ -39,17 +39,20 @@ class WaitReason(StrEnum):
 
 
 @dataclass(frozen=True)
-class Due:
-    """What a due place's turn is for, ``since``, the earliest moment the place was due that the turn answers, on
-    the clock's monotonic scale, and what first kept it waiting; a turn due again after one with no answer is due from
-    the end of its pause."""
+class Due[Woken: Occasion]:
+    """What a due place's turn, or a moment, is for, ``since``, the earliest moment the place was due that the turn
+    answers, on the clock's monotonic scale, and what first kept it waiting; a turn due again after one with no answer
+    is due from the end of its pause, and a moment from the end of its wait."""
 
-    occasion: Occasion
+    occasion: Woken
     since: float
     waited_on: WaitReason = WaitReason.NONE
 
 
-type Spoken = Callable[[AppPlace, Due], bool]
+type ClaimedDue = Due[Owed] | Due[Quiet]
+"""What the running turn was claimed for: a due place's, which can be owed again, or a moment's."""
+
+type Spoken = Callable[[AppPlace, Due[Owed]], bool]
 """Whether the turn of a due place would be spoken."""
 
 
@@ -67,14 +70,14 @@ class Turns:
     """
 
     running: AppPlace | None = None
-    due: Mapping[AppPlace, Due] = field(default_factory=dict[AppPlace, Due])
+    due: Mapping[AppPlace, Due[Owed]] = field(default_factory=dict[AppPlace, "Due[Owed]"])
     not_before: float = 0.0
     gave_way: frozenset[AppPlace] = frozenset()
     cut: frozenset[AppPlace] = frozenset()
     parked: frozenset[str] = frozenset()
 
 
-def _joined(held: Occasion | None, occasion: Occasion) -> Occasion:
+def _joined(held: Owed | None, occasion: Owed) -> Owed:
     """Lines of one generation join in the trace of the newer ones; any other occasion replaces what was held."""
     if isinstance(held, Lines) and isinstance(occasion, Lines) and held.generation == occasion.generation:
         newer = max(held, occasion, key=lambda lines: max(lines.seqs, default=0))
@@ -82,7 +85,7 @@ def _joined(held: Occasion | None, occasion: Occasion) -> Occasion:
     return occasion
 
 
-def with_due(turns: Turns, at: AppPlace, occasion: Occasion, since: float) -> Turns:
+def with_due(turns: Turns, at: AppPlace, occasion: Owed, since: float) -> Turns:
     """A turn due at ``at`` for ``occasion`` from ``since``: a place already due keeps its position and its earliest
     ``since``, lines of one generation join, and lines of another generation or a newer view revision replace what
     was due."""
@@ -108,14 +111,25 @@ def due_for_hold(turns: Turns, at: AppPlace, generation: str, since: float) -> T
     return with_due(turns, at, lines_of_a_hold(generation), since)
 
 
+def _owed_again(turns: Turns, at: AppPlace, occasion: Occasion) -> Owed | None:
+    """What a turn at ``at`` for ``occasion`` that ended before its answer leaves its place due for again: what it was
+    for, joined with what made the place due meanwhile. None for a moment, which is never owed, and none for lines
+    with none, since a hold alone made the place due and the read after decides it."""
+    if isinstance(occasion, Quiet):
+        return None
+    held = turns.due.get(at)
+    joined = occasion if held is None else _joined(occasion, held.occasion)
+    return None if isinstance(joined, Lines) and not joined.seqs else joined
+
+
 def due_again(turns: Turns, at: AppPlace, occasion: Occasion, since: float) -> Turns:
     """A turn due again at ``at`` for ``occasion`` from ``since``, the end of the pause the turn left, which a turn
     ended without an answer: a place due meanwhile keeps what is newer, except that lines of the same generation join;
-    any other place goes to the back of the order. A hold that made it due without a line brings no turn again: the
-    read after the turn decides it."""
-    held = turns.due.get(at)
-    if held is None and isinstance(occasion, Lines) and not occasion.seqs:
+    any other place goes to the back of the order. A hold that made it due without a line brings no turn again, and
+    neither does a moment."""
+    if isinstance(occasion, Quiet) or _owed_again(turns, at, occasion) is None:
         return turns
+    held = turns.due.get(at)
     if held is None or (
         isinstance(held.occasion, Lines)
         and isinstance(occasion, Lines)
@@ -138,7 +152,7 @@ def parked_at(turns: Turns, app: str, *, parked: bool) -> Turns:
     return Turns(turns.running, turns.due, turns.not_before, turns.gave_way, turns.cut, apps)
 
 
-def _claimable(turns: Turns) -> dict[AppPlace, Due]:
+def _claimable(turns: Turns) -> dict[AppPlace, Due[Owed]]:
     """The due places a turn may start at, in the order they became due: not those of a parked app."""
     return {at: due for at, due in turns.due.items() if at.app not in turns.parked}
 
@@ -182,7 +196,7 @@ def waited(turns: Turns, now: float, spoken: Spoken) -> Turns:
     return Turns(turns.running, due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
 
-def _first_in(turns: Turns, app: str, spoken: Spoken) -> tuple[AppPlace, Due] | None:
+def _first_in(turns: Turns, app: str, spoken: Spoken) -> tuple[AppPlace, Due[Owed]] | None:
     """The place that is claimed first and what its turn is for, when that place is in ``app``."""
     order = _claim_order(turns, spoken)
     if not order or order[0].app != app:
@@ -190,7 +204,7 @@ def _first_in(turns: Turns, app: str, spoken: Spoken) -> tuple[AppPlace, Due] | 
     return order[0], turns.due[order[0]]
 
 
-def claimed(turns: Turns, app: str, now: float, spoken: Spoken) -> tuple[Turns, AppPlace, Due] | None:
+def claimed(turns: Turns, app: str, now: float, spoken: Spoken) -> tuple[Turns, AppPlace, Due[Owed]] | None:
     """The turns after a turn starts at the place that is claimed first, with that place and what the turn is for and
     since when; none while a turn runs, while a pause holds his turns at ``now``, or when that place is not in ``app``.
     A spoken place claimed passes over the written places that became due before it."""
@@ -233,7 +247,7 @@ class Claim:
     taken when it was claimed."""
 
     at: AppPlace
-    due: Due
+    due: ClaimedDue
     mark: int
     aloud: bool
 
@@ -249,21 +263,10 @@ def yields_to_spoken(turns: Turns, claim: Claim, spoken: Spoken) -> bool:
     )
 
 
-def _due_again_first(turns: Turns, claim: Claim) -> dict[AppPlace, Due]:
-    """The due places with the claimed turn's place first again, for what it was due for joined with what made it due
-    meanwhile, and since it first became due."""
-    held = turns.due.get(claim.at)
-    occasion = claim.due.occasion if held is None else _joined(claim.due.occasion, held.occasion)
+def _due_again_first(turns: Turns, claim: Claim, occasion: Owed) -> dict[AppPlace, Due[Owed]]:
+    """The due places with the claimed turn's place first again for ``occasion``, since it first became due."""
     rest = {at: due for at, due in turns.due.items() if at != claim.at}
-    return {claim.at: replace(claim.due, occasion=occasion), **rest}
-
-
-def _made_due_by_a_hold_alone(turns: Turns, claim: Claim) -> bool:
-    """Whether what the claimed turn was due for, joined with what made its place due meanwhile, is lines with none:
-    only a hold made the place due, and the read after decides it."""
-    held = turns.due.get(claim.at)
-    occasion = claim.due.occasion if held is None else _joined(claim.due.occasion, held.occasion)
-    return isinstance(occasion, Lines) and not occasion.seqs
+    return {claim.at: Due(occasion, claim.due.since, claim.due.waited_on), **rest}
 
 
 def cut_unanswered(turns: Turns, claim: Claim, history: History, *, sending: bool) -> Turns:
@@ -271,21 +274,24 @@ def cut_unanswered(turns: Turns, claim: Claim, history: History, *, sending: boo
     session cut it, or a 401 his loop renews its token for failed it. One that spoke leaves nothing due, since a line
     said twice is worse than one left unanswered; ``sending`` says a sentence of it is on its way, which counts as
     spoken. One that did not leaves its place due again first, for what it was due for joined with what made it due
-    meanwhile, so it is answered once; a place a hold alone made due, with no line, is not."""
-    if sending or spoke_since(history, claim.mark) or _made_due_by_a_hold_alone(turns, claim):
+    meanwhile, so it is answered once; a place a hold alone made due, with no line, is not, and neither is a
+    moment's."""
+    again = _owed_again(turns, claim.at, claim.due.occasion)
+    if sending or again is None or spoke_since(history, claim.mark):
         return turns
-    due = _due_again_first(turns, claim)
+    due = _due_again_first(turns, claim, again)
     return Turns(turns.running, due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
 
 
 def cut_for_spoken(turns: Turns, claim: Claim) -> Turns:
     """The turns once the claimed written turn ended at a safe point for a spoken place. The turn is no running turn
     any more and its place is due again first, for what it was due for joined with what arrived meanwhile, since it
-    first became due; a place a hold alone made due, with no line, is not. The place is behind the spoken places until
-    one is claimed."""
-    if _made_due_by_a_hold_alone(turns, claim):
+    first became due; a place a hold alone made due, with no line, is not, and neither is a moment's. The place is
+    behind the spoken places until one is claimed."""
+    again = _owed_again(turns, claim.at, claim.due.occasion)
+    if again is None:
         return Turns(None, turns.due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
-    due = _due_again_first(turns, claim)
+    due = _due_again_first(turns, claim, again)
     return Turns(None, due, turns.not_before, turns.gave_way, turns.cut | {claim.at}, turns.parked)
 
 
@@ -293,6 +299,98 @@ def left_standing(app: str, standings: tuple[Standing, ...]) -> Callable[[AppPla
     """Whether a due place is one of ``app`` that is no active window place any more; a view place is one."""
     active = {AppPlace(app, place) for place in active_window_places(standings)}
     return lambda at: at.app == app and at not in active
+
+
+@dataclass(frozen=True)
+class Heard:
+    """When he last heard someone at a place he holds, or first read it, on the clock's monotonic scale, and whether
+    it is a talking place, a window place that serves no view."""
+
+    at: float
+    talking: bool
+
+
+@dataclass(frozen=True)
+class Silence:
+    """What a moment of his own is judged by: each window place he holds that his loops have read, which of them hold a
+    view that waits for him, and since when, on the clock's monotonic scale, a moment is his to take. It lives in
+    memory alone: a pod that takes him over counts his quiet from its own first reads."""
+
+    heard: Mapping[AppPlace, Heard] = field(default_factory=dict[AppPlace, Heard])
+    waiting: frozenset[AppPlace] = frozenset()
+    moment_since: float | None = None
+
+
+def read_in_silence(
+    silence: Silence, at: AppPlace, new: Sequence[PlaceEntry], now: float, *, talking: bool
+) -> tuple[Silence, bool]:
+    """The silence once the window of ``at`` was read with the ``new`` lines, and whether the wait starts anew: any new
+    line does, his own included, and so does the first read of a place he began to hold. Only a line not his own, or
+    that first read, is when he last heard someone there."""
+    held = silence.heard.get(at)
+    last = now if held is None or any(not line.own for line in new) else held.at
+    heard = {**silence.heard, at: Heard(last, talking)}
+    anew = bool(new) or held is None or held.talking != talking
+    return replace(silence, heard=heard), anew
+
+
+def view_in_silence(silence: Silence, at: AppPlace, *, waits: bool) -> Silence:
+    """The silence once the view of ``at`` was read, which waits for him or does not."""
+    return replace(silence, waiting=silence.waiting | {at} if waits else silence.waiting - {at})
+
+
+def left_silence(silence: Silence, leaving: Callable[[AppPlace], bool]) -> Silence:
+    """The silence without the places for which ``leaving`` holds: held again, such a place is read for the first time
+    again."""
+    heard = {at: each for at, each in silence.heard.items() if not leaving(at)}
+    waiting = frozenset(at for at in silence.waiting if not leaving(at))
+    return replace(silence, heard=heard, waiting=waiting)
+
+
+def quiet_for(silence: Silence, now: float) -> float | None:
+    """The seconds at ``now`` since he last heard someone at any place he holds, a parked app's included; none while he
+    holds no talking place, when no wait runs."""
+    if not any(each.talking for each in silence.heard.values()):
+        return None
+    return now - max(each.at for each in silence.heard.values())
+
+
+def wait_length(number: float, quiet: float, unit: float) -> float:
+    """How long a wait for a moment lasts: between half and one and a half times his ``number`` as ``unit``, drawn
+    evenly from [0, 1), says; once the ``quiet`` so far is longer than his number it takes the number's place, so
+    each further moment of one quiet comes later."""
+    return max(number, quiet) * (0.5 + unit)
+
+
+def moment_place(turns: Turns, silence: Silence, unsaid: frozenset[AppPlace], now: float) -> AppPlace | None:
+    """Where a moment may start at ``now``: the talking place, at an app that is not parked, where he last heard
+    someone. None while a turn of his runs or a pause holds his turns, and while a turn is due, a view waits for him,
+    or a place he holds is among ``unsaid``, where a hold stands or a sentence of his is not said yet, each at an app
+    that is not parked."""
+    in_the_way = turns.due.keys() | silence.waiting | (unsaid & silence.heard.keys())
+    if turns.running is not None or now < turns.not_before or any(at.app not in turns.parked for at in in_the_way):
+        return None
+    talking = {at: each.at for at, each in silence.heard.items() if each.talking and at.app not in turns.parked}
+    return max(talking, key=talking.__getitem__, default=None)
+
+
+def moment_offered(silence: Silence, turns: Turns, unsaid: frozenset[AppPlace], now: float) -> Silence:
+    """The silence once a wait ended at ``now``: a moment is his to take from then when one may start, else none is."""
+    may_start = moment_place(turns, silence, unsaid, now) is not None
+    return replace(silence, moment_since=now if may_start else None)
+
+
+def claimed_moment(
+    turns: Turns, silence: Silence, unsaid: frozenset[AppPlace], app: str, now: float
+) -> tuple[Turns, AppPlace, Due[Quiet]] | None:
+    """The turns after his moment starts as a turn at ``app``, with its place and the quiet counted at ``now``; none
+    when no moment is his to take, one may not start any more, or its place is not in ``app``."""
+    at = moment_place(turns, silence, unsaid, now)
+    quiet = quiet_for(silence, now)
+    if silence.moment_since is None or at is None or quiet is None or at.app != app:
+        return None
+    running = Turns(at, turns.due, turns.not_before, turns.gave_way, turns.cut, turns.parked)
+    return running, at, Due(Quiet(int(quiet)), silence.moment_since)
 
 
 @dataclass(frozen=True)

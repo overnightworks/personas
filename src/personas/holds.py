@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Final, Literal
 
@@ -20,7 +20,7 @@ from personas.entries import (
     HoldStanding,
     NotDecided,
     OwnMessage,
-    TurnTold,
+    TurnRecord,
     WentOn,
     held_part,
     told_stop,
@@ -415,7 +415,7 @@ class Voiced:
 
     setup: AgentGate
     admitted: Admitted
-    turn: TurnTold
+    turn: TurnRecord
     call: TurnCall
     held: HeldTools
     speaking: Speaking
@@ -487,10 +487,7 @@ class HoldDeciding:
         admitted, speaking, inbox = voiced.admitted, voiced.speaking, voiced.inbox
         inbox.told = hold.speech
         turn_hold = TurnHold(hold)
-        turn = voiced.turn
-        current = TurnTold(
-            turn.at, turn.app, turn.place, turn.occasion, aloud=turn.aloud, through=self._mind.history.taken
-        )
+        current = replace(voiced.turn, through=self._mind.history.taken)
         own: list[OwnMessage] = []
         if self._mind.went_on_to_tell(self._app.at(admitted.place)):
             own.append(WentOn())

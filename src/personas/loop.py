@@ -95,7 +95,7 @@ if TYPE_CHECKING:
     from personas.app_session import SessionOpener
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
-    from personas.due import Due
+    from personas.due import ClaimedDue
     from personas.mind import Mind
     from personas.model_gate import AgentGate, ModelGate
     from personas.readiness import ReadyMarker
@@ -557,7 +557,7 @@ class AgentLoop:
         setup: AgentGate,
         place: PlaceRef,
         admitted: Admitted,
-        due: Due,
+        due: ClaimedDue,
         claimed: int,
     ) -> None:
         """Starts the turn in the trace of what made it due, or in a trace of its own when that carries none or one

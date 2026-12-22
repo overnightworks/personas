@@ -14,30 +14,40 @@ from personas.decision import AppPlace, Joined, Restarted
 from personas.due import (
     Claim,
     Due,
+    Heard,
+    Silence,
     Turns,
     TurnState,
     WaitReason,
     claimed,
+    claimed_moment,
     cut_for_spoken,
     cut_unanswered,
     due_again,
     due_for_hold,
     kept_turns,
+    left_silence,
     left_standing,
+    moment_offered,
+    moment_place,
     parked_at,
     pause_deadline,
     pause_left,
     paused_for,
+    quiet_for,
+    read_in_silence,
     released,
     resumed_turns,
+    view_in_silence,
+    wait_length,
     waited,
     with_due,
     without_due,
     yields_to_spoken,
 )
-from personas.entries import History, Lines, Reading, Waiting
+from personas.entries import History, Lines, Quiet, Reading, Waiting
 from tests.support.history import APP, ONCE_DROPPED, TABLE, said
-from tests.support.standings import active, paused
+from tests.support.standings import active, line, paused
 
 CALL_AT_A = AppPlace("https://a.test/mcp", PlaceRef(kind="call", id="room-1"))
 CALL_AT_B = AppPlace("https://b.test/mcp", PlaceRef(kind="call", id="room-2"))
@@ -580,3 +590,197 @@ def test_a_place_that_was_cut_and_whose_spoken_place_is_gone_runs_without_being_
     turns = with_due(turns, CALL_AT_A, Lines("g1", frozenset({2}), missed=False), NOW)
 
     assert not yields_to_spoken(turns, Claim(at, held, mark=0, aloud=False), spoken)
+
+
+LAST_DRAW = 1.0 - 2.0**-53
+"""The largest unit a draw can give, which lies just below one."""
+
+
+@pytest.mark.parametrize(
+    ("quiet", "unit", "seconds"),
+    [
+        (0.0, 0.0, 22.5),
+        (0.0, LAST_DRAW, 67.5),
+        (30.0, 0.5, 45.0),
+        (200.0, 0.0, 100.0),
+        (200.0, LAST_DRAW, 300.0),
+    ],
+    ids=[
+        "the lowest draw waits half the number",
+        "the highest draw waits just under one and a half times the number",
+        "a quiet below the number keeps the number",
+        "a quiet above the number takes its place at the lowest draw",
+        "a quiet above the number takes its place at the highest draw",
+    ],
+)
+def test_a_wait_turns_around_his_number_or_the_longer_quiet_so_far(quiet, unit, seconds):
+    assert wait_length(45.0, quiet, unit) == pytest.approx(seconds)
+
+
+def test_the_waits_of_one_quiet_double_so_even_a_number_of_one_second_gives_no_storm():
+    quiet, moments = 0.0, 0
+    while quiet < 3600.0:
+        quiet += wait_length(1.0, quiet, 0.5)
+        moments += 1
+
+    assert moments == 13
+
+
+def _heard(*places: tuple[AppPlace, float], view: tuple[AppPlace, ...] = ()) -> Silence:
+    return Silence({at: Heard(when, talking=at not in view) for at, when in places})
+
+
+def test_his_own_line_starts_the_wait_anew_and_does_not_move_when_he_last_heard_someone():
+    silence, _ = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
+
+    silence, anew = read_in_silence(silence, CALL_AT_A, (line(1, "mine", own=True),), NOW + 30, talking=True)
+
+    assert anew
+    assert quiet_for(silence, NOW + 40) == 40
+
+
+@pytest.mark.parametrize(
+    "marks",
+    [{}, {"act": True}, {"continues": True, "spoken": True}],
+    ids=["a line", "a call's line", "a line more of which follows"],
+)
+def test_a_line_not_his_own_starts_the_wait_anew_and_is_when_he_last_heard_someone(marks):
+    silence, _ = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
+
+    silence, anew = read_in_silence(silence, CALL_AT_A, (line(1, "theirs", **marks),), NOW + 30, talking=True)
+
+    assert anew
+    assert quiet_for(silence, NOW + 40) == 10
+
+
+def test_the_first_read_of_a_place_starts_the_wait_anew_and_a_later_read_without_lines_does_not():
+    silence, first = read_in_silence(Silence(), CALL_AT_A, (), NOW, talking=True)
+
+    silence, later = read_in_silence(silence, CALL_AT_A, (), NOW + 30, talking=True)
+
+    assert (first, later) == (True, False)
+    assert quiet_for(silence, NOW + 40) == 40
+
+
+@pytest.mark.parametrize(
+    "silence",
+    [Silence(), _heard((TABLE_AT_A, NOW), view=(TABLE_AT_A,))],
+    ids=["no place", "only a place with a view"],
+)
+def test_no_quiet_counts_and_no_moment_may_start_while_he_holds_no_talking_place(silence):
+    assert quiet_for(silence, NOW + 100) is None
+    assert moment_place(Turns(), silence, frozenset(), NOW) is None
+
+
+def test_a_moment_starts_at_the_talking_place_where_he_last_heard_someone():
+    silence = _heard((CALL_AT_A, NOW - 30), (CALL_AT_B, NOW - 20), (TABLE_AT_A, NOW - 5), view=(TABLE_AT_A,))
+
+    assert moment_place(Turns(), silence, frozenset(), NOW) == CALL_AT_B
+
+
+def test_a_moment_passes_over_the_place_of_a_parked_app_which_still_counts_for_the_quiet():
+    silence = _heard((CALL_AT_A, NOW - 30), (CALL_AT_B, NOW - 20))
+    turns = parked_at(Turns(), CALL_AT_B.app, parked=True)
+
+    assert moment_place(turns, silence, frozenset(), NOW) == CALL_AT_A
+    assert quiet_for(silence, NOW) == 20
+
+
+IN_THE_WAY = [
+    pytest.param(Turns(running=CALL_AT_B), Silence(), frozenset(), id="a turn of his runs"),
+    pytest.param(
+        _due_in_order((CALL_AT_B, Lines("g1", frozenset({1}), missed=False))), Silence(), frozenset(), id="due"
+    ),
+    pytest.param(paused_for(Turns(), NOW, 1.0), Silence(), frozenset(), id="a pause holds his turns"),
+    pytest.param(Turns(), Silence(), frozenset({CALL_AT_B}), id="a hold stands or a sentence of his is not said"),
+    pytest.param(Turns(), Silence(waiting=frozenset({CALL_AT_B})), frozenset(), id="a view waits for him"),
+]
+
+
+@pytest.mark.parametrize(("turns", "silence", "unsaid"), IN_THE_WAY)
+def test_no_moment_may_start_while_something_of_his_stands_in_its_way(turns, silence, unsaid):
+    heard = replace(silence, heard=_heard((CALL_AT_A, NOW), (CALL_AT_B, NOW - 1)).heard)
+
+    assert moment_place(turns, heard, unsaid, NOW) is None
+
+
+@pytest.mark.parametrize(
+    ("turns", "silence", "unsaid"),
+    [
+        pytest.param(
+            _due_in_order((CALL_AT_B, Lines("g1", frozenset({1}), missed=False))), Silence(), frozenset(), id="due"
+        ),
+        pytest.param(Turns(), Silence(), frozenset({CALL_AT_B}), id="a hold or a sentence"),
+        pytest.param(Turns(), Silence(waiting=frozenset({CALL_AT_B})), frozenset(), id="a waiting view"),
+    ],
+)
+def test_what_waits_at_a_parked_app_stands_in_no_moments_way(turns, silence, unsaid):
+    heard = replace(silence, heard=_heard((CALL_AT_A, NOW), (CALL_AT_B, NOW - 1)).heard)
+
+    assert moment_place(parked_at(turns, CALL_AT_B.app, parked=True), heard, unsaid, NOW) == CALL_AT_A
+
+
+def test_a_hold_or_a_sentence_left_at_a_place_he_has_left_stands_in_no_moments_way():
+    silence = left_silence(_heard((CALL_AT_A, NOW), (CALL_AT_B, NOW)), lambda at: at == CALL_AT_B)
+
+    assert moment_place(Turns(), silence, frozenset({CALL_AT_B}), NOW) == CALL_AT_A
+
+
+def test_a_place_he_left_takes_its_waiting_view_with_it():
+    silence = view_in_silence(_heard((CALL_AT_A, NOW), (TABLE_AT_A, NOW), view=(TABLE_AT_A,)), TABLE_AT_A, waits=True)
+
+    silence = left_silence(silence, lambda at: at == TABLE_AT_A)
+
+    assert moment_place(Turns(), silence, frozenset(), NOW) == CALL_AT_A
+
+
+def test_a_moment_is_taken_at_its_apps_claim_with_the_whole_seconds_of_quiet_counted_then():
+    silence = moment_offered(_heard((CALL_AT_A, NOW)), Turns(), frozenset(), NOW + 40)
+
+    claim = claimed_moment(Turns(), silence, frozenset(), CALL_AT_A.app, NOW + 52.9)
+
+    assert claim == (Turns(running=CALL_AT_A), CALL_AT_A, Due(Quiet(52), NOW + 40))
+
+
+@pytest.mark.parametrize(
+    ("turns", "app"),
+    [
+        (Turns(), CALL_AT_B.app),
+        (Turns(running=CALL_AT_B), CALL_AT_A.app),
+        (parked_at(Turns(), CALL_AT_A.app, parked=True), CALL_AT_A.app),
+    ],
+    ids=["another app asks", "a turn has started since", "its app has parked since"],
+)
+def test_an_offered_moment_is_not_taken_once_it_may_not_start_at_that_app(turns, app):
+    silence = moment_offered(_heard((CALL_AT_A, NOW)), Turns(), frozenset(), NOW)
+
+    assert claimed_moment(turns, silence, frozenset(), app, NOW) is None
+
+
+def test_a_wait_that_ended_while_no_moment_might_start_leaves_none_to_take():
+    silence = moment_offered(_heard((CALL_AT_A, NOW)), Turns(running=CALL_AT_A), frozenset(), NOW)
+
+    assert claimed_moment(Turns(), silence, frozenset(), CALL_AT_A.app, NOW) is None
+
+
+A_MOMENT = Claim(CALL_AT_B, Due(Quiet(60), NOW), mark=0, aloud=False)
+AFTER_A_MOMENT = [
+    pytest.param(lambda turns: due_again(turns, CALL_AT_B, A_MOMENT.due.occasion, NOW + 1), id="without an answer"),
+    pytest.param(
+        partial(cut_unanswered, claim=A_MOMENT, history=History((), left_out=0, heard=0), sending=False), id="cut"
+    ),
+    pytest.param(partial(cut_for_spoken, claim=A_MOMENT), id="cut for a spoken place"),
+]
+
+
+@pytest.mark.parametrize("ended", AFTER_A_MOMENT)
+def test_a_moment_is_never_due_again(ended):
+    assert ended(Turns(running=CALL_AT_B)).due == {}
+
+
+@pytest.mark.parametrize("ended", AFTER_A_MOMENT)
+def test_lines_that_arrived_during_a_moment_stay_due_as_they_were(ended):
+    lines = Lines("g1", frozenset({3}), missed=False)
+    turns = with_due(Turns(running=CALL_AT_B), CALL_AT_B, lines, NOW + 0.5)
+
+    assert _occasions(ended(turns)) == {CALL_AT_B: lines}

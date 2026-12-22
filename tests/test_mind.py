@@ -27,6 +27,7 @@ from personas.entries import (
     KeptLine,
     Lines,
     Occasion,
+    Quiet,
     Reading,
     SaidAloud,
     SkillRead,
@@ -44,7 +45,7 @@ from personas.outcomes import TURN_CANCELLED_CODE
 from personas.present import present_of, round_call_id, told
 from personas.speech import Answered, HoldKey
 from tests.support.history import a_hold_decision, message_texts
-from tests.support.standings import party
+from tests.support.standings import line, party
 
 READ_AT = datetime(2026, 11, 11, 20, 0, tzinfo=UTC)
 CALL = Visit("https://app.test/mcp", PlaceRef(kind="call", id="room-7"), "generation-1")
@@ -843,3 +844,58 @@ def test_a_round_after_a_cut_gets_a_call_id_no_kept_entry_holds(appending, entry
     assert len(ids) == 2
     assert len(set(ids)) == len(ids)
     assert ids[-1] != round_call_id(kept_before)
+
+
+def _mind_offered_a_moment_at_a() -> Mind:
+    """A mind that has read its two call places, last heard someone at ``CALL_AT_A`` and whose wait has ended."""
+    mind = Mind(1_000, 1_000, BUDGET_PAUSE_CAP_SECONDS)
+    mind.window_heard(CALL_AT_B, (), talking=True, now=NOW)
+    mind.window_heard(CALL_AT_A, (), talking=True, now=NOW + 1)
+    mind.offer_moment(NOW + 61)
+    return mind
+
+
+def test_a_moment_that_was_offered_is_claimed_once_at_the_app_of_its_place():
+    mind = _mind_offered_a_moment_at_a()
+
+    assert mind.claim(CALL_AT_B.app, NOW + 61) is None
+    assert _claimed(mind, CALL_AT_A.app, NOW + 62) == (CALL_AT_A, Quiet(61))
+    assert mind.claim(CALL_AT_A.app, NOW + 62) is None
+
+
+def test_a_line_taken_at_another_place_between_the_waits_end_and_the_claim_takes_the_moment_away():
+    mind = _mind_offered_a_moment_at_a()
+
+    mind.window_heard(CALL_AT_B, (line(1, "Anyone?"),), talking=True, now=NOW + 61)
+
+    assert mind.claim(CALL_AT_A.app, NOW + 61) is None
+    assert mind.claim(CALL_AT_B.app, NOW + 61) is None
+
+
+def test_a_turn_claimed_at_another_place_between_the_waits_end_and_the_claim_takes_the_moment_away():
+    mind = _mind_offered_a_moment_at_a()
+    mind.due(CALL_AT_B, SAID, NOW + 61)
+    assert _claimed(mind, CALL_AT_B.app, NOW + 61) == (CALL_AT_B, SAID)
+
+    assert mind.claim(CALL_AT_A.app, NOW + 61) is None
+    mind.release()
+
+    assert mind.claim(CALL_AT_A.app, NOW + 61) is None
+
+
+def test_the_wait_starts_anew_at_the_end_of_a_turn_and_when_the_last_talking_place_is_left():
+    mind = _mind_offered_a_moment_at_a()
+    anew = mind.wait_anew()
+    anew.clear()
+    assert _claimed(mind, CALL_AT_A.app, NOW + 61) == (CALL_AT_A, Quiet(60))
+    assert not anew.is_set()
+
+    mind.release()
+
+    assert anew.is_set()
+    anew.clear()
+    mind.left(lambda at: at == CALL_AT_B)
+    assert not anew.is_set()
+    mind.left(lambda at: at == CALL_AT_A)
+    assert anew.is_set()
+    assert mind.quiet_so_far(NOW + 61) is None

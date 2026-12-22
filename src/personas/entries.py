@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Final, TypeIs
+from typing import TYPE_CHECKING, Annotated, ClassVar, Final, TypeIs
 
 from agents.floor import HoldEnding  # noqa: TC002 - pydantic resolves the fields' types at run time
 from agents.member import (
@@ -357,13 +357,26 @@ class Waiting:
     missed: bool = False
 
 
-type Occasion = Lines | Waiting
+@dataclass(frozen=True)
+class Quiet:
+    """Why a moment's turn runs: nobody but he said anything at the places he holds for ``seconds``, whole seconds at
+    the claim. No line made it, so it opens a trace of its own."""
+
+    seconds: int
+    traceparent: ClassVar[None] = None
+
+
+type Owed = Lines | Waiting
+"""What a place can be due for, so what a turn can be owed for and what the store keeps."""
+
+type Occasion = Owed | Quiet
+"""What a turn runs for: what its place was due for, or a moment of his own, which is never owed."""
 
 
 @dataclass(frozen=True)
-class TurnTold:
-    """An answered turn and what its message told: the turn's app, place, occasion and admission time, and ``through``,
-    the ordinal after the last entry of the history it told. It tells the entries of the history from the ordinal
+class TurnRecord:
+    """What a turn's own message is told from: the turn's app, place, occasion and admission time, and ``through``,
+    the ordinal after the last entry of the history it tells. It tells the entries of the history from the ordinal
     where the message before it ended, or from the oldest the history holds.
 
     ``listeners`` are who the place's circle held at the turn's latest read, without him, none where that is unknown.
@@ -376,6 +389,13 @@ class TurnTold:
     aloud: bool
     through: int
     listeners: Parties | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
+class TurnTold(TurnRecord):
+    """An answered turn and what its message told, which every later request tells again and the store keeps."""
+
+    occasion: Owed
 
 
 @dataclass(frozen=True)
@@ -427,7 +447,7 @@ class KeptDue:
 
     app: str
     place: PlaceRef
-    occasion: Occasion
+    occasion: Owed
 
 
 @dataclass(frozen=True)
