@@ -39,6 +39,7 @@ from personas.due import (
     quiet_for,
     read_in_silence,
     released,
+    sync_waiting_views,
     view_in_silence,
     waited,
     with_due,
@@ -616,6 +617,10 @@ class Mind:
     def view_heard(self, at: AppPlace, *, waits: bool) -> None:
         """The view of the place was read, which waits for him or does not."""
         self._silence = view_in_silence(self._silence, at, waits=waits)
+
+    def sync_waiting_views(self, app: str, standings: tuple[Standing, ...]) -> None:
+        """The standing of ``app`` was read: no view waits for him at a place that serves none any more."""
+        self._silence = sync_waiting_views(self._silence, app, standings)
 
     def quiet_so_far(self, now: float) -> float | None:
         """The seconds at ``now`` since he last heard someone, none while he holds no talking place."""

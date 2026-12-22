@@ -17,7 +17,7 @@ from tests.support.app_driving import settled, shows
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import ScriptedChance
 from tests.support.gateway import BUDGET_SPENT, Gateway, say
-from tests.support.history import serving
+from tests.support.history import a_state, serving
 from tests.support.hopin import a_traceparent, trace_id_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import SECOND_AGENT, active
@@ -257,6 +257,20 @@ async def test_no_moment_starts_while_a_view_waits_for_him(runner, entry_log):
     await runner.gateway.until_turns(1, "quiet")
 
     assert [woke["place"]["id"] for woke in quiet_wakes(runner)] == [PLACE_ID]
+
+
+async def test_a_place_that_stops_serving_a_view_takes_its_waiting_view_with_it(runner):
+    """TURNS-175."""
+    moments = runner.give_quiet(NUMBER)
+    runner.gateway = Gateway(completion("done"))
+    runner.app.stand(SUBJECT, active(PLACE_ID, serves_view=True))
+    runner.app.show_view(PLACE_ID, 1, a_state(), awaits_you=True)
+    runner.start()
+    await runner.reports.until_a_turn_completed()
+
+    runner.app.stand(SUBJECT, active(PLACE_ID))
+    await after(runner, moments, NUMBER)
+    await a_moment(runner)
 
 
 async def test_no_moment_starts_while_a_sentence_of_his_is_not_said_yet(runner, entry_log):

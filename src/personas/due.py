@@ -13,7 +13,7 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
-from personas.decision import AppPlace, Checkpoint, Joined, active_window_places
+from personas.decision import AppPlace, Checkpoint, Joined, active_view_places, active_window_places
 from personas.entries import KeptCheckpoint, KeptDue, KeptTurns, Lines, Quiet, Reading
 from personas.present import spoke_since
 
@@ -337,6 +337,13 @@ def read_in_silence(
 def view_in_silence(silence: Silence, at: AppPlace, *, waits: bool) -> Silence:
     """The silence once the view of ``at`` was read, which waits for him or does not."""
     return replace(silence, waiting=silence.waiting | {at} if waits else silence.waiting - {at})
+
+
+def sync_waiting_views(silence: Silence, app: str, standings: tuple[Standing, ...]) -> Silence:
+    """The silence after a standing read of ``app``: a place that is no active view place any more has its view read
+    no more, so none waits for him there."""
+    active = {AppPlace(app, place) for place in active_view_places(standings)}
+    return replace(silence, waiting=frozenset(at for at in silence.waiting if at.app != app or at in active))
 
 
 def left_silence(silence: Silence, leaving: Callable[[AppPlace], bool]) -> Silence:

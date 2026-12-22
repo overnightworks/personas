@@ -339,6 +339,7 @@ class AgentLoop:
         self._missed_at_views &= set(active_view_places(standing.standings))
         self._turn_states.sync_seats(standing.standings)
         self._mind.left(left_standing(self._app.mcp_url, standing.standings))
+        self._mind.sync_waiting_views(self._app.mcp_url, standing.standings)
         self._mind.stand_at(self._app.mcp_url, holds=counts_placed(self._app.binds_tools, standing.standings))
         self._mind.hold_places(self._app.mcp_url, active_places(standing.standings))
         self._cancel_turn_if_its_place_left(standing.standings)
