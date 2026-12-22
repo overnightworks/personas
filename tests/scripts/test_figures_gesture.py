@@ -104,7 +104,7 @@ def test_the_picture_shows_no_gap_between_a_raised_hand_and_its_arm(persona, ges
 
 
 @pytest.mark.parametrize("head", [pytest.param({}, id="at-rest"), pytest.param(THINKING, id="while-thinking")])
-@pytest.mark.parametrize("persona", ["Humboldt", "Curie", "Lovelace", "Hildegard"])
+@pytest.mark.parametrize("persona", ["Mozart", "Humboldt", "Curie", "Lovelace", "Hildegard"])
 def test_the_waving_hand_stays_in_the_picture_and_beside_the_head(persona, head, figure_of):
     figure = figure_of(persona)
     keys, side = raised_keys(persona, Gesture.WAVE)
