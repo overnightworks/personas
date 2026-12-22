@@ -77,6 +77,7 @@ async def a_moment(runner, count: int = 1) -> None:
     ids=["half his number at the lowest draw", "his number at the middle one", "longer at a higher one"],
 )
 async def test_after_a_quiet_he_gets_one_turn_told_why_and_for_how_many_whole_seconds(runner, entry_log, unit, wait):
+    """TURNS-168, TURNS-171."""
     runner.chance = ScriptedChance(unit, 0.5)
     moments = await a_quiet_call(runner)
 
@@ -101,6 +102,7 @@ async def test_after_a_quiet_he_gets_one_turn_told_why_and_for_how_many_whole_se
     ids=["a spoken sentence is sent", "a silent answer sends nothing", "written where his voice is unavailable"],
 )
 async def test_a_moment_at_a_voice_app_is_spoken(runner, reply, voice_state, spoken, aloud):
+    """TURNS-171."""
     moments = runner.give_quiet(NUMBER)
     runner.give_voice(LONG_DURATION_SECONDS)
     runner.gateway = Gateway(completion(reply))
@@ -123,6 +125,7 @@ async def test_a_moment_at_a_voice_app_is_spoken(runner, reply, voice_state, spo
     ids=["a new wait that ends later", "a new wait that ends earlier"],
 )
 async def test_a_new_line_starts_the_wait_anew(runner, entry_log, first, second, wait):
+    """TURNS-168."""
     runner.chance = ScriptedChance(first, second)
     moments = await a_quiet_call(runner)
     await after(runner, moments, 10)
@@ -137,6 +140,7 @@ async def test_a_new_line_starts_the_wait_anew(runner, entry_log, first, second,
 
 
 async def test_the_end_of_a_turn_of_his_starts_the_wait_anew(runner, entry_log):
+    """TURNS-168."""
     moments = await a_quiet_call(runner)
     running = runner.gateway.hold_request(1)
     say_in_the_call(runner, ADDRESSED)
@@ -154,6 +158,7 @@ async def test_the_end_of_a_turn_of_his_starts_the_wait_anew(runner, entry_log):
 
 
 async def test_his_own_line_starts_the_wait_anew_and_the_quiet_still_counts_from_the_others(runner, entry_log):
+    """TURNS-168, TURNS-169."""
     runner.chance = ScriptedChance(0.5, 0.0)
     moments = await a_quiet_call(runner)
     await after(runner, moments, 50)
@@ -168,6 +173,7 @@ async def test_his_own_line_starts_the_wait_anew_and_the_quiet_still_counts_from
 
 
 async def test_a_views_revision_and_a_read_without_lines_do_not_start_the_wait_anew(runner):
+    """TURNS-168."""
     runner.give_quiet(NUMBER)
     runner.app.stand(SUBJECT, active(PLACE_ID), serving())
     runner.start()
@@ -182,6 +188,7 @@ async def test_a_views_revision_and_a_read_without_lines_do_not_start_the_wait_a
 
 
 async def test_after_a_moment_with_no_line_since_the_next_wait_turns_around_the_quiet_so_far(runner, entry_log):
+    """TURNS-169."""
     moments = await a_quiet_call(runner)
     await after(runner, moments, NUMBER)
     await a_moment(runner)
@@ -196,6 +203,7 @@ async def test_after_a_moment_with_no_line_since_the_next_wait_turns_around_the_
 
 
 async def test_no_moment_starts_while_a_turn_of_his_runs_and_the_next_wait_is_drawn_all_the_same(runner, entry_log):
+    """TURNS-170."""
     moments = await a_quiet_call(runner)
     running = runner.gateway.hold_request(1)
     say_in_the_call(runner, ADDRESSED)
@@ -215,6 +223,7 @@ async def test_no_moment_starts_while_a_turn_of_his_runs_and_the_next_wait_is_dr
 
 
 async def test_a_moment_without_an_answer_pauses_his_turns_and_is_not_due_again(runner, entry_log):
+    """TURNS-172."""
     moments = await a_quiet_call(runner, BUDGET_SPENT, completion("done"), number=0.5)
     await after(runner, moments, 0.5)
     await runner.reports.until(Event.PAUSED)
@@ -232,6 +241,7 @@ async def test_a_moment_without_an_answer_pauses_his_turns_and_is_not_due_again(
 
 
 async def test_no_moment_starts_while_a_view_waits_for_him(runner, entry_log):
+    """TURNS-170."""
     moments = runner.give_quiet(NUMBER)
     runner.gateway = Gateway(completion("done"))
     runner.app.stand(SUBJECT, active(PLACE_ID), serving())
@@ -250,6 +260,7 @@ async def test_no_moment_starts_while_a_view_waits_for_him(runner, entry_log):
 
 
 async def test_no_moment_starts_while_a_sentence_of_his_is_not_said_yet(runner, entry_log):
+    """TURNS-170."""
     moments = runner.give_quiet(NUMBER)
     holding_sentence_ends(runner)
     runner.give_voice(LONG_DURATION_SECONDS)
@@ -269,6 +280,7 @@ async def test_no_moment_starts_while_a_sentence_of_his_is_not_said_yet(runner, 
 
 
 async def test_no_moment_starts_while_a_hold_stands_a_wordless_one_included(runner, entry_log):
+    """TURNS-170."""
     moments = runner.give_quiet(NUMBER)
     runner.give_voice(LONG_DURATION_SECONDS)
     runner.gateway = Gateway(completion("done"))
@@ -288,6 +300,7 @@ async def test_no_moment_starts_while_a_hold_stands_a_wordless_one_included(runn
 async def test_no_wait_runs_while_he_holds_no_talking_place_and_the_first_read_of_one_starts_it(
     runner, entry_log, standings
 ):
+    """TURNS-168, TURNS-169."""
     moments = runner.give_quiet(1e-9)
     runner.gateway = Gateway(completion("done"))
     runner.app.stand(SUBJECT, *standings)
@@ -308,6 +321,7 @@ async def test_no_wait_runs_while_he_holds_no_talking_place_and_the_first_read_o
 
 
 async def test_an_agent_whose_entry_has_no_number_waits_for_no_moment_and_draws_nothing(runner):
+    """CONFIG-40."""
     await restarted_in_the_call(runner)
     await settled(runner.app)
 
@@ -316,6 +330,7 @@ async def test_an_agent_whose_entry_has_no_number_waits_for_no_moment_and_draws_
 
 
 async def test_a_person_who_talks_over_a_spoken_moment_is_told_to_him_as_in_any_spoken_turn(runner):
+    """TURNS-171."""
     moments = runner.give_quiet(NUMBER)
     holding_sentence_ends(runner)
     runner.give_voice(LONG_DURATION_SECONDS)
@@ -334,6 +349,7 @@ async def test_a_person_who_talks_over_a_spoken_moment_is_told_to_him_as_in_any_
 
 @pytest.mark.parametrize("last_heard_at", ["app", "other"], ids=["the first app's call", "the other app's call"])
 async def test_a_moment_starts_at_the_talking_place_where_he_last_heard_someone(runner, other, last_heard_at):
+    """TURNS-170."""
     moments = runner.give_quiet(NUMBER)
     runner.gateway = Gateway(completion("done"))
     other.stand(SUBJECT, active(OTHER_PLACE_ID))
@@ -351,6 +367,7 @@ async def test_a_moment_starts_at_the_talking_place_where_he_last_heard_someone(
 
 
 async def test_a_moment_passes_over_a_parked_apps_place_and_a_later_one_starts_there_once_it_is_back(runner, other):
+    """TURNS-170."""
     moments = runner.give_quiet(NUMBER)
     runner.gateway = Gateway(completion("done"))
     other.stand(SUBJECT, active(OTHER_PLACE_ID))
@@ -381,6 +398,7 @@ async def test_a_moment_passes_over_a_parked_apps_place_and_a_later_one_starts_t
 
 
 async def test_a_wait_goes_on_while_his_only_talking_place_is_at_a_parked_app(runner, entry_log):
+    """TURNS-168, TURNS-170."""
     moments = await a_quiet_call(runner)
     await settled(runner.app)
     drawn = runner.chance.drawn
@@ -396,6 +414,7 @@ async def test_a_wait_goes_on_while_his_only_talking_place_is_at_a_parked_app(ru
 
 
 async def test_a_line_read_in_the_pass_after_the_waits_end_gets_a_turn_for_the_line_and_no_moment(runner):
+    """TURNS-170."""
     moments = await a_quiet_call(runner)
     await settled(runner.app)
 
@@ -408,6 +427,7 @@ async def test_a_line_read_in_the_pass_after_the_waits_end_gets_a_turn_for_the_l
 
 
 async def test_a_moment_cut_by_his_stop_keeps_no_due_place(runner):
+    """TURNS-172."""
     moments = await a_quiet_call(runner)
     runner.gateway.hold_request(1)
     await after(runner, moments, NUMBER)
@@ -422,6 +442,7 @@ async def test_a_moment_cut_by_his_stop_keeps_no_due_place(runner):
 
 
 async def test_the_turn_after_a_moment_is_told_his_sentence_as_an_entry_and_no_message_of_the_moment(runner):
+    """TURNS-172."""
     moments = await a_quiet_call(runner, tool_round(say(AN_OPENER)), completion("done"))
     await after(runner, moments, NUMBER)
     await a_moment(runner)
@@ -439,6 +460,7 @@ async def test_the_turn_after_a_moment_is_told_his_sentence_as_an_entry_and_no_m
 
 
 async def test_with_two_agents_in_one_call_the_first_ones_sentence_starts_the_others_wait_anew(runner, entry_log):
+    """TURNS-168."""
     moments = runner.give_quiet(NUMBER)
     runner.add_agent(SECOND_AGENT, SECOND_SUBJECT)
     first, second = runner.config.agents
@@ -458,6 +480,7 @@ async def test_with_two_agents_in_one_call_the_first_ones_sentence_starts_the_ot
 
 
 async def test_only_a_moments_turn_says_how_long_the_quiet_was_and_it_opens_a_trace_of_its_own(runner, entry_log):
+    """LOG-4, LOG-27, LOG-54."""
     moments = await a_quiet_call(runner)
     traceparent = a_traceparent()
     say_in_the_call(runner, ADDRESSED, traceparent=traceparent)

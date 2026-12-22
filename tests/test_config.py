@@ -590,6 +590,7 @@ def test_a_model_without_a_persona_file_stops_the_start_and_names_the_field(file
 
 
 def test_an_agent_entry_with_quiet_seconds_gives_it_to_the_agent_and_one_without_gives_none(files):
+    """CONFIG-40."""
     assert load_config(files.write()).agents[0].quiet_seconds is None
     files.text += "quiet_seconds = 45\n"
 
@@ -602,12 +603,14 @@ def test_an_agent_entry_with_quiet_seconds_gives_it_to_the_agent_and_one_without
 def test_quiet_seconds_that_are_no_finite_number_above_zero_stop_the_start_and_name_the_field(
     files, monkeypatch, capsys, value
 ):
+    """CONFIG-40."""
     files.text += f"quiet_seconds = {value}\n"
 
     assert "agents.0.quiet_seconds" in fails_at_start(files.write(), monkeypatch, capsys)
 
 
 def test_quiet_seconds_without_a_persona_file_stop_the_start_and_name_the_field(files, monkeypatch, capsys):
+    """CONFIG-40."""
     files.text = files.valid_text(binds_tools=False) + "quiet_seconds = 45\n"
 
     error = fails_at_start(files.write(), monkeypatch, capsys)

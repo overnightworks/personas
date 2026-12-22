@@ -24,7 +24,7 @@ from personas.decision import (
     speaks_aloud,
     turn_call_bound,
 )
-from personas.entries import Lines, Reading, Waiting
+from personas.entries import Lines, Quiet, Reading, Waiting
 from tests.support.history import MORNING, a_declaration
 from tests.support.standings import GENERATION, active, invited, paused
 
@@ -157,6 +157,11 @@ LINES = Lines(MORNING.generation, frozenset({1}), missed=False)
     [
         pytest.param(True, LINES, None, True, id="lines at a voice app"),
         pytest.param(False, LINES, None, False, id="lines elsewhere"),
+        pytest.param(True, Quiet(60), None, True, id="a moment at a voice app"),
+        pytest.param(False, Quiet(60), None, False, id="a moment elsewhere"),
+        pytest.param(
+            True, Quiet(60), Reading(GENERATION, 1, VoiceState.UNAVAILABLE), False, id="a moment, voice unavailable"
+        ),
         pytest.param(True, Waiting(3), None, False, id="a view revision at a voice app"),
         pytest.param(False, Waiting(3), None, False, id="a view revision elsewhere"),
         pytest.param(True, LINES, Reading(GENERATION, 1, VoiceState.AVAILABLE), True, id="a voice stated available"),
@@ -170,7 +175,7 @@ LINES = Lines(MORNING.generation, frozenset({1}), missed=False)
         pytest.param(True, LINES, Joined(), True, id="a place just joined states nothing"),
     ],
 )
-def test_a_turn_for_lines_at_a_voice_app_is_spoken_unless_the_last_window_states_his_voice_unavailable(
+def test_a_turn_for_lines_or_a_moment_at_a_voice_app_is_spoken_unless_the_last_window_states_his_voice_unavailable(
     voice_app, occasion, checkpoint, aloud
 ):
     assert speaks_aloud(voice_app, occasion, checkpoint) is aloud
