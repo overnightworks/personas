@@ -3,7 +3,7 @@ app's scope and within its call time."""
 
 from __future__ import annotations
 
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -15,7 +15,7 @@ from personas.reporting import LOG, agent_app_fields, stepping
 from personas.task_record import ending_loud_when_cancelled, unreachable_unless_cancelling
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Generator
 
     from agents.mcp_client import MemberSession
     from agents.member_outcomes import CallFailure
@@ -69,8 +69,6 @@ class TurnSessions:
             failure = decisive_failure(tuple(leaves_of(error)), already_renewed=False)
             if failure is None:
                 raise
-            if is_not_granted(failure):
-                self.tokens.of(app.scope).drop()
             defect = record.defect
             if defect is not None:
                 raise defect from failure
@@ -100,12 +98,25 @@ class TurnSessions:
         bounds its own requests, so it runs outside that call time, which bounds the token, the session's opening and
         its close."""
         async with within_call_time(self.clock.timeout, app.call_seconds) as call_time, AsyncExitStack() as opened:
-            session = await self._session_at(opened, app, opening=listing)
-            if listing:
-                with call_time.paused():
-                    return await self._noted(ask, session, record)
-            await self.renew(app)
-            return await self._noted(ask, session, record)
+            with self._dropping_a_refused_token(app):
+                session = await self._session_at(opened, app, opening=listing)
+                if listing:
+                    with call_time.paused():
+                        return await self._noted(ask, session, record)
+                await self.renew(app)
+                return await self._noted(ask, session, record)
+
+    @contextmanager
+    def _dropping_a_refused_token(self, app: AppTarget) -> Generator[None]:
+        """Drops the token for ``app``'s scope where a refusal of the agent surfaces, before the session closes: a
+        close that is cancelled, or outlasts the call time, replaces the refusal."""
+        try:
+            yield
+        except Exception as error:
+            failure = decisive_failure(tuple(leaves_of(error)), already_renewed=False)
+            if failure is not None and is_not_granted(failure):
+                self.tokens.of(app.scope).drop()
+            raise
 
     async def _session_at(self, opened: AsyncExitStack, app: AppTarget, *, opening: bool) -> MemberSession:
         await self.renew(app)

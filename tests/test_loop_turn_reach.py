@@ -46,6 +46,7 @@ from tests.support.realm import LIFETIME_SECONDS
 from tests.support.skills import Shelf, a_skill_file
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG, SCOPE, ToolsOnlyApp, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
+from tests.support.standings import active
 from tests.support.voice import ended_by, leaf_names_of
 from tests.support.wire import cuts, hangs_once_entered, refuses_with_a_server_error
 
@@ -190,6 +191,56 @@ async def test_an_app_that_refused_a_turns_call_is_not_sent_it_again_and_gets_a_
     refused, *later = [issued.index(bearer) for bearer in songmaker.list_bearers]
     assert (refused, set(later)) == (0, {1})
     assert songmaker.called == [(CREATE_SONG, SUBJECT)]
+
+
+async def the_turns_place_leaves(runner, closing, _call_times):
+    """The turn is cancelled while the session closes, and he is back in the call once it ended."""
+    reads = runner.app.window_reads(PLACE_ID)
+    runner.app.stand(SUBJECT)
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await closing.cancelled.wait()
+    closing.release.set()
+    runner.app.stand(SUBJECT, active(PLACE_ID))
+    await runner.app.until_window_read(PLACE_ID, reads + 1)
+
+
+async def the_apps_call_time_runs_out(runner, closing, call_times):
+    """The call time passes while the session closes, and the turn goes on to its next round."""
+    call_times.pass_the_call_time(SHORT_CALL_SECONDS)
+    async with asyncio.timeout(LIMIT_SECONDS):
+        await closing.cancelled.wait()
+    closing.release.set()
+    await runner.gateway.until_requested(2)
+
+
+@pytest.mark.parametrize(
+    "cut_the_close",
+    [the_turns_place_leaves, the_apps_call_time_runs_out],
+    ids=["the turn is cancelled", "the app's call time runs out"],
+)
+async def test_a_token_an_app_refused_is_not_used_again_although_the_refused_sessions_close_is_cut(
+    runner, songmaker, cut_the_close
+):
+    """TURNS-171."""
+    songmaker.refuse_with, songmaker.refused_method = HTTPStatus.UNAUTHORIZED, CALL
+    runner.bound_tools_only_calls_to(SHORT_CALL_SECONDS)
+    call_times = HeldCallTimes(runner.clock)
+    closing = ClosingHold()
+    runner.open_session = closing.opener(nth=2, of_url=songmaker_url(runner), inner=runner.real_session)
+    runner.gateway = Gateway(calling(CREATE_SONG), completion("done"), completion("done"))
+    await addressed_in_the_call(runner)
+    try:
+        async with asyncio.timeout(LIMIT_SECONDS):
+            await closing.closing.wait()
+        await cut_the_close(runner, closing, call_times)
+    finally:
+        closing.release.set()
+
+    await a_turn(runner, len(runner.gateway.requests) + 1)
+
+    issued = runner.realm.issued_for[SCOPE]
+    refused, *later = [issued.index(bearer) for bearer in songmaker.list_bearers]
+    assert (refused, set(later)) == (0, {1})
 
 
 @pytest.mark.parametrize(
