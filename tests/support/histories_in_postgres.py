@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -19,18 +18,13 @@ class HistoriesInPostgres(KeptHistories):
 
     postgres: PostgresHistoryStore | None = None
     owned: dict[str, int] = field(default_factory=dict[str, int])
-    may_write: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
-
-    def __post_init__(self) -> None:
-        self.may_write.set()
 
     async def take_over(self, client_id: str) -> int:
         assert self.postgres is not None
         self.owned[client_id] = await self.postgres.take_over(client_id)
         return await super().take_over(client_id)
 
-    async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
+    async def _take(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
         assert self.postgres is not None
-        await self.may_write.wait()
         await self.postgres.write(client_id, self.owned[client_id], delta, turns)
-        await super().write(client_id, generation, delta, turns)
+        await super()._take(client_id, generation, delta, turns)
