@@ -308,7 +308,9 @@ def test_a_parked_apps_due_places_stay_due_and_stand_in_front_of_no_place_until_
         (CALL_AT_A, WaitReason.NONE),
         (CALL_AT_B, WaitReason.NONE),
     ]
-    assert _claim_in_order(parked_at(parked, CALL_AT_A.app, parked=False), _spoken_at()) == [CALL_AT_A, CALL_AT_B]
+    unparked = parked_at(parked, CALL_AT_A.app, parked=False)
+    assert unparked.due[CALL_AT_A].since == NOW
+    assert _claim_in_order(unparked, _spoken_at()) == [CALL_AT_A, CALL_AT_B]
 
 
 def test_a_parked_apps_spoken_place_cuts_no_written_turn_and_passes_over_no_parked_written_place():
