@@ -1,12 +1,13 @@
 """One agent's mind: the present his requests hold, which is the history of the lines he took in, the views he read and
 the calls relayed for him at any of his apps with the turns that were told of it, the apps where he holds an active
-place, where reading each of his window places stands, and the one turn he takes at a time, with the places that have
-one due. His loops and turns feed it and every
+place, where reading each of his window places stands, the one turn he takes at a time, with the places that have
+one due, and the quiet a moment of his own is judged by. His loops and turns feed it and every
 turn reads it."""
 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from personas.circles import his_party, own_stamp
@@ -22,16 +23,24 @@ from personas.decision import (
 from personas.due import (
     NO_TURNS,
     Claim,
+    Silence,
     TurnState,
     claimed,
+    claimed_moment,
     cut_for_spoken,
     cut_unanswered,
     due_again,
     due_for_hold,
+    left_silence,
+    moment_offered,
     parked_at,
     pause_left,
     paused_for,
+    quiet_for,
+    read_in_silence,
     released,
+    sync_waiting_views,
+    view_in_silence,
     waited,
     with_due,
     without_due,
@@ -81,15 +90,15 @@ from personas.speech import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Sequence
     from datetime import datetime
 
     from agents.member import PartialSpeech, Parties, Party, PlaceEntry, PlaceRef, PlaceWindow, Standing
     from agents.turn import Principal
 
     from personas.decision import Checkpoint
-    from personas.due import Due
-    from personas.entries import DerivedFrom, Entry, History, Occasion, Stamp, TurnTold, UntoldEntry
+    from personas.due import ClaimedDue, Due
+    from personas.entries import DerivedFrom, Entry, History, Occasion, Owed, Stamp, TurnRecord, UntoldEntry
     from personas.present import Present
 
 
@@ -138,6 +147,8 @@ class Mind:
         self._wake_events: list[asyncio.Event] = []
         self._speech: dict[AppPlace, SpeechRecord] = {}
         self._speech_wakes: dict[AppPlace, asyncio.Event] = {}
+        self._silence = Silence()
+        self._wait_anew = asyncio.Event()
 
     @property
     def present(self) -> Present:
@@ -503,7 +514,7 @@ class Mind:
         self._change()
         return seconds
 
-    def answered(self, turn: TurnTold) -> None:
+    def answered(self, turn: TurnRecord) -> None:
         """A turn of his ended with an answer: the wait starts over and its message joins the present."""
         self._unanswered_turns = 0
         self._present = answered_into(self._present, turn)
@@ -558,7 +569,7 @@ class Mind:
         self._wake_events.append(event)
         return event
 
-    def due(self, at: AppPlace, occasion: Occasion, since: float) -> bool:
+    def due(self, at: AppPlace, occasion: Owed, since: float) -> bool:
         """The place is due for ``occasion`` from ``since``, on the clock's monotonic scale. Whether it was not due
         before."""
         became_due = at not in self._turns.due
@@ -591,6 +602,47 @@ class Mind:
         for at in [each for each in self._speech if leaving(each)]:
             self._set_speech(at, hold_forgotten(self._speech[at]))
         self.undue(leaving)
+        self._silence, last_talking_place_left = left_silence(self._silence, leaving)
+        if last_talking_place_left:
+            # The wait that runs ends now and no other one starts.
+            self._start_wait_anew()
+
+    def window_heard(self, at: AppPlace, new: Sequence[PlaceEntry], *, talking: bool, now: float) -> None:
+        """The window of the place was read with the ``new`` lines, which may start the wait for a moment anew."""
+        self._silence, anew = read_in_silence(self._silence, at, new, now, talking=talking)
+        if anew:
+            self._start_wait_anew()
+
+    def view_heard(self, at: AppPlace, *, waits: bool) -> None:
+        """The view of the place was read, which waits for him or does not."""
+        self._silence = view_in_silence(self._silence, at, waits=waits)
+
+    def sync_waiting_views(self, app: str, standings: tuple[Standing, ...]) -> None:
+        """The standing of ``app`` was read: no view waits for him at a place that serves none any more."""
+        self._silence = sync_waiting_views(self._silence, app, standings)
+
+    def quiet_so_far(self, now: float) -> float | None:
+        """The seconds at ``now`` since he last heard someone, none while he holds no talking place."""
+        return quiet_for(self._silence, now)
+
+    def wait_anew(self) -> asyncio.Event:
+        """The event set each time the wait for a moment of his own starts anew, which its waiter clears."""
+        return self._wait_anew
+
+    def _start_wait_anew(self) -> None:
+        """A moment offered and not taken is gone with the wait it ended."""
+        self._silence = replace(self._silence, moment_since=None)
+        self._wait_anew.set()
+
+    def offer_moment(self, now: float) -> None:
+        """A wait ended at ``now``: a moment is his to take when one may start, and every loop of his is woken."""
+        self._silence = moment_offered(self._silence, self._turns, self._unsaid_places(), now)
+        if self._silence.moment_since is not None:
+            self.wake()
+
+    def _unsaid_places(self) -> frozenset[AppPlace]:
+        """The places where a hold stands or a sentence of his is not said yet."""
+        return frozenset(at for at, record in self._speech.items() if record.hold is not None or speech_unsaid(record))
 
     def undue(self, leaving: Callable[[AppPlace], bool]) -> None:
         """Drops the due places for which ``leaving`` holds; with no turn running a younger place may then go first."""
@@ -602,15 +654,18 @@ class Mind:
         if dropped and not remaining.running:
             self.wake()
 
-    def claim(self, app: str, now: float) -> tuple[AppPlace, Due] | None:
-        """Takes the one turn for the place claimed first when it is at ``app`` and no pause holds it. Before,
-        each due place that nothing kept waiting yet names what stands in front of it at ``now``."""
+    def claim(self, app: str, now: float) -> tuple[AppPlace, ClaimedDue] | None:
+        """Takes the one turn for the place claimed first when it is at ``app`` and no pause holds it, else for a
+        moment of his own at ``app`` that is still his to take. Before, each due place that nothing kept waiting yet
+        names what stands in front of it at ``now``."""
         self._turns = waited(self._turns, now, self.spoken)
-        taken = claimed(self._turns, app, now, self.spoken)
+        taken = claimed(self._turns, app, now, self.spoken) or claimed_moment(
+            self._turns, self._silence, self._unsaid_places(), app, now
+        )
         if taken is None:
             return None
         self._turns, at, due = taken
-        self._claim = Claim(at, due, self._present.history.taken, self.spoken(at, due))
+        self._claim = Claim(at, due, self._present.history.taken, self.speaks(at, due.occasion))
         self._claims += 1
         self._cut_wanted.clear()
         self._change()
@@ -628,7 +683,7 @@ class Mind:
         """Whether a turn at the place for ``occasion`` would be spoken."""
         return speaks_aloud(at.app in self._voice_apps, occasion, self._checkpoints.get(at))
 
-    def spoken(self, at: AppPlace, due: Due) -> bool:
+    def spoken(self, at: AppPlace, due: Due[Owed]) -> bool:
         """Whether the turn of the due place would be spoken."""
         return self.speaks(at, due.occasion)
 
@@ -670,10 +725,11 @@ class Mind:
         self._change()
 
     def release(self) -> None:
-        """The running turn ended: every loop of his may claim now."""
+        """The running turn ended: every loop of his may claim now, and the wait for a moment starts anew."""
         self._turns = released(self._turns)
         self._claim = None
         self._cut_wanted.clear()
+        self._start_wait_anew()
         self.wake()
 
     def wake(self) -> None:

@@ -224,7 +224,8 @@ class TurnTally:
     timer's first output. A silent round counts when its marker is read, a tool call when the model makes it.
     ``stop_code`` is the code of a stop the turn reported itself; ``answered`` says its final event came;
     ``cut_for_spoken`` says the loop ended it at a safe point for a spoken place; ``ended_at_view`` says it ended after
-    a round because the view it was woken for no longer waited for the agent.
+    a round because the view it was woken for no longer waited for the agent; ``quiet_ms`` is the quiet a moment's
+    turn was told, in milliseconds, none for any other turn.
     """
 
     timer: StepTimer
@@ -237,6 +238,7 @@ class TurnTally:
     answered: bool = False
     cut_for_spoken: bool = False
     ended_at_view: bool = False
+    quiet_ms: int | None = None
 
     def sentence_released(self) -> None:
         self.sentence_count += 1
@@ -249,6 +251,8 @@ class TurnTally:
         )
         if self.ended_at_view:
             self.timer.add(ended_at_view=True)
+        if self.quiet_ms is not None:
+            self.timer.add(quiet_ms=self.quiet_ms)
         if self.sizes is not None:
             self.timer.add(
                 tools_bytes=self.sizes.tools_bytes,

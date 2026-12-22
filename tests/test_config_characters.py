@@ -6,6 +6,8 @@ from agents.agent_file import load_agent
 CHARACTERS = Path(__file__).resolve().parents[1] / "src" / "characters"
 TABLE_PARAGRAPH_START = "Am Spieltisch:"
 TALKED_OVER_PARAGRAPH_START = "Wenn man über dich hinwegspricht:"
+CONVERSATION_PARAGRAPH_START = "Im Gespräch:"
+QUIET_FACT = "Weckt dich die Stille, sagt dir deine Nachricht, wie lange schon niemand außer dir etwas gesagt hat."
 CONCEDING_RULE = (
     "nicht mehr gewinnen kannst, gibst du auf, wenn die App das anbietet",
     "ein verlorenes Spiel aufzugeben, stimmst du zu",
@@ -42,3 +44,11 @@ def test_every_persona_file_has_one_talked_over_paragraph_that_reaches_the_turns
 
     assert len(paragraphs) == 1
     assert paragraphs[0] in load_agent(persona, []).prompt
+
+
+@pytest.mark.parametrize("persona", sorted(CHARACTERS.glob("*.md")), ids=lambda path: path.stem)
+def test_every_persona_file_says_in_its_conversation_paragraph_what_the_quiet_that_wakes_it_tells(persona):
+    paragraphs = paragraphs_starting(persona, CONVERSATION_PARAGRAPH_START)
+
+    assert len(paragraphs) == 1
+    assert QUIET_FACT in paragraphs[0]

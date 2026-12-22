@@ -19,6 +19,7 @@ from agents.http_client import policy_client
 from logline import configure
 
 from personas.app_session import open_app_session
+from personas.chance import SystemChance
 from personas.clock import SystemClock
 from personas.config import Config, ConfigError, load_config
 from personas.database import migrate
@@ -124,6 +125,7 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
                 clock=clock,
                 report=log_state_change,
                 ready=ready,
+                chance=SystemChance(),
                 gate=None if config.gateway is None else ModelGate.at(config.gateway),
                 memory=None if kept is None else kept[0],
                 ownership=LockedOwnership(locks, histories, clock, config.ownership, log_state_change),

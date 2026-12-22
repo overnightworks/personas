@@ -1,4 +1,5 @@
-"""The runner: one loop for each agent and app that listens, while this pod owns the agent."""
+"""The runner: one loop for each agent and app that listens, and one waiter for a moment of his own where his entry
+sets a quiet, while this pod owns the agent."""
 
 from __future__ import annotations
 
@@ -6,7 +7,7 @@ import asyncio
 from functools import partial
 from typing import TYPE_CHECKING, NoReturn
 
-from personas.due import resumed_turns
+from personas.due import resumed_turns, wait_length
 from personas.failures import known
 from personas.loop import AgentLoop
 from personas.mind import Mind
@@ -17,6 +18,8 @@ from personas.tokens import AgentTokens
 from personas.write_through import WriteThrough
 
 if TYPE_CHECKING:
+    from personas.chance import Chance
+    from personas.clock import Clock
     from personas.config import Config
     from personas.loop import Boundaries
     from personas.ownership import Owned, Ownership
@@ -28,6 +31,33 @@ async def _run_loop(loop: AgentLoop, agent_task: asyncio.Task[object]) -> None:
     The agent task's own count says so: it is above zero when the ownership or the runner cancels it and while its
     group aborts after a loop's loud end. A loop task's count is not read, a cancelled lifecycle session lowers it."""
     return await ending_loud_when_cancelled(loop.run(), partial(unrequested_unless_cancelling, agent_task))
+
+
+async def _passed(clock: Clock, seconds: float, anew: asyncio.Event) -> bool:
+    """Whether the seconds passed before ``anew`` was set."""
+    ends = (asyncio.create_task(clock.sleep(seconds)), asyncio.create_task(anew.wait()))
+    try:
+        await asyncio.wait(ends, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for end in ends:
+            end.cancel()
+    if anew.is_set():
+        return False
+    ends[0].result()
+    return True
+
+
+async def _wait_for_moments(mind: Mind, quiet_seconds: float, clock: Clock, chance: Chance) -> NoReturn:
+    """One wait after another for a moment of his own, while he holds a talking place: whatever starts the wait anew
+    ends it early, and one that ran to its end offers him a moment."""
+    anew = mind.wait_anew()
+    while True:
+        anew.clear()
+        quiet = mind.quiet_so_far(clock.now())
+        if quiet is None:
+            await anew.wait()
+        elif await _passed(clock, wait_length(quiet_seconds, quiet, chance.unit()), anew):
+            mind.offer_moment(clock.now())
 
 
 async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) -> NoReturn:
@@ -59,6 +89,8 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
         try:
             async with asyncio.TaskGroup() as group:
                 group.create_task(write_through.run())
+                if agent.quiet_seconds is not None:
+                    group.create_task(_wait_for_moments(mind, agent.quiet_seconds, clock, boundaries.chance))
                 for loop in loops:
                     group.create_task(_run_loop(loop, agent_task))
                 try:
