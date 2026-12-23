@@ -1,8 +1,0 @@
-claim_id = "37d99c6b57794c42abee58b554de997f"
-agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
-role = "builder"
-base = "6054249ec9c6f7519bd86cc82b2cbccf494c485a"
-branch = "claude/issue-752-agents-owns-the-token-source"
-scope = ["AGENTS.md", "docs/ARCHITECTURE.md", "docs/log.md", "docs/turns.md", "pyproject.toml", "src/personas/admission.py", "src/personas/app_session.py", "src/personas/config.py", "src/personas/database.py", "src/personas/decision.py", "src/personas/failures.py", "src/personas/locks.py", "src/personas/loop.py", "src/personas/secret.py", "src/personas/tokens.py", "src/personas/turn_sessions.py", "tests", "uv.lock"]
-opened_commit = "24ce48a23f6d8b720d70cba93eda0b56de87f19a"
-whole_reason = "11 production files, most of them one renamed type; pin, switch and deletion of one predecessor cannot be staged"
