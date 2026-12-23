@@ -538,6 +538,10 @@ async def test_a_search_over_a_row_naming_a_person_of_another_agent_is_a_store_d
         pytest.param("""speaker_id = '{"kind": "person"}'""", id="a_party_without_its_people_id"),
         pytest.param("speaker_id = '[]'", id="a_list_where_a_party_belongs"),
         pytest.param("audience = '5'", id="a_number_where_the_audience_belongs"),
+        pytest.param("audience = '{}'", id="an_audience_that_is_an_empty_object"),
+        pytest.param("""audience = '""'""", id="an_audience_that_is_empty_text"),
+        pytest.param("present = '{}'", id="a_present_that_is_an_empty_object"),
+        pytest.param("""present = '""'""", id="a_present_that_is_empty_text"),
         pytest.param("""speaker_id = '{"people_id": "%(person)d", "kind": "person"}'""", id="a_people_id_that_is_text"),
         pytest.param("""speaker_id = '{"people_id": true, "kind": "person"}'""", id="a_people_id_that_is_a_flag"),
         pytest.param(

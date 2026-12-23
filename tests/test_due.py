@@ -53,8 +53,8 @@ from personas.due import (
     yields_to_spoken,
 )
 from personas.entries import History, KeptLine, Lines, Quiet, Reading, Stamp, Visit, Waiting
-from tests.support.history import APP, ONCE_DROPPED, TABLE, said
-from tests.support.standings import active, line, party, paused
+from tests.support.history import ONCE_DROPPED, TABLE, said
+from tests.support.standings import APP, active, line, party, paused
 
 CALL_AT_A = AppPlace("https://a.test/mcp", PlaceRef(kind="call", id="room-1"))
 CALL_AT_B = AppPlace("https://b.test/mcp", PlaceRef(kind="call", id="room-2"))

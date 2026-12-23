@@ -131,6 +131,16 @@ def raise_if_cancelled() -> None:
         raise asyncio.CancelledError
 
 
+async def until_ended(*tasks: asyncio.Task[object]) -> None:
+    """Returns once every task has ended, however often the caller is cancelled meanwhile; a cancellation that
+    arrived is raised then, and none of them reaches a task."""
+    try:
+        await asyncio.wait(tasks)
+    finally:
+        if not all(task.done() for task in tasks):
+            await until_ended(*tasks)
+
+
 def known[Value](value: Value | None, why: str) -> Value:
     """The value that the program's own order guarantees; ``why`` names that order and is the message of the defect
     raised when it does not hold."""

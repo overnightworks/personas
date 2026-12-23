@@ -37,6 +37,7 @@ from personas.secret import Secret
 from personas.tokens import GrantedToken
 from tests.support.hopin_places import ISSUER
 from tests.support.realm import AGENT_NAME, API_GROUP, jwt_of
+from tests.support.standings import APP
 from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
@@ -228,7 +229,7 @@ def memory_target() -> MemoryTarget:
 
 
 def app_target() -> AppTarget:
-    return AppTarget("https://app.test/mcp", "mcp-app")
+    return AppTarget(APP, "mcp-app")
 
 
 def read_of(*standings: Standing) -> MemberStanding:

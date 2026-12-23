@@ -63,10 +63,12 @@ code and a line naming the floor and its own head, so the old pods keep serving;
 above the floor.
 
 A migration that cannot be made on what the database holds refuses too: `personas migrate` ends with the store's
-exit code and a message of counts and client ids, no content, and changes nothing, so the init container fails and the
-old pods keep serving. For the migration that drops `lines` the message names the agents whose history and record
-disagree: serve each of them once with the release before it, or erase him with `personas memory erase --agent`, which
-deletes everything he keeps and needs the operator's yes, then migrate again.
+exit code and changes nothing, so the init container fails and the old pods keep serving. For the migration that drops
+`lines` it prints counts and client ids, no content, naming the agents whose history and record disagree: serve each of
+them once with the release before it, or erase him with `personas memory erase --agent`, which deletes everything he
+keeps and needs the operator's yes, then migrate again. The migration that adds the check
+`kept_entries_history_has_ordinal` prints only `personas: memory: store_defect` and exits with 4: a row of
+`kept_entries` holds a `history_json` and no `ordinal`. Find it by those two columns; its `client_id` names the agent.
 
 ## Escalate
 

@@ -31,7 +31,6 @@ from personas.present import (
     told,
 )
 from tests.support.history import (
-    APP,
     LATER,
     MORNING,
     ROOMY_BYTES,
@@ -45,7 +44,7 @@ from tests.support.history import (
     history_gained,
     said,
 )
-from tests.support.standings import party
+from tests.support.standings import APP, party
 from tests.support.told import read_message
 
 if TYPE_CHECKING:

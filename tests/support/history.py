@@ -191,10 +191,10 @@ ONCE_DROPPED = History((), left_out=1, heard=0)
 """A history whose bound dropped one entry and that holds none."""
 
 
-MORNING = Visit("https://app.test/mcp", PlaceRef(kind="call", id="room-7"), "morning")
+MORNING = Visit(APP, PlaceRef(kind="call", id="room-7"), "morning")
 
 
-NOON = Visit("https://app.test/mcp", PlaceRef(kind="call", id="room-8"), "noon")
+NOON = Visit(APP, PlaceRef(kind="call", id="room-8"), "noon")
 
 
 ROOMY_BYTES = 10_000

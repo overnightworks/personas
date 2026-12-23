@@ -13,11 +13,11 @@ from personas.reporting import Event
 from tests.support.call import ADDRESSED, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway
 from tests.support.hopin import LIST_TOOLS, SKILLS_LIST
-from tests.support.pods import SECOND_AGENT, SECOND_SUBJECT
+from tests.support.pods import SECOND_SUBJECT
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.skills import Shelf, a_skill_file
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG, SCOPE, songmaker_url
-from tests.support.standings import AGENT_SUBJECT, active
+from tests.support.standings import AGENT_SUBJECT, SECOND_AGENT, active
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
