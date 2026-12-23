@@ -345,7 +345,9 @@ def test_migrating_a_database_at_the_sixteenth_revision_unknowns_the_sets_of_the
     for ordinal, (kind, _) in enumerate(rows):
         # A release that rewrote a held row left its column, so the entry's form names the newer rule here too.
         a_row_of_his_history(target, ordinal, kind, {"derived_persons": []}, derived_from=f"[{people[ordinal]}]")
-    run_sql(target, "UPDATE kept_entries SET history_json = NULL WHERE ordinal < 2")
+    run_sql(
+        target, "UPDATE kept_entries SET entry = CAST(history_json AS jsonb), history_json = NULL WHERE ordinal < 2"
+    )
 
     migrate(files, monkeypatch)
 
