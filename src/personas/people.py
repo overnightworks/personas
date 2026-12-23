@@ -10,6 +10,7 @@ order, so a keep and an erase that meet at the same people cannot deadlock.
 
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import batched, groupby
@@ -165,7 +166,14 @@ _NAMING_COLUMNS: Final = (
 """Every column that names people, those of a row of the record first, in the order of ``StampColumns``."""
 
 STAMP_COLUMNS: Final = tuple(naming.column for naming in _NAMING_COLUMNS if naming.column.table is KEPT_ENTRIES)
-"""The columns of a ``StampColumns``, in its order: every statement that reads them selects these."""
+"""The columns of a ``StampColumns``, in its order: every select of them takes these."""
+
+PRINTED_STAMP_COLUMNS: Final = tuple(sql_cast(column, Text) for column in STAMP_COLUMNS)
+"""``STAMP_COLUMNS`` as the database prints them, which a delete returns: the driver decodes none of them, so a value
+Python cannot decode, an integer of more than 4300 digits, fails no statement: ``people_named_printed`` refuses it."""
+
+PRINTED_LISTENERS: Final = sql_cast(ANSWERED_TURNS.c.listeners, Text)
+"""The ``listeners`` of an answered turn, printed as ``PRINTED_STAMP_COLUMNS`` are."""
 
 
 def stamp_columns_of(row: Sequence[object]) -> StampColumns:
@@ -192,6 +200,17 @@ def people_listed(records: Iterable[PartyRecord] | None) -> set[int]:
     raises a ``ValueError``."""
     with _columns_of_ours():
         return {_people_id(record) for record in _list_column(records) or ()}
+
+
+def people_named_printed(*columns: str | None) -> set[int]:
+    """As ``people_named``, of a row of ``PRINTED_STAMP_COLUMNS``; a column that cannot be decoded raises a
+    ``ValueError`` too."""
+    return people_named(*(None if column is None else json.loads(column) for column in columns))
+
+
+def people_listed_printed(listeners: str | None) -> set[int]:
+    """As ``people_listed``, of ``PRINTED_LISTENERS``; a column that cannot be decoded raises a ``ValueError`` too."""
+    return people_listed(None if listeners is None else json.loads(listeners))
 
 
 def _people_id(party: PartyRecord) -> int:

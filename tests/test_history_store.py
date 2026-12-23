@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import Parties, PartyKind, PlaceRef, PlaceView, VoiceState
-from sqlalchemy import text
+from sqlalchemy import Text, column, text
+from sqlalchemy import cast as sql_cast
 
 from personas import record_columns
 from personas.entries import (
@@ -441,12 +442,16 @@ async def test_rows_no_write_left_load_as_a_defect_of_that_agent_that_names_no_a
         """UPDATE kept_entries SET origin = CAST('{"kind": "person"}' AS jsonb) WHERE ordinal = 0""",
         """UPDATE kept_entries SET origin = CAST('{"people_id": 99999999999999999999999}' AS jsonb)
         WHERE ordinal = 0""",
+        """UPDATE kept_entries SET origin = CAST('{"people_id": 1e5000}' AS jsonb) WHERE ordinal = 0""",
+        setting_listeners('[{"people_id": 1e5000, "kind": "person"}]'),
         *LISTENERS_RUINED_BY_NO_WRITE.values(),
         *PARTY_LISTS_THAT_ARE_NO_LIST.values(),
     ],
     ids=[
         "an origin without an id",
         "an origin id beyond bigint",
+        "an origin id too long to decode",
+        "a turn's listener id too long to decode",
         *LISTENERS_RUINED_BY_NO_WRITE,
         *PARTY_LISTS_THAT_ARE_NO_LIST,
     ],
@@ -459,10 +464,12 @@ async def test_a_write_whose_cut_meets_a_column_no_write_made_stops_that_agent_a
     await histories.write(AGENT, mine, appended(0, *stamped, told=[a_turn(1)]), NO_TURNS_KEPT)
     run_sql(database, "UPDATE kept_entries SET kept = false")
     run_sql(database, ruin)
+    # As text, which reads an id too long to decode too.
+    listeners_printed = sql_cast(column("listeners"), Text)
     held = (
         kept_record(database, "ordinal", "history_json"),
         kept_people(database, "id"),
-        answered_turn_rows(database, "ordinal", "listeners"),
+        answered_turn_rows(database, "ordinal", listeners_printed),
     )
 
     letting_go = delta_that_lets_go(2)
@@ -475,7 +482,7 @@ async def test_a_write_whose_cut_meets_a_column_no_write_made_stops_that_agent_a
     assert held == (
         kept_record(database, "ordinal", "history_json"),
         kept_people(database, "id"),
-        answered_turn_rows(database, "ordinal", "listeners"),
+        answered_turn_rows(database, "ordinal", listeners_printed),
     )
 
 

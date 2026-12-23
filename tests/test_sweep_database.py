@@ -266,16 +266,37 @@ def texts_of(kept: KeptHistory) -> list[str]:
     return [entry.text for entry in kept.entries if isinstance(entry, SaidAloud)]
 
 
+LEAVING_COLUMNS_NO_WRITE_MADE = (
+    "present = CAST('{}' AS jsonb)",
+    """present = CAST('""' AS jsonb)""",
+    """[{"kind": "person"}]""",
+)
+"""What spoils the aged row that goes with the age rule, the aged row his history lets go of, and the aged turn's
+listeners."""
+
+LEAVING_IDS_TOO_LONG_TO_DECODE = (
+    """present = CAST('[{"people_id": 1e5000}]' AS jsonb)""",
+    "derived_from = CAST('[1e5000]' AS jsonb)",
+    """[{"people_id": 1e5000, "kind": "person"}]""",
+)
+"""As ``LEAVING_COLUMNS_NO_WRITE_MADE``, with ids of more digits than Python decodes into an integer."""
+
+
 @pytest.mark.parametrize(
-    ("column", "value"),
+    ("column", "value", "leaving"),
     [
-        ("present", '[{"people_id": 1.5, "kind": "person"}]'),
-        ("derived_from", "[99999999999999999999999]"),
+        ("present", '[{"people_id": 1.5, "kind": "person"}]', LEAVING_COLUMNS_NO_WRITE_MADE),
+        ("derived_from", "[99999999999999999999999]", LEAVING_COLUMNS_NO_WRITE_MADE),
+        ("derived_from", "[1e5000]", LEAVING_IDS_TOO_LONG_TO_DECODE),
     ],
-    ids=["a staying row holds an id with a fraction", "a staying row holds an id beyond bigint"],
+    ids=[
+        "a staying row holds an id with a fraction",
+        "a staying row holds an id beyond bigint",
+        "every spoilt row and turn holds an id too long to decode",
+    ],
 )
 async def test_an_aged_row_and_turn_leave_whatever_their_columns_hold_and_only_the_people_left_unnamed_are_freed(
-    runner, store, histories, database, column, value
+    runner, store, histories, database, column, value, leaving
 ):
     """CONFIG-34, LOG-21."""
     now = runner.clock.wall()
@@ -295,11 +316,10 @@ async def test_an_aged_row_and_turn_leave_whatever_their_columns_hold_and_only_t
         {"client_id": untouched, "sub": unswept},
     )
     spoil = "UPDATE kept_entries SET {} WHERE client_id = :client_id AND ordinal = :ordinal"
-    for ordinal, spoilt in enumerate(
-        ("present = CAST('{}' AS jsonb)", """present = CAST('""' AS jsonb), kept = false""")
-    ):
+    aged_out_row, cut_row, listeners = leaving
+    for ordinal, spoilt in enumerate((aged_out_row, f"{cut_row}, kept = false")):
         run_sql(database, text(spoil.format(spoilt)), {"client_id": AGENT, "ordinal": ordinal})
-    run_sql(database, """UPDATE answered_turns SET listeners = CAST('[{"kind": "person"}]' AS jsonb)""")
+    run_sql(database, "UPDATE answered_turns SET listeners = CAST(:listeners AS jsonb)", {"listeners": listeners})
     run_sql(
         database,
         text(spoil.format(f"{column} = CAST(:value AS jsonb)")),

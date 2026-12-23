@@ -16,13 +16,17 @@ from personas.database import PostgresStore
 from personas.entries import NO_TURNS_KEPT, KeptHistory
 from personas.failures import STORE_DEFECT_CODE, AgentRowsDefectError, OrdinalReusedError, StaleGenerationError
 from personas.people import (
+    PRINTED_LISTENERS,
+    PRINTED_STAMP_COLUMNS,
     STAMP_COLUMNS,
     parties_column,
     parties_read,
     people_freed,
     people_ids,
     people_listed,
+    people_listed_printed,
     people_named,
+    people_named_printed,
     principals_read,
     stamp_columns_of,
     stamps_mapped,
@@ -54,7 +58,6 @@ if TYPE_CHECKING:
 
     from personas.config import DatabaseTarget
     from personas.entries import Entry, HistoryDelta, KeptTurns
-    from personas.people import PartyRecord, StampColumns
     from personas.stored import RecordRow
 
 _RENEWED_GENERATION: Final = AGENT_OWNER.c.generation + 1
@@ -404,13 +407,12 @@ def _marked_kept(client_id: str) -> Update:
     )
 
 
-def _people_named_by(
-    stamps: Iterable[StampColumns], listeners: Iterable[Iterable[PartyRecord] | None]
-) -> tuple[set[int], int]:
+def _people_named_by(stamps: Iterable[Sequence[str | None]], listeners: Iterable[str | None]) -> tuple[set[int], int]:
     """The people the rows and turns that left named, and how many of those rows and turns named people by a column no
     write made, whose people are not among them."""
     readings = chain(
-        (partial(people_named, *stamp) for stamp in stamps), (partial(people_listed, each) for each in listeners)
+        (partial(people_named_printed, *stamp) for stamp in stamps),
+        (partial(people_listed_printed, each) for each in listeners),
     )
     named: set[int] = set()
     unreadable = 0
@@ -433,20 +435,22 @@ class CutLeft:
     unreadable: int
 
 
-async def _record_left(connection: AsyncConnection, client_id: str, before: int) -> tuple[int, Sequence[StampColumns]]:
+async def _record_left(
+    connection: AsyncConnection, client_id: str, before: int
+) -> tuple[int, Sequence[Sequence[str | None]]]:
     """Lets the record's rows go of the entries before the ordinal ``before``: the rows his history held that the record
     does not keep are deleted, and the others lose their ``history_json`` and stay. Returns how many rows that were and
-    the columns of the deleted rows that name people. A row without ``history_json`` is no concern of the cut."""
+    the ``PRINTED_STAMP_COLUMNS`` of the deleted rows. A row without ``history_json`` is no concern of the cut."""
     held_before = and_(KEPT_ENTRIES.c.client_id == client_id, KEPT_ENTRIES.c.ordinal < before, HISTORY_HELD)
     deleted = (
         await connection.execute(
-            delete(KEPT_ENTRIES).where(held_before, ~KEPT_ENTRIES.c.kept).returning(*STAMP_COLUMNS)
+            delete(KEPT_ENTRIES).where(held_before, ~KEPT_ENTRIES.c.kept).returning(*PRINTED_STAMP_COLUMNS)
         )
     ).all()
     cleared = await connection.execute(
         update(KEPT_ENTRIES).where(held_before, KEPT_ENTRIES.c.kept).values(history_json=None)
     )
-    return len(deleted) + cleared.rowcount, [stamp_columns_of(row) for row in deleted]
+    return len(deleted) + cleared.rowcount, deleted
 
 
 async def history_left(connection: AsyncConnection, client_id: str, before: int) -> CutLeft:
@@ -458,7 +462,7 @@ async def history_left(connection: AsyncConnection, client_id: str, before: int)
         await connection.execute(
             delete(ANSWERED_TURNS)
             .where(ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through <= before)
-            .returning(ANSWERED_TURNS.c.listeners)
+            .returning(PRINTED_LISTENERS)
         )
     ).all()
     entries, stamps = await _record_left(connection, client_id, before)
@@ -547,8 +551,8 @@ async def cut_delete_and_free_aged(
 async def _rows_left(connection: AsyncConnection, leaving: ColumnElement[bool]) -> tuple[int, int]:
     """Deletes the rows of the record ``leaving`` selects and returns how many they were, and how many of them named
     people by a column no write made."""
-    deleted = (await connection.execute(delete(KEPT_ENTRIES).where(leaving).returning(*STAMP_COLUMNS))).all()
-    _, unreadable = _people_named_by((stamp_columns_of(row) for row in deleted), ())
+    deleted = (await connection.execute(delete(KEPT_ENTRIES).where(leaving).returning(*PRINTED_STAMP_COLUMNS))).all()
+    _, unreadable = _people_named_by(deleted, ())
     return len(deleted), unreadable
 
 
