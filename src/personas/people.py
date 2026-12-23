@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from itertools import batched
+from itertools import batched, groupby
 from typing import TYPE_CHECKING, Any, Final, cast
 
 from agents.member import Parties, Party, PartyKind
@@ -135,18 +135,19 @@ def _listed_id(person: ColumnElement[int]) -> ColumnElement[object]:
     return func.jsonb_build_array(person)
 
 
-_IDS_OF_PARTIES: Final = 'lax $[*].people_id ? (@.type() == "number")'
-"""The JSON path to every id a column of one party record or of a list of them names. In lax mode a record reads as a
-list of one and whatever holds no number is passed over, so no value a column holds is a database error."""
+_IDS_OF_PARTIES: Final = '[*].people_id ? (@.type() == "number")'
+"""What follows a column in the JSON path to every id it names, when it holds one party record or a list of them. In
+lax mode a record reads as a list of one and whatever holds no number is passed over, so no value a column holds is a
+database error."""
 
-_IDS_LISTED: Final = 'lax $[*] ? (@.type() == "number")'
+_IDS_LISTED: Final = '[*] ? (@.type() == "number")'
 """As ``_IDS_OF_PARTIES``, for a column that lists ids."""
 
 
 @dataclass(frozen=True)
 class _NamingColumn:
     """A column that names people, with both ways the database answers who is still named: ``containing`` is what the
-    column contains when it names one person, and ``ids`` the JSON path to every id it names."""
+    column contains when it names one person, and ``ids`` the rest of the JSON path to every id it names."""
 
     column: Column[Any]
     containing: Callable[[ColumnElement[int]], ColumnElement[object]]
@@ -331,14 +332,22 @@ async def unnamed_people_freed(connection: AsyncConnection, client_ids: Sequence
     it. It reads all of the agents' rows, which is too dear for every write: ``people_freed`` asks only about
     the people it is given."""
     agents = bindparam("agents", list(client_ids), type_=ARRAY(Text))
+    # The columns of one table that share a path are read in one scan of it.
+    scans = groupby(_NAMING_COLUMNS, key=lambda naming: (naming.column.table, naming.ids))
     ids = union_all(
         *(
             # The ids are compared as numeric: a stored number need not be one a bigint holds.
             select(
-                naming.column.table.c.client_id,
-                sql_cast(func.jsonb_path_query(naming.column, literal_column(f"'{naming.ids}'")), Numeric).label("id"),
-            ).where(naming.column.table.c.client_id == any_(agents))
-            for naming in _NAMING_COLUMNS
+                table.c.client_id,
+                sql_cast(
+                    func.jsonb_path_query(
+                        func.jsonb_build_array(*(naming.column for naming in columns)),
+                        literal_column(f"'lax $[*]{path}'"),
+                    ),
+                    Numeric,
+                ).label("id"),
+            ).where(table.c.client_id == any_(agents))
+            for (table, path), columns in scans
         )
     ).subquery()
     # Materialized, so that the columns are read once and not once per person.
