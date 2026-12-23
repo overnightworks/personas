@@ -37,10 +37,12 @@ wait_for_low_load() {
 
 wait_for_low_load
 
+# The password travels in the environment only, never in a command line another user can read.
+password=$(openssl rand -hex 16)
 container="personas-test-postgres-$$"
 trap 'docker rm --force "${container}" >/dev/null 2>&1 || true' EXIT TERM
-docker run --quiet --detach --name "${container}" \
-    --env POSTGRES_HOST_AUTH_METHOD=trust \
+POSTGRES_PASSWORD="${password}" docker run --quiet --detach --name "${container}" \
+    --env POSTGRES_PASSWORD \
     --publish 127.0.0.1::5432 \
     --tmpfs /var/lib/postgresql \
     "${IMAGE}" >/dev/null
@@ -54,4 +56,4 @@ docker exec "${container}" pg_isready --host 127.0.0.1 --username postgres >/dev
 
 port=$(docker port "${container}" 5432/tcp | head -n 1 | sed 's/.*://')
 # Run as a child, not exec'd, so that the trap above survives the command.
-PERSONAS_TEST_POSTGRES_URL="postgresql+psycopg://postgres@127.0.0.1:${port}/postgres" "$@"
+PERSONAS_TEST_POSTGRES_URL="postgresql+psycopg://postgres:${password}@127.0.0.1:${port}/postgres" "$@"

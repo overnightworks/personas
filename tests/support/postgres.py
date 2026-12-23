@@ -63,12 +63,13 @@ def engine_of(database: str) -> Engine:
 
 
 def target_of(database: str) -> DatabaseTarget:
-    """What the runner's configuration holds for this database; the password is the test's own."""
+    """What the runner's configuration holds for this database, the server's password included."""
     url = server_url()
     assert url.host is not None
     assert url.port is not None
     assert url.username is not None
-    return DatabaseTarget(url.host, url.port, database, url.username, SecretStr(secrets.token_hex(8)))
+    assert url.password is not None
+    return DatabaseTarget(url.host, url.port, database, url.username, SecretStr(str(url.password)))
 
 
 @contextmanager
