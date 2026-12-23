@@ -1,8 +1,0 @@
-claim_id = "13ebddea643b4ace820e87bfd9ffa563"
-agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
-role = "builder"
-base = "545a8f386119069c4897636ac013fc1dc3657463"
-branch = "claude/issue-744-a-lookups-hit-carries-its-stamp"
-scope = ["src/personas/memory.py", "src/personas/recall.py", "tests/support/history.py", "tests/test_loop_memory_derived.py", "tests/test_loop_voice_record.py", "tests/test_memory_record.py"]
-opened_commit = "affcf5f43dc3f1598529549d25535a406cad8305"
-whole_reason = "one move of two fields from the hit to its entry with the tests that read them"
