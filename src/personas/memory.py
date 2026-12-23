@@ -29,7 +29,7 @@ from personas.recall import Hit
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
 from personas.record_search import line_seq, recorded_entries
 from personas.record_words import LINE_KIND, SIMPLE_CONFIGURATION
-from personas.stored import entry_from_stored, untold_line_rows, untold_lines
+from personas.stored import entry_restored, untold_line_rows, untold_lines
 from personas.sweep import Swept
 from personas.tables import (
     AGENT_OWNER,
@@ -184,8 +184,8 @@ class PostgresLineStore(PostgresStore):
     async def search(self, search: EntrySearch) -> tuple[Hit, ...]:
         """The entries of the agent's place that hold every word of the text, each with the id of its row, newest first,
         at most the rows asked for: those of the record below the ordinal, of every kind, and its lines no turn was
-        told that were first read before the time, each with the stamp and the ``derived_from`` its row names. A text
-        without a word matches every entry.
+        told that were first read before the time, each entry with the stamp and the ``derived_from`` its row names. A
+        text without a word matches every entry.
 
         It raises as a write does: ``StoreUnavailableError`` or ``StoreDefectError`` with a code, never the text
         searched for; a row no write made, or one that names a person no ``people`` row holds, is an
@@ -197,7 +197,7 @@ class PostgresLineStore(PostgresStore):
                 stored = (await connection.execute(recorded_entries(search, words))).all()
                 stamps = await stamps_read(connection, search.client_id, [stamp_columns_of(row) for row in stored])
             return tuple(
-                Hit(row.id, cast("ToldEntry", entry_from_stored(row.entry)), stamp, derived_from)
+                Hit(row.id, cast("ToldEntry", entry_restored(row.entry, stamp, derived_from)))
                 for row, (stamp, derived_from) in zip(stored, stamps, strict=True)
             )
         except ValueError:
