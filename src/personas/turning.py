@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Final
 
 from agents.backend import TurnStopped
 from agents.floor import HoldEnding
-from agents.member_outcomes import CallFailure
+from agents.member_outcomes import CallFailure, leaves_of
 from agents.skills import Skill
 from agents.tools import ToolDeclaration, ToolOutcome
 from agents.turn import RejectionCode
@@ -27,7 +27,7 @@ from personas.decision import (
     view_rests,
 )
 from personas.entries import ActDone, OwnMessage, Room, TurnRecord, Waiting, WentOn
-from personas.failures import leaves_of, raise_if_cancelled, task_is_being_cancelled, until_ended, within_call_time
+from personas.failures import raise_if_cancelled, task_is_being_cancelled, until_ended, within_call_time
 from personas.held_tools import (
     NO_ACTIVE_PLACE_TEXT,
     Calls,

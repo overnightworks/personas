@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn
 
 from agents.member import SetTurnStateArguments
-from agents.member_outcomes import CallFailure
+from agents.member_outcomes import NETWORK_CODE, CallFailure
 from agents.turn import StopOutcome
 
 from personas.decision import (
@@ -17,13 +17,7 @@ from personas.decision import (
     turn_end_state,
 )
 from personas.entries import UNSTAMPED, TurnStateStated, Unanswered
-from personas.failures import (
-    NETWORK_FAILURE_CODE,
-    failure_reason,
-    task_is_being_cancelled,
-    until_ended,
-    within_call_time,
-)
+from personas.failures import failure_reason, task_is_being_cancelled, until_ended, within_call_time
 from personas.outcomes import unanswered_by
 from personas.reporting import Event
 
@@ -170,7 +164,7 @@ class TurnStates:
         try:
             await asyncio.wait({stating_task, giving_up}, return_when=asyncio.FIRST_COMPLETED)
             if not stating_task.done():
-                self._report(Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE, None, None)
+                self._report(Event.TURN_STATE_FAILED, NETWORK_CODE, None, None)
         finally:
             stating_task.cancel()
             giving_up.cancel()

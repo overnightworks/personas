@@ -7,10 +7,10 @@ import secrets
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
 from agents.member import VoiceState
+from agents.member_outcomes import NETWORK_CODE
 from agents.turn import FailureCode
 
 from personas.config import load_config
-from personas.failures import NETWORK_FAILURE_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import (
@@ -206,10 +206,10 @@ async def test_a_failure_of_the_call_that_follows_a_hold_ends_the_turn_with_one_
     say_in_the_call(runner, f"{ADDRESSED} Again.")
     await runner.gateway.until_turns(2, why="lines")
 
-    assert runner.reports.reported() == [STARTED, (Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)]
+    assert runner.reports.reported() == [STARTED, (Event.BACKOFF, NETWORK_CODE), (Event.RESUMED, None)]
     assert runner.gateway.round_sizes() == [3, 5, 4]
     acts = [each for each in runner.gateway.turns()[1].room["history"]["entries"] if each["entry"] == "act"]
-    assert [each["outcome"] for each in acts] == [{"answered": False, "code": NETWORK_FAILURE_CODE}]
+    assert [each["outcome"] for each in acts] == [{"answered": False, "code": NETWORK_CODE}]
 
 
 async def test_a_place_that_leaves_while_the_round_after_a_hold_is_pending_cancels_the_turn_and_sends_nothing(runner):

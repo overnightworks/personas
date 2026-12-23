@@ -12,11 +12,13 @@ from agents.backend.gateway import GatewayBackend
 from agents.mcp_client import RENEWAL_MARGIN_SECONDS
 from agents.member import AcceptInvitationRefusal, PlaceRef
 from agents.member_outcomes import (
+    NETWORK_CODE,
     StatusFailure,
     TokenStatusFailure,
     Unreachable,
     UnusableAnswer,
     jsonrpc_code,
+    leaves_of,
     status_code,
 )
 from agents.tools import ToolDeclaration, ToolEffect
@@ -33,7 +35,6 @@ from personas.decision import (
     accept_arguments,
     backoff_delay,
 )
-from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.loop import AgentLoop, Boundaries
 from personas.model_gate import ModelGate
 from personas.reporting import Event
@@ -125,7 +126,7 @@ async def test_a_loop_resumed_after_a_suspension_joins_only_when_invited_anew(sc
 
 @pytest.mark.parametrize(
     ("failure", "code"),
-    [(Unreachable("down"), NETWORK_FAILURE_CODE), (StatusFailure(503), status_code(503))],
+    [(Unreachable("down"), NETWORK_CODE), (StatusFailure(503), status_code(503))],
     ids=["network", "5xx from the app"],
 )
 async def test_an_app_failure_that_is_not_a_refusal_backs_off_with_a_capped_growing_interval_and_logs_it_once(
@@ -149,7 +150,7 @@ async def test_a_realm_that_does_not_answer_or_fails_backs_off_without_suspendin
     await run.play()
 
     assert run.clock.slept == [backoff_delay(1), backoff_delay(2), backoff_delay(3)]
-    assert run.reports.reported() == [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE)]
+    assert run.reports.reported() == [(Event.STARTED, None), (Event.BACKOFF, NETWORK_CODE)]
 
 
 async def test_the_backoff_starts_over_after_an_answer(scenario):
@@ -226,7 +227,7 @@ async def test_a_backoff_is_logged_once_for_its_retries_and_again_after_the_loop
 
     assert run.reports.reported() == [
         (Event.STARTED, None),
-        (Event.BACKOFF, NETWORK_FAILURE_CODE),
+        (Event.BACKOFF, NETWORK_CODE),
         (Event.RESUMED, None),
         (Event.BACKOFF, status_code(503)),
         (Event.RESUMED, None),
@@ -241,7 +242,7 @@ async def test_a_backoff_after_a_suspension_is_logged_and_one_answer_resumes_bot
     assert run.reports.reported() == [
         (Event.STARTED, None),
         (Event.SUSPENDED, status_code(403)),
-        (Event.BACKOFF, NETWORK_FAILURE_CODE),
+        (Event.BACKOFF, NETWORK_CODE),
         (Event.RESUMED, None),
     ]
 
@@ -548,7 +549,7 @@ class TurnEndingInTheStepItsPlaceLeaves(TurnAndLifecycle):
     [
         ("stop", [refused_turn(RejectionCode.BUSY)], []),
         ("events without a final event", [TurnEnded("failed", NO_FINAL_EVENT_REASON)], []),
-        ("relayed failure", [TurnEnded("failed", NETWORK_FAILURE_CODE)], [backoff_delay(1)]),
+        ("relayed failure", [TurnEnded("failed", NETWORK_CODE)], [backoff_delay(1)]),
     ],
     ids=["a stop it reported", "events without a final event", "a failed relayed call"],
 )

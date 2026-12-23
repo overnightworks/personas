@@ -9,14 +9,13 @@ import secrets
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import STANDING_URI
-from agents.member_outcomes import INVALID_ANSWER_CODE, Unreachable, jsonrpc_code, status_code
+from agents.member_outcomes import INVALID_ANSWER_CODE, NETWORK_CODE, Unreachable, jsonrpc_code, status_code
 from agents.tools import ToolOutcome
 from agents.turn import TOOL_IMAGE_MEDIA_TYPE, Principal, person_fingerprint
 from mcp_types import INVALID_PARAMS, CallToolResult, TextContent
 
 from personas.decision import BACKOFF_BASE_SECONDS, SUSPENDED_RETRY_SECONDS
 from personas.entries import ActDone, KeptLine, Room, SkillRead, Stamp, ToolsLoaded
-from personas.failures import NETWORK_FAILURE_CODE
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.app_driving import present_in_the_call, said_and_taken, settled, waits
@@ -194,7 +193,7 @@ async def test_a_picture_that_breaks_the_wire_is_the_failure_of_the_tools_only_a
 @pytest.mark.parametrize(
     ("fails", "code", "waited"),
     [
-        (cuts, NETWORK_FAILURE_CODE, BACKOFF_BASE_SECONDS),
+        (cuts, NETWORK_CODE, BACKOFF_BASE_SECONDS),
         (refuses_the_token, status_code(401), 0),
         (answers_invalid_params, jsonrpc_code(INVALID_PARAMS), SUSPENDED_RETRY_SECONDS),
     ],
@@ -285,7 +284,7 @@ async def test_calls_past_a_tools_only_apps_own_bound_enter_no_act(runner, songm
     ("handler", "code"),
     [
         (refuses_with_a_server_error, status_code(500)),
-        (HangsPast(TOOLS_ONLY_CALL_SECONDS), NETWORK_FAILURE_CODE),
+        (HangsPast(TOOLS_ONLY_CALL_SECONDS), NETWORK_CODE),
     ],
     ids=["an error of the app", "a hang past the call time"],
 )

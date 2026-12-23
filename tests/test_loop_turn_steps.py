@@ -11,8 +11,9 @@ from urllib.parse import urlsplit
 
 import pytest
 from agents.backend.fake_gateway import Reply
+from agents.member_outcomes import NETWORK_CODE
 
-from personas.failures import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
+from personas.failures import NO_ANSWER_REASON
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import FakeClock, HeldCallTimes
 from tests.support.gateway import Gateway, says
@@ -160,7 +161,7 @@ async def test_a_tool_list_the_turns_own_app_does_not_answer_in_time_ends_failed
 
     (failed,) = entry_log.events("tool_list.ended")
     (setup,) = entry_log.events("turn_setup.ended")
-    assert (failed["outcome"], failed["reason"]) == ("failed", NETWORK_FAILURE_CODE)
+    assert (failed["outcome"], failed["reason"]) == ("failed", NETWORK_CODE)
     assert setup["outcome"] == "ok"
     assert runner.gateway.arrivals == 1
 
@@ -178,8 +179,8 @@ async def test_a_tool_list_the_turns_own_app_loses_its_stream_in_ends_the_turn_a
 
     (failed,) = entry_log.events("tool_list.ended")
     (setup,) = entry_log.events("turn_setup.ended")
-    assert (failed["outcome"], failed["reason"]) == ("failed", NETWORK_FAILURE_CODE)
-    assert (setup["outcome"], setup["reason"]) == ("failed", NETWORK_FAILURE_CODE)
+    assert (failed["outcome"], failed["reason"]) == ("failed", NETWORK_CODE)
+    assert (setup["outcome"], setup["reason"]) == ("failed", NETWORK_CODE)
 
 
 async def test_every_request_of_a_turn_carries_its_trace_and_the_requests_of_the_loop_carry_none(runner, entry_log):

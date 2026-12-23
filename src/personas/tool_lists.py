@@ -15,7 +15,7 @@ from logline import StepTimer
 
 from personas.app_session import read_skills
 from personas.decision import is_not_granted
-from personas.failures import CallTimedOut, failure_code, within_call_time
+from personas.failures import CallTimedOut, within_call_time
 from personas.reporting import LOG, Event, agent_app_fields, report_failed, stepping
 
 if TYPE_CHECKING:
@@ -104,7 +104,7 @@ class ToolLists:
         if isinstance(declared, CallFailure):
             if not app.listens and is_not_granted(declared):
                 if self._mind.refused(app.mcp_url, self._clock.now()):
-                    self._report(Event.SUSPENDED, failure_code(declared), app, declared)
+                    self._report(Event.SUSPENDED, declared.code, app, declared)
             else:
                 report_failed(self._report, app, declared)
             return NOT_LISTED
@@ -142,7 +142,7 @@ class ToolLists:
     @staticmethod
     def _ended_failed(timer: StepTimer, failure: CallTimedOut | UnusableAnswer) -> None:
         timer.handled()
-        timer.fail(failure_code(failure))
+        timer.fail(failure.code)
         timer.end()
 
     async def _list_tools(self, app: AppTarget, session: MemberSession) -> tuple[ToolDeclaration, ...]:

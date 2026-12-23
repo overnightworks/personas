@@ -9,12 +9,11 @@ import pytest
 from agents.backend import TurnStopKind, TurnStopped
 from agents.floor import HoldEnding
 from agents.member import SpeakRefusal, Spoken, Written
-from agents.member_outcomes import StatusFailure, Unreachable
+from agents.member_outcomes import NETWORK_CODE, StatusFailure, Unreachable
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 
 from personas.entries import Answered, HoldAnswer, NotDecided, Unanswered
-from personas.failures import NETWORK_FAILURE_CODE
 from personas.outcomes import TURN_CANCELLED_CODE, act_outcome, hold_answer, line_answer, speech_outcome
 from tests.support.pictures import a_picture
 
@@ -70,7 +69,7 @@ def test_how_a_short_line_was_answered_decides_the_answer_the_record_keeps(answe
         ),
         pytest.param(StatusFailure(502), True, Unanswered(TURN_CANCELLED_CODE), id="a failure while cancelled"),
         pytest.param(StatusFailure(502), False, Unanswered("http_502"), id="a failure"),
-        pytest.param(Unreachable("cut"), False, Unanswered(NETWORK_FAILURE_CODE), id="an unreachable app"),
+        pytest.param(Unreachable("cut"), False, Unanswered(NETWORK_CODE), id="an unreachable app"),
         pytest.param(asyncio.CancelledError(), True, Unanswered(TURN_CANCELLED_CODE), id="a cancellation"),
         pytest.param(asyncio.CancelledError(), False, Unanswered(TURN_CANCELLED_CODE), id="an unasked cancellation"),
         pytest.param(RuntimeError("defect"), True, Unanswered(TURN_CANCELLED_CODE), id="another error while cancelled"),

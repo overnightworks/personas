@@ -5,14 +5,13 @@ from __future__ import annotations
 import asyncio
 import re
 from contextlib import asynccontextmanager, contextmanager
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final
 
-from agents.member_outcomes import CallFailure, StatusFailure, Unreachable, UnusableAnswer, status_code
+from agents.member_outcomes import NETWORK_CODE, CallFailure, StatusFailure, Unreachable, UnusableAnswer
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Generator, Iterator
+    from collections.abc import AsyncGenerator, Callable, Generator
 
-NETWORK_FAILURE_CODE: Final = "network"
 STORE_UNREACHABLE_CODE: Final = "store_unreachable"
 """The code of a store that could not be reached or ended the connection."""
 STORE_CONFLICT_CODE: Final = "store_conflict"
@@ -103,15 +102,6 @@ class ReleaseBelowFloorError(SchemaNotAtHeadError):
     newer release keeps; the message names the floor and this release's head, no secret."""
 
 
-def leaves_of(error: BaseException) -> Iterator[BaseException]:
-    """The errors an exception group holds, however deep; any other error is its own leaf."""
-    if isinstance(error, BaseExceptionGroup):
-        for inner in cast("BaseExceptionGroup[BaseException]", error).exceptions:
-            yield from leaves_of(inner)
-    else:
-        yield error
-
-
 def task_is_being_cancelled() -> bool:
     """Whether the running task has a cancellation requested that it has not yet taken."""
     task = asyncio.current_task()
@@ -143,16 +133,6 @@ def known[Value](value: Value | None, why: str) -> Value:
     if value is None:
         raise AssertionError(why)
     return value
-
-
-def failure_code(failure: CallFailure) -> str:
-    """The code a failure logs: the HTTP status of a server error, the code of an unusable answer, else a fixed word
-    for the network."""
-    if isinstance(failure, StatusFailure):
-        return status_code(failure.status)
-    if isinstance(failure, UnusableAnswer):
-        return failure.code
-    return NETWORK_FAILURE_CODE
 
 
 INVALID_PARAMS_REASON: Final = "invalid_params"
@@ -196,4 +176,4 @@ def failure_reason(failure: CallFailure) -> str:
         if failure.code.startswith("http_"):
             return UNEXPECTED_STATUS_REASON
         return _jsonrpc_reason(failure.code) or failure.code
-    return NETWORK_FAILURE_CODE
+    return NETWORK_CODE

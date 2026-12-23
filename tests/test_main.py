@@ -15,13 +15,14 @@ import anyio
 import httpx2
 import pytest
 from agents.backend.gateway import GatewayBackend
+from agents.member_outcomes import leaves_of
 from agents.turn_events import FinalEvent
 from logline import current_traceparent, unit_trace
 from logline.testing import parse_lines
 
 from personas.app_session import open_app_session
 from personas.config import CONFIG_ENVIRONMENT_VARIABLE, MemoryTarget, load_config
-from personas.failures import STORE_UNREACHABLE_CODE, SchemaNotAtHeadError, StoreUnavailableError, leaves_of
+from personas.failures import STORE_UNREACHABLE_CODE, SchemaNotAtHeadError, StoreUnavailableError
 from personas.main import (
     CONFIGURATION_ERROR_EXIT_CODE,
     READINESS_ERROR_EXIT_CODE,

@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
+from agents.member_outcomes import NETWORK_CODE
 from agents.tools import ToolOutcome
 
-from personas.failures import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
+from personas.failures import NO_ANSWER_REASON
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, say_in_the_call
@@ -241,7 +242,7 @@ async def test_a_turn_a_view_woke_goes_on_when_the_last_call_loads_nothing(runne
     ("hangs", "reason", "error_type"),
     [
         pytest.param(False, NO_ANSWER_REASON, "StatusFailure", id="a-server-error"),
-        pytest.param(True, NETWORK_FAILURE_CODE, "CallTimedOut", id="a-hang-past-the-call-time"),
+        pytest.param(True, NETWORK_CODE, "CallTimedOut", id="a-hang-past-the-call-time"),
     ],
 )
 async def test_a_turn_a_view_woke_goes_on_when_the_read_of_its_view_fails_and_the_read_is_a_failed_step(

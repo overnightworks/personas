@@ -12,13 +12,13 @@ from http import HTTPStatus
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL
-from agents.member_outcomes import status_code
+from agents.member_outcomes import NETWORK_CODE, status_code
 from agents.skills import SkillLoad, SkillRefusal, implicit_skill_name
 from agents.turn import MAX_EVENT_BYTES
 
 from personas.decision import BACKOFF_BASE_SECONDS, LOAD_TOOLS_CALLS, LOAD_TOOLS_TOOL, READ_SKILL_CALLS, READ_SKILL_TOOL
 from personas.entries import SkillRead, ToolsLoaded
-from personas.failures import NETWORK_FAILURE_CODE, NO_ANSWER_REASON
+from personas.failures import NO_ANSWER_REASON
 from personas.present import EMPTY_SKILL_TEXT, ROUND_CALL_PREFIX
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, seated_in_the_call, settled
@@ -366,7 +366,7 @@ async def test_a_refused_skill_of_a_present_app_enters_no_read_logs_its_code_sti
     ("handler", "code"),
     [
         pytest.param(refuses_with_a_server_error, NO_ANSWER_REASON, id="a server error"),
-        pytest.param(HangsPast(CALL_SECONDS), NETWORK_FAILURE_CODE, id="a hang past the call time"),
+        pytest.param(HangsPast(CALL_SECONDS), NETWORK_CODE, id="a hang past the call time"),
     ],
 )
 async def test_a_block_read_that_fails_or_times_out_at_the_own_app_is_left_out_and_the_turn_goes_on_with_its_load(

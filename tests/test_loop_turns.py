@@ -8,11 +8,11 @@ from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import Reply, completion
+from agents.member_outcomes import NETWORK_CODE
 from agents.turn import Principal, RejectionCode, person_fingerprint
 
 from personas.decision import BACKOFF_BASE_SECONDS
 from personas.entries import FORM_TEXT, KeptDue, KeptHistory, KeptTurns, Lines
-from personas.failures import NETWORK_FAILURE_CODE
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -437,7 +437,7 @@ async def test_a_relayed_call_that_fails_at_one_app_ends_its_turn_and_the_turn_d
 
     assert turn_order(runner) == [(0, "lines"), (1, "lines")]
     await runner.reports.until(Event.RESUMED)
-    assert runner.reports.reported(started=False) == [(Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)]
+    assert runner.reports.reported(started=False) == [(Event.BACKOFF, NETWORK_CODE), (Event.RESUMED, None)]
     assert runner.gateway.round_sizes() == [3, 5, 4]
 
 

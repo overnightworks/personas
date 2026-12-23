@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Final, Literal, NoReturn
 
 from agents.mcp_client import ToolsWake, claims_of
 from agents.member import DeclineInvitationRefusal, PlaceFloor
-from agents.member_outcomes import CallFailure, Delivery, UnrecognisedRefusal
+from agents.member_outcomes import CallFailure, Delivery, UnrecognisedRefusal, leaves_of
 from logline import StepTimer, unit_trace
 
 from personas.admission import Admitted
@@ -69,7 +69,7 @@ from personas.entries import (
     taken_lines,
     view_taken,
 )
-from personas.failures import failure_code, failure_reason, known, leaves_of, raise_if_cancelled
+from personas.failures import failure_reason, known, raise_if_cancelled
 from personas.recall import swept_before
 from personas.remembering import Recollection, Remembering
 from personas.reporting import (
@@ -722,7 +722,7 @@ class AgentLoop:
         self._suspension = None
         if not self._backing_off:
             self._backing_off = True
-            self._report(Event.BACKOFF, failure_code(failure), None, failure)
+            self._report(Event.BACKOFF, failure.code, None, failure)
         self._failures += 1
         await self._wait_parked(
             backoff_delay(self._failures), stopped_taking_turns=backoff_states_unavailable(self._failures)

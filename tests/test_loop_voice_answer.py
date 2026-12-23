@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal
+from agents.member_outcomes import leaves_of
 from agents.tools import ToolOutcome
 
-from personas.failures import leaves_of
 from personas.reporting import Event
 from personas.speech import DropReason
 from tests.support.app_driving import settled

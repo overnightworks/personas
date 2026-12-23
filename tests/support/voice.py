@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal, SpeakRefused
+from agents.member_outcomes import leaves_of
 from agents.tools import ToolOutcome
 
-from personas.failures import leaves_of
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call

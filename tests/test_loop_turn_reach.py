@@ -10,12 +10,11 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.mcp_client import RENEWAL_MARGIN_SECONDS
 from agents.member import ACCEPT_INVITATION_TOOL, SPEAK_TOOL
-from agents.member_outcomes import Unreachable, jsonrpc_code, status_code
+from agents.member_outcomes import NETWORK_CODE, Unreachable, jsonrpc_code, leaves_of, status_code
 from agents.tools import ToolOutcome
 from mcp_types import INVALID_PARAMS, UNSUPPORTED_PROTOCOL_VERSION, ListToolsResult, Tool
 
 from personas.config import load_config
-from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
 from personas.tokens import HttpTokenSource
@@ -253,10 +252,10 @@ async def test_a_token_an_app_refused_is_not_used_again_although_the_refused_ses
             lambda app, _: setattr(app, "refuse_with", HTTPStatus.INTERNAL_SERVER_ERROR),
             status_code(HTTPStatus.INTERNAL_SERVER_ERROR),
         ),
-        (lambda app, _: app.script(LIST_TOOLS, cuts), NETWORK_FAILURE_CODE),
+        (lambda app, _: app.script(LIST_TOOLS, cuts), NETWORK_CODE),
         (
             lambda app, call_times: app.script(LIST_TOOLS, call_times.hangs_past(SHORT_CALL_SECONDS)),
-            NETWORK_FAILURE_CODE,
+            NETWORK_CODE,
         ),
     ],
     ids=["failing", "cut", "hanging"],
@@ -426,8 +425,8 @@ async def a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, code):
     ("handler", "code"),
     [
         (refuses_with_a_server_error, status_code(500)),
-        (cuts, NETWORK_FAILURE_CODE),
-        (HangsPast(SHORT_CALL_SECONDS), NETWORK_FAILURE_CODE),
+        (cuts, NETWORK_CODE),
+        (HangsPast(SHORT_CALL_SECONDS), NETWORK_CODE),
     ],
     ids=["a server error", "a cut connection", "a hang past the call time"],
 )
@@ -454,7 +453,7 @@ async def test_a_session_of_a_tools_only_call_whose_sdk_child_is_lost_shows_the_
 
     songmaker.script(CALL, loses_its_child)
 
-    await a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, NETWORK_FAILURE_CODE)
+    await a_call_that_fails_and_a_turn_that_goes_on(runner, songmaker, NETWORK_CODE)
 
 
 async def test_a_tools_only_app_whose_call_failed_takes_no_more_calls_in_the_turn_and_is_reported_once(
@@ -486,7 +485,7 @@ async def a_loss_while_the_app_session_opens_and_a_turn_that_answers(runner, son
 
     assert runner.gateway.offered_tools() == [SAY_TOOL]
     assert runner.reports.reported(apps=True, started=False) == [
-        (Event.TOOLS_ONLY_APP_FAILED, NETWORK_FAILURE_CODE, songmaker_url(runner))
+        (Event.TOOLS_ONLY_APP_FAILED, NETWORK_CODE, songmaker_url(runner))
     ]
     assert not runner.task.done()
 
@@ -528,7 +527,7 @@ async def test_a_child_lost_while_a_calls_session_discovers_shows_the_model_an_e
 
     assert runner.gateway.tool_results(2)[0].startswith("Error")
     assert runner.reports.reported(apps=True, started=False) == [
-        (Event.TOOLS_ONLY_APP_FAILED, NETWORK_FAILURE_CODE, songmaker_url(runner))
+        (Event.TOOLS_ONLY_APP_FAILED, NETWORK_CODE, songmaker_url(runner))
     ]
     assert not runner.task.done()
 

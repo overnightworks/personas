@@ -7,10 +7,11 @@ from contextlib import AsyncExitStack, contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from agents.member_outcomes import leaves_of
 from logline import StepTimer
 
 from personas.decision import decisive_failure, is_not_granted
-from personas.failures import leaves_of, raise_if_cancelled, within_call_time
+from personas.failures import raise_if_cancelled, within_call_time
 from personas.reporting import LOG, agent_app_fields, stepping
 from personas.task_record import ending_loud_when_cancelled, unreachable_unless_cancelling
 

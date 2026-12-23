@@ -11,11 +11,10 @@ import anyio
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
 from agents.member import SET_TURN_STATE_TOOL, STANDING_URI, place_window_uri
-from agents.member_outcomes import Unreachable, status_code
+from agents.member_outcomes import Unreachable, leaves_of, status_code
 from agents.turn import StopOutcome
 
 from personas.decision import DEFECT_REASON
-from personas.failures import leaves_of
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, COMPLETED_TURN, TurnEnded

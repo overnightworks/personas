@@ -17,7 +17,6 @@ from agents.member_outcomes import CallFailure
 from agents.turn import FailureCode
 
 from personas.entries import ActOutcome, Answered, HoldAnswer, NotDecided, SpeechOutcome, Unanswered
-from personas.failures import failure_code
 from personas.speech import hold_ended_as
 
 if TYPE_CHECKING:
@@ -34,7 +33,7 @@ def unanswered_by(ended: asyncio.CancelledError | CallFailure, *, cancelling: bo
     of its failure."""
     if cancelling or isinstance(ended, asyncio.CancelledError):
         return Unanswered(TURN_CANCELLED_CODE)
-    return Unanswered(failure_code(ended))
+    return Unanswered(ended.code)
 
 
 def hold_answer(

@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING, Final, cast
 import anyio
 from agents.mcp_client.exchange import BearerAuth
 from agents.mcp_client.fold import folded
-from agents.member_outcomes import Unreachable
+from agents.member_outcomes import Unreachable, leaves_of
 from pydantic import SecretStr
 
-from personas.failures import leaves_of, task_is_being_cancelled
+from personas.failures import task_is_being_cancelled
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable

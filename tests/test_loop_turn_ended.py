@@ -6,9 +6,9 @@ from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import Reply, completion
+from agents.member_outcomes import NETWORK_CODE
 from agents.turn import RejectionCode
 
-from personas.failures import NETWORK_FAILURE_CODE
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, COMPLETED_TURN, refused_turn
 from tests.support.gateway import Gateway, says
@@ -99,7 +99,7 @@ async def test_a_turn_whose_relayed_call_failed_ends_failed_with_a_closed_reason
     await runner.app.log.until(LISTEN, 2)
 
     (line,) = entry_log.events("turn.ended")
-    assert (line["outcome"], line["reason"], line["level"]) == ("failed", NETWORK_FAILURE_CODE, "error")
+    assert (line["outcome"], line["reason"], line["level"]) == ("failed", NETWORK_CODE, "error")
 
 
 async def test_a_turn_whose_place_left_before_its_reply_ended_ends_cancelled_without_a_reason(runner, entry_log):
