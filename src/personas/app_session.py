@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 from agents.mcp_client import MemberSession, open_member_session
 from agents.skills import Skill, implicit_skill, implicit_skill_name
-from pydantic import SecretStr
 
 from personas.reporting import report_argument_left_out
 
