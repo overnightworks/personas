@@ -39,12 +39,15 @@ class Files:
         self.persona_prompt = secrets.token_hex(16)
         self.persona_path = directory / f"{PERSONA_NAME}.md"
         self.persona_path.write_text(self.persona_text(), encoding="utf-8")
-        self.password = secrets.token_hex(16)
         self.password_path = directory / "memory.password"
-        self.password_path.write_text(f"{self.password}\n", encoding="utf-8")
+        self._hold_password(secrets.token_hex(16))
         self.ready_path = directory / "ready"
         self.config_path = directory / "personas.toml"
         self.text = self.valid_text()
+
+    def _hold_password(self, password: str) -> None:
+        self.password = password
+        self.password_path.write_text(f"{password}\n", encoding="utf-8")
 
     def persona_text(
         self, max_duration_seconds: int = PERSONA_MAX_DURATION_SECONDS, voice_window_bytes: int | None = None
@@ -98,7 +101,8 @@ class Files:
         self.text = self.text.replace(self.database_table(), self.database_table(**overrides))
 
     def use_database(self, target: DatabaseTarget) -> None:
-        """Points the valid text's database table at this database."""
+        """Points the valid text's database table and its password file at this database."""
+        self._hold_password(target.password.get_secret_value())
         self.set_database(
             host=f'"{target.host}"', port=str(target.port), dbname=f'"{target.dbname}"', user=f'"{target.user}"'
         )
