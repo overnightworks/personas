@@ -29,7 +29,7 @@
 ## Owners
 
 - The operator: the words of `docs/VISION.md`.
-- overnightworks/agents: the client library, its wire contract and the account's token grant; personas takes releases.
+- overnightworks/agents: the client library, wire contract and account token grant; personas takes releases.
 - overnightworks/quality: the shared gate (`quality / verdict`) and its rules.
 - overnightworks/platform: the runner's deployment, the realm and the model gateway (LiteLLM).
 
