@@ -206,8 +206,10 @@ an ordinal prefix, but never past an entry, at or after the aged cut, that the r
 runner without `[memory]` took and a runner with it has not taken over yet; a skill read and a tool load, which no record keeps, do not stop it), which that owner keeps first, and the
 answered turns it ended, then the record rows his history no longer holds; an aged entry leaves whatever its row, so a pod that loads the history after the sweep tells the messages the pod that cut it told, and one that finds
 no entry left resumes after the last entry the record holds; a lookup admits no row older than the period. The sweep
-locks, in one statement, the owner rows of every agent it cuts or deletes rows of, changes only theirs, and frees each
-account its deletes leave unnamed. Only when no
+locks, in one statement, the owner rows of every agent it cuts or deletes rows of, changes only theirs, and after its
+deletes frees, in one pass over their rows and answered turns, every account of theirs that no column left names. It
+asks no name of what left, so an aged row or turn leaves whatever its columns hold, and `memory.swept` (LOG-21) counts
+those that named people by a value no write made. Only when no
 entry and no record row is left can the store not tell that entries were dropped, so that pod's first message does not
 say so. A kept line holds its text verbatim, its speaker and
 its first-read time, from which the sweep counts `keep_days`. A line his history took is in the record at its
@@ -281,7 +283,8 @@ and only when it is no skill read and no tool load; a row of an entry his histor
 is inserted below its history's first entry only when it is kept. The cut of his history (a write's and the sweep's)
 touches only rows that hold `history_json`: it deletes those not kept, with the `people` that no row
 of his and no answered turn of his names any longer, decisions and lines with no ordinal included, and clears
-`history_json` of the rest. A
+`history_json` of the rest. A write's cut that would delete a row or an answered turn naming people by a value no write
+made changes nothing and is that agent's `AgentRowsDefectError`; the sweep deletes it all the same. A
 row holds its ordinal in his history, its time, its kind, the app, place and visit it was taken in, whether he said
 or did it and the speaker of another's line. A call that a release before the room took has its target app and no
 place, and a view or a sentence such a release took has no visit; a skill read and a tool load have an app and no
@@ -304,8 +307,9 @@ holds is told once. It writes nothing and uses no index of its own.
 [the runbook](runbooks/erase-memory.md).
 `personas migrate` is the only code that changes the schema, and a release only adds to it while two
 releases run, apart from a migration that drops a table no release that can start names. A migration that cannot be
-made on what the database holds refuses with the store's exit code, a message of counts and client ids and no content,
-and changes nothing; the old pods keep serving.
+made on what the database holds refuses with the store's exit code and changes nothing; the old pods keep serving. What
+it prints holds no content: counts and client ids, or the store's code alone, as the migration that adds the check
+`kept_entries_history_has_ordinal` does ([the release runbook](runbooks/release.md)).
 A store reads the floor in its first statement, after the revision check, and a release whose migrations lack the
 floor's revision refuses with `ReleaseBelowFloorError` instead of running on a schema it cannot keep safe: the runner
 and each command that reads the store, `migrate` included, end with its exit code and a line naming the floor and the release's head. A rollback below
@@ -385,6 +389,9 @@ once and retried.
 
 - An event-loop stall longer than `grace_seconds` can let two pods speak for one agent.
 - A connection that goes silent frees its locks only after the server's TCP keepalive: liveness, not safety.
+- The sweep is one transaction inside `write_seconds`, and the pass that frees people reads every row of the agents it
+  locked. Near 50,000 rows over all agents it is expected to pass the default bound, and then nothing is swept until
+  `write_seconds` is raised or the sweep goes agent by agent; `store.failed` with `store_timeout` is the sign.
 - Every line heard costs a model call, except a spoken line the app marked as followed by more of the same speaker's
   speech; two agents in one call can keep each other talking, bounded only by the gateway's budget, and a moment of
   his own renews that after every quiet, ever more seldom where the app names who said a line.

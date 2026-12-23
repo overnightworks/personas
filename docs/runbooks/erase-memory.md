@@ -34,7 +34,9 @@ without `[memory]` the rest leave it with his history.
    served, holds rows no write of this release leaves: a hole in the rows that hold his history, a row above them
    without its JSON, a person no `people` row holds, a stored value no write made, or a record row at an ordinal his
    history gives another entry. Report the defect first. The erase deletes everything he keeps, so it needs the
-   operator's yes; it fixes the rows, and he is served again from the erased history.
+   operator's yes; it fixes the rows, and he is served again from the erased history. With `[memory]`, a row or an
+   answered turn that names people by a value no write made also leaves with the sweep once it is past `keep_days`,
+   without an erase; `unreadable_count` of `memory.swept` counts it.
 
 Rollback: none; an erase is irreversible.
 
