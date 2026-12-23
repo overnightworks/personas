@@ -36,7 +36,7 @@ without `[memory]` the rest leave it with his history.
    history gives another entry. Report the defect first. The erase deletes everything he keeps, so it needs the
    operator's yes; it fixes the rows, and he is served again from the erased history. With `[memory]`, a row or an
    answered turn that names people by a value no write made also leaves with the sweep once it is past `keep_days`,
-   without an erase; `unreadable_count` of `memory.swept` counts it.
+   without an erase; `unreadable_count` of `memory.swept` counts it where its people ids cannot be read.
 
 Rollback: none; an erase is irreversible.
 

@@ -408,8 +408,8 @@ def _marked_kept(client_id: str) -> Update:
 
 
 def _people_named_by(stamps: Iterable[Sequence[str | None]], listeners: Iterable[str | None]) -> tuple[set[int], int]:
-    """The people the rows and turns that left named, and how many of those rows and turns named people by a column no
-    write made, whose people are not among them."""
+    """The people the rows and turns that left named, and how many of those rows and turns are ones whose people ids
+    cannot be read, whose people are not among them."""
     readings = chain(
         (partial(people_named_printed, *stamp) for stamp in stamps),
         (partial(people_listed_printed, each) for each in listeners),
@@ -427,7 +427,7 @@ def _people_named_by(stamps: Iterable[Sequence[str | None]], listeners: Iterable
 @dataclass(frozen=True)
 class CutLeft:
     """What a cut took of one agent's history: how many entries and answered turns, the people the deleted rows and
-    turns named, and how many of those named people by a column no write made."""
+    turns named, and how many of those rows and turns are ones whose people ids cannot be read."""
 
     entries: int
     turns: int
@@ -498,8 +498,8 @@ async def cut_delete_and_free_aged(
     or after the time, rounded up to the end of the answered message that holds the newest entry before it, with the
     answered turns it ended, deletes every row of the record that entered before the time and that no history holds,
     frees every person of those agents that no row and no answered turn names any more, and returns how many rows of
-    the record, entries and answered turns left, and how many of the rows and turns that left named people by a column
-    no write made. A row or turn leaves whatever its columns hold. Only the agents whose owner rows it locked lose
+    the record, entries and answered turns left, and how many of the rows and turns that left are ones whose people ids
+    cannot be read. A row or turn leaves whatever its columns hold. Only the agents whose owner rows it locked lose
     anything.
 
     His entries are the record's rows that hold ``history_json``. A pod that loads the history then tells the messages
@@ -549,8 +549,8 @@ async def cut_delete_and_free_aged(
 
 
 async def _rows_left(connection: AsyncConnection, leaving: ColumnElement[bool]) -> tuple[int, int]:
-    """Deletes the rows of the record ``leaving`` selects and returns how many they were, and how many of them named
-    people by a column no write made."""
+    """Deletes the rows of the record ``leaving`` selects and returns how many they were, and how many of them are
+    rows whose people ids cannot be read."""
     deleted = (await connection.execute(delete(KEPT_ENTRIES).where(leaving).returning(*PRINTED_STAMP_COLUMNS))).all()
     _, unreadable = _people_named_by(deleted, ())
     return len(deleted), unreadable

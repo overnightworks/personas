@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class Swept:
     """What one sweep removed: entries of the record, and the entries and answered turns of his history; and how many
-    of the rows and turns that left named people by a column no write made."""
+    of the rows and turns that left are ones whose people ids cannot be read."""
 
     entries: int
     history: int
