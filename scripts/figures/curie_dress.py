@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from figures.figure_body import arm_binder, arm_tube, band, both_sides, hands, shoes, trunk, trunk_binder
+from figures.figure_body import ARM_END, arm_binder, arm_tube, band, both_sides, hands, shoes, trunk, trunk_binder
 from figures.figure_gown import Pleats, gown
 from figures.figure_head import NECK_BINDER
 from figures.figure_parts import Material, Part, part
@@ -44,7 +44,7 @@ SLEEVE = (
     (0.20, (0.050, 0.049)),
     (0.445, (0.041, 0.040)),
     (0.60, (0.034, 0.034)),
-    (0.665, (0.033, 0.033)),
+    (ARM_END[0], (0.033, 0.033)),
 )
 
 

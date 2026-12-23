@@ -34,7 +34,6 @@ from personas.recall import (
     text_refused_text,
 )
 from tests.support.history import (
-    APP,
     LATER,
     MORNING,
     TABLE,
@@ -46,6 +45,7 @@ from tests.support.history import (
     result_of_lookup,
     said,
 )
+from tests.support.standings import APP
 from tests.support.told import read_entries
 
 CLIENT = "mozart-client"

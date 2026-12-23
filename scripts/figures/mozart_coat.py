@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from figures.figure_body import (
     ACROSS,
     AHEAD,
+    ARM_END,
     DOWN,
     LEG_SPACING,
     SEAT,
@@ -75,7 +76,7 @@ SLEEVE = (
     (0.445, (0.043, 0.042)),
     (0.60, (0.039, 0.038)),
 )
-CUFF = ((0.548, (0.050, 0.049)), (0.556, (0.057, 0.056)), (0.665, (0.060, 0.059)))
+CUFF = ((0.548, (0.050, 0.049)), (0.556, (0.057, 0.056)), (ARM_END[0], (0.060, 0.059)))
 CUFF_MOUTH = ((0.668, (0.052, 0.051)), (0.63, (0.038, 0.037)))
 # Distance from the midline, then the wrist lace's radius there and how deep its folds are.
 RUFFLE = ((0.63, 0.032, 0.02), (0.672, 0.040, 0.06), (0.708, 0.056, 0.16), (0.704, 0.044, 0.12), (0.672, 0.028, 0.03))

@@ -31,7 +31,6 @@ from personas.entries import (
     view_taken,
 )
 from tests.support.history import (
-    APP,
     LATER,
     MORNING,
     TABLE,
@@ -43,7 +42,7 @@ from tests.support.history import (
     history_holding,
     said,
 )
-from tests.support.standings import line, party, window_of
+from tests.support.standings import APP, line, party, window_of
 from tests.support.told import read_entry
 
 
