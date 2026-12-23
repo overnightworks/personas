@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import Parties, PartyKind, PlaceRef, PlaceView, VoiceState
-from sqlalchemy import text
+from sqlalchemy import Text, column, text
+from sqlalchemy import cast as sql_cast
 
 from personas import record_columns
 from personas.entries import (
@@ -34,7 +35,6 @@ from personas.failures import (
     AgentRowsDefectError,
     OrdinalReusedError,
     StaleGenerationError,
-    StoreDefectError,
 )
 from personas.memory import PostgresMemory
 from personas.stored import stored_entry, stored_turn
@@ -390,6 +390,9 @@ PARTY_LISTS_THAT_ARE_NO_LIST = {
         "UPDATE kept_entries SET derived_from = CAST('{}' AS jsonb)",
         "UPDATE kept_entries SET derived_from = CAST('[1.5]' AS jsonb)",
         "UPDATE kept_entries SET derived_from = CAST('[999999]' AS jsonb)",
+        """UPDATE kept_entries SET speaker_id
+        = CAST('{"people_id": 99999999999999999999999, "kind": "person"}' AS jsonb)""",
+        "UPDATE kept_entries SET derived_from = CAST('[99999999999999999999999]' AS jsonb)",
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 1",
         "UPDATE kept_entries SET history_json = NULL WHERE ordinal = 2",
         *LISTENERS_RUINED_BY_NO_WRITE.values(),
@@ -408,6 +411,8 @@ PARTY_LISTS_THAT_ARE_NO_LIST = {
         "a derived_from that is an object",
         "a derived_from of no id",
         "a derived_from of a person no row holds",
+        "a party id beyond bigint",
+        "a derived_from id beyond bigint",
         "a hole in his history",
         "a row above his history",
         *LISTENERS_RUINED_BY_NO_WRITE,
@@ -435,12 +440,23 @@ async def test_rows_no_write_left_load_as_a_defect_of_that_agent_that_names_no_a
     "ruin",
     [
         """UPDATE kept_entries SET origin = CAST('{"kind": "person"}' AS jsonb) WHERE ordinal = 0""",
+        """UPDATE kept_entries SET origin = CAST('{"people_id": 99999999999999999999999}' AS jsonb)
+        WHERE ordinal = 0""",
+        """UPDATE kept_entries SET origin = CAST('{"people_id": 1e5000}' AS jsonb) WHERE ordinal = 0""",
+        setting_listeners('[{"people_id": 1e5000, "kind": "person"}]'),
         *LISTENERS_RUINED_BY_NO_WRITE.values(),
         *PARTY_LISTS_THAT_ARE_NO_LIST.values(),
     ],
-    ids=["an origin without an id", *LISTENERS_RUINED_BY_NO_WRITE, *PARTY_LISTS_THAT_ARE_NO_LIST],
+    ids=[
+        "an origin without an id",
+        "an origin id beyond bigint",
+        "an origin id too long to decode",
+        "a turn's listener id too long to decode",
+        *LISTENERS_RUINED_BY_NO_WRITE,
+        *PARTY_LISTS_THAT_ARE_NO_LIST,
+    ],
 )
-async def test_a_write_whose_cut_meets_a_column_no_write_made_is_a_plain_defect_that_changes_nothing(
+async def test_a_write_whose_cut_meets_a_column_no_write_made_stops_that_agent_alone_and_changes_nothing(
     histories, database, ruin
 ):
     mine = await histories.take_over(AGENT)
@@ -448,24 +464,25 @@ async def test_a_write_whose_cut_meets_a_column_no_write_made_is_a_plain_defect_
     await histories.write(AGENT, mine, appended(0, *stamped, told=[a_turn(1)]), NO_TURNS_KEPT)
     run_sql(database, "UPDATE kept_entries SET kept = false")
     run_sql(database, ruin)
+    # As text, which reads an id too long to decode too.
+    listeners_printed = sql_cast(column("listeners"), Text)
     held = (
         kept_record(database, "ordinal", "history_json"),
         kept_people(database, "id"),
-        answered_turn_rows(database, "ordinal", "listeners"),
+        answered_turn_rows(database, "ordinal", listeners_printed),
     )
 
     letting_go = delta_that_lets_go(2)
     kept_turns = KeptTurns(unanswered=2)
 
-    with pytest.raises(StoreDefectError) as defect:
+    with pytest.raises(AgentRowsDefectError) as defect:
         await histories.write(AGENT, mine, letting_go, kept_turns)
 
-    assert type(defect.value) is StoreDefectError
     assert str(defect.value) == STORE_DEFECT_CODE
     assert held == (
         kept_record(database, "ordinal", "history_json"),
         kept_people(database, "id"),
-        answered_turn_rows(database, "ordinal", "listeners"),
+        answered_turn_rows(database, "ordinal", listeners_printed),
     )
 
 

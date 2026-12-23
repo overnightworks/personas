@@ -60,17 +60,25 @@ async def test_a_task_with_nothing_to_remove_or_no_next_sweep_ends_after_the_sta
 
 
 @pytest.mark.parametrize(
-    "removes",
-    [NOTHING_SWEPT, Swept(2, 0, 0), Swept(0, 4, 0), Swept(0, 0, 5), Swept(2, 4, 5)],
+    ("removes", "reported"),
+    [
+        (NOTHING_SWEPT, []),
+        (Swept(2, 0, 0), [(2, 0, 0, None)]),
+        (Swept(0, 4, 0), [(0, 4, 0, None)]),
+        (Swept(0, 0, 5), [(0, 0, 5, None)]),
+        (Swept(2, 4, 5), [(2, 4, 5, None)]),
+        (Swept(2, 4, 5, unreadable=3), [(2, 4, 5, 3)]),
+    ],
     ids=[
         "nothing erased",
         "kept entries erased",
         "history entries erased",
         "turns erased",
         "all erased",
+        "some of what left has people ids that cannot be read",
     ],
 )
-async def test_a_sweep_reports_the_count_of_each_store_only_when_it_erased_any(removes):
+async def test_a_sweep_reports_the_count_of_each_store_only_when_it_erased_any(removes, reported):
     """LOG-21."""
     reports = Reports()
     memory = replace(memory_target(), sweep_minutes=math.inf)
@@ -78,8 +86,8 @@ async def test_a_sweep_reports_the_count_of_each_store_only_when_it_erased_any(r
     async with asyncio.timeout(LIMIT_SECONDS):
         await sweep_memory(ScriptedSweeps(removes=removes), memory, FakeClock(), reports)
 
-    swept = [(change.entries, change.history, change.turns) for change in reports.changes]
-    assert swept == ([] if removes == NOTHING_SWEPT else [(removes.entries, removes.history, removes.turns)])
+    swept = [(change.entries, change.history, change.turns, change.unreadable) for change in reports.changes]
+    assert swept == reported
 
 
 async def test_a_runner_without_a_memory_table_sweeps_nothing(runner):

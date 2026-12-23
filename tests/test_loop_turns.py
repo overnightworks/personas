@@ -35,7 +35,7 @@ from tests.support.hopin import CALL, LIMIT_SECONDS, READ
 from tests.support.hopin_places import ISSUER
 from tests.support.openers import ClosingHold
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active, paused
+from tests.support.standings import BACH_AGENT, BACH_NAME, BACH_SUBJECT, active, paused
 from tests.support.told import marks_of
 from tests.support.voice import HeldSleeps
 from tests.support.wire import answers_with, cuts
@@ -43,7 +43,6 @@ from tests.support.wire import answers_with, cuts
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 AGAIN = "And once more."
-SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME = "agent-bach", "agent-subject-2", "Bach"
 
 
 def wait_durations(entry_log) -> list[object]:
@@ -366,11 +365,11 @@ async def test_a_table_that_waits_at_several_revisions_during_a_turn_gets_one_tu
 
 
 async def test_his_turn_does_not_wait_for_another_agents_turn(runner):
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME)
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT, BACH_NAME)
     runner.gateway = Gateway(completion("done"))
     running = runner.gateway.hold_request(1)
     runner.app.stand(SUBJECT, active(PLACE_ID))
-    runner.app.stand(SECOND_SUBJECT, active(OTHER_CALL_ID))
+    runner.app.stand(BACH_SUBJECT, active(OTHER_CALL_ID))
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
     await runner.app.until_window_read(OTHER_CALL_ID)
@@ -385,11 +384,11 @@ async def test_his_turn_does_not_wait_for_another_agents_turn(runner):
 
 
 async def test_two_agents_in_one_call_each_say_once_and_then_every_turn_ends_silent_and_no_more_start(runner):
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME)
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT, BACH_NAME)
     runner.gateway = Gateway(completion("done"))
     first_round, second_round = runner.gateway.hold_request(1), runner.gateway.hold_request(2)
     runner.app.stand(SUBJECT, active(PLACE_ID))
-    runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
+    runner.app.stand(BACH_SUBJECT, active(PLACE_ID))
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
     say_in_the_call(runner, REMARK)
@@ -400,19 +399,19 @@ async def test_two_agents_in_one_call_each_say_once_and_then_every_turn_ends_sil
     first_round.set()
     await runner.app.said_count(1)
     await settled(runner.app)
-    await settled(runner.app, SECOND_SUBJECT)
+    await settled(runner.app, BACH_SUBJECT)
     second_round.set()
     await runner.app.said_count(2)
     seq_of = {line.author: line.seq for line in runner.app.lines[PLACE_ID]}
-    await runner.gateway.until_written_turn(PLACE_ID, seq_of[SUBJECT], user=person_of(SECOND_SUBJECT))
-    await runner.gateway.until_written_turn(PLACE_ID, seq_of[SECOND_SUBJECT], user=person_of(SUBJECT))
+    await runner.gateway.until_written_turn(PLACE_ID, seq_of[SUBJECT], user=person_of(BACH_SUBJECT))
+    await runner.gateway.until_written_turn(PLACE_ID, seq_of[BACH_SUBJECT], user=person_of(SUBJECT))
     for _ in range(3):
         await settled(runner.app)
     turns = len(runner.gateway.requests)
     for _ in range(2):
         await settled(runner.app)
 
-    assert sorted(who for who, _, _ in runner.app.said) == sorted([SUBJECT, SECOND_SUBJECT])
+    assert sorted(who for who, _, _ in runner.app.said) == sorted([SUBJECT, BACH_SUBJECT])
     assert len(runner.gateway.requests) == turns
 
 

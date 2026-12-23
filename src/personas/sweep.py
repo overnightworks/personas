@@ -21,11 +21,13 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Swept:
-    """What one sweep removed: entries of the record, and the entries and answered turns of his history."""
+    """What one sweep removed: entries of the record, and the entries and answered turns of his history; and how many
+    of the rows and turns that left are ones whose people ids cannot be read."""
 
     entries: int
     history: int
     turns: int
+    unreadable: int = 0
 
 
 class SweptStore(Protocol):
@@ -33,8 +35,8 @@ class SweptStore(Protocol):
 
     async def erase_before(self, first_read_before: datetime) -> Swept:
         """Deletes, of each agent it locks, the prefix of his history that was first read before the time, the answered
-        turns it ended and every entry of the record that entered before it and that no history holds, frees the people
-        no row and no answered turn names any more, and returns how many entries and turns left;
+        turns it ended and every entry of the record that entered before it and that no history holds, whatever their
+        columns hold, frees the people no row and no answered turn names any more, and returns how many left;
         ``StoreUnavailableError`` when it cannot now."""
         ...
 
@@ -59,6 +61,7 @@ async def sweep_memory(store: SweptStore, memory: MemoryTarget, clock: Clock, re
                         entries=removed.entries,
                         history=removed.history,
                         turns=removed.turns,
+                        unreadable=removed.unreadable or None,
                     )
                 )
         if math.isinf(memory.sweep_minutes):

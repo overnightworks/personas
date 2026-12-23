@@ -57,7 +57,7 @@ from tests.support.realm import AGENT_NAME
 from tests.support.skills import SONGMAKER, Shelf, a_skill_file, skilled
 from tests.support.songmaker import CALLS, CREATE_SONG, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import GENERATION, active, party
+from tests.support.standings import BACH_AGENT, BACH_NAME, BACH_SUBJECT, GENERATION, active, party
 from tests.support.wire import (
     answers_invalid_params,
     answers_once_released,
@@ -72,7 +72,6 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 AGAIN = f"{ADDRESSED} Again."
 TOOLS_ONLY_CALL_SECONDS = 0.3
 """Names the requests of the tools-only app among the held call times; no time passes by itself."""
-SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME = "agent-bach", "agent-subject-2", "Bach"
 
 
 def say_round(*texts: str) -> object:
@@ -533,19 +532,19 @@ async def test_the_bound_counts_an_act_by_the_utf8_bytes_of_its_told_json(runner
 
 
 async def test_each_agent_is_told_only_his_own_acts(runner):
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME)
-    first, second = (person_fingerprint(Principal(iss=ISSUER, sub=subject)) for subject in (SUBJECT, SECOND_SUBJECT))
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT, BACH_NAME)
+    first, second = (person_fingerprint(Principal(iss=ISSUER, sub=subject)) for subject in (SUBJECT, BACH_SUBJECT))
     runner.gateway = Gateway(completion("done"))
     runner.gateway.script_for(first, say_round("Hello."), completion("done"))
     runner.gateway.script_for(second, completion("done"), say_round("Goodbye."), completion("done"))
     runner.app.stand(SUBJECT, active(PLACE_ID))
-    runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
+    runner.app.stand(BACH_SUBJECT, active(PLACE_ID))
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
     await said_and_taken(runner.app, PLACE_ID, ADDRESSED)
     await runner.app.said_count(1)
-    await settled(runner.app, SECOND_SUBJECT)
-    await said_and_taken(runner.app, PLACE_ID, f"{SECOND_NAME}, are you there?")
+    await settled(runner.app, BACH_SUBJECT)
+    await said_and_taken(runner.app, PLACE_ID, f"{BACH_NAME}, are you there?")
     await runner.app.said_count(2)
     await said_and_taken(runner.app, PLACE_ID, AGAIN)
 

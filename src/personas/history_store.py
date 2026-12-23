@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from functools import partial
 from itertools import batched, chain
 from typing import TYPE_CHECKING, Final
 
@@ -13,24 +14,23 @@ from sqlalchemy.dialects.postgresql import insert
 
 from personas.database import PostgresStore
 from personas.entries import NO_TURNS_KEPT, KeptHistory
-from personas.failures import (
-    STORE_DEFECT_CODE,
-    AgentRowsDefectError,
-    OrdinalReusedError,
-    StaleGenerationError,
-    StoreDefectError,
-)
+from personas.failures import STORE_DEFECT_CODE, AgentRowsDefectError, OrdinalReusedError, StaleGenerationError
 from personas.people import (
+    PRINTED_LISTENERS,
+    PRINTED_STAMP_COLUMNS,
     STAMP_COLUMNS,
     parties_column,
     parties_read,
     people_freed,
     people_ids,
     people_listed,
+    people_listed_printed,
     people_named,
+    people_named_printed,
     principals_read,
     stamp_columns_of,
     stamps_mapped,
+    unnamed_people_freed,
 )
 from personas.record_columns import RECORD_ROWS_PER_STATEMENT, record_values
 from personas.stored import (
@@ -288,7 +288,11 @@ class PostgresHistoryStore(PostgresStore):
             await connection.execute(
                 insert(ANSWERED_TURNS).values(_turn_rows(client_id, delta, ids)).on_conflict_do_nothing()
             )
-        await history_left(connection, client_id, before)
+        left = await history_left(connection, client_id, before)
+        if left.unreadable:
+            # Raising takes the whole write back.
+            raise AgentRowsDefectError(STORE_DEFECT_CODE)
+        await people_freed(connection, client_id, left.people)
 
     async def load(self, client_id: str) -> KeptHistory:
         """The agent's history and turns as one committed write left them, read in one snapshot: his history is the rows
@@ -403,52 +407,70 @@ def _marked_kept(client_id: str) -> Update:
     )
 
 
-def _all_named(named: Iterable[set[int]]) -> set[int]:
-    """The people any of the deleted rows or turns named, ``named`` holding those of each; a column no write made is a
-    ``StoreDefectError``."""
-    try:
-        return set[int]().union(*named)
-    except ValueError:
-        raise StoreDefectError(STORE_DEFECT_CODE) from None
+def _people_named_by(stamps: Iterable[Sequence[str | None]], listeners: Iterable[str | None]) -> tuple[set[int], int]:
+    """The people the rows and turns that left named, and how many of those rows and turns are ones whose people ids
+    cannot be read, whose people are not among them."""
+    readings = chain(
+        (partial(people_named_printed, *stamp) for stamp in stamps),
+        (partial(people_listed_printed, each) for each in listeners),
+    )
+    named: set[int] = set()
+    unreadable = 0
+    for reading in readings:
+        try:
+            named |= reading()
+        except ValueError:
+            unreadable += 1
+    return named, unreadable
 
 
-async def _record_left(connection: AsyncConnection, client_id: str, before: int) -> tuple[int, set[int]]:
+@dataclass(frozen=True)
+class CutLeft:
+    """What a cut took of one agent's history: how many entries and answered turns, the people the deleted rows and
+    turns named, and how many of those rows and turns are ones whose people ids cannot be read."""
+
+    entries: int
+    turns: int
+    people: set[int]
+    unreadable: int
+
+
+async def _record_left(
+    connection: AsyncConnection, client_id: str, before: int
+) -> tuple[int, Sequence[Sequence[str | None]]]:
     """Lets the record's rows go of the entries before the ordinal ``before``: the rows his history held that the record
     does not keep are deleted, and the others lose their ``history_json`` and stay. Returns how many rows that were and
-    the people the deleted rows named. A row without ``history_json`` is no concern of the cut. A row that names a
-    person by a column no write made is a ``StoreDefectError``, and the cut changes nothing."""
+    the ``PRINTED_STAMP_COLUMNS`` of the deleted rows. A row without ``history_json`` is no concern of the cut."""
     held_before = and_(KEPT_ENTRIES.c.client_id == client_id, KEPT_ENTRIES.c.ordinal < before, HISTORY_HELD)
     deleted = (
         await connection.execute(
-            delete(KEPT_ENTRIES).where(held_before, ~KEPT_ENTRIES.c.kept).returning(*STAMP_COLUMNS)
+            delete(KEPT_ENTRIES).where(held_before, ~KEPT_ENTRIES.c.kept).returning(*PRINTED_STAMP_COLUMNS)
         )
     ).all()
     cleared = await connection.execute(
         update(KEPT_ENTRIES).where(held_before, KEPT_ENTRIES.c.kept).values(history_json=None)
     )
-    return len(deleted) + cleared.rowcount, _all_named(people_named(*row) for row in deleted)
+    return len(deleted) + cleared.rowcount, deleted
 
 
-async def history_left(connection: AsyncConnection, client_id: str, before: int) -> tuple[int, int]:
+async def history_left(connection: AsyncConnection, client_id: str, before: int) -> CutLeft:
     """Deletes the answered turns whose message ends at or before the ordinal ``before``, lets the record go of the
     entries before it, deletes their rows of ``history_entries``, which only a release before this one wrote, and
-    returns how many entries and turns left his history: the entries are the record's rows that held ``history_json``.
-    The people only the deleted rows and turns named are freed, once both are gone; a turn that names a person by a
-    column no write made is a ``StoreDefectError``, and the cut changes nothing."""
+    returns what left his history: the entries are the record's rows that held ``history_json``. It frees no person:
+    its caller does, or refuses the cut."""
     turns = (
         await connection.execute(
             delete(ANSWERED_TURNS)
             .where(ANSWERED_TURNS.c.client_id == client_id, ANSWERED_TURNS.c.through <= before)
-            .returning(ANSWERED_TURNS.c.listeners)
+            .returning(PRINTED_LISTENERS)
         )
     ).all()
-    entries, named = await _record_left(connection, client_id, before)
+    entries, stamps = await _record_left(connection, client_id, before)
     await connection.execute(
         delete(HISTORY_ENTRIES).where(HISTORY_ENTRIES.c.client_id == client_id, HISTORY_ENTRIES.c.ordinal < before)
     )
-    listed = _all_named(people_listed(listeners) for (listeners,) in turns)
-    await people_freed(connection, client_id, named | listed)
-    return entries, len(turns)
+    named, unreadable = _people_named_by(stamps, (listeners for (listeners,) in turns))
+    return CutLeft(entries, len(turns), named, unreadable)
 
 
 async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int) -> int:
@@ -469,12 +491,16 @@ async def _cut_rounded(connection: AsyncConnection, client_id: str, ordinal: int
     return ends if first_unmarked is None else min(ends, first_unmarked)
 
 
-async def cut_delete_and_free_aged(connection: AsyncConnection, first_read_before: datetime) -> tuple[int, int, int]:
+async def cut_delete_and_free_aged(
+    connection: AsyncConnection, first_read_before: datetime
+) -> tuple[int, int, int, int]:
     """Cuts from each agent's history the prefix of entries that ends before the first one first read, seen or done at
     or after the time, rounded up to the end of the answered message that holds the newest entry before it, with the
     answered turns it ended, deletes every row of the record that entered before the time and that no history holds,
-    frees the people only those deletes named, and returns how many rows of the record, entries and answered turns
-    left. Only the agents whose owner rows it locked lose anything.
+    frees every person of those agents that no row and no answered turn names any more, and returns how many rows of
+    the record, entries and answered turns left, and how many of the rows and turns that left are ones whose people ids
+    cannot be read. A row or turn leaves whatever its columns hold. Only the agents whose owner rows it locked lose
+    anything.
 
     His entries are the record's rows that hold ``history_json``. A pod that loads the history then tells the messages
     the pod that cut it by age told; the cut stops short of an in-period entry whose row is of a kind a record keeps
@@ -497,7 +523,7 @@ async def cut_delete_and_free_aged(connection: AsyncConnection, first_read_befor
     aged = {client_id for client_id, _ in (await connection.execute(aged_cuts)).all()}
     aged.update((await connection.execute(with_aged_unheld)).scalars())
     if not aged:
-        return 0, 0, 0
+        return 0, 0, 0, 0
     # An owner's write holds his row. The lock waits for one under way and holds the next back, so that the cuts read
     # after it, and the rounding that follows each, see the history as it stays until the sweep commits, and a person
     # freed below is one no write names. One statement takes every lock, in one order.
@@ -514,17 +540,20 @@ async def cut_delete_and_free_aged(connection: AsyncConnection, first_read_befor
         for client_id, before in cuts
     ]
     # The cuts come first, so that the rows whose entries they took are no longer held here.
-    deleted = (
-        await connection.execute(
-            delete(KEPT_ENTRIES)
-            .where(aged_unheld, KEPT_ENTRIES.c.client_id.in_(locked))
-            .returning(KEPT_ENTRIES.c.client_id, *STAMP_COLUMNS)
-        )
-    ).all()
-    for client_id in locked:
-        stamps = (stamp for owner, *stamp in deleted if owner == client_id)
-        await people_freed(connection, client_id, _all_named(people_named(*stamp) for stamp in stamps))
-    return len(deleted), sum(entries for entries, _ in left), sum(turns for _, turns in left)
+    entries, unreadable = await _rows_left(connection, and_(aged_unheld, KEPT_ENTRIES.c.client_id.in_(locked)))
+    history = sum(cut.entries for cut in left)
+    turns = sum(cut.turns for cut in left)
+    if entries or history or turns:
+        await unnamed_people_freed(connection, locked)
+    return entries, history, turns, unreadable + sum(cut.unreadable for cut in left)
+
+
+async def _rows_left(connection: AsyncConnection, leaving: ColumnElement[bool]) -> tuple[int, int]:
+    """Deletes the rows of the record ``leaving`` selects and returns how many they were, and how many of them are
+    rows whose people ids cannot be read."""
+    deleted = (await connection.execute(delete(KEPT_ENTRIES).where(leaving).returning(*PRINTED_STAMP_COLUMNS))).all()
+    _, unreadable = _people_named_by(deleted, ())
+    return len(deleted), unreadable
 
 
 def renewed(owners: ColumnElement[bool]) -> Update:

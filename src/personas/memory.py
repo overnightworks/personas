@@ -231,11 +231,11 @@ class PostgresLineStore(PostgresStore):
     async def erase_before(self, first_read_before: datetime) -> Swept:
         """Deletes, in one transaction and of the agents whose owner rows it locks, the prefix of each history that was
         first read before the time with the answered turns it ended, and every entry of the record that entered before
-        it and whose row holds no ``history_json``, frees the people only those deletes named, and returns how many of
-        each left."""
+        it and whose row holds no ``history_json``, frees their people that no row and no answered turn names any
+        more, and returns how many of each left."""
         async with self._bounded_transaction() as connection:
-            entries, history, turns = await cut_delete_and_free_aged(connection, first_read_before)
-            return Swept(entries, history, turns)
+            entries, history, turns, unreadable = await cut_delete_and_free_aged(connection, first_read_before)
+            return Swept(entries, history, turns, unreadable)
 
 
 class PostgresMemory(PostgresStore):

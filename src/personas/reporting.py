@@ -80,7 +80,8 @@ class StateChange:
     """One change of an agent's loop for one app, with the refusal or failure code if any.
 
     The sweep belongs to no agent and no app, and says how many record entries, history entries and answered
-    turns it removed. A stop that its deadline cut belongs to the runner alone. The lock of an agent taken, lost or
+    turns it removed, and how many of the rows and turns that left are ones whose people ids cannot be read, when
+    there are any. A stop that its deadline cut belongs to the runner alone. The lock of an agent taken, lost or
     slow to stop belongs to no app. The start says the model the agent's turns run on, when it has a persona. An
     invitation the loop leaves out says its place's kind and the reason as the code. A call declined as busy says
     the place that holds him, with its app. A pause of his turns says its reason as the code and its wait in
@@ -97,6 +98,7 @@ class StateChange:
     entries: int | None = None
     history: int | None = None
     turns: int | None = None
+    unreadable: int | None = None
     place_kind: str | None = None
     held: AppPlace | None = None
     seconds: float | None = None
@@ -181,12 +183,7 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
     elif change.client_id is not None:
         fields["agent_id"] = change.client_id
     fields |= _failure_fields(change)
-    if change.entries is not None:
-        fields["entry_count"] = change.entries
-    if change.history is not None:
-        fields["history_count"] = change.history
-    if change.turns is not None:
-        fields["turn_count"] = change.turns
+    fields |= _swept_fields(change)
     if change.place_kind is not None:
         fields["place_kind"] = change.place_kind
     if change.held is not None:
@@ -206,6 +203,16 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
     if change.mid_answer:
         fields["mid_answer"] = True
     return fields
+
+
+def _swept_fields(change: StateChange) -> dict[str, int]:
+    counts = {
+        "entry_count": change.entries,
+        "history_count": change.history,
+        "turn_count": change.turns,
+        "unreadable_count": change.unreadable,
+    }
+    return {field: count for field, count in counts.items() if count is not None}
 
 
 def _failure_fields(change: StateChange) -> dict[str, str | int]:

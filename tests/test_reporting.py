@@ -136,9 +136,14 @@ def test_a_change_is_one_literal_event_with_ids_the_host_of_the_app_and_closed_c
     assert "hidden" not in json.dumps(line)
 
 
-def test_the_sweep_belongs_to_no_agent_and_no_app_and_says_the_count_of_each_store(written):
+@pytest.mark.parametrize(
+    ("unreadable", "counted"),
+    [(None, {}), (3, {"unreadable_count": 3})],
+    ids=["all that left was readable", "some of what left has people ids that cannot be read"],
+)
+def test_the_sweep_belongs_to_no_agent_and_no_app_and_says_the_count_of_each_store(written, unreadable, counted):
     """LOG-21."""
-    line = written(StateChange(Event.SWEPT, None, None, entries=3, history=5, turns=2))
+    line = written(StateChange(Event.SWEPT, None, None, entries=3, history=5, turns=2, unreadable=unreadable))
 
     assert {key: line[key] for key in ("event", "entry_count", "history_count", "turn_count")} == {
         "event": "memory.swept",
@@ -146,6 +151,7 @@ def test_the_sweep_belongs_to_no_agent_and_no_app_and_says_the_count_of_each_sto
         "history_count": 5,
         "turn_count": 2,
     }
+    assert {key: line[key] for key in line if key == "unreadable_count"} == counted
     assert not {"agent_id", "app_id"} & line.keys()
 
 

@@ -56,7 +56,7 @@ Decided by the head.
 | LOG-39 | `argument.left_out` | a call went out without an optional argument its tool's declared schema does not name, once per tool and argument per app session; logged at info | `tool`, `argument`, never a value |
 | LOG-19 | `held_app.failed`, `tools_only_app.failed` | a call to another app failed, a read of a skill, a block's read and a listing included, where he holds a place or not | `status`, `mcp_method`, `reason` |
 | LOG-20 | `store.failed`, `store.resumed` | once per store outage, and when it answers again | `reason` `store_unreachable`, `store_timeout` or `store_conflict` (the store ended a write itself, as a deadlock or a serialization failure; a later write may win) |
-| LOG-21 | `memory.swept` | a sweep that erased record entries, history entries or answered turns | `entry_count`, `history_count`, `turn_count`; no agent or app |
+| LOG-21 | `memory.swept` | a sweep that erased record entries, history entries or answered turns | `entry_count`, `history_count`, `turn_count`; `unreadable_count`, only when above 0: the erased rows and turns whose people ids cannot be read; no agent or app |
 | LOG-22 | `agent.taken` | a pod holds an agent's lock | the agent only |
 | LOG-23 | `agent.lost` | a pod stops an agent it served or was taking over | `reason`: `hold_lost`, `generation_stale` or the store's code |
 | LOG-24 | `agent.stop_overran` | an agent took longer than `cancel_margin_seconds` to stop | the agent only |

@@ -33,12 +33,10 @@ from tests.support.hopin import READ
 from tests.support.hopin_places import ISSUER
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active, invited, paused
+from tests.support.standings import BACH_AGENT, BACH_NAME, BACH_SUBJECT, active, invited, paused
 from tests.support.wire import cuts
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
-
-SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME = "agent-bach", "agent-subject-2", "Bach"
 
 
 async def seated_in_the_call_and_at_the_table(runner, *, state=None, revision: int = 1) -> dict[str, str]:
@@ -331,24 +329,24 @@ async def test_a_table_in_a_paused_place_enters_nothing_and_the_first_read_after
 
 
 async def test_each_agent_is_told_only_the_tables_of_his_own_places_in_his_written_turn(runner):
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME)
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT, BACH_NAME)
     runner.gateway = Gateway(completion("done"), completion("done"))
     runner.app.stand(SUBJECT, active(PLACE_ID), serving())
-    runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
+    runner.app.stand(BACH_SUBJECT, active(PLACE_ID))
     state = a_state()
     runner.app.show_view(TABLE.id, 1, state, awaits_you=False)
     runner.start()
     await runner.app.until_window_read(PLACE_ID, 2)
     await runner.app.until_view_read(TABLE)
     await settled(runner.app)
-    runner.app.speak(PLACE_ID, "visitor-subject", "Ada", f"{AGENT_NAME} and {SECOND_NAME}, are you there?")
+    runner.app.speak(PLACE_ID, "visitor-subject", "Ada", f"{AGENT_NAME} and {BACH_NAME}, are you there?")
     await runner.gateway.until_turns(2, why="lines")
 
     told = {opening.user: opening.room["history"]["entries"] for opening in written_turns(runner)}
     app = url_of(runner, 0)
     assert [each["entry"] for each in told[person_fingerprint(Principal(iss=ISSUER, sub=SUBJECT))]] == ["view", "line"]
-    assert told[person_fingerprint(Principal(iss=ISSUER, sub=SECOND_SUBJECT))] == [
-        entry(app, PLACE_ID, f"{AGENT_NAME} and {SECOND_NAME}, are you there?")
+    assert told[person_fingerprint(Principal(iss=ISSUER, sub=BACH_SUBJECT))] == [
+        entry(app, PLACE_ID, f"{AGENT_NAME} and {BACH_NAME}, are you there?")
     ]
 
 

@@ -13,11 +13,9 @@ from personas.reporting import Event
 from tests.support.history import TABLE
 from tests.support.hopin import look_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import invited
+from tests.support.standings import BACH_AGENT, BACH_SUBJECT, invited
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
-
-SECOND_AGENT, SECOND_SUBJECT = "agent-bach", "agent-subject-2"
 
 
 def a_figure() -> FigureRef:
@@ -108,14 +106,14 @@ async def test_an_agent_without_a_figure_sends_no_look(runner):
 async def test_two_agents_each_bring_their_own_figure_or_none(runner):
     figure = a_figure()
     brings(runner, figure)
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT)
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT)
     runner.config = replace(
         runner.config, agents=(runner.config.agents[0], replace(runner.config.agents[1], figure=None))
     )
     runner.app.stand(SUBJECT, invited("room-7", "inv-3"))
-    runner.app.stand(SECOND_SUBJECT, invited("room-7", "inv-4"))
+    runner.app.stand(BACH_SUBJECT, invited("room-7", "inv-4"))
     runner.start()
     await runner.reports.until(Event.JOINED, count=2)
 
     assert the_look_sent(runner.app) == look_of(figure)
-    assert the_look_sent(runner.app, SECOND_SUBJECT) is None
+    assert the_look_sent(runner.app, BACH_SUBJECT) is None

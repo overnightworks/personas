@@ -20,7 +20,7 @@ from tests.support.gateway import BUDGET_SPENT, Gateway, say
 from tests.support.history import a_state, serving
 from tests.support.hopin import a_traceparent, trace_id_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import SECOND_AGENT, active, party
+from tests.support.standings import SECOND_AGENT, SECOND_SUBJECT, active, party
 from tests.support.voice import (
     HOLD_ID,
     SAID,
@@ -35,7 +35,6 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 NUMBER = 60.0
 """The number the agents' waits turn around in these scenarios; a drawn half makes a wait last exactly it."""
-SECOND_SUBJECT = "ada-subject"
 OTHER_PLACE_ID = "room-9"
 AN_OPENER = "Shall we play a round?"
 LONG_DURATION_SECONDS = 3600

@@ -432,3 +432,30 @@ async def test_a_request_open_when_the_sender_is_cancelled_enters_once_as_unansw
 
     assert [entry.outcome for entry in scenario.entered] == [Unanswered(TURN_CANCELLED_CODE)]
     assert scenario.dropped == [(reason, 1)]
+
+
+async def test_a_failure_of_a_request_winding_down_ends_the_sender_though_it_is_cancelled_a_second_time():
+    scenario = Scenario("One.")
+    winding_down, may_end = asyncio.Event(), asyncio.Event()
+    defect = RuntimeError("the request failed while it wound down")
+
+    async def fails_while_winding_down(_place: PlaceRef, _sentence: str) -> SpeakAnswer:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            winding_down.set()
+            await may_end.wait()
+            raise defect
+
+    scenario.speak = fails_while_winding_down
+    sending = await scenario.sending()
+    sending.cancel()
+    await winding_down.wait()
+    sending.cancel()
+    await anyio.wait_all_tasks_blocked()
+    may_end.set()
+
+    with pytest.raises(RuntimeError) as ended_with:
+        await sending
+
+    assert ended_with.value is defect
