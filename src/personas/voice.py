@@ -21,7 +21,7 @@ from agents.voice.reply import Reading, ReplyReader
 from personas.circles import narrowed, there_throughout
 from personas.decision import AppPlace
 from personas.entries import NotDecided, SaidAloud
-from personas.failures import known, task_is_being_cancelled
+from personas.failures import known, task_is_being_cancelled, until_ended
 from personas.holds import (
     APP_FAILED_TEXT,
     CONTINUED_TEXT,
@@ -540,16 +540,13 @@ class Sender:
                 giving_up = asyncio.create_task(self._clock.sleep(bound - self._clock.now()))
         finally:
             giving_up.cancel()
-            if not sending.done():
-                sending.cancel()
-            # A cancel can reach this wait after the request raised, which the cancel would lose.
-            self._note_failure_of(sending)
-            await asyncio.gather(sending, giving_up, return_exceptions=True)
-            self._note_failure_of(sending)
-
-    def _note_failure_of(self, request: asyncio.Task[object]) -> None:
-        if request.done() and not request.cancelled() and isinstance(failure := request.exception(), Exception):
-            self._record.note(failure)
+            sending.cancel()
+            try:
+                await until_ended(sending, giving_up)
+            finally:
+                # A cancellation raised by the wait would lose the request's failure.
+                if not sending.cancelled() and isinstance(failure := sending.exception(), Exception):
+                    self._record.note(failure)
 
     async def _sent(self, sentence: Sentence) -> None:
         """Sends the sentence and enters it into the history however its request ends.
