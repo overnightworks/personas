@@ -253,7 +253,9 @@ call rows of the same turn name people. Only the `history_entries` rows that a r
 accounts in their entry JSON, in the field `derived_from` of a call, a skill read and a tool load, and in the field
 `derived_persons` of a sentence; the record's `history_json` holds no account. A call, skill read or tool load kept
 before requests named their people loads its set as unknown, and so does a sentence kept with its set under
-`derived_from`, since that set may name agent accounts. A view's present is
+`derived_from`, since that set may name agent accounts. Once a sentence has left his history its row does not tell which
+rule wrote its set, so `personas migrate` sets the column of every sentence that had left it to null and frees the people
+only those sets named. A view's present is
 the window's present united with the view's audience, since one who left between the two reads still received the
 view, and is unknown where the window gave none. The keep resolves every account of a batch in one call that locks the
 `people` rows in `(iss, sub)` order, as the erase does, so the two cannot deadlock. A line keep also share-locks the
