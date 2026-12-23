@@ -756,6 +756,41 @@ async def test_the_sweep_frees_the_people_only_the_rows_it_deleted_named_and_kee
     assert named_by_rows(database) == set(people_by_subject(database).values())
 
 
+STAYER = party("stayer")
+"""The person the one column under test of a staying row or turn names."""
+
+
+@pytest.mark.parametrize(
+    ("stamp", "derived_from", "listeners"),
+    [
+        (Stamp(STAYER, None, None, None), None, None),
+        (Stamp(None, (STAYER,), None, None), None, None),
+        (Stamp(None, None, (STAYER,), None), None, None),
+        (Stamp(None, None, None, STAYER), None, None),
+        (Stamp(None, None, None, None), (STAYER.principal,), None),
+        (Stamp(None, None, None, None), None, (STAYER,)),
+    ],
+    ids=["speaker_id", "audience", "present", "origin", "derived_from", "listeners"],
+)
+async def test_the_sweep_keeps_a_person_one_column_alone_of_a_row_or_turn_left_names(
+    runner, store, histories, database, stamp, derived_from, listeners
+):
+    now = runner.clock.wall()
+    old, young = now - timedelta(days=OLD_DAYS), now - timedelta(days=YOUNG_DAYS)
+    entries = (
+        a_sentence_by("gone", old),
+        replace(a_sentence(at=young), stamp=stamp, derived_from=derived_from),
+    )
+    turns = (an_answered_turn(1), replace(an_answered_turn(2), listeners=listeners))
+    generation = await histories.take_over(AGENT)
+    delta = HistoryDelta(0, turns, 0, kept_first=0, kept=entries)
+    await histories.write(AGENT, generation, delta, NO_TURNS_KEPT)
+
+    await store.erase_before(swept_before(now, KEEP_DAYS))
+
+    assert set(people_by_subject(database)) == {STAYER.principal.sub}
+
+
 def of_agent(rows, client_id: str):
     """The rows of one agent, of rows that start with their agent."""
     return [row for row in rows if row[0] == client_id]
