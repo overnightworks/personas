@@ -80,7 +80,8 @@ class StateChange:
     """One change of an agent's loop for one app, with the refusal or failure code if any.
 
     The sweep belongs to no agent and no app, and says how many record entries, history entries and answered
-    turns it removed. A stop that its deadline cut belongs to the runner alone. The lock of an agent taken, lost or
+    turns it removed, and how many of the rows and turns that left named people by a column no write made, when any
+    did. A stop that its deadline cut belongs to the runner alone. The lock of an agent taken, lost or
     slow to stop belongs to no app. The start says the model the agent's turns run on, when it has a persona. An
     invitation the loop leaves out says its place's kind and the reason as the code. A call declined as busy says
     the place that holds him, with its app. A pause of his turns says its reason as the code and its wait in
@@ -97,6 +98,7 @@ class StateChange:
     entries: int | None = None
     history: int | None = None
     turns: int | None = None
+    unreadable: int | None = None
     place_kind: str | None = None
     held: AppPlace | None = None
     seconds: float | None = None
@@ -187,6 +189,8 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
         fields["history_count"] = change.history
     if change.turns is not None:
         fields["turn_count"] = change.turns
+    if change.unreadable is not None:
+        fields["unreadable_count"] = change.unreadable
     if change.place_kind is not None:
         fields["place_kind"] = change.place_kind
     if change.held is not None:

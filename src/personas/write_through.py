@@ -33,8 +33,8 @@ class WriteThrough:
     """Writes what his present gained and how his turns changed, after each change of his mind, with the entries and
     the decisions his mind holds that the record does not keep yet. A write the store could not take is reported once
     per outage and retried after a backoff, with whatever changed meanwhile; a write the fence refused raises
-    ``StaleGenerationError`` and one that reuses an ordinal of the record raises ``OrdinalReusedError``, each of which
-    stops him on this pod."""
+    ``StaleGenerationError``, one that reuses an ordinal of the record raises ``OrdinalReusedError`` and one whose cut
+    meets a column no write made raises ``AgentRowsDefectError``, each of which stops him on this pod."""
 
     def __init__(self, mind: Mind, owned: Owned, boundaries: Boundaries) -> None:
         self._mind = mind

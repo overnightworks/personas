@@ -11,12 +11,28 @@ order, so a keep and an erase that meet at the same people cannot deadlock.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 from itertools import batched
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Any, Final, cast
 
 from agents.member import Parties, Party, PartyKind
 from agents.turn import Principal
-from sqlalchemy import BigInteger, and_, any_, bindparam, delete, exists, func, literal_column, or_, select
+from sqlalchemy import (
+    BigInteger,
+    Numeric,
+    Text,
+    and_,
+    any_,
+    bindparam,
+    delete,
+    exists,
+    func,
+    literal_column,
+    or_,
+    select,
+    union_all,
+)
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 
 from personas.entries import Stamp
@@ -24,15 +40,18 @@ from personas.failures import STORE_DEFECT_CODE, AgentRowsDefectError
 from personas.tables import ANSWERED_TURNS, KEPT_ENTRIES, PEOPLE, without_nul
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
 
-    from sqlalchemy import ColumnElement
+    from sqlalchemy import Column, ColumnElement, Table
     from sqlalchemy.ext.asyncio import AsyncConnection
 
     from personas.entries import DerivedFrom
 
 ACCOUNTS_PER_STATEMENT: Final = 1000
 """The most accounts one statement adds, which keeps its parameters below the driver's limit."""
+
+_ID_END: Final = 2**63
+"""One past the highest integer the ``id`` of a ``people`` row holds, a ``bigint``."""
 
 
 async def people_ids(
@@ -103,13 +122,48 @@ type StampColumns = tuple[
 ]
 """A row's ``speaker_id``, ``audience``, ``present``, ``origin`` and ``derived_from``, in ``people_named``'s order."""
 
-STAMP_COLUMNS: Final = (
-    KEPT_ENTRIES.c.speaker_id,
-    KEPT_ENTRIES.c.audience,
-    KEPT_ENTRIES.c.present,
-    KEPT_ENTRIES.c.origin,
-    KEPT_ENTRIES.c.derived_from,
+
+def _a_party(person: ColumnElement[int]) -> ColumnElement[object]:
+    return func.jsonb_build_object(literal_column("'people_id'"), person)
+
+
+def _listed_party(person: ColumnElement[int]) -> ColumnElement[object]:
+    return func.jsonb_build_array(_a_party(person))
+
+
+def _listed_id(person: ColumnElement[int]) -> ColumnElement[object]:
+    return func.jsonb_build_array(person)
+
+
+_IDS_OF_PARTIES: Final = 'lax $[*].people_id ? (@.type() == "number")'
+"""The JSON path to every id a column of one party record or of a list of them names. In lax mode a record reads as a
+list of one and whatever holds no number is passed over, so no value a column holds is a database error."""
+
+_IDS_LISTED: Final = 'lax $[*] ? (@.type() == "number")'
+"""As ``_IDS_OF_PARTIES``, for a column that lists ids."""
+
+
+@dataclass(frozen=True)
+class _NamingColumn:
+    """A column that names people, with both ways the database answers who is still named: ``containing`` is what the
+    column contains when it names one person, and ``ids`` the JSON path to every id it names."""
+
+    column: Column[Any]
+    containing: Callable[[ColumnElement[int]], ColumnElement[object]]
+    ids: str
+
+
+_NAMING_COLUMNS: Final = (
+    _NamingColumn(KEPT_ENTRIES.c.speaker_id, _a_party, _IDS_OF_PARTIES),
+    _NamingColumn(KEPT_ENTRIES.c.audience, _listed_party, _IDS_OF_PARTIES),
+    _NamingColumn(KEPT_ENTRIES.c.present, _listed_party, _IDS_OF_PARTIES),
+    _NamingColumn(KEPT_ENTRIES.c.origin, _a_party, _IDS_OF_PARTIES),
+    _NamingColumn(KEPT_ENTRIES.c.derived_from, _listed_id, _IDS_LISTED),
+    _NamingColumn(ANSWERED_TURNS.c.listeners, _listed_party, _IDS_OF_PARTIES),
 )
+"""Every column that names people, those of a row of the record first, in the order of ``StampColumns``."""
+
+STAMP_COLUMNS: Final = tuple(naming.column for naming in _NAMING_COLUMNS if naming.column.table is KEPT_ENTRIES)
 """The columns of a ``StampColumns``, in its order: every statement that reads them selects these."""
 
 
@@ -144,8 +198,8 @@ def _people_id(party: PartyRecord) -> int:
 
 
 def _person_id(person: object) -> int:
-    if type(person) is not int:
-        raise TypeError("A people id is not an integer")
+    if type(person) is not int or not -_ID_END <= person < _ID_END:
+        raise TypeError("A people id is no integer the id of a people row can be")
     return person
 
 
@@ -241,24 +295,17 @@ def _derived_read(derived_from: Iterable[int] | None, principals: Mapping[int, P
     return None if derived_from is None else tuple(principals[person] for person in _derived_ids(derived_from))
 
 
-def _is_party(column: ColumnElement[object], person: ColumnElement[int]) -> ColumnElement[bool]:
-    """Whether a column of one party record names the person."""
-    return column.contains(func.jsonb_build_object(literal_column("'people_id'"), person))
-
-
-def _lists_party(column: ColumnElement[object], person: ColumnElement[int]) -> ColumnElement[bool]:
-    """Whether a column of party records names the person."""
-    return column.contains(func.jsonb_build_array(func.jsonb_build_object(literal_column("'people_id'"), person)))
-
-
-def _named_by_a_row(person: ColumnElement[int]) -> ColumnElement[bool]:
-    """Whether a row of the record names the person: in the party columns, or in ``derived_from``."""
-    return or_(
-        _is_party(KEPT_ENTRIES.c.speaker_id, person),
-        _is_party(KEPT_ENTRIES.c.origin, person),
-        _lists_party(KEPT_ENTRIES.c.audience, person),
-        _lists_party(KEPT_ENTRIES.c.present, person),
-        KEPT_ENTRIES.c.derived_from.contains(func.jsonb_build_array(person)),
+def _named_in(table: Table, client_id: str, person: ColumnElement[int]) -> ColumnElement[bool]:
+    """Whether one of the agent's rows in ``table`` names the person."""
+    return exists().where(
+        table.c.client_id == client_id,
+        or_(
+            *(
+                naming.column.contains(naming.containing(person))
+                for naming in _NAMING_COLUMNS
+                if naming.column.table is table
+            )
+        ),
     )
 
 
@@ -267,10 +314,34 @@ async def people_freed(connection: AsyncConnection, client_id: str, people: set[
     decisions no turn is told and lines no history took included."""
     if not people:
         return
-    named_by_a_row = exists().where(KEPT_ENTRIES.c.client_id == client_id, _named_by_a_row(PEOPLE.c.id))
-    listening = exists().where(
-        ANSWERED_TURNS.c.client_id == client_id, _lists_party(ANSWERED_TURNS.c.listeners, PEOPLE.c.id)
-    )
+    tables = dict.fromkeys(naming.column.table for naming in _NAMING_COLUMNS)
     await people_deleted(
-        connection, and_(PEOPLE.c.client_id == client_id, PEOPLE.c.id.in_(people), ~named_by_a_row, ~listening)
+        connection,
+        and_(
+            PEOPLE.c.client_id == client_id,
+            PEOPLE.c.id.in_(people),
+            *(~_named_in(table, client_id, PEOPLE.c.id) for table in tables),
+        ),
     )
+
+
+async def unnamed_people_freed(connection: AsyncConnection, client_ids: Sequence[str]) -> None:
+    """Deletes every one of these agents' ``people`` that no column of a row left in his record and of no answered turn
+    of his names, as far as the column can be read. It asks for no name of what left, so no value a column holds stops
+    it. It reads all of the agents' rows, which is too dear for every write: ``people_freed`` asks only about
+    the people it is given."""
+    agents = bindparam("agents", list(client_ids), type_=ARRAY(Text))
+    ids = union_all(
+        *(
+            # The ids are compared as numeric: a stored number need not be one a bigint holds.
+            select(
+                naming.column.table.c.client_id,
+                sql_cast(func.jsonb_path_query(naming.column, literal_column(f"'{naming.ids}'")), Numeric).label("id"),
+            ).where(naming.column.table.c.client_id == any_(agents))
+            for naming in _NAMING_COLUMNS
+        )
+    ).subquery()
+    # Materialized, so that the columns are read once and not once per person.
+    named = select(ids.c.client_id, ids.c.id).distinct().cte("named").prefix_with("MATERIALIZED")
+    listed = exists().where(named.c.client_id == PEOPLE.c.client_id, named.c.id == PEOPLE.c.id)
+    await people_deleted(connection, and_(PEOPLE.c.client_id == any_(agents), ~listed))
