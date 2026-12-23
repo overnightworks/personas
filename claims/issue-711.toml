@@ -1,8 +1,0 @@
-claim_id = "511c8a378c444520accd4e66d96b918e"
-agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
-role = "builder"
-base = "80984a822550eae8edcade30da5381a4650b4b14"
-branch = "claude/issue-711-one-owner-for-the-test-app"
-scope = ["README.md", "docs/configuration.md", "docs/runbooks/release.md", "scripts/figures/curie_dress.py", "scripts/figures/hildegard_habit.py", "scripts/figures/humboldt_coat.py", "scripts/figures/mozart_coat.py", "src/personas/held_tools.py", "src/personas/people.py", "src/personas/turn_states.py", "src/personas/turning.py", "tests/support/fakes.py", "tests/support/history.py", "tests/test_admission.py", "tests/test_due.py", "tests/test_entries.py", "tests/test_history_store.py", "tests/test_loop_turn_grant.py", "tests/test_loop_turn_state.py", "tests/test_memory_record.py", "tests/test_memory_untold.py", "tests/test_mind.py", "tests/test_present.py", "tests/test_present_aged.py", "tests/test_present_blocks.py", "tests/test_present_history.py", "tests/test_recall.py", "tests/test_stored.py", "tests/test_sweep_database.py"]
-opened_commit = "e71f4a8879c885da17e778c834562c7c34621d08"
-whole_reason = "the last slice of the audit #651: small leftovers of finished lanes, most of them one line in a file"
