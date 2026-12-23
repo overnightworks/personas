@@ -1,0 +1,8 @@
+claim_id = "53763b2a9a794af5ad55f7dcc0c130f4"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
+role = "builder"
+base = "b4964c00d7370124a7c9f8609cf1f264c53a6735"
+branch = "claude/issue-747-an-aged-row-always-leaves"
+scope = ["docs/ARCHITECTURE.md", "docs/log.md", "docs/runbooks/erase-memory.md", "src/personas/history_store.py", "src/personas/memory.py", "src/personas/people.py", "src/personas/reporting.py", "src/personas/sweep.py", "src/personas/voice.py", "src/personas/write_through.py", "tests/support/pods.py", "tests/support/standings.py", "tests/test_history_store.py", "tests/test_loop_acts.py", "tests/test_loop_figure.py", "tests/test_loop_held.py", "tests/test_loop_history.py", "tests/test_loop_quiet.py", "tests/test_loop_table.py", "tests/test_loop_turn_grant.py", "tests/test_loop_turns.py", "tests/test_loop_voice.py", "tests/test_loop_voice_accept.py", "tests/test_loop_voice_free.py", "tests/test_memory.py", "tests/test_reporting.py", "tests/test_runner.py", "tests/test_sweep.py", "tests/test_sweep_database.py", "tests/test_voice.py"]
+opened_commit = "c62160c9a63d833c4c275e2c9da018395ec66b4f"
+whole_reason = "one rule for a row whose party column no write made, at the sweep and the cut, with the audit's three small leftovers in the same files"
