@@ -329,14 +329,18 @@ async def a_round_held(runner, reply, **arranging) -> asyncio.Event:
     return round_held
 
 
+async def a_hold_round_after(reply, runner, peter_joins) -> None:
+    round_held = await a_round_held(runner, reply)
+    await peter_joins()
+    round_held.set()
+
+
 @HOLD_ANSWERS
 async def test_what_answers_a_hold_after_someone_joined_the_round_leaves_him_out_of_its_audience(runner, reply, texts):
     """TURNS-208."""
     anna, peter, him = anna_in_the_call(runner.app)
-    round_held = await a_round_held(runner, reply)
 
-    await present_in_the_call(runner.app, anna, peter, him)
-    round_held.set()
+    await a_hold_round_after(reply, runner, partial(present_in_the_call, runner.app, anna, peter, him))
     await play_out(runner, len(texts) + 1)
 
     assert await stamps_said(runner, *texts) == [Stamp(him, (anna, him), (anna, peter, him), him)] * len(texts)
@@ -373,12 +377,6 @@ async def test_a_round_that_begins_after_someone_joined_counts_him_as_listening_
     await play_out(runner, len(texts) + 1)
 
     assert await stamps_said(runner, *texts) == [Stamp(him, (anna, peter, him), (anna, peter, him), him)] * len(texts)
-
-
-async def a_hold_round_after(reply, runner, peter_joins) -> None:
-    round_held = await a_round_held(runner, reply)
-    await peter_joins()
-    round_held.set()
 
 
 @pytest.mark.parametrize(
