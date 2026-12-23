@@ -16,7 +16,7 @@
 
 - A decision that needs no process, network or clock goes into `src/personas/decision.py`, `outcomes.py`, `speech.py`, `present.py`, `due.py`, `recall.py`, `circles.py`, `entries.py` or `stored.py`, imported one way (`entries` <- `circles` <- `recall` | `stored` <- `speech` <- `outcomes` <- `decision` <- `present` <- `due`, the layers and contract `core-imports-no-adapter` in `[tool.importlinter]`, held by quality's `import-contract` rule on `src`; its `source_modules` stay free of adapter imports, quality's `adapter-import` rule applies it to core unit tests and their support modules, and its `integration-marker` rule has every other adapter-reaching test carry the `integration` mark); `loop.py` performs it through the boundaries, and `config.py` alone owns the TOML's fields and refusals. Extend the owner of a question, never a second decider.
 - The model is reached only through `model_gate.py`, which takes messages only as a `present.Told` that `present.told` alone builds and tool answers only as a `present.ToolAnswer`.
-- A secret or token is held in pydantic's `SecretStr` and reaches no log line, error message, repr or test literal; tests generate theirs.
+- A secret or token is held in `SecretStr` and reaches no log line, error message, repr or test literal; tests generate theirs.
 - Every `except asyncio.CancelledError` re-raises (Sonar S7497); decide what follows in a `finally` or outside the handler.
 - Async tests carry `pytestmark = pytest.mark.anyio`.
 - A test module's name starts, at a word boundary, with the name of the `src/personas` module it tests (quality's `test-layout` rule).
@@ -29,8 +29,7 @@
 ## Owners
 
 - The operator: the words of `docs/VISION.md`.
-- overnightworks/agents: the client library and its wire contract, the grant, keeping and claims of an agent account's
-  token included; personas takes its releases.
+- overnightworks/agents: the client library, its wire contract and the account's token grant; personas takes releases.
 - overnightworks/quality: the shared gate (`quality / verdict`) and its rules.
 - overnightworks/platform: the runner's deployment, the realm and the model gateway (LiteLLM).
 
