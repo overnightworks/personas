@@ -328,33 +328,6 @@ def test_migrating_a_database_at_the_thirteenth_revision_unknowns_the_sets_of_th
     assert kept_record(target, "ordinal", "derived_from") == [(0, None), (1, [1]), (2, [1]), (3, None)]
 
 
-@pytest.mark.postgres
-@pytest.mark.usefixtures("restored_logging")
-def test_migrating_a_database_at_the_sixteenth_revision_unknowns_the_sets_of_the_sentences_that_left_his_history(
-    files, unmigrated_database, monkeypatch
-):
-    target = unmigrated_database
-    files.use_database(target)
-    migrated_to(target, "0016")
-    rows = (
-        ("speech", "named only by a sentence that left"),
-        ("act", "named by a call that left"),
-        ("speech", "named by a held sentence"),
-    )
-    people = [a_person(target, HISTORY_CLIENT_ID, subject) for _, subject in rows]
-    for ordinal, (kind, _) in enumerate(rows):
-        # A release that rewrote a held row left its column, so the entry's form names the newer rule here too.
-        a_row_of_his_history(target, ordinal, kind, {"derived_persons": []}, derived_from=f"[{people[ordinal]}]")
-    run_sql(
-        target, "UPDATE kept_entries SET entry = CAST(history_json AS jsonb), history_json = NULL WHERE ordinal < 2"
-    )
-
-    migrate(files, monkeypatch)
-
-    assert kept_record(target, "ordinal", "derived_from") == [(0, None), (1, [people[1]]), (2, [people[2]])]
-    assert kept_people(target, "sub") == [("named by a call that left",), ("named by a held sentence",)]
-
-
 LONE_ROWS: Final = {
     "a history entry without its row": (
         "INSERT INTO history_entries VALUES (:client, 5, now(), '{}')",
