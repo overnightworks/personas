@@ -1,0 +1,8 @@
+claim_id = "8a58225f0fb149cab2fbea51efd3577f"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
+role = "builder"
+base = "a2d6c61b77d3794b64b5d365e4060e16c979e8d4"
+branch = "claude/issue-756-the-test-postgres-asks-for-the-password"
+scope = [".github/workflows/ci.yml", "scripts/test_postgres.sh", "tests"]
+opened_commit = "b6e85c90d0a19289e7af7fbcf23a83110053f17d"
+whole_reason = "the tests that build a database configuration are found while building; no production file changes"
