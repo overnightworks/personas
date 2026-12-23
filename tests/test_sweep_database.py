@@ -37,6 +37,7 @@ from personas.memory import PostgresLineStore
 from personas.present import aged_out, present_of, told
 from personas.recall import swept_before
 from personas.reporting import Event
+from personas.sweep import Swept
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import SweepClock
 from tests.support.gateway import Gateway, says
@@ -64,7 +65,6 @@ from tests.support.voice import ended_by
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
     from personas.history_store import PostgresHistoryStore
-    from personas.sweep import Swept
 
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
@@ -77,6 +77,7 @@ OLD_DAYS = 40
 YOUNG_DAYS = 1
 LATER_DAYS = 31
 RENAME_ENTRY_TIME = "ALTER TABLE kept_entries RENAME COLUMN at TO renamed"
+HOLD_HIS_OWNER_ROW = text("SELECT client_id FROM agent_owner WHERE client_id = :agent FOR UPDATE")
 
 
 class UnreachableUntilMended(PostgresLineStore):
@@ -807,9 +808,7 @@ async def test_a_sweep_deletes_and_frees_nothing_of_an_agent_it_did_not_lock(run
     theirs = await histories.take_over(SECOND_AGENT)
     delta = HistoryDelta(0, (), 0, kept_first=0, kept=entries)
     await histories.write(SECOND_AGENT, theirs, delta, NO_TURNS_KEPT)
-    the_first_agent_s = text("SELECT client_id FROM agent_owner WHERE client_id = :agent FOR UPDATE")
-
-    with uncommitted(database, [the_first_agent_s.bindparams(agent=AGENT)]) as release:
+    with uncommitted(database, [HOLD_HIS_OWNER_ROW.bindparams(agent=AGENT)]) as release:
         sweep = asyncio.create_task(store.erase_before(swept_before(now, KEEP_DAYS)))
         await until_a_statement_waits(database)
         await histories.write(SECOND_AGENT, theirs, HistoryDelta(0, (), 2), NO_TURNS_KEPT)
@@ -846,3 +845,24 @@ async def test_a_sweep_frees_no_person_a_write_names_while_it_waits(runner, stor
 
     assert people_by_subject(database) == {"ada": ada}
     assert named_by_rows(database) == {ada}
+
+
+async def test_a_sweep_whose_aged_rows_left_while_it_waited_counts_nothing_and_looks_for_nobody_to_free(
+    runner, store, histories, database
+):
+    """CONFIG-34."""
+    now = runner.clock.wall()
+    await recorded_days_ago(histories, now, OLD_DAYS)
+    another_sweep = [
+        HOLD_HIS_OWNER_ROW.bindparams(agent=AGENT),
+        text("DELETE FROM kept_entries WHERE client_id = :agent").bindparams(agent=AGENT),
+    ]
+
+    # A look through the people would wait for their table and end at the write bound.
+    with table_locked(database, "people"), uncommitted(database, another_sweep) as commit:
+        sweep = asyncio.create_task(store.erase_before(swept_before(now, KEEP_DAYS)))
+        await until_a_statement_waits(database)
+        commit()
+        swept = await sweep
+
+    assert swept == Swept(0, 0, 0)
