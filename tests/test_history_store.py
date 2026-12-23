@@ -316,7 +316,7 @@ async def test_a_takeover_resumes_the_turns_unless_a_release_that_keeps_none_ser
 
 @pytest.mark.parametrize(
     ("stored", "read"),
-    [("NULL", None), ("'null'", None), ("'[]'", ())],
+    [(None, None), ("null", None), ("[]", ())],
     ids=["sql null stays unknown", "json null stays unknown", "an empty list stays nobody"],
 )
 async def test_a_party_list_column_that_names_no_one_loads_as_it_was_written(histories, database, stored, read):
@@ -324,8 +324,12 @@ async def test_a_party_list_column_that_names_no_one_loads_as_it_was_written(his
     await histories.write(
         AGENT, mine, appended(0, replace(said(1, "a"), stamp=STAMPED), told=[a_turn(1)]), some_turns()
     )
-    run_sql(database, f"UPDATE kept_entries SET audience = {stored}, present = {stored}")
-    run_sql(database, f"UPDATE answered_turns SET listeners = {stored}")
+    run_sql(
+        database,
+        "UPDATE kept_entries SET audience = CAST(:stored AS jsonb), present = CAST(:stored AS jsonb)",
+        {"stored": stored},
+    )
+    run_sql(database, "UPDATE answered_turns SET listeners = CAST(:stored AS jsonb)", {"stored": stored})
 
     loaded = await histories.load(AGENT)
 
