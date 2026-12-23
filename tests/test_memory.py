@@ -25,6 +25,7 @@ from personas.entries import (
 from personas.failures import (
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
+    AgentRowsDefectError,
     SchemaNotAtHeadError,
     StoreDefectError,
     StoreUnavailableError,
@@ -66,7 +67,7 @@ from tests.support.postgres import (
     waiting_statements,
 )
 from tests.support.realm import AGENT_NAME
-from tests.support.standings import AGENT, APP, GENERATION, SECOND_AGENT, active, invited, line, paused
+from tests.support.standings import AGENT, APP, GENERATION, SECOND_AGENT, active, invited, line, party, paused
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.told import read_result
 from tests.support.voice import ended_by
@@ -456,6 +457,18 @@ async def test_a_search_gives_the_lines_of_this_agents_room_across_its_visits_an
             act=False,
         ),
     )
+
+
+async def test_a_search_over_a_row_naming_an_id_beyond_bigint_is_a_defect_of_that_agent(store, database):
+    await store.keep(a_read(line(1, "Said", by=party(secrets.token_hex(8)))))
+    run_sql(
+        database,
+        "UPDATE kept_entries SET speaker_id = CAST(:speaker AS jsonb)",
+        {"speaker": '{"people_id": 99999999999999999999999, "kind": "person"}'},
+    )
+
+    with pytest.raises(AgentRowsDefectError):
+        await store.search(a_search())
 
 
 async def test_a_search_gives_no_line_of_another_place_kind_app_or_agent_whatever_its_text_holds(store):

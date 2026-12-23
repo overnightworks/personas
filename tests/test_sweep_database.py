@@ -46,6 +46,7 @@ from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
     PEOPLE_COLUMNS,
     an_owner_row,
+    answered_turn_rows,
     kept_lines,
     kept_people,
     kept_record,
@@ -229,6 +230,11 @@ def an_answered_turn(through: int) -> TurnTold:
     return TurnTold(LATER, APP, TABLE, Waiting(1), aloud=False, through=through)
 
 
+def a_sentence_by(subject: str, at) -> SaidAloud:
+    """A sentence whose row names only the party of this subject, as its speaker."""
+    return replace(a_sentence(at=at), stamp=Stamp(party(subject), None, None, None))
+
+
 async def recorded_days_ago(
     histories: PostgresHistoryStore,
     now,
@@ -258,6 +264,62 @@ def messages_told_after(present, now):
 
 def texts_of(kept: KeptHistory) -> list[str]:
     return [entry.text for entry in kept.entries if isinstance(entry, SaidAloud)]
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("present", '[{"people_id": 1.5, "kind": "person"}]'),
+        ("derived_from", "[99999999999999999999999]"),
+    ],
+    ids=["a staying row holds an id with a fraction", "a staying row holds an id beyond bigint"],
+)
+async def test_an_aged_row_and_turn_leave_whatever_their_columns_hold_and_only_the_people_left_unnamed_are_freed(
+    runner, store, histories, database, column, value
+):
+    """CONFIG-34, LOG-21."""
+    now = runner.clock.wall()
+    old, young = now - timedelta(days=OLD_DAYS), now - timedelta(days=YOUNG_DAYS)
+    on_a_row, on_a_cut_row, on_a_turn, staying, others, unswept = (secrets.token_hex(8) for _ in range(6))
+    entries = (a_sentence_by(on_a_row, old), a_sentence_by(on_a_cut_row, old), a_sentence_by(staying, young))
+    turn = replace(an_answered_turn(2), listeners=(party(on_a_turn),))
+    mine = await histories.take_over(AGENT)
+    await histories.write(AGENT, mine, HistoryDelta(0, (turn,), 0, kept_first=0, kept=entries), NO_TURNS_KEPT)
+    theirs = await histories.take_over(SECOND_AGENT)
+    sound = (a_sentence_by(others, old), a_sentence_by(staying, young))
+    await histories.write(SECOND_AGENT, theirs, HistoryDelta(0, (), 0, kept_first=0, kept=sound), NO_TURNS_KEPT)
+    untouched = "agent-untouched"
+    run_sql(
+        database,
+        "INSERT INTO people (client_id, iss, sub) VALUES (:client_id, 'iss', :sub)",
+        {"client_id": untouched, "sub": unswept},
+    )
+    spoil = "UPDATE kept_entries SET {} WHERE client_id = :client_id AND ordinal = :ordinal"
+    for ordinal, spoilt in enumerate(
+        ("present = CAST('{}' AS jsonb)", """present = CAST('""' AS jsonb), kept = false""")
+    ):
+        run_sql(database, text(spoil.format(spoilt)), {"client_id": AGENT, "ordinal": ordinal})
+    run_sql(database, """UPDATE answered_turns SET listeners = CAST('[{"kind": "person"}]' AS jsonb)""")
+    run_sql(
+        database,
+        text(spoil.format(f"{column} = CAST(:value AS jsonb)")),
+        {"client_id": AGENT, "ordinal": 2, "value": value},
+    )
+    clock = sweeping(runner, store)
+    runner.start()
+    await clock.until_waiting(1)
+
+    assert kept_record(database, "client_id", "ordinal") == [(SECOND_AGENT, 1), (AGENT, 2)]
+    assert answered_turn_rows(database, "ordinal") == []
+    assert kept_people(database, "client_id", "sub") == [
+        (SECOND_AGENT, staying),
+        (AGENT, staying),
+        (untouched, unswept),
+    ]
+    assert [
+        (change.entries, change.history, change.turns, change.unreadable)
+        for change in runner.reports.changes_of(Event.SWEPT)
+    ] == [(2, 3, 1, 3)]
 
 
 async def test_the_sweep_removes_a_record_row_older_than_the_keep_period_his_history_no_longer_holds_and_counts_it(
