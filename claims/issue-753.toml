@@ -1,0 +1,8 @@
+claim_id = "aac069080cb040aa81c8d9971f0eebdc"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
+role = "builder"
+base = "c309d81acf1403266d3cf50ca247302d7649f067"
+branch = "claude/issue-753-agents-names-a-call-failure"
+scope = ["pyproject.toml", "src/personas/decision.py", "src/personas/failures.py", "src/personas/loop.py", "src/personas/main.py", "src/personas/outcomes.py", "src/personas/reporting.py", "src/personas/task_record.py", "src/personas/tool_lists.py", "src/personas/turn_sessions.py", "src/personas/turn_states.py", "src/personas/turning.py", "tests/support/openers.py", "tests/support/voice.py", "tests/test_decision_ending.py", "tests/test_decision_failures.py", "tests/test_failures.py", "tests/test_loop.py", "tests/test_loop_acts.py", "tests/test_loop_held.py", "tests/test_loop_hold.py", "tests/test_loop_lifecycle.py", "tests/test_loop_listing.py", "tests/test_loop_memory.py", "tests/test_loop_skill_block.py", "tests/test_loop_turn.py", "tests/test_loop_turn_cancel.py", "tests/test_loop_turn_ended.py", "tests/test_loop_turn_reach.py", "tests/test_loop_turn_state.py", "tests/test_loop_turn_steps.py", "tests/test_loop_turns.py", "tests/test_loop_view_end.py", "tests/test_loop_voice_answer.py", "tests/test_loop_voice_end.py", "tests/test_main.py", "tests/test_outcomes.py", "tests/test_runner.py", "tests/test_sweep_database.py", "uv.lock"]
+opened_commit = "53a8190d49da64bf76c796d4e4023d31c499edf4"
+whole_reason = "the pin and every reader of the three names move together"
