@@ -1,0 +1,8 @@
+claim_id = "da7f17bf787b4699b33248d33e0a9fe6"
+agent = "Claude 0930704e-ae10-4779-9024-40d7616b40a4"
+role = "builder"
+base = "6386a6aa99cade0e89d18636b1218ea34f3b89cb"
+branch = "dependabot/github_actions/quality-26f99466df"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml"]
+opened_commit = "657fabedf676f3b2f7f9e3a2c0312fe123864ed6"
+whole_reason = "The workflows' pins of one quality release move together."
