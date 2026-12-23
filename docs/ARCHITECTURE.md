@@ -283,8 +283,8 @@ and only when it is no skill read and no tool load; a row of an entry his histor
 is inserted below its history's first entry only when it is kept. The cut of his history (a write's and the sweep's)
 touches only rows that hold `history_json`: it deletes those not kept, with the `people` that no row
 of his and no answered turn of his names any longer, decisions and lines with no ordinal included, and clears
-`history_json` of the rest. A write's cut that would delete a row or an answered turn naming people by a value no write
-made changes nothing and is that agent's `AgentRowsDefectError`; the sweep deletes it all the same. A
+`history_json` of the rest. A write's cut that would delete a row or an answered turn whose people ids cannot be read
+changes nothing and is that agent's `AgentRowsDefectError`; the sweep deletes it all the same. A
 row holds its ordinal in his history, its time, its kind, the app, place and visit it was taken in, whether he said
 or did it and the speaker of another's line. A call that a release before the room took has its target app and no
 place, and a view or a sentence such a release took has no visit; a skill read and a tool load have an app and no

@@ -139,7 +139,7 @@ def test_a_change_is_one_literal_event_with_ids_the_host_of_the_app_and_closed_c
 @pytest.mark.parametrize(
     ("unreadable", "counted"),
     [(None, {}), (3, {"unreadable_count": 3})],
-    ids=["all that left was readable", "some of what left named people by a column no write made"],
+    ids=["all that left was readable", "some of what left has people ids that cannot be read"],
 )
 def test_the_sweep_belongs_to_no_agent_and_no_app_and_says_the_count_of_each_store(written, unreadable, counted):
     """LOG-21."""

@@ -75,7 +75,7 @@ async def test_a_task_with_nothing_to_remove_or_no_next_sweep_ends_after_the_sta
         "history entries erased",
         "turns erased",
         "all erased",
-        "some of what left named people by a column no write made",
+        "some of what left has people ids that cannot be read",
     ],
 )
 async def test_a_sweep_reports_the_count_of_each_store_only_when_it_erased_any(removes, reported):
