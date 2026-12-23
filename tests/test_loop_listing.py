@@ -6,10 +6,9 @@ import asyncio
 
 import pytest
 from agents.backend.fake_gateway import completion
-from agents.member_outcomes import INVALID_ANSWER_CODE
+from agents.member_outcomes import INVALID_ANSWER_CODE, leaves_of
 from agents.skills import implicit_skill_name
 
-from personas.failures import leaves_of
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call

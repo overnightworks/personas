@@ -12,13 +12,12 @@ from http import HTTPStatus
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL
-from agents.member_outcomes import status_code
+from agents.member_outcomes import NETWORK_CODE, status_code
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode, Principal, person_fingerprint
 
 from personas.decision import LOAD_TOOLS_CALLS, READ_SKILL_CALLS
 from personas.entries import ActDone
-from personas.failures import NETWORK_FAILURE_CODE
 from personas.held_tools import NO_ACTIVE_PLACE_TEXT
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
@@ -206,8 +205,8 @@ async def test_a_table_turn_holds_the_tools_of_his_call_and_writes_in_it(runner,
     ("handler", "code"),
     [
         (refuses_with_a_server_error, status_code(500)),
-        (cuts, NETWORK_FAILURE_CODE),
-        (HangsPast(CALL_SECONDS), NETWORK_FAILURE_CODE),
+        (cuts, NETWORK_CODE),
+        (HangsPast(CALL_SECONDS), NETWORK_CODE),
     ],
     ids=["a server error", "a cut connection", "a hang past the call time"],
 )
@@ -259,7 +258,7 @@ async def test_a_held_app_that_lists_none_of_its_bound_tools_holds_none_and_is_n
 
 async def test_a_held_app_whose_tools_cannot_be_listed_is_left_out_and_reported_once(runner, other):
     other.script(LIST_TOOLS, cuts)
-    code = NETWORK_FAILURE_CODE
+    code = NETWORK_CODE
     written = words(1)[0]
     await seated_in_the_call(runner, other, tool_round(say(written)), completion("done"))
     say_in_the_call(runner, ADDRESSED)
@@ -279,7 +278,7 @@ async def test_a_failed_call_to_his_own_apps_tool_ends_the_turn_into_that_loops_
     await runner.reports.until(Event.RESUMED)
 
     assert runner.reports.reported(apps=True, started=False) == [
-        (Event.BACKOFF, NETWORK_FAILURE_CODE, url_of(runner, 0)),
+        (Event.BACKOFF, NETWORK_CODE, url_of(runner, 0)),
         (Event.RESUMED, None, url_of(runner, 0)),
     ]
     assert runner.gateway.arrivals == 1
@@ -519,7 +518,7 @@ async def test_an_app_with_no_place_that_hangs_in_its_listing_is_reported_failed
 
     assert runner.gateway.offered_tools() == [SAY_TOOL]
     assert runner.reports.reported(apps=True, started=False) == [
-        (Event.HELD_APP_FAILED, NETWORK_FAILURE_CODE, url_of(runner, 1))
+        (Event.HELD_APP_FAILED, NETWORK_CODE, url_of(runner, 1))
     ]
 
 

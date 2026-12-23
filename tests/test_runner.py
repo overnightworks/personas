@@ -7,8 +7,8 @@ from functools import partial
 from typing import TYPE_CHECKING, NoReturn
 
 import pytest
+from agents.member_outcomes import leaves_of
 
-from personas.failures import leaves_of
 from personas.ownership import taken_over
 from personas.task_record import UnrequestedCancellationError
 from tests.support.call import PLACE_ID

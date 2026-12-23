@@ -13,19 +13,18 @@ from datetime import timedelta
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import CONTINUE_SPEAKING_TOOL, PlaceView
+from agents.member_outcomes import NETWORK_CODE, leaves_of
 from agents.tools import ToolEffect
 from agents.turn import FailureCode
 
 from personas.entries import LookupMade, LookupRefusal, ViewSeen
 from personas.failures import (
-    NETWORK_FAILURE_CODE,
     STORE_DEFECT_CODE,
     STORE_TIMEOUT_CODE,
     STORE_UNREACHABLE_CODE,
     SchemaNotAtHeadError,
     StoreDefectError,
     StoreUnavailableError,
-    leaves_of,
 )
 from personas.recall import (
     LOOKUPS_SPENT_TEXT,
@@ -145,7 +144,7 @@ async def test_a_write_held_past_the_listens_deadline_cancels_the_running_turn_w
     assert runner.reports.turn_endings == [CANCELLED_TURN]
     # The turn's end statement may be cut by the session's close, which logs it as lost.
     reported = [report for report in runner.reports.reported() if report[0] is not Event.TURN_STATE_LOST]
-    assert reported[:2] == [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE)]
+    assert reported[:2] == [(Event.STARTED, None), (Event.BACKOFF, NETWORK_CODE)]
     assert Event.STORE_FAILED not in {event for event, _ in reported}
 
 

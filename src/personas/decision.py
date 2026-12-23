@@ -44,6 +44,7 @@ from agents.member_outcomes import (
     TokenStatusFailure,
     UnrecognisedRefusal,
     UnusableAnswer,
+    leaves_of,
     status_code,
 )
 from agents.turn import RejectionCode, StopOutcome, outcome_of_stop
@@ -55,11 +56,7 @@ from personas.entries import (
     Quiet,
     Reading,
 )
-from personas.failures import (
-    INVALID_PARAMS_REASON,
-    failure_reason,
-    leaves_of,
-)
+from personas.failures import INVALID_PARAMS_REASON, failure_reason
 from personas.recall import RECALL_TOOL
 
 if TYPE_CHECKING:

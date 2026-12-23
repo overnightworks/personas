@@ -11,6 +11,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+from agents.member_outcomes import leaves_of
 from sqlalchemy import text
 
 from personas.config import (
@@ -26,13 +27,7 @@ from personas.entries import (
     Waiting,
     WindowRead,
 )
-from personas.failures import (
-    STORE_TIMEOUT_CODE,
-    STORE_UNREACHABLE_CODE,
-    StoreDefectError,
-    StoreUnavailableError,
-    leaves_of,
-)
+from personas.failures import STORE_TIMEOUT_CODE, STORE_UNREACHABLE_CODE, StoreDefectError, StoreUnavailableError
 from personas.memory import PostgresLineStore
 from personas.present import aged_out, present_of, told
 from personas.recall import swept_before

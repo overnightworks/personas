@@ -16,9 +16,11 @@ from agents.member import (
 from agents.member_outcomes import (
     INVALID_ANSWER_CODE,
     LISTEN_NOT_HONORED_CODE,
+    NETWORK_CODE,
     UNSUPPORTED_VERSION_CODE,
     Unreachable,
     jsonrpc_code,
+    leaves_of,
     status_code,
 )
 from mcp_types import (
@@ -32,7 +34,6 @@ from mcp_types import (
 )
 
 from personas.decision import SUSPENDED_RETRY_SECONDS, backoff_delay
-from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.reporting import Event
 from tests.support.app_driving import settled
 from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -143,7 +144,7 @@ async def test_a_stream_lost_backs_off_and_is_reopened_and_read(runner, acknowle
 
     assert runner.reports.reported() == [
         (Event.STARTED, None),
-        (Event.BACKOFF, NETWORK_FAILURE_CODE),
+        (Event.BACKOFF, NETWORK_CODE),
         (Event.RESUMED, None),
     ]
     assert runner.clock.slept == [backoff_delay(1)]
@@ -160,7 +161,7 @@ async def test_a_stream_that_never_completes_is_cut_at_the_runners_deadline_and_
     await runner.reports.until(Event.BACKOFF)
     await runner.app.log.until(LISTEN, 2)
 
-    assert runner.reports.reported()[:2] == [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE)]
+    assert runner.reports.reported()[:2] == [(Event.STARTED, None), (Event.BACKOFF, NETWORK_CODE)]
     assert backoff_delay(1) in runner.clock.slept
 
 
@@ -174,7 +175,7 @@ async def test_an_answer_that_lands_after_the_session_closed_backs_off_and_does_
     await runner.reports.until(Event.BACKOFF)
     await runner.app.log.until(LISTEN, 2)
 
-    assert runner.reports.reported()[:2] == [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE)]
+    assert runner.reports.reported()[:2] == [(Event.STARTED, None), (Event.BACKOFF, NETWORK_CODE)]
 
 
 async def test_a_stream_with_no_acknowledgement_until_past_the_deadline_backs_off_and_is_reopened_and_read(runner):
@@ -194,7 +195,7 @@ async def test_a_stream_with_no_acknowledgement_until_past_the_deadline_backs_of
 
     assert runner.reports.reported() == [
         (Event.STARTED, None),
-        (Event.BACKOFF, NETWORK_FAILURE_CODE),
+        (Event.BACKOFF, NETWORK_CODE),
         (Event.RESUMED, None),
     ]
     assert runner.clock.slept == [backoff_delay(1)]
@@ -457,7 +458,7 @@ async def test_a_broken_connection_on_a_read_backs_off_and_is_logged_once_until_
 
     assert runner.reports.reported() == [
         (Event.STARTED, None),
-        (Event.BACKOFF, NETWORK_FAILURE_CODE),
+        (Event.BACKOFF, NETWORK_CODE),
         (Event.RESUMED, None),
     ]
 

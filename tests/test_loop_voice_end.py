@@ -9,11 +9,10 @@ import anyio
 import pytest
 from agents.backend.fake_gateway import completion
 from agents.member import SPEAK_TOOL, SpeakRefusal, place_window_uri
-from agents.member_outcomes import INVALID_ANSWER_CODE, status_code
+from agents.member_outcomes import INVALID_ANSWER_CODE, NETWORK_CODE, leaves_of, status_code
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 
-from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from personas.speech import DropReason
@@ -385,7 +384,7 @@ async def test_a_speak_the_app_cuts_ends_the_session_into_the_reaction(runner):
     assert runner.reports.reported() == [
         (Event.STARTED, None),
         (Event.SPEECH_DROPPED, DropReason.FAILED.value),
-        (Event.BACKOFF, NETWORK_FAILURE_CODE),
+        (Event.BACKOFF, NETWORK_CODE),
         (Event.RESUMED, None),
     ]
     assert runner.app.spoken == []

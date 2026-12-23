@@ -16,6 +16,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Final, NoReturn, Protocol, overload
 
 from agents.http_client import policy_client
+from agents.member_outcomes import leaves_of
 from logline import configure
 
 from personas.app_session import open_app_session
@@ -23,13 +24,7 @@ from personas.chance import SystemChance
 from personas.clock import SystemClock
 from personas.config import Config, ConfigError, load_config
 from personas.database import migrate
-from personas.failures import (
-    MigrationRefusedError,
-    SchemaNotAtHeadError,
-    StoreDefectError,
-    StoreUnavailableError,
-    leaves_of,
-)
+from personas.failures import MigrationRefusedError, SchemaNotAtHeadError, StoreDefectError, StoreUnavailableError
 from personas.history_store import PostgresHistoryStore
 from personas.locks import PostgresAgentLocks
 from personas.loop import Boundaries

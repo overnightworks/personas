@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from agents.member_outcomes import StatusFailure, Unreachable
+from agents.member_outcomes import NETWORK_CODE, StatusFailure, Unreachable
 from agents.turn import FailureCode, RejectionCode
 from logline import Outcome
 
@@ -15,7 +15,6 @@ from personas.decision import (
     remaining_seconds,
     turn_ending,
 )
-from personas.failures import NETWORK_FAILURE_CODE
 
 
 @pytest.mark.parametrize(
@@ -23,12 +22,10 @@ from personas.failures import NETWORK_FAILURE_CODE
     [
         pytest.param({"answered": True}, Ended(Outcome.OK), id="an answer"),
         pytest.param({}, EndedFor(Outcome.FAILED, NO_FINAL_EVENT_REASON), id="events that end without a final event"),
-        pytest.param(
-            {"error": Unreachable("down")}, EndedFor(Outcome.FAILED, NETWORK_FAILURE_CODE), id="a failed call"
-        ),
+        pytest.param({"error": Unreachable("down")}, EndedFor(Outcome.FAILED, NETWORK_CODE), id="a failed call"),
         pytest.param(
             {"error": BaseExceptionGroup("session", [Unreachable("down"), StatusFailure(502)])},
-            EndedFor(Outcome.FAILED, NETWORK_FAILURE_CODE),
+            EndedFor(Outcome.FAILED, NETWORK_CODE),
             id="failed calls in a group",
         ),
         pytest.param({"error": RuntimeError("bug")}, EndedFor(Outcome.FAILED, DEFECT_REASON), id="a defect"),

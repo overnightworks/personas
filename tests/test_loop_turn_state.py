@@ -20,13 +20,13 @@ from agents.member import (
     SetTurnStateRefusal,
     SetTurnStateRefused,
 )
-from agents.member_outcomes import status_code
+from agents.member_outcomes import NETWORK_CODE, leaves_of, status_code
 from agents.tools import ToolOutcome
 from agents.turn import StopOutcome
 
 from personas.decision import SUSPENDED_RETRY_SECONDS
 from personas.entries import HistoryDelta, KeptTurns, TurnStateStated, Unanswered
-from personas.failures import INVALID_PARAMS_REASON, NETWORK_FAILURE_CODE, NO_ANSWER_REASON, leaves_of
+from personas.failures import INVALID_PARAMS_REASON, NO_ANSWER_REASON
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from personas.turn_states import TurnStates
@@ -535,7 +535,7 @@ async def test_a_stops_statement_that_does_not_go_out_within_its_margin_is_logge
     ended_as = await stopped_while_held(runner, held)
 
     assert isinstance(ended_as, asyncio.CancelledError)
-    assert runner.reports.reported(started=False).count((Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)) == 1
+    assert runner.reports.reported(started=False).count((Event.TURN_STATE_FAILED, NETWORK_CODE)) == 1
 
 
 async def test_a_second_cancel_while_the_cut_statements_wind_down_still_raises_what_stating_raised():
@@ -624,7 +624,7 @@ async def test_a_statement_the_app_does_not_answer_in_time_is_logged_as_failed_a
     await runner.app.said_count(1)
     await runner.reports.until(Event.TURN_STATE_FAILED)
 
-    assert runner.reports.reported(started=False)[0] == (Event.TURN_STATE_FAILED, NETWORK_FAILURE_CODE)
+    assert runner.reports.reported(started=False)[0] == (Event.TURN_STATE_FAILED, NETWORK_CODE)
     assert runner.gateway.arrivals == 1
 
 

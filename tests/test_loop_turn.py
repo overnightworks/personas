@@ -12,7 +12,7 @@ from agents.member import (
     STANDING_URI,
     place_window_uri,
 )
-from agents.member_outcomes import Unreachable, jsonrpc_code, status_code
+from agents.member_outcomes import NETWORK_CODE, Unreachable, jsonrpc_code, status_code
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode, RejectionCode, person_fingerprint
 from mcp_types import (
@@ -21,7 +21,6 @@ from mcp_types import (
 
 from personas.config import load_config
 from personas.decision import BACKOFF_BASE_SECONDS
-from personas.failures import NETWORK_FAILURE_CODE
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
 from tests.support.call import (
@@ -405,7 +404,7 @@ async def test_a_turn_binds_the_tools_the_app_lists_after_its_last_notice_and_a_
     assert runner.reports.reported() == [(Event.STARTED, None)]
 
 
-BACKED_OFF_AND_RESUMED = [(Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)]
+BACKED_OFF_AND_RESUMED = [(Event.BACKOFF, NETWORK_CODE), (Event.RESUMED, None)]
 A_SERVER_ERROR = status_code(HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
@@ -478,7 +477,7 @@ async def relayed_say_fails(runner, fails):
 @pytest.mark.parametrize(
     ("fails", "events", "issued"),
     [
-        (cuts, [(Event.STARTED, None), (Event.BACKOFF, NETWORK_FAILURE_CODE), (Event.RESUMED, None)], 1),
+        (cuts, [(Event.STARTED, None), (Event.BACKOFF, NETWORK_CODE), (Event.RESUMED, None)], 1),
         (
             refuses_with_a_server_error,
             [(Event.STARTED, None), (Event.BACKOFF, A_SERVER_ERROR), (Event.RESUMED, None)],
@@ -515,7 +514,7 @@ async def test_a_relayed_call_beside_a_late_answer_gives_one_reaction_and_no_pau
 
     assert runner.reports.reported() == [
         (Event.STARTED, None),
-        (Event.BACKOFF, NETWORK_FAILURE_CODE),
+        (Event.BACKOFF, NETWORK_CODE),
         (Event.RESUMED, None),
     ]
     assert len(runner.gateway.requests) == 1
