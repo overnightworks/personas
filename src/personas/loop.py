@@ -9,7 +9,7 @@ from functools import partial
 from operator import eq
 from typing import TYPE_CHECKING, Final, Literal, NoReturn
 
-from agents.mcp_client import ToolsWake
+from agents.mcp_client import ToolsWake, claims_of
 from agents.member import DeclineInvitationRefusal, PlaceFloor
 from agents.member_outcomes import CallFailure, Delivery, UnrecognisedRefusal
 from logline import StepTimer, unit_trace
@@ -86,7 +86,6 @@ from personas.reporting import (
     stepping,
 )
 from personas.task_record import TaskRecord
-from personas.tokens import facts_of
 from personas.turn_states import TurnStates
 from personas.turning import Turning
 from personas.voice import Sender
@@ -354,9 +353,9 @@ class AgentLoop:
     async def _renew_token(self) -> None:
         """Makes his token for this app one that is not due; a session reads its ``bearer`` at each call."""
         await self._token.renewed()
-        if self._turn_setup is not None:  # only a turn-taking app's token is read for facts
+        if self._turn_setup is not None:  # only a turn-taking app's token is read for claims
             # Another loop or a turn of his may have been granted it, so his party is set from the one that is kept.
-            self._mind.known_as(facts_of(self._token.bearer()).principal)
+            self._mind.known_as(claims_of(self._token.bearer()).principal)
 
     def _served(self) -> None:
         """A full pass of standing, accepts and windows went through: the failure counter starts over, and a
@@ -490,7 +489,7 @@ class AgentLoop:
         if setup is None:
             return
         await self._renew_token()
-        facts = facts_of(self._token.bearer())
+        facts = claims_of(self._token.bearer())
         now = self._boundaries.clock.now()
         claim = self._mind.claim(self._app.mcp_url, now)
         if claim is None:

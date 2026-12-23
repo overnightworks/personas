@@ -277,7 +277,7 @@ async def test_a_schema_behind_its_head_ends_the_write_naming_the_field_and_no_s
     await store.close()
 
     assert "memory" in str(behind.value)
-    assert unmigrated_database.password.reveal() not in str(behind.value)
+    assert unmigrated_database.password.get_secret_value() not in str(behind.value)
 
 
 async def test_a_schema_at_a_known_revision_behind_its_head_ends_the_write(unmigrated_database):
@@ -316,7 +316,7 @@ async def test_a_database_error_that_is_no_outage_raises_a_code_that_holds_no_li
         await store.keep(secret_read)
 
     shown = "".join(traceback.format_exception(defect.value))
-    for held in (secret_line, secret_speaker, database.password.reveal()):
+    for held in (secret_line, secret_speaker, database.password.get_secret_value()):
         assert held not in shown
         assert held not in repr(defect.value)
 
@@ -345,7 +345,7 @@ async def test_a_runner_with_a_schema_behind_its_head_ends_loud_with_nothing_but
     ended = await ended_by(runner.task)
 
     assert "memory" in "".join(traceback.format_exception(ended))
-    assert unmigrated_database.password.reveal() not in "".join(traceback.format_exception(ended))
+    assert unmigrated_database.password.get_secret_value() not in "".join(traceback.format_exception(ended))
     await store.close()
 
 
@@ -363,7 +363,7 @@ async def test_a_runner_met_by_a_database_error_that_is_no_outage_ends_with_a_co
 
     shown = "".join(traceback.format_exception(ended)) + entry_log.text()
     assert "A line to be lost" not in shown
-    assert database.password.reveal() not in shown
+    assert database.password.get_secret_value() not in shown
     await store.close()
 
 
@@ -558,7 +558,7 @@ async def test_a_search_on_a_schema_behind_its_head_raises_what_a_write_raises(u
     finally:
         await store.close()
 
-    assert unmigrated_database.password.reveal() not in str(behind.value)
+    assert unmigrated_database.password.get_secret_value() not in str(behind.value)
 
 
 async def test_a_search_met_by_a_database_error_that_is_no_outage_raises_a_defect_that_holds_no_search_text(
@@ -573,7 +573,7 @@ async def test_a_search_met_by_a_database_error_that_is_no_outage_raises_a_defec
         await entries_found(store, search)
 
     shown = "".join(traceback.format_exception(defect.value))
-    for held in (secret_words, database.password.reveal()):
+    for held in (secret_words, database.password.get_secret_value()):
         assert held not in shown
         assert held not in repr(defect.value)
 

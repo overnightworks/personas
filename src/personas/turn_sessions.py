@@ -19,11 +19,11 @@ if TYPE_CHECKING:
 
     from agents.mcp_client import MemberSession
     from agents.member_outcomes import CallFailure
+    from pydantic import SecretStr
 
     from personas.app_session import SessionOpener
     from personas.clock import Clock
     from personas.config import AgentCredentials, AppTarget
-    from personas.secret import Secret
     from personas.task_record import TaskRecord
     from personas.tokens import AgentTokens
 
@@ -75,7 +75,7 @@ class TurnSessions:
             return failure
 
     async def opened(
-        self, opened: AsyncExitStack, app: AppTarget, bearer: Callable[[], Secret], *, measured: bool
+        self, opened: AsyncExitStack, app: AppTarget, bearer: Callable[[], SecretStr], *, measured: bool
     ) -> MemberSession:
         """The session at another ``app``, closed with ``opened``; its opening is a step when ``measured``."""
         if not measured:

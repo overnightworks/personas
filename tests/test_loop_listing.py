@@ -149,6 +149,7 @@ async def test_an_app_that_lists_a_tool_twice_gives_no_skill_line_and_no_tool_th
 async def test_a_token_renewal_that_answers_no_usable_token_suspends_the_loop_wherever_the_turn_is(
     runner, entry_log, granted_before
 ):
+    """TURNS-192."""
     runner.gateway = Gateway(completion("done"))
     await restarted_in_the_call(runner)
     runner.realm.lifetime_seconds = 1

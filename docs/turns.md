@@ -485,7 +485,8 @@ Ruled by the operator.
 Decided by the head.
 
 - TURNS-190: While a pod serves an agent, it keeps his token for each scope in memory, shared by his loops, turns
-  and hold decisions, and asks the realm again at the first use once 60 seconds of its lifetime remain.
+  and hold decisions, and asks the realm again at first use once 60 seconds of its lifetime remain (agents'
+  `RENEWAL_MARGIN_SECONDS`).
 - TURNS-191: No session is opened and no call or listing is started under a kept token once 60 seconds of its
   lifetime remain, so a right withdrawn at the realm can be used for new ones until then.
 - TURNS-192: A session, call or listing already started, and an open listening stream, end on their own bounds.

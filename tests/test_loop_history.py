@@ -567,6 +567,7 @@ async def test_each_agent_is_told_the_history_of_his_own_places_only(runner):
 
 
 async def test_a_line_that_names_him_starts_his_written_turn_for_it_and_the_next_view_turn_told_it_too(runner, other):
+    """CONFIG-20."""
     runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
     await restarted_in_the_call(runner)
     runner.app.speak(PLACE_ID, PERSON, SPEAKER, ADDRESSED)

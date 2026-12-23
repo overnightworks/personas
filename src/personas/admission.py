@@ -10,12 +10,12 @@ if TYPE_CHECKING:
     from collections.abc import Coroutine
     from datetime import datetime
 
+    from agents.mcp_client import TokenClaims
     from agents.member import PlaceRef
 
     from personas.entries import History, Occasion
     from personas.present import Present
     from personas.speech import Held
-    from personas.tokens import TokenFacts
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ class Admitted:
     the wall time it was admitted at, whether its text is spoken and the apps where he held a place at admission, which
     alone get a block at the end of the request."""
 
-    facts: TokenFacts
+    facts: TokenClaims
     place: PlaceRef
     occasion: Occasion
     present: Present = field(repr=False)

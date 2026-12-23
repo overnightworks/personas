@@ -85,7 +85,7 @@ class FakeRealm:
         asked_as_agent = (
             agent is not None
             and form.get("grant_type") == "client_credentials"
-            and form.get("client_secret") == agent.client_secret.reveal()
+            and form.get("client_secret") == agent.client_secret.get_secret_value()
             and form.get("scope") in self._apps
         )
         if (

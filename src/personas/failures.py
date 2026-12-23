@@ -23,10 +23,6 @@ STORE_DEFECT_CODE: Final = "store_defect"
 """The code of a database error that is no outage."""
 
 
-class TokenStatusFailure(StatusFailure):
-    """The realm's token endpoint answered with such a status."""
-
-
 class CallTimedOut(Unreachable):
     """The app did not answer within its call time."""
 

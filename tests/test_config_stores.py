@@ -31,7 +31,7 @@ def test_a_database_table_gives_the_runner_its_database_its_password_and_a_defau
     database = load_config(files.write()).database
 
     assert (database.host, database.port, database.dbname, database.user) == ("db.test", 5432, "personas", "mozart")
-    assert database.password.reveal() == files.password
+    assert database.password.get_secret_value() == files.password
     assert database.write_seconds == DEFAULT_WRITE_SECONDS
 
 

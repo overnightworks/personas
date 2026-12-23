@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, NamedTuple, overload
 
-from agents.mcp_client import READ_SECONDS, AppDiscovery, ResourceWake
+from agents.mcp_client import READ_SECONDS, AppDiscovery, GrantedToken, ResourceWake
 from agents.member import (
     STANDING_URI,
     AcceptInvitationArguments,
@@ -21,6 +21,7 @@ from agents.member import (
     Standing,
 )
 from agents.member_outcomes import CallFailure, Delivery
+from pydantic import SecretStr
 
 from personas.config import (
     DEFAULT_BUDGET_PAUSE_CAP_SECONDS,
@@ -33,8 +34,6 @@ from personas.config import (
 from personas.decision import Refusal
 from personas.mind import Mind
 from personas.reporting import Event
-from personas.secret import Secret
-from personas.tokens import GrantedToken
 from tests.support.hopin_places import ISSUER
 from tests.support.realm import AGENT_NAME, API_GROUP, jwt_of
 from tests.support.standings import APP
@@ -220,7 +219,7 @@ class SweepClock(FakeClock):
 
 
 def credentials(client_id: str = "agent-mozart") -> AgentCredentials:
-    return AgentCredentials(client_id, Secret(secrets.token_hex(16)))
+    return AgentCredentials(client_id, SecretStr(secrets.token_hex(16)))
 
 
 def memory_target() -> MemoryTarget:
@@ -237,13 +236,13 @@ def read_of(*standings: Standing) -> MemberStanding:
 
 
 def grant(lifetime: float = 300.0) -> GrantedToken:
-    return GrantedToken(Secret(secrets.token_hex(16)), lifetime)
+    return GrantedToken(SecretStr(secrets.token_hex(16)), lifetime)
 
 
 def jwt_grant(lifetime: float = 300.0) -> GrantedToken:
     """A grant of a token that carries the facts of an agent named Mozart."""
     claims = {"iss": ISSUER, "sub": secrets.token_hex(8), "groups": [API_GROUP], "agent_name": AGENT_NAME}
-    return GrantedToken(Secret(jwt_of(claims)), lifetime)
+    return GrantedToken(SecretStr(jwt_of(claims)), lifetime)
 
 
 @dataclass
@@ -253,7 +252,7 @@ class FakeTokens:
     clock: FakeClock
     script: list[GrantedToken | CallFailure]
     fetched: int = 0
-    expires_at: dict[Secret, float] = field(default_factory=dict[Secret, float])
+    expires_at: dict[SecretStr, float] = field(default_factory=dict[SecretStr, float])
     idle: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def fetch(self, agent: AgentCredentials, scope: str) -> GrantedToken:
@@ -314,12 +313,12 @@ class FakeSession(BareSession):
     seconds_per_read: float = 0.0
     seconds_per_accept: float = 0.0
     graceful_ends: int = 0
-    bearer: Callable[[], Secret] | None = None
-    entered_with_time: list[tuple[Secret, float]] = field(default_factory=list[tuple[Secret, float]])
-    opened_with: list[Secret] = field(default_factory=list[Secret])
+    bearer: Callable[[], SecretStr] | None = None
+    entered_with_time: list[tuple[SecretStr, float]] = field(default_factory=list[tuple[SecretStr, float]])
+    opened_with: list[SecretStr] = field(default_factory=list[SecretStr])
     accepted: list[AcceptInvitationArguments] = field(default_factory=list[AcceptInvitationArguments])
     declined: list[DeclineInvitationArguments] = field(default_factory=list[DeclineInvitationArguments])
-    bearers_with_time: list[tuple[Secret, float]] = field(default_factory=list[tuple[Secret, float]])
+    bearers_with_time: list[tuple[SecretStr, float]] = field(default_factory=list[tuple[SecretStr, float]])
     idle: asyncio.Event = field(default_factory=asyncio.Event)
 
     @property
@@ -359,7 +358,7 @@ class FakeSession(BareSession):
         return Delivery.SENT
 
     @asynccontextmanager
-    async def open(self, app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncIterator[FakeSession]:
+    async def open(self, app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str) -> AsyncIterator[FakeSession]:
         self.opened_with.append(bearer())
         self.bearer = bearer
         yield self

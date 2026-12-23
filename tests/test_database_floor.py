@@ -94,4 +94,4 @@ def test_the_runner_and_each_command_that_reads_the_store_stop_with_its_code_nam
     assert error.startswith("personas: memory:")
     assert floor in error
     assert head in error
-    assert database.password.reveal() not in error
+    assert database.password.get_secret_value() not in error

@@ -41,6 +41,7 @@ from agents.member_outcomes import (
     CallFailure,
     Delivery,
     StatusFailure,
+    TokenStatusFailure,
     UnrecognisedRefusal,
     UnusableAnswer,
     status_code,
@@ -56,12 +57,10 @@ from personas.entries import (
 )
 from personas.failures import (
     INVALID_PARAMS_REASON,
-    TokenStatusFailure,
     failure_reason,
     leaves_of,
 )
 from personas.recall import RECALL_TOOL
-from personas.secret import Secret
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -93,8 +92,6 @@ RESERVED_TOOLS: Final = frozenset(
 """The names the runner calls or answers itself in every turn: the accept and the decline of an invitation, the voice's
 ``speak``, the lookup's ``recall``, the skills' ``read_skill`` and ``load_tools``, the two tools that decide a hold
 and the statement of his turns at a place."""
-RENEW_BEFORE_EXPIRY_SECONDS: Final = 60.0
-"""A token is renewed once this little of its lifetime remains, so no call carries an expired one."""
 NO_TURNS_CODE: Final = "no_turns"
 """The reason an invitation is left out: the loop has no way to take turns at the place."""
 BACKOFF_BASE_SECONDS: Final = 1.0
@@ -175,16 +172,6 @@ def decline_arguments(decline: Decline) -> DeclineInvitationArguments:
     return DeclineInvitationArguments(
         place=decline.place, invitation=decline.invitation_id, epoch=decline.epoch, reason=decline.reason
     )
-
-
-@dataclass(frozen=True)
-class Token:
-    value: Secret = field(repr=False)
-    expires_at: float
-
-
-NO_TOKEN: Final = Token(Secret(""), -math.inf)
-"""The cache before the first grant: a token that is due at once, which no session reads."""
 
 
 @dataclass(frozen=True)
@@ -341,10 +328,6 @@ def after_refusal(memory: Memory, accept: Accept, refusal: Refusal) -> tuple[Mem
         return replace(memory, stale=memory.stale | {accept.invitation_id}), True
     is_news = memory.refused.get(accept.invitation_id) is not refusal
     return replace(memory, refused={**memory.refused, accept.invitation_id: refusal}), is_news
-
-
-def renewal_due(token: Token, now: float) -> bool:
-    return now >= token.expires_at - RENEW_BEFORE_EXPIRY_SECONDS
 
 
 def _doubling_wait(count: int, cap_seconds: float) -> float:

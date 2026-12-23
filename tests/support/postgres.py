@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from alembic import command
+from pydantic import SecretStr
 from sqlalchemy import column, create_engine, select, table, text, update
 from sqlalchemy.engine import make_url
 
@@ -22,7 +23,6 @@ from personas.database import alembic_config, migrate
 from personas.entries import NO_TURNS_KEPT, KeptTurns
 from personas.people import STAMP_COLUMNS as PEOPLE_READ_COLUMNS
 from personas.people import people_listed, people_named
-from personas.secret import Secret
 from personas.stored import turns_from_stored
 from tests.support.standings import AGENT
 from tests.support.waiting import until
@@ -68,7 +68,7 @@ def target_of(database: str) -> DatabaseTarget:
     assert url.host is not None
     assert url.port is not None
     assert url.username is not None
-    return DatabaseTarget(url.host, url.port, database, url.username, Secret(secrets.token_hex(8)))
+    return DatabaseTarget(url.host, url.port, database, url.username, SecretStr(secrets.token_hex(8)))
 
 
 @contextmanager

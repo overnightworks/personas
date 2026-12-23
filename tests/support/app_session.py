@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PlaceRef
+from pydantic import SecretStr
 
 from personas.app_session import open_app_session
 from personas.config import AppTarget
-from personas.secret import Secret
 from tests.support.fakes import FakeClock
 from tests.support.hopin import FakeApp
 from tests.support.standings import AGENT_SUBJECT
@@ -40,13 +40,13 @@ async def app() -> AsyncIterator[FakeApp]:
 
 
 @pytest.fixture
-def bearer(app: FakeApp) -> Secret:
-    token = Secret(secrets.token_urlsafe(24))
-    app.let_in(token.reveal(), AGENT_SUBJECT)
+def bearer(app: FakeApp) -> SecretStr:
+    token = SecretStr(secrets.token_urlsafe(24))
+    app.let_in(token.get_secret_value(), AGENT_SUBJECT)
     return token
 
 
-def opened(app: FakeApp, bearer: Secret):
+def opened(app: FakeApp, bearer: SecretStr):
     return open_app_session(
         AppTarget(app.url, "scope"),
         lambda: bearer,

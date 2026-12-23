@@ -17,6 +17,7 @@ from agents.backend.fake_gateway import completion
 from agents.backend.gateway import GatewayBackend
 from agents.turn import Principal
 from logline.testing import LogStream, configured
+from pydantic import SecretStr
 
 from personas.app_session import open_app_session
 from personas.config import MemoryTarget, Voice, load_config
@@ -26,7 +27,6 @@ from personas.model_gate import ModelGate
 from personas.readiness import FileReadyMarker
 from personas.remembering import Recollection
 from personas.reporting import MCP_CLIENT_LOGGER, log_state_change
-from personas.secret import Secret
 from personas.tokens import AgentTokens, HttpTokenSource
 from tests.support.configfiles import MAX_TOOL_CALLS, PERSONA_MAX_DURATION_SECONDS, Files
 from tests.support.fakes import (
@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterable, Iterator
     from pathlib import Path
 
+    from agents.mcp_client import GrantedToken
     from agents.member import MemberStanding
     from agents.member_outcomes import CallFailure
     from agents.tools import HandTool
@@ -69,7 +70,6 @@ if TYPE_CHECKING:
     from personas.remembering import LineStore
     from personas.reporting import StateChange
     from personas.sweep import SweptStore
-    from personas.tokens import GrantedToken
     from tests.support.histories_in_postgres import HistoriesInPostgres
     from tests.support.line_store import ObservedStore
 
@@ -259,7 +259,7 @@ class Harness:
 
         Its token names it ``name``, or the first agent's name.
         """
-        second = replace(self.config.agents[0], client_id=client_id, client_secret=Secret(secrets.token_hex(16)))
+        second = replace(self.config.agents[0], client_id=client_id, client_secret=SecretStr(secrets.token_hex(16)))
         self.config = replace(self.config, agents=(*self.config.agents, second))
         self.realm.add_client(second, subject, name)
 
@@ -296,7 +296,7 @@ class Harness:
 
     def secrets_and_content(self) -> list[str]:
         return [
-            *(agent.client_secret.reveal() for agent in self.config.agents),
+            *(agent.client_secret.get_secret_value() for agent in self.config.agents),
             self.files.gateway_key,
             self.files.password,
             self.files.persona_prompt,
