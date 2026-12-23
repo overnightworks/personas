@@ -8,21 +8,30 @@ import secrets
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.member import STANDING_URI, PartyKind
+from agents.member import STANDING_URI
 from agents.member_outcomes import INVALID_ANSWER_CODE, Unreachable, jsonrpc_code, status_code
 from agents.tools import ToolOutcome
 from agents.turn import TOOL_IMAGE_MEDIA_TYPE, Principal, person_fingerprint
 from mcp_types import INVALID_PARAMS, CallToolResult, TextContent
 
 from personas.decision import BACKOFF_BASE_SECONDS, SUSPENDED_RETRY_SECONDS
-from personas.entries import ActDone, KeptLine, Room, SkillRead, Stamp
+from personas.entries import ActDone, KeptLine, Room, SkillRead, Stamp, ToolsLoaded
 from personas.failures import NETWORK_FAILURE_CODE
 from personas.outcomes import TURN_CANCELLED_CODE
 from personas.reporting import Event
-from tests.support.app_driving import said_and_taken, settled, waits
-from tests.support.call import ADDRESSED, ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
+from tests.support.app_driving import present_in_the_call, said_and_taken, settled, waits
+from tests.support.call import (
+    ADDRESSED,
+    ANSWER,
+    CALL_PLACE,
+    PERSON,
+    PLACE_ID,
+    anna_in_the_call,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.fakes import CANCELLED_TURN, HangsPast, HeldCallTimes
-from tests.support.gateway import Gateway, reading, says_after_a_hold
+from tests.support.gateway import Gateway, loading, reading, says_after_a_hold
 from tests.support.history import (
     OTHER_CALL_ID,
     REMARK,
@@ -378,9 +387,8 @@ CHANGES = pytest.mark.parametrize(
 
 def serving_a_circle(runner):
     """The window serves a circle of three at the place, him the last; it returns him and the circle."""
-    runner.app.serves_parties = True
-    him = party(SUBJECT, PartyKind.AGENT)
-    circle = (party(secrets.token_hex(8)), party(secrets.token_hex(8)), him)
+    anna, peter, him = anna_in_the_call(runner.app)
+    circle = (anna, peter, him)
     runner.app.present[PLACE_ID] = circle
     return him, circle
 
@@ -584,3 +592,88 @@ async def test_an_act_is_told_after_the_line_taken_while_its_turn_ran_and_is_tol
             view_entry(table, second, revision=2, at=after_start(30)),
         ]
     )
+
+
+async def a_first_request_held(runner, *replies) -> asyncio.Event:
+    """The turn for a line said in the call, whose first request, sent once the turn read who listens, is held until
+    the returned event is set."""
+    runner.gateway = Gateway(*replies)
+    held = runner.gateway.hold_request(1)
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    await runner.gateway.until_requested(1)
+    return held
+
+
+def his_own_app(runner) -> str:
+    return url_of(runner, 0)
+
+
+@pytest.mark.parametrize(
+    ("act_round", "kind", "app_of"),
+    [
+        (say_round(ANSWER), ActDone, his_own_app),
+        (song_round(1), ActDone, songmaker_url),
+        (tool_round(reading(SONGMAKER)), SkillRead, songmaker_url),
+        (tool_round(loading(SONGMAKER)), ToolsLoaded, songmaker_url),
+    ],
+    ids=["a call to the place's own app", "a call to another app", "a skill read", "a tool load"],
+)
+async def test_an_act_made_after_someone_joined_the_turn_leaves_him_out_of_its_audience(
+    runner, songmaker, act_round, kind, app_of
+):
+    """TURNS-208."""
+    skilled(runner, songmaker)
+    anna, peter, him = anna_in_the_call(runner.app)
+    held = await a_first_request_held(runner, act_round, completion("done"))
+
+    await present_in_the_call(runner.app, anna, peter, him)
+    held.set()
+    await runner.reports.until_a_turn_completed()
+
+    [act] = [each for each in runner.histories.entries() if isinstance(each, kind) and each.app == app_of(runner)]
+    assert act.stamp == Stamp(him, (anna, him), (anna, peter, him), him)
+
+
+async def test_a_call_of_a_turn_whose_listeners_are_unknown_has_an_unknown_audience(runner, songmaker):
+    """TURNS-210."""
+    anna, _, him = anna_in_the_call(runner.app)
+    del runner.app.present[PLACE_ID]
+    held = await a_first_request_held(runner, song_round(1), completion("done"))
+
+    await present_in_the_call(runner.app, anna, him)
+    held.set()
+    await runner.reports.until_a_turn_completed()
+
+    [act] = [each for each in runner.histories.entries() if isinstance(each, ActDone)]
+    assert act.stamp == Stamp(him, None, (anna, him), him)
+
+
+async def test_every_read_and_load_of_a_turns_block_names_who_listened_to_the_turn_though_he_left_meanwhile(
+    runner, other
+):
+    """TURNS-208."""
+    other.shelf = Shelf(
+        {"first": a_skill_file("first", tools=None), OTHER_SKILL: a_skill_file(OTHER_SKILL, tools=PLAY_TOOL)}
+    )
+    entered, released = asyncio.Event(), asyncio.Event()
+    other.script(SKILLS_GET, other.shelf.entry_held_until(entered, released))
+    other.stand(SUBJECT, serving())
+    anna, peter, him = anna_in_the_call(runner.app)
+    runner.app.present[PLACE_ID] = (anna, peter, him)
+    runner.gateway = Gateway(completion("done"))
+    await restarted_in_the_call(runner)
+    say_in_the_call(runner, ADDRESSED)
+    async with asyncio.timeout(10):
+        await entered.wait()
+
+    await present_in_the_call(runner.app, anna, him)
+    released.set()
+    await runner.reports.until_a_turn_completed()
+
+    block = [each for each in runner.histories.entries() if isinstance(each, SkillRead | ToolsLoaded)]
+    assert {(type(each), each.app) for each in block} >= {
+        (SkillRead, url_of(runner, 1)),
+        (ToolsLoaded, url_of(runner, 1)),
+    }
+    assert [each.stamp.audience for each in block] == [(anna, peter, him)] * len(block)

@@ -541,6 +541,13 @@ Decided by the head.
 - TURNS-138: A `hold_decision` and a `lookup` are found by no lookup; `memory list` shows their kinds, and `memory erase`
   and the sweep past `keep_days` remove them. Without `[memory]` nothing is kept.
 - TURNS-151: Each act of his (a call, sentence, skill read, tool load, `turn_state`, `hold_decision`, `lookup`) is kept
-  with him as speaker and origin, and the `present` served for its place when it went out as audience and present.
+  with him as speaker and origin, and the `present` served for its place when it went out as present.
 - TURNS-152: Those parts are unknown where the app served no `present`, the place's window was lost, or the place was
   joined or resumed and not read since; his own are unknown until a token is granted.
+- TURNS-207: A sentence the app took names as present only those who were also present when the app took it.
+- TURNS-208: The audience of a call, a sentence, a skill read and a tool load is him and those of its turn's listeners who
+  are in that `present`; that of a block is him and all listeners of its turn.
+- TURNS-209: The audience of a `turn_state`, a `hold_decision` and a `lookup` is that `present`; no turn is told them.
+- TURNS-210: The audience is unknown too where the turn's listeners were, and a sentence's audience and present where the
+  place's `present` was unknown when the app took it.
+- TURNS-211: A hold round reads listeners of its own as it begins; they stand for the turn's in what answers its hold.

@@ -1,29 +1,46 @@
 """The whole runner, the record of a hold: each continue_speaking and stop_speaking sent for him, his or the runner's
 own stop of a hold his turn left undecided, is handed to the record with its hold, its line and style, the changes he
-was told and the app's answer."""
+was told and the app's answer. And whom each sentence of his is kept as heard by."""
 
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 from http import HTTPStatus
 
 import pytest
-from agents.backend.fake_gateway import completion
+from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.floor import HoldEnding
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal
 from agents.member_outcomes import status_code
 
-from personas.entries import HoldAnswer, HoldDecisionSent, NotDecided, Unanswered
+from personas.entries import (
+    HoldAnswer,
+    HoldDecisionSent,
+    LookupMade,
+    NotDecided,
+    SaidAloud,
+    Stamp,
+    TurnStateStated,
+    Unanswered,
+)
 from personas.outcomes import TURN_CANCELLED_CODE
+from personas.recall import RECALL_TOOL
 from personas.reporting import Event
-from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, say_in_the_call
+from tests.support.app_driving import present_in_the_call
+from tests.support.call import ADDRESSED, CALL_PLACE, PLACE_ID, anna_in_the_call, say_in_the_call
 from tests.support.history import url_of
 from tests.support.hopin import CALL, LIMIT_SECONDS
 from tests.support.store import ScriptedStore
 from tests.support.voice import (
+    FIRST,
     HOLD_ID,
     SAID,
+    SECOND,
+    SECOND_ANSWER,
     SECOND_HOLD,
+    SECOND_LINE,
+    THIRD,
     TWO_SENTENCES,
     a_voice_call,
     calling_while_held,
@@ -32,6 +49,8 @@ from tests.support.voice import (
     deciding,
     ended_by,
     held_in_the_first_sentence,
+    holding_sentence_ends,
+    play_out,
     refusing,
 )
 from tests.support.wire import hangs_once_entered, refuses_with_a_server_error
@@ -217,3 +236,194 @@ async def test_a_decision_his_stop_cuts_in_flight_is_kept_as_cancelled(runner, r
     await ended_by(runner.task)
 
     assert [outcome for *_, outcome in await kept(runner, 1)] == [Unanswered(TURN_CANCELLED_CODE)]
+
+
+async def stamps_said(runner, *texts: str) -> list[Stamp]:
+    """The stamp each of these sentences of his was kept with, once all of them were."""
+
+    def said() -> dict[str, Stamp]:
+        return {each.text: each.stamp for each in runner.histories.entries() if isinstance(each, SaidAloud)}
+
+    await runner.histories.until_written(lambda: said().keys() >= set(texts))
+    return [said()[text] for text in texts]
+
+
+async def a_second_sentence_after(runner, *present) -> Stamp:
+    """The stamp of a turn's second sentence, said once the call's window serves these parties as present."""
+    await a_voice_call(runner, completion("done"))
+    reply = runner.gateway.pause_request(1, "First sentence. Sec", "ond sentence.")
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.app.spoken_count(1)
+
+    await present_in_the_call(runner.app, *present)
+    reply.release()
+
+    (stamp,) = await stamps_said(runner, SECOND)
+    return stamp
+
+
+async def test_a_sentence_said_after_someone_joined_names_him_as_present_and_not_in_its_audience(runner):
+    """TURNS-208."""
+    anna, peter, him = anna_in_the_call(runner.app)
+
+    stamp = await a_second_sentence_after(runner, anna, peter, him)
+
+    assert stamp == Stamp(him, (anna, him), (anna, peter, him), him)
+
+
+async def test_a_sentence_of_a_turn_whose_listeners_are_unknown_has_an_unknown_audience(runner):
+    """TURNS-210."""
+    anna, _, him = anna_in_the_call(runner.app)
+    del runner.app.present[PLACE_ID]
+
+    stamp = await a_second_sentence_after(runner, anna, him)
+
+    assert stamp == Stamp(him, None, (anna, him), him)
+
+
+async def a_voice_turn_after(replies, runner, peter_joins) -> None:
+    """A spoken turn whose first round, answered by ``replies``, is held back until ``peter_joins`` ran."""
+    await a_voice_call(runner, *replies)
+    started = runner.gateway.hold_request(1)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.gateway.until_requested(1)
+    await peter_joins()
+    started.set()
+
+
+@pytest.mark.parametrize(
+    "joins_after_the_turn_began", [False, True], ids=["he listened to the turn", "he joined after the turn began"]
+)
+async def test_a_queued_sentence_names_nowhere_someone_who_left_before_it_played(runner, joins_after_the_turn_began):
+    """TURNS-207."""
+    anna, peter, him = anna_in_the_call(runner.app)
+    if not joins_after_the_turn_began:
+        runner.app.present[PLACE_ID] = (anna, peter, him)
+    holding_sentence_ends(runner)
+    await a_voice_turn_after(
+        (completion(TWO_SENTENCES),), runner, partial(present_in_the_call, runner.app, anna, peter, him)
+    )
+    await runner.app.until_called(2)
+
+    await present_in_the_call(runner.app, anna, him)
+    runner.app.end_sentence()
+
+    assert await stamps_said(runner, SECOND) == [Stamp(him, (anna, him), (anna, him), him)]
+
+
+HOLD_ANSWERS = pytest.mark.parametrize(
+    ("reply", "texts"),
+    [
+        # The second sentence completes in the reading that answers the hold, the third in a later one.
+        (completion(f"{SECOND_ANSWER} {SECOND} Th", "ird sentence."), (SECOND_ANSWER, SECOND, THIRD)),
+        (continuing({"line": SECOND_LINE}), (SECOND_LINE,)),
+    ],
+    ids=["a text answer", "a short line"],
+)
+
+
+async def a_round_held(runner, reply, **arranging) -> asyncio.Event:
+    """A spoken turn whose hold round, which replies ``reply``, is held back until the returned event is set."""
+    round_held = await calling_while_held(runner, reply, completion(), completion(), hold_round=True, **arranging)
+    await runner.gateway.until_requested(3)
+    return round_held
+
+
+@HOLD_ANSWERS
+async def test_what_answers_a_hold_after_someone_joined_the_round_leaves_him_out_of_its_audience(runner, reply, texts):
+    """TURNS-208."""
+    anna, peter, him = anna_in_the_call(runner.app)
+    round_held = await a_round_held(runner, reply)
+
+    await present_in_the_call(runner.app, anna, peter, him)
+    round_held.set()
+    await play_out(runner, len(texts) + 1)
+
+    assert await stamps_said(runner, *texts) == [Stamp(him, (anna, him), (anna, peter, him), him)] * len(texts)
+
+
+@HOLD_ANSWERS
+async def test_what_answers_a_hold_names_nowhere_someone_who_left_before_the_app_took_it(runner, reply, texts):
+    """TURNS-207."""
+    anna, peter, him = anna_in_the_call(runner.app)
+    runner.app.present[PLACE_ID] = (anna, peter, him)
+    round_held = await a_round_held(runner, reply)
+    taken = runner.app.hold_next_speak()
+    calls = len(runner.app.calls)
+    round_held.set()
+    await runner.app.until_called(calls + 1)
+
+    await present_in_the_call(runner.app, anna, him)
+    taken.set()
+    await play_out(runner, len(texts) + 1)
+
+    assert await stamps_said(runner, *texts) == [Stamp(him, (anna, him), (anna, him), him)] * len(texts)
+
+
+@HOLD_ANSWERS
+async def test_a_round_that_begins_after_someone_joined_counts_him_as_listening_to_its_answer(runner, reply, texts):
+    """TURNS-208, TURNS-211."""
+    anna, peter, him = anna_in_the_call(runner.app)
+
+    async def peter_joins() -> None:
+        await present_in_the_call(runner.app, anna, peter, him)
+
+    round_held = await a_round_held(runner, reply, before_the_hold=peter_joins)
+    round_held.set()
+    await play_out(runner, len(texts) + 1)
+
+    assert await stamps_said(runner, *texts) == [Stamp(him, (anna, peter, him), (anna, peter, him), him)] * len(texts)
+
+
+async def a_hold_round_after(reply, runner, peter_joins) -> None:
+    round_held = await a_round_held(runner, reply)
+    await peter_joins()
+    round_held.set()
+
+
+@pytest.mark.parametrize(
+    ("act_after", "kind", "nth"),
+    [
+        (partial(a_hold_round_after, continuing({"line": SECOND_LINE})), HoldDecisionSent, 1),
+        (partial(a_hold_round_after, deciding(CONTINUE_SPEAKING_TOOL)), HoldDecisionSent, 1),
+        (
+            partial(a_voice_turn_after, (tool_round(tool_call("recall", RECALL_TOOL, {"text": "fox"})), completion())),
+            LookupMade,
+            1,
+        ),
+        # The first state, thinking, goes out before the first round and so before he joined.
+        (partial(a_voice_turn_after, (completion(),)), TurnStateStated, 2),
+    ],
+    ids=["the decision of a short line", "a decision made with the tools", "a lookup", "the state that ends a turn"],
+)
+async def test_a_hold_decision_a_lookup_and_a_turn_state_keep_someone_who_joined_the_turn_in_their_audience(
+    runner, act_after, kind, nth
+):
+    """TURNS-209."""
+    runner.remember_in(ScriptedStore())
+    anna, peter, him = anna_in_the_call(runner.app)
+
+    await act_after(runner, partial(present_in_the_call, runner.app, anna, peter, him))
+
+    kept_of_it = (await runner.histories.until_untold(kind, nth))[nth - 1]
+    assert kept_of_it.stamp == Stamp(him, (anna, peter, him), (anna, peter, him), him)
+
+
+@pytest.mark.parametrize("refusal", [SpeakRefusal.TAKEN, SpeakRefusal.STOPPED])
+async def test_sentences_that_go_unheard_keep_the_audience_of_the_turn_that_made_them(runner, refusal):
+    """TURNS-208."""
+    anna, peter, him = anna_in_the_call(runner.app)
+    runner.app.speak_outcomes.append(refusing(refusal))
+    await a_voice_call(runner, completion("done"))
+    reply = runner.gateway.pause_request(1, f"{FIRST} {SECOND} Th", "ird sentence.")
+    started = runner.gateway.hold_request(1)
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.gateway.until_requested(1)
+
+    await present_in_the_call(runner.app, anna, peter, him)
+    started.set()
+    await runner.reports.until(Event.SPEAK_REFUSED)
+    reply.release()
+
+    stamps = await stamps_said(runner, FIRST, SECOND, THIRD)
+    assert [each.audience for each in stamps] == [(anna, him)] * 3

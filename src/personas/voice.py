@@ -18,6 +18,7 @@ from agents.turn_events import FinalEvent, ToolCallEvent
 from agents.voice import StayedSilent
 from agents.voice.reply import Reading, ReplyReader
 
+from personas.circles import narrowed, there_throughout
 from personas.decision import AppPlace
 from personas.entries import NotDecided, SaidAloud
 from personas.failures import known, task_is_being_cancelled
@@ -48,12 +49,12 @@ if TYPE_CHECKING:
 
     from agents.backend import TurnEvent
     from agents.mcp_client import MemberSession
-    from agents.member import PlaceRef, SpeakAnswer
+    from agents.member import Parties, PlaceRef, SpeakAnswer
     from agents.turn import JsonObject
 
     from personas.clock import Clock
     from personas.config import AppTarget
-    from personas.entries import DerivedFrom, SpeechOutcome
+    from personas.entries import DerivedFrom, SpeechOutcome, Stamp
     from personas.holds import HoldInbox, TurnHold
     from personas.mind import Mind
     from personas.model_gate import ModelRun
@@ -86,6 +87,15 @@ def _line_told(ended: HoldEnding | NotDecided) -> ToolAnswer:
             return told_refusal(APP_FAILED_TEXT)
 
 
+def _kept_stamp(mind: Mind, at: AppPlace, sent: Stamp, listeners: Parties | None, outcome: SpeechOutcome) -> Stamp:
+    """The stamp a sentence of his that went out under ``sent`` is kept with once its request ended with ``outcome``:
+    one the app took names as present only those who were also present then, and its audience is him and those of
+    ``listeners``."""
+    if isinstance(outcome, Spoken | Written):
+        sent = there_throughout(sent, mind.own_act(at)[1])
+    return narrowed(sent, listeners)
+
+
 def count_silent_opening(tally: TurnTally, reading: Reading) -> None:
     """A round of a spoken turn that opened with the silent marker counts once, whoever reads it."""
     if isinstance(reading.opening, StayedSilent):
@@ -112,6 +122,7 @@ class Voicing:
         bound: TurnBound,
         inbox: HoldInbox,
         told: TurnHold | None,
+        listeners: Parties | None,
         decided: Callable[[Held, HoldEnding], None],
         ended_undecided: Callable[[Held], Awaitable[HoldEnding | NotDecided | None]],
         retold: Callable[[TurnHold], Awaitable[ToolAnswer]],
@@ -126,6 +137,7 @@ class Voicing:
             tally,
             self.report_dropped,
             told=told,
+            listeners=listeners,
             replacing=told is None,
         )
         return speaking, Answering(self, place, record, tally, bound, inbox, told, decided, ended_undecided, retold)
@@ -186,7 +198,7 @@ class Answering:
             count_silent_opening(self._tally, reading)
             sentences = reading.sentences
             if sentences and answer is HoldEnding.ANSWERED:
-                self._release(sentences, run.derived_from)
+                self._release(sentences, told.listeners, run.derived_from)
             elif sentences and not tried and self._mind.hold_decided_key(self._at) != told.held.key:
                 tried = True
                 answer = await self.instead(told, sentences, run.derived_from)
@@ -264,7 +276,7 @@ class Answering:
         with unanswered_kept(keep):
             answer = await self._speak_naming(told, line, HoldEnding.SAID_THEN_CONTINUED, style, derived_from)
         keep(line_answer(answer, cancelling=task_is_being_cancelled()))
-        return await self._ended_by(answer, hold, HoldEnding.SAID_THEN_CONTINUED, (), derived_from)
+        return await self._ended_by(answer, hold, HoldEnding.SAID_THEN_CONTINUED, (), told.listeners, derived_from)
 
     async def _sent_naming(
         self,
@@ -278,7 +290,7 @@ class Answering:
         ended."""
         hold = told.held
         answer = await self._speak_naming(told, first, HoldEnding.ANSWERED, None, derived_from)
-        return await self._ended_by(answer, hold, HoldEnding.ANSWERED, rest, derived_from)
+        return await self._ended_by(answer, hold, HoldEnding.ANSWERED, rest, told.listeners, derived_from)
 
     async def _speak_naming(
         self, told: TurnHold, first: str, ended_as: HoldEnding, style: str | None, derived_from: DerivedFrom
@@ -290,6 +302,7 @@ class Answering:
         generation, stamp = self._mind.own_act(self._at)
 
         def keep(outcome: SpeechOutcome) -> None:
+            kept = _kept_stamp(self._mind, self._at, stamp, told.listeners, outcome)
             self._mind.take(
                 (
                     SaidAloud(
@@ -300,7 +313,7 @@ class Answering:
                         self._clock.wall(),
                         generation,
                         derived_from,
-                        stamp,
+                        kept,
                     ),
                 )
             )
@@ -318,6 +331,7 @@ class Answering:
         hold: Held,
         ended_as: HoldEnding,
         rest: list[str] | tuple[str, ...],
+        listeners: Parties | None,
         derived_from: DerivedFrom,
     ) -> HoldEnding | NotDecided:
         """How the hold ended once the app answered the sentence that named it: as ``ended_as`` when the app took it,
@@ -325,9 +339,8 @@ class Answering:
         if isinstance(answer, Spoken | Written):
             self._decided(hold, ended_as)
             if ended_as is HoldEnding.ANSWERED:
-                _, dropped = self._mind.speech_stopped(self._at)
-                self._report_dropped(DropReason.REPLACED, dropped)
-            self._release(rest, derived_from)
+                self._report_dropped(DropReason.REPLACED, self._mind.speech_stopped(self._at))
+            self._release(rest, listeners, derived_from)
             return ended_as
         if isinstance(answer, CallFailure):
             report_failed(self._report, self._app, answer)
@@ -337,8 +350,11 @@ class Answering:
                 return not_decided
         return await self._ended_undecided(hold) or HoldEnding.DROPPED
 
-    def _release(self, sentences: list[str] | tuple[str, ...], derived_from: DerivedFrom) -> None:
-        """More sentences of the reply that answered join the record, to be sent plain with the turn's bound."""
+    def _release(
+        self, sentences: list[str] | tuple[str, ...], listeners: Parties | None, derived_from: DerivedFrom
+    ) -> None:
+        """More sentences of the reply that answered join the record, to be sent plain with the turn's bound and the
+        ``listeners`` of the hold they answer."""
         for _ in sentences:
             self._tally.sentence_released()
         self._mind.sentences_released(
@@ -347,6 +363,7 @@ class Answering:
             self._bound.ends_at(),
             self._bound.allowed,
             derived_from,
+            listeners,
             self._clock.wall(),
             replacing=False,
         )
@@ -384,10 +401,12 @@ class Speaking:
         report_dropped: DropReporter,
         *,
         told: TurnHold | None,
+        listeners: Parties | None,
         replacing: bool,
     ) -> None:
         self._at = AppPlace(app, place)
         self._told = told
+        self._listeners = listeners
         self._bound = bound
         self._clock = clock
         self._mind = mind
@@ -418,6 +437,7 @@ class Speaking:
             self._bound.ends_at(),
             self._bound.allowed,
             derived_from(),
+            self._listeners,
             self._clock.wall(),
             replacing=self._replacing,
         )
@@ -562,7 +582,7 @@ class Sender:
                             self._clock.wall(),
                             generation,
                             sentence.derived_from,
-                            stamp,
+                            _kept_stamp(self._mind, self._at, stamp, sentence.listeners, outcome),
                         ),
                     )
                 )

@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 import secrets
 
-from agents.member import STANDING_URI, PlaceRef, place_window_uri
+from agents.member import STANDING_URI, PartyKind, PlaceRef, place_window_uri
 
 from personas.reporting import Event
-from tests.support.standings import AGENT_SUBJECT, active
+from tests.support.standings import AGENT_SUBJECT, active, party
 
 PLACE_ID = "room-7"
 CALL_PLACE = PlaceRef(kind="call", id=PLACE_ID)
@@ -51,6 +51,16 @@ async def restarted_in_the_call(runner, place_id=PLACE_ID):
     runner.app.stand(AGENT_SUBJECT, active(place_id))
     runner.start()
     await runner.app.until_window_read(place_id)
+
+
+def anna_in_the_call(app):
+    """The app serves parties and the call's window holds Anna and him; it returns Anna, Peter, who is not there, and
+    him."""
+    app.serves_parties = True
+    anna, peter = party(secrets.token_hex(8)), party(secrets.token_hex(8))
+    him = party(AGENT_SUBJECT, PartyKind.AGENT)
+    app.present[PLACE_ID] = (anna, him)
+    return anna, peter, him
 
 
 async def addressed_in_the_call(runner):
