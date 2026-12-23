@@ -263,14 +263,13 @@ agent's owner row first, so an erase of the agent waits for every keep in flight
 added.
 
 The load and a lookup read the party columns and `derived_from` of the rows they find back through one reader, in one
-read of the agent's `people` and in one `REPEATABLE READ` snapshot with the rows, and hand each entry or hit the `Stamp`
-and the `derived_from` they name; a row whose columns are null reads as unstamped and unknown. The load reads the
-listeners of his answered turns in that same read of `people` and hands each turn its own, none for a turn written
-before they were kept. A hole among the rows
-that hold his history, a row above them without its JSON, a `people` id with no row, a `derived_from` that is no list and
-a value no write made are an `AgentRowsDefectError`: that agent alone stops on this pod (LOG-23) and is tried again at
-the next round, at his takeover and in a lookup alike, while any other store defect ends the runner. What the lookup
-tells is unchanged.
+read of the agent's `people` and in one `REPEATABLE READ` snapshot with the rows, and hand each entry, a lookup's hit's
+included, the `Stamp` and the `derived_from` they name; a row whose columns are null reads as unstamped and unknown. The
+load reads the listeners of his answered turns in that same read of `people` and hands each turn its own, none for a turn
+written before they were kept. A hole among the rows that hold his history, a row above them without its JSON, a
+`people` id with no row, a `derived_from` that is no list and a value no write made are an `AgentRowsDefectError`: that
+agent alone stops on this pod (LOG-23) and is tried again at the next round, at his takeover and in a lookup alike,
+while any other store defect ends the runner. What the lookup tells is unchanged.
 
 The record is written in the same transaction as his history, under his generation, in every runner: every entry his
 history takes is a row of it while his history holds it, a skill read and a tool load included, with the entry's stored

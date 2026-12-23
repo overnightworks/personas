@@ -17,7 +17,6 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from personas.entries import (
     NO_TURNS_KEPT,
-    UNSTAMPED,
     ActDone,
     Answered,
     HistoryDelta,
@@ -439,15 +438,14 @@ async def test_the_columns_of_a_kept_line_name_each_party_by_people_id_and_kind_
     assert ada not in str(kept_lines(database, cast(literal_column("lines"), Text))) + str(kept_lines(database, "text"))
 
 
-async def test_a_search_gives_a_kept_line_the_stamp_its_row_names_and_no_derived_from(store):
+async def test_a_search_gives_a_kept_line_the_stamp_its_row_names(store):
     ada, bo = two_people()
     stamped = a_circle_of(ada, bo)
     await store.keep(a_read_in(a_visit(VISIT), stamped))
 
     (hit,) = await store.search(a_search())
 
-    assert hit.stamp == stamp_of(stamped)
-    assert hit.derived_from is None
+    assert hit.entry.stamp == stamp_of(stamped)
 
 
 @pytest.mark.parametrize(
@@ -467,8 +465,7 @@ async def test_a_search_gives_a_recorded_entry_the_stamp_and_the_derived_from_it
 
     (hit,) = await store.search(a_search())
 
-    assert hit.stamp == stamped
-    assert hit.derived_from == derived_from
+    assert hit.entry == replace(A_CALL, stamp=stamped, derived_from=derived_from)
 
 
 async def test_a_search_reads_a_row_written_before_its_stamp_columns_existed_as_unstamped_and_unknown(
@@ -485,8 +482,7 @@ async def test_a_search_reads_a_row_written_before_its_stamp_columns_existed_as_
 
     (hit,) = await store.search(a_search())
 
-    assert hit.stamp == UNSTAMPED
-    assert hit.derived_from is None
+    assert hit.entry == A_CALL
 
 
 @pytest.mark.parametrize(
@@ -591,7 +587,7 @@ async def test_a_search_reads_the_people_of_its_rows_as_they_stood_when_it_read_
     finally:
         await store.close()
 
-    assert hit.stamp == stamped
+    assert hit.entry.stamp == stamped
     assert subject not in people_by_subject(database)
 
 

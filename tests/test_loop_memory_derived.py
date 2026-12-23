@@ -185,29 +185,39 @@ async def test_a_hold_decision_of_his_is_kept_as_unknown_when_the_talk_over_it_n
     assert await kept_rows(postgres_histories, database, "hold_decision", 1) == [None]
 
 
-async def test_a_call_after_a_lookup_showed_a_line_with_no_party_is_unknown_and_the_lookup_before_it_is_not(
-    recording_runner, postgres_histories, database, store
+@pytest.mark.parametrize(
+    "second_line_stamped",
+    [
+        pytest.param(True, id="every line shown names its people, so the call names them too"),
+        pytest.param(False, id="one line shown names no party, so the call is unknown"),
+    ],
+)
+async def test_a_call_after_a_lookup_is_kept_with_the_people_of_the_lines_it_showed_and_the_lookup_without_them(
+    recording_runner, postgres_histories, database, store, second_line_stamped
 ):
-    earlier, now = Subjects(), Subjects()
+    first, second, now = Subjects(), Subjects(), Subjects()
     word = secrets.token_hex(4)
-    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", f"Before you came {word}", **earlier.said_over())
+    first_line, second_line = f"Before you came {word}", f"And then {word}"
+    recording_runner.app.speak(PLACE_ID, PERSON, "Ada", first_line, **first.said_over())
+    recording_runner.app.speak(PLACE_ID, PERSON, "Cy", second_line, **second.said_over() if second_line_stamped else {})
     recording_runner.gateway = Gateway(
         tool_round(tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": word})),
         tool_round(say(secrets.token_hex(4))),
         completion("done"),
     )
     await restarted_in_the_call(recording_runner)
-    await store.until_kept(f"Before you came {word}")
+    await store.until_kept(first_line)
+    await store.until_kept(second_line)
     recording_runner.clock.time += ONE_HOUR_SECONDS
 
     recording_runner.app.speak(PLACE_ID, PERSON, "Bo", ADDRESSED, **now.said_over())
     await recording_runner.reports.until_a_turn_completed()
 
-    ids = people_by_subject(database)
     (lookup,) = await kept_rows(postgres_histories, database, "lookup", 1)
     (act,) = await kept_rows(postgres_histories, database, "act", 1)
-    assert sorted(lookup) == sorted(ids[each] for each in now.all())
-    assert act is None
+    everybody = people_of(database, {*first.all(), *second.all(), *now.all()}) if second_line_stamped else None
+    assert sorted(lookup) == people_of(database, now.all())
+    assert sorted_or_unknown([act]) == [everybody]
 
 
 @pytest.mark.parametrize(
