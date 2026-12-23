@@ -54,6 +54,7 @@ from pydantic import (
     Field,
     PositiveFloat,
     PositiveInt,
+    SecretStr,
     ValidationError,
     field_validator,
     model_validator,
@@ -62,7 +63,6 @@ from pydantic import (
 from personas.decision import BACKOFF_BASE_SECONDS, TURN_ROLE, AppPlace
 from personas.lock_keys import key_of
 from personas.recall import SMALLEST_RESULT_BYTES
-from personas.secret import Secret
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -124,7 +124,7 @@ class Voice:
 @dataclass(frozen=True)
 class AgentCredentials:
     client_id: str
-    client_secret: Secret
+    client_secret: SecretStr
     persona: AgentDefinition | None = None
     hold_model: GatewayModelName | None = None
     figure: FigureRef | None = field(default=None, repr=False)
@@ -141,7 +141,7 @@ class DatabaseTarget:
     port: int
     dbname: str
     user: str
-    password: Secret
+    password: SecretStr
     write_seconds: float = DEFAULT_WRITE_SECONDS
 
 
@@ -452,7 +452,7 @@ def _without_the_length_of_entries_that_failed(problems: list[ErrorDetails]) -> 
     return [each for each in problems if each["type"] != "too_short" or not an_entry_failed(each)]
 
 
-def _read_secret(field_name: str, path: Path) -> Secret:
+def _read_secret(field_name: str, path: Path) -> SecretStr:
     if not path.is_absolute():
         raise ConfigError(f"{field_name}: the path must be absolute")
     try:
@@ -462,7 +462,7 @@ def _read_secret(field_name: str, path: Path) -> Secret:
     secret = text.strip()
     if not secret:
         raise ConfigError(f"{field_name}: {path} is empty")
-    return Secret(secret)
+    return SecretStr(secret)
 
 
 def _read_persona(index: int, path: Path | None, model: GatewayModelName | None) -> AgentDefinition | None:

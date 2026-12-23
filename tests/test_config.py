@@ -44,9 +44,15 @@ def test_a_valid_file_gives_every_agent_its_secret_and_every_app_its_scope(files
     assert config.token_endpoint.startswith("https://realm.test/")
     assert config.ready_file == files.ready_path
     assert [(app.mcp_url, app.scope) for app in config.apps] == [("https://hopin.test/mcp", "mcp-hopin")]
-    assert [(agent.client_id, agent.client_secret.reveal()) for agent in config.agents] == [
+    assert [(agent.client_id, agent.client_secret.get_secret_value()) for agent in config.agents] == [
         ("agent-mozart", files.secret)
     ]
+
+
+def test_the_repr_of_the_loaded_configuration_shows_no_client_secret_and_no_database_password(files):
+    shown = repr(load_config(files.write()))
+
+    assert [held for held in (files.secret, files.password) if held in shown] == []
 
 
 def test_an_environment_without_the_variable_stops_the_start(monkeypatch, capsys):

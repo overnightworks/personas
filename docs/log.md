@@ -20,7 +20,7 @@ Ruled by the operator.
   host of the app's URL; a `reason` is a closed code.
 - LOG-3: A line holds ids, numbers named with their unit and closed codes: never text a person or an app wrote,
   a table state, a token or a secret. The one exception is the crash line's `exception`, whose messages may
-  quote such text; `secret.Secret` keeps every secret and token out of an error message.
+  quote such text; pydantic's `SecretStr` keeps every secret and token out of an error message.
 - LOG-4: A turn writes every line it causes in one trace (`trace_id`): that of the newest line that made it due,
   or of the view revision, or its own when the app gives none or one that cannot be read. Every request to
   an app, the realm and the gateway carries that trace's `traceparent`. agents adds `model_request.ended`

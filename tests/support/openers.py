@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 
     from personas.app_session import SessionOpener
     from personas.config import AppTarget
-    from personas.secret import Secret
 
 
 _NO_ANSWER_YET: Final = BearerAuth(lambda: SecretStr(""))
@@ -110,7 +109,9 @@ class ClosingHold:
         is_nth = _the_nth_session(nth, of_url)
 
         @asynccontextmanager
-        async def waiting(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+        async def waiting(
+            app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str
+        ) -> AsyncGenerator[MemberSession]:
             try:
                 async with inner(app, bearer, agent_id) as session:
                     yield session
@@ -150,7 +151,7 @@ def _opener_around(request: str, around: _Around, *, of_url: str | None, inner: 
 
 def _opener_arounds(arounds: dict[str, _Around], *, of_url: str | None, inner: SessionOpener) -> SessionOpener:
     @asynccontextmanager
-    async def opened(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+    async def opened(app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str) -> AsyncGenerator[MemberSession]:
         async with inner(app, bearer, agent_id) as session:
             if _of_app(of_url, app):
                 yield cast("MemberSession", _AroundSession(session, arounds))
@@ -173,7 +174,7 @@ def opener_running_after(
         return answer
 
     @asynccontextmanager
-    async def opened(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+    async def opened(app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str) -> AsyncGenerator[MemberSession]:
         async with inner(app, bearer, agent_id) as session:
             if not is_nth(app):
                 yield session
@@ -283,7 +284,7 @@ def _opener_whose_close_adds(
     closes = 0
 
     @asynccontextmanager
-    async def adding(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+    async def adding(app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str) -> AsyncGenerator[MemberSession]:
         nonlocal closes
         try:
             async with inner(app, bearer, agent_id) as session:
@@ -310,7 +311,7 @@ def opener_whose_cancelled_close_fails(*, only_close: int | None = None, inner: 
     closes = 0
 
     @asynccontextmanager
-    async def failing(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+    async def failing(app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str) -> AsyncGenerator[MemberSession]:
         nonlocal closes
         try:
             async with inner(app, bearer, agent_id) as session:
@@ -333,7 +334,7 @@ def opener_whose_close_loses_a_child(*, nth: int = 1, of_url: str | None = None,
     is_nth = _the_nth_session(nth, of_url)
 
     @asynccontextmanager
-    async def losing(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+    async def losing(app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str) -> AsyncGenerator[MemberSession]:
         if not is_nth(app):
             async with inner(app, bearer, agent_id) as session:
                 yield session
@@ -368,7 +369,7 @@ def opener_whose_session_loses_a_child(
     is_nth = _the_nth_session(nth, of_url)
 
     @asynccontextmanager
-    async def losing(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+    async def losing(app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str) -> AsyncGenerator[MemberSession]:
         if not is_nth(app):
             async with inner(app, bearer, agent_id) as session:
                 yield session
@@ -397,7 +398,9 @@ def opener_cancelled_once(*, inner: SessionOpener) -> SessionOpener:
     opens = 0
 
     @asynccontextmanager
-    async def cancelling(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+    async def cancelling(
+        app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str
+    ) -> AsyncGenerator[MemberSession]:
         nonlocal opens
         opens += 1
         if opens == 1:

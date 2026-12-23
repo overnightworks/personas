@@ -51,7 +51,7 @@ def _url(target: DatabaseTarget) -> URL:
     return URL.create(
         POSTGRES_DRIVER,
         username=target.user,
-        password=target.password.reveal(),
+        password=target.password.get_secret_value(),
         host=target.host,
         port=target.port,
         database=target.dbname,

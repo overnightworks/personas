@@ -14,12 +14,11 @@ import httpx2
 from agents.member_outcomes import INVALID_ANSWER_CODE, Unreachable, UnusableAnswer
 from agents.turn import NonEmptyUnicodeText, Principal
 from logline import StepTimer
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, SecretStr
 
 from personas.decision import NO_TOKEN, Token, renewal_due
 from personas.failures import TokenStatusFailure
 from personas.reporting import LOG, stepping
-from personas.secret import Secret
 
 if TYPE_CHECKING:
     from personas.clock import Clock
@@ -28,7 +27,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class GrantedToken:
-    value: Secret
+    value: SecretStr
     lifetime_seconds: float
 
 
@@ -48,7 +47,7 @@ class HttpTokenSource:
         form = {
             "grant_type": "client_credentials",
             "client_id": agent.client_id,
-            "client_secret": agent.client_secret.reveal(),
+            "client_secret": agent.client_secret.get_secret_value(),
             "scope": scope,
         }
         with stepping(StepTimer("token_request.ended", LOG, agent_id=agent.client_id)):
@@ -85,7 +84,7 @@ class AppToken:
                 # The realm counts the lifetime from a moment after the request left, never before it.
                 self._token = Token(granted.value, asked_at + granted.lifetime_seconds)
 
-    def bearer(self) -> Secret:
+    def bearer(self) -> SecretStr:
         """The kept token's value, empty before the first grant; a session reads it at each call."""
         return self._token.value
 
@@ -118,7 +117,7 @@ def _granted(body: bytes) -> GrantedToken:
         raise UnusableAnswer(INVALID_ANSWER_CODE) from None
     if not isinstance(token, str) or not token or not isinstance(lifetime, int | float) or lifetime <= 0:
         raise UnusableAnswer(INVALID_ANSWER_CODE)
-    return GrantedToken(Secret(token), float(lifetime))
+    return GrantedToken(SecretStr(token), float(lifetime))
 
 
 @dataclass(frozen=True)
@@ -139,13 +138,13 @@ class _Claims(BaseModel):
     groups: list[str] = []
 
 
-def facts_of(token: Secret) -> TokenFacts:
+def facts_of(token: SecretStr) -> TokenFacts:
     """The facts in the payload of a granted token; its signature is the app's to check, never read here.
 
     Raises ``UnusableAnswer`` when the token is no JWT with these claims.
     """
     try:
-        _, payload, _ = token.reveal().split(".")
+        _, payload, _ = token.get_secret_value().split(".")
         claims = _Claims.model_validate_json(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
     except ValueError:
         raise UnusableAnswer(INVALID_ANSWER_CODE) from None

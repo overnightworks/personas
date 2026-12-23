@@ -16,19 +16,20 @@ from personas.reporting import report_argument_left_out
 if TYPE_CHECKING:
     import asyncio
 
+    from pydantic import SecretStr
+
     from personas.config import AppTarget
     from personas.present import AppSkill
-    from personas.secret import Secret
 
 _IMPLICIT_DESCRIPTION = "What the app {} says of itself, and the tools it offers."
 
-type SessionOpener = Callable[[AppTarget, Callable[[], Secret], str], AbstractAsyncContextManager[MemberSession]]
+type SessionOpener = Callable[[AppTarget, Callable[[], SecretStr], str], AbstractAsyncContextManager[MemberSession]]
 """Opens a session at an app; the bearer callable is read at each call, so a renewed token reaches the next one."""
 
 
 def open_app_session(
     app: AppTarget,
-    bearer: Callable[[], Secret],
+    bearer: Callable[[], SecretStr],
     agent_id: str,
     *,
     stream_timeout: Callable[[float], asyncio.Timeout],
@@ -38,7 +39,7 @@ def open_app_session(
     stream is ``stream_timeout``, the runner's clock."""
     return open_member_session(
         app.mcp_url,
-        bearer=lambda: SecretStr(bearer().reveal()),
+        bearer=bearer,
         on_argument_left_out=partial(report_argument_left_out, agent_id, app.mcp_url),
         stream_timeout=stream_timeout,
     )

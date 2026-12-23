@@ -58,13 +58,13 @@ if TYPE_CHECKING:
     from agents.agent_file import TurnRequest
     from agents.backend import TurnEvent, TurnPerson
     from agents.tools import HandTool
+    from pydantic import SecretStr
 
     from personas.config import AppTarget, Config
     from personas.entries import WindowRead
     from personas.ownership import ServeAgent
     from personas.readiness import ReadyMarker
     from personas.reporting import StateChange
-    from personas.secret import Secret
     from tests.support.configfiles import Files
 
 
@@ -227,7 +227,7 @@ class World:
 
         clock = FakeClock()
 
-        def open_at_the_app(app: AppTarget, bearer: Callable[[], Secret], agent_id: str):
+        def open_at_the_app(app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str):
             return open_app_session(replace(app, mcp_url=app_url), bearer, agent_id, stream_timeout=clock.timeout)
 
         async with (

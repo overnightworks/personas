@@ -316,7 +316,7 @@ the floor therefore fails at start, and the pods of the newer release keep servi
 existed cannot read it.
 
 **Trust.** The model as the code and `AGENTS.md` state it today. The operator and his configuration are
-trusted. Secrets enter only as files the configuration names, are held in `secret.Secret`, and reach no
+trusted. Secrets enter only as files the configuration names, are held in pydantic's `SecretStr`, and reach no
 log line, error or repr. Each agent signs in as itself with its own client. The realm decides which apps it
 reaches; each app decides what its tools let it do. The runner keeps no list of allowed tools, and each
 request to an app carries a token of that app's scope only. That token is kept until it is due, so a right

@@ -15,9 +15,9 @@ from agents.member import (
     SetTurnStateArguments,
 )
 from agents.member_outcomes import StatusFailure
+from pydantic import SecretStr
 
 from personas.decision import Accept, accept_arguments
-from personas.secret import Secret
 from tests.support.app_session import opened, served
 from tests.support.hopin import LIST_TOOLS, FakeApp
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
@@ -39,8 +39,8 @@ async def test_optional_arguments_an_app_does_not_declare_are_left_out_and_each_
 ):
     """LOG-39, LOG-48."""
     app = app_that_predates_the_optional_arguments
-    bearer = Secret(secrets.token_urlsafe(24))
-    app.let_in(bearer.reveal(), SUBJECT)
+    bearer = SecretStr(secrets.token_urlsafe(24))
+    app.let_in(bearer.get_secret_value(), SUBJECT)
     figure = FigureRef(url="https://figures.test/figure.glb", sha256=secrets.token_hex(32))
     accept = accept_arguments(Accept(place, "inv-3", 2, figure, ("amy",)))
 
@@ -72,8 +72,8 @@ async def test_optional_arguments_an_app_does_not_declare_are_left_out_and_each_
 async def test_an_app_that_declares_no_room_for_a_look_gets_the_accept_with_his_figure_alone(place):
     """CONFIG-39, LOG-48."""
     fake = FakeApp(undeclared_arguments=frozenset({"looks[].room"}))
-    bearer = Secret(secrets.token_urlsafe(24))
-    fake.let_in(bearer.reveal(), SUBJECT)
+    bearer = SecretStr(secrets.token_urlsafe(24))
+    fake.let_in(bearer.get_secret_value(), SUBJECT)
     figure = FigureRef(url="https://figures.test/figure.glb", sha256=secrets.token_hex(32))
     room = HttpsFileRef(url="https://figures.test/room.glb", sha256=secrets.token_hex(32))
 
@@ -87,8 +87,8 @@ async def test_an_app_that_declares_no_room_for_a_look_gets_the_accept_with_his_
 async def test_an_accept_that_carries_a_look_fails_with_the_failure_of_the_tool_list_it_asked_for_first(place):
     """LOG-49."""
     fake = FakeApp(refuse_with=HTTPStatus.SERVICE_UNAVAILABLE, refused_method=LIST_TOOLS)
-    bearer = Secret(secrets.token_urlsafe(24))
-    fake.let_in(bearer.reveal(), SUBJECT)
+    bearer = SecretStr(secrets.token_urlsafe(24))
+    fake.let_in(bearer.get_secret_value(), SUBJECT)
     figure = FigureRef(url="https://figures.test/figure.glb", sha256=secrets.token_hex(32))
 
     async with served(fake), opened(fake, bearer) as session:

@@ -194,7 +194,7 @@ async def test_a_database_error_at_a_sweep_that_is_no_outage_ends_the_runner_wit
     ended = await ended_by(runner.task)
 
     assert [type(leaf) for leaf in leaves_of(ended)] == [StoreDefectError]
-    assert database.password.reveal() not in "".join(traceback.format_exception(ended))
+    assert database.password.get_secret_value() not in "".join(traceback.format_exception(ended))
 
 
 async def test_a_sweep_slower_than_the_write_bound_is_cut_as_a_timeout_logged_and_every_line_stays(runner, database):
@@ -223,7 +223,7 @@ async def test_no_line_text_speaker_or_password_reaches_a_log_line_of_a_sweep(ru
 
     logged = entry_log.text()
     assert entry_log.events("memory.swept")
-    for held in (text, speaker, database.password.reveal()):
+    for held in (text, speaker, database.password.get_secret_value()):
         assert held not in logged
 
 

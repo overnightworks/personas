@@ -109,7 +109,7 @@ class PostgresAgentLocks:
             port=self._database.port,
             dbname=self._database.dbname,
             user=self._database.user,
-            password=self._database.password.reveal(),
+            password=self._database.password.get_secret_value(),
             connect_timeout=math.ceil(self._timeout),
             autocommit=True,
         )

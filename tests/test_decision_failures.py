@@ -11,6 +11,7 @@ from agents.member import (
 )
 from agents.member_outcomes import StatusFailure, Unreachable, UnusableAnswer, jsonrpc_code
 from mcp_types import INVALID_PARAMS
+from pydantic import SecretStr
 
 from personas.decision import (
     BACKOFF_BASE_SECONDS,
@@ -28,7 +29,6 @@ from personas.decision import (
     renewal_due,
 )
 from personas.failures import TokenStatusFailure
-from personas.secret import Secret
 
 
 @pytest.mark.parametrize(
@@ -38,7 +38,7 @@ from personas.secret import Secret
 )
 def test_a_token_is_due_for_renewal_before_it_expires(seconds_left, due):
     now = 500.0
-    token = NO_TOKEN if seconds_left is None else Token(Secret(secrets.token_hex(8)), expires_at=now + seconds_left)
+    token = NO_TOKEN if seconds_left is None else Token(SecretStr(secrets.token_hex(8)), expires_at=now + seconds_left)
     assert renewal_due(token, now) is due
 
 

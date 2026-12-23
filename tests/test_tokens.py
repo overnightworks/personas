@@ -11,10 +11,10 @@ import httpx2
 import pytest
 from agents.member_outcomes import INVALID_ANSWER_CODE, Unreachable, UnusableAnswer
 from logline import current_traceparent, unit_trace
+from pydantic import SecretStr
 
 from personas.decision import RENEW_BEFORE_EXPIRY_SECONDS
 from personas.failures import NO_ANSWER_REASON, TokenStatusFailure
-from personas.secret import Secret
 from personas.tokens import AgentTokens, GrantedToken, HttpTokenSource, facts_of
 from tests.support.fakes import FakeClock, FakeTokens, HeldCallTimes, credentials, grant
 from tests.support.hopin import LIMIT_SECONDS, trace_id_of
@@ -39,7 +39,7 @@ async def test_a_grant_carries_the_token_and_its_lifetime():
 
     granted = await source.fetch(credentials(), "mcp-app")
 
-    assert (granted.value.reveal(), granted.lifetime_seconds) == (token, 300.0)
+    assert (granted.value.get_secret_value(), granted.lifetime_seconds) == (token, 300.0)
 
 
 @pytest.mark.parametrize("status", [400, 401, 403])
@@ -101,7 +101,7 @@ async def test_the_request_asks_for_client_credentials_with_the_apps_scope():
         {
             "grant_type": "client_credentials",
             "client_id": "agent-bach",
-            "client_secret": agent.client_secret.reveal(),
+            "client_secret": agent.client_secret.get_secret_value(),
             "scope": "mcp-app",
         }
     ]
@@ -158,7 +158,7 @@ def test_the_facts_of_a_token_are_its_principal_its_groups_and_the_agents_name()
     """CONFIG-20."""
     claims = _claims()
 
-    facts = facts_of(Secret(jwt_of(claims)))
+    facts = facts_of(SecretStr(jwt_of(claims)))
 
     assert (facts.principal.iss, facts.principal.sub, facts.name) == (
         claims["iss"],
@@ -171,7 +171,7 @@ def test_the_facts_of_a_token_are_its_principal_its_groups_and_the_agents_name()
 def test_a_token_that_names_no_groups_has_none():
     claims = {name: value for name, value in _claims().items() if name != "groups"}
 
-    assert facts_of(Secret(jwt_of(claims))).groups == frozenset()
+    assert facts_of(SecretStr(jwt_of(claims))).groups == frozenset()
 
 
 def _segments(payload: bytes) -> str:
@@ -214,7 +214,7 @@ def _segments(payload: bytes) -> str:
     ],
 )
 def test_a_token_that_is_no_jwt_with_these_claims_is_an_unusable_answer(token):
-    granted = Secret(token)
+    granted = SecretStr(token)
 
     with pytest.raises(UnusableAnswer) as failure:
         facts_of(granted)

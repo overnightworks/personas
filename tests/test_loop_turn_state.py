@@ -46,10 +46,10 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
 
     from agents.mcp_client import MemberSession
+    from pydantic import SecretStr
 
     from personas.app_session import SessionOpener
     from personas.config import AppTarget
-    from personas.secret import Secret
     from tests.support.wire import Reply as AppReply
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -718,7 +718,7 @@ def opener_failing_while(stopping: asyncio.Event, defect: Exception, inner: Sess
     set; the others open as ``inner`` does."""
 
     @asynccontextmanager
-    async def opened(app: AppTarget, bearer: Callable[[], Secret], agent_id: str) -> AsyncGenerator[MemberSession]:
+    async def opened(app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str) -> AsyncGenerator[MemberSession]:
         if stopping.is_set():
             raise defect
         async with inner(app, bearer, agent_id) as session:

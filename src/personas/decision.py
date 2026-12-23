@@ -47,6 +47,7 @@ from agents.member_outcomes import (
 )
 from agents.turn import RejectionCode, StopOutcome, outcome_of_stop
 from logline import Outcome
+from pydantic import SecretStr
 
 from personas.entries import (
     Lines,
@@ -61,7 +62,6 @@ from personas.failures import (
     leaves_of,
 )
 from personas.recall import RECALL_TOOL
-from personas.secret import Secret
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -179,11 +179,11 @@ def decline_arguments(decline: Decline) -> DeclineInvitationArguments:
 
 @dataclass(frozen=True)
 class Token:
-    value: Secret = field(repr=False)
+    value: SecretStr = field(repr=False)
     expires_at: float
 
 
-NO_TOKEN: Final = Token(Secret(""), -math.inf)
+NO_TOKEN: Final = Token(SecretStr(""), -math.inf)
 """The cache before the first grant: a token that is due at once, which no session reads."""
 
 

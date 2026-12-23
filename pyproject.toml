@@ -220,7 +220,6 @@ source_modules = [
     "personas.stored",
     "personas.mind",
     "personas.failures",
-    "personas.secret",
     "personas.lock_keys",
     "personas.sizing",
     "personas.task_record",
