@@ -209,7 +209,7 @@ no entry left resumes after the last entry the record holds; a lookup admits no 
 locks, in one statement, the owner rows of every agent it cuts or deletes rows of, changes only theirs, and after its
 deletes frees, in one pass over their rows and answered turns, every account of theirs that no column left names. It
 asks no name of what left, so an aged row or turn leaves whatever its columns hold, and `memory.swept` (LOG-21) counts
-those that named people by a value no write made. Only when no
+those whose people ids cannot be read. Only when no
 entry and no record row is left can the store not tell that entries were dropped, so that pod's first message does not
 say so. A kept line holds its text verbatim, its speaker and
 its first-read time, from which the sweep counts `keep_days`. A line his history took is in the record at its
@@ -390,8 +390,9 @@ once and retried.
 - An event-loop stall longer than `grace_seconds` can let two pods speak for one agent.
 - A connection that goes silent frees its locks only after the server's TCP keepalive: liveness, not safety.
 - The sweep is one transaction inside `write_seconds`, and the pass that frees people reads every row of the agents it
-  locked. Near 50,000 rows over all agents it is expected to pass the default bound, and then nothing is swept until
-  `write_seconds` is raised or the sweep goes agent by agent; `store.failed` with `store_timeout` is the sign.
+  locked. At a few tens of thousands of rows over all agents, sooner on a loaded machine, it is expected to pass the
+  default bound, and then nothing is swept until `write_seconds` is raised or the sweep goes agent by agent;
+  `store.failed` with `store_timeout` is the sign.
 - Every line heard costs a model call, except a spoken line the app marked as followed by more of the same speaker's
   speech; two agents in one call can keep each other talking, bounded only by the gateway's budget, and a moment of
   his own renews that after every quiet, ever more seldom where the app names who said a line.
