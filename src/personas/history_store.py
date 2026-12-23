@@ -536,17 +536,20 @@ async def cut_delete_and_free_aged(
         for client_id, before in cuts
     ]
     # The cuts come first, so that the rows whose entries they took are no longer held here.
-    deleted = (
-        await connection.execute(
-            delete(KEPT_ENTRIES).where(aged_unheld, KEPT_ENTRIES.c.client_id.in_(locked)).returning(*STAMP_COLUMNS)
-        )
-    ).all()
-    _, unreadable = _people_named_by((stamp_columns_of(row) for row in deleted), ())
+    entries, unreadable = await _rows_left(connection, and_(aged_unheld, KEPT_ENTRIES.c.client_id.in_(locked)))
     history = sum(cut.entries for cut in left)
     turns = sum(cut.turns for cut in left)
-    if deleted or history or turns:
+    if entries or history or turns:
         await unnamed_people_freed(connection, locked)
-    return len(deleted), history, turns, unreadable + sum(cut.unreadable for cut in left)
+    return entries, history, turns, unreadable + sum(cut.unreadable for cut in left)
+
+
+async def _rows_left(connection: AsyncConnection, leaving: ColumnElement[bool]) -> tuple[int, int]:
+    """Deletes the rows of the record ``leaving`` selects and returns how many they were, and how many of them named
+    people by a column no write made."""
+    deleted = (await connection.execute(delete(KEPT_ENTRIES).where(leaving).returning(*STAMP_COLUMNS))).all()
+    _, unreadable = _people_named_by((stamp_columns_of(row) for row in deleted), ())
+    return len(deleted), unreadable
 
 
 def renewed(owners: ColumnElement[bool]) -> Update:

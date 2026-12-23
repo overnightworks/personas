@@ -183,14 +183,7 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
     elif change.client_id is not None:
         fields["agent_id"] = change.client_id
     fields |= _failure_fields(change)
-    if change.entries is not None:
-        fields["entry_count"] = change.entries
-    if change.history is not None:
-        fields["history_count"] = change.history
-    if change.turns is not None:
-        fields["turn_count"] = change.turns
-    if change.unreadable is not None:
-        fields["unreadable_count"] = change.unreadable
+    fields |= _swept_fields(change)
     if change.place_kind is not None:
         fields["place_kind"] = change.place_kind
     if change.held is not None:
@@ -210,6 +203,16 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
     if change.mid_answer:
         fields["mid_answer"] = True
     return fields
+
+
+def _swept_fields(change: StateChange) -> dict[str, int]:
+    counts = {
+        "entry_count": change.entries,
+        "history_count": change.history,
+        "turn_count": change.turns,
+        "unreadable_count": change.unreadable,
+    }
+    return {field: count for field, count in counts.items() if count is not None}
 
 
 def _failure_fields(change: StateChange) -> dict[str, str | int]:
