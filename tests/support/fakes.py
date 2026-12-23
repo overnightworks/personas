@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, NamedTuple, overload
 
-from agents.mcp_client import READ_SECONDS, AppDiscovery, ResourceWake
+from agents.mcp_client import READ_SECONDS, AppDiscovery, GrantedToken, ResourceWake
 from agents.member import (
     STANDING_URI,
     AcceptInvitationArguments,
@@ -34,7 +34,6 @@ from personas.config import (
 from personas.decision import Refusal
 from personas.mind import Mind
 from personas.reporting import Event
-from personas.tokens import GrantedToken
 from tests.support.hopin_places import ISSUER
 from tests.support.realm import AGENT_NAME, API_GROUP, jwt_of
 from tests.support.standings import APP

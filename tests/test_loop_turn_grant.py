@@ -6,9 +6,10 @@ from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import completion
+from agents.mcp_client import RENEWAL_MARGIN_SECONDS
 from agents.member_outcomes import status_code
 
-from personas.decision import RENEW_BEFORE_EXPIRY_SECONDS, SUSPENDED_RETRY_SECONDS
+from personas.decision import SUSPENDED_RETRY_SECONDS
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway
@@ -125,7 +126,7 @@ async def test_a_scope_the_realm_withdraws_is_used_until_its_token_is_due_and_th
     refused_by_the_realm(runner, songmaker)
 
     await a_turn(runner, 2)
-    runner.clock.time += LIFETIME_SECONDS - RENEW_BEFORE_EXPIRY_SECONDS
+    runner.clock.time += LIFETIME_SECONDS - RENEWAL_MARGIN_SECONDS
     await a_turn(runner, 3)
     await a_turn(runner, 4)
 

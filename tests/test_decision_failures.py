@@ -3,43 +3,22 @@
 from __future__ import annotations
 
 import itertools
-import secrets
 
 import pytest
-from agents.member import (
-    LISTEN_BOUND_SECONDS,
-)
-from agents.member_outcomes import StatusFailure, Unreachable, UnusableAnswer, jsonrpc_code
+from agents.member_outcomes import StatusFailure, TokenStatusFailure, Unreachable, UnusableAnswer, jsonrpc_code
 from mcp_types import INVALID_PARAMS
-from pydantic import SecretStr
 
 from personas.decision import (
     BACKOFF_BASE_SECONDS,
     BACKOFF_CAP_SECONDS,
-    NO_TOKEN,
-    RENEW_BEFORE_EXPIRY_SECONDS,
     Reaction,
     Suspend,
-    Token,
     backoff_delay,
     budget_pause,
     decisive_failure,
     is_not_granted,
     reaction_to,
-    renewal_due,
 )
-from personas.failures import TokenStatusFailure
-
-
-@pytest.mark.parametrize(
-    ("seconds_left", "due"),
-    [(RENEW_BEFORE_EXPIRY_SECONDS + 1, False), (RENEW_BEFORE_EXPIRY_SECONDS, True), (-5, True), (None, True)],
-    ids=["outside_the_window", "at_the_window", "expired", "no_token_yet"],
-)
-def test_a_token_is_due_for_renewal_before_it_expires(seconds_left, due):
-    now = 500.0
-    token = NO_TOKEN if seconds_left is None else Token(SecretStr(secrets.token_hex(8)), expires_at=now + seconds_left)
-    assert renewal_due(token, now) is due
 
 
 def test_the_backoff_grows_never_beyond_its_cap_and_is_never_zero():
@@ -106,10 +85,6 @@ def test_each_failure_makes_the_loop_renew_suspend_or_back_off(failure, already_
 )
 def test_only_a_realm_refusal_or_an_app_401_or_403_says_the_agent_is_not_granted(failure, not_granted):
     assert is_not_granted(failure) is not_granted
-
-
-def test_a_token_is_renewed_before_a_stream_the_app_bounds_could_end_on_an_expired_one():
-    assert RENEW_BEFORE_EXPIRY_SECONDS > LISTEN_BOUND_SECONDS
 
 
 REFUSAL = UnusableAnswer(jsonrpc_code(INVALID_PARAMS))

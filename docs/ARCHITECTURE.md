@@ -53,7 +53,8 @@ flowchart LR
   loop waits to retry or he stops.
 - **The tokens** (`tokens.py`) are one agent's, one per scope, in memory only: `runner.py` makes them when the pod
   takes him up to serve him, and they go with that service. His loops, turns and hold decisions share them, and each
-  is asked for by one caller at a time (TURNS-190 to TURNS-193).
+  is asked for by one caller at a time (TURNS-190 to TURNS-193). `agents.mcp_client` owns the grant at the realm,
+  how a token is kept and what an agent reads of himself in its claims.
 - **The waiter** (`runner.py`) is one task beside the loops for each agent whose entry sets `quiet_seconds`: it sleeps
   on the clock for a wait that `due.py` sizes from a draw of the `Chance` port (`chance.py`), starts over when the mind
   says the wait starts anew, and at its end has the mind offer a moment of his own, which a loop takes in the step

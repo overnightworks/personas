@@ -8,13 +8,13 @@ from http import HTTPStatus
 import httpx2
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
+from agents.mcp_client import RENEWAL_MARGIN_SECONDS
 from agents.member import ACCEPT_INVITATION_TOOL, SPEAK_TOOL
 from agents.member_outcomes import Unreachable, jsonrpc_code, status_code
 from agents.tools import ToolOutcome
 from mcp_types import INVALID_PARAMS, UNSUPPORTED_PROTOCOL_VERSION, ListToolsResult, Tool
 
 from personas.config import load_config
-from personas.decision import RENEW_BEFORE_EXPIRY_SECONDS
 from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.recall import RECALL_TOOL
 from personas.reporting import Event
@@ -96,7 +96,7 @@ async def test_each_app_sees_only_the_bearers_issued_for_its_own_scope(runner, s
 
 @pytest.mark.parametrize(
     ("passed", "requests"),
-    [(0, 1), (LIFETIME_SECONDS - RENEW_BEFORE_EXPIRY_SECONDS, 2)],
+    [(0, 1), (LIFETIME_SECONDS - RENEWAL_MARGIN_SECONDS, 2)],
     ids=["the kept token is not due", "the kept token is due"],
 )
 async def test_a_second_turn_asks_for_the_token_of_another_app_only_once_the_kept_one_is_due(

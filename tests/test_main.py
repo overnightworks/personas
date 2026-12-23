@@ -463,7 +463,7 @@ def test_the_real_boundaries_send_the_current_trace_to_the_realm_and_none_outsid
         length = int(head.split("content-length: ")[1].split("\r\n")[0])
         await reader.readexactly(length)
         seen.append(next((line.split(": ")[1] for line in head.split("\r\n") if line.startswith("traceparent")), None))
-        body = b'{"access_token": "t", "expires_in": 5}'
+        body = b'{"access_token": "t", "expires_in": 5, "token_type": "Bearer"}'
         writer.write(
             b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: %d\r\n\r\n%s" % (len(body), body)
         )

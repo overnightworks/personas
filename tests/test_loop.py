@@ -9,8 +9,16 @@ from contextlib import asynccontextmanager, suppress
 import pytest
 from agents.backend import TurnStopKind, TurnStopped
 from agents.backend.gateway import GatewayBackend
+from agents.mcp_client import RENEWAL_MARGIN_SECONDS
 from agents.member import AcceptInvitationRefusal, PlaceRef
-from agents.member_outcomes import StatusFailure, Unreachable, UnusableAnswer, jsonrpc_code, status_code
+from agents.member_outcomes import (
+    StatusFailure,
+    TokenStatusFailure,
+    Unreachable,
+    UnusableAnswer,
+    jsonrpc_code,
+    status_code,
+)
 from agents.tools import ToolDeclaration, ToolEffect
 from agents.turn import RejectionCode
 from logline.testing import configured
@@ -20,13 +28,12 @@ from personas.config import load_config
 from personas.decision import (
     BACKOFF_CAP_SECONDS,
     NO_FINAL_EVENT_REASON,
-    RENEW_BEFORE_EXPIRY_SECONDS,
     SUSPENDED_RETRY_SECONDS,
     Accept,
     accept_arguments,
     backoff_delay,
 )
-from personas.failures import NETWORK_FAILURE_CODE, TokenStatusFailure, leaves_of
+from personas.failures import NETWORK_FAILURE_CODE, leaves_of
 from personas.loop import AgentLoop, Boundaries
 from personas.model_gate import ModelGate
 from personas.reporting import Event
@@ -75,7 +82,7 @@ async def test_a_token_is_renewed_before_it_expires_and_never_sent_expired(scena
 
     assert run.tokens.fetched > 1
     for bearer, sent_at in run.session.bearers_with_time:
-        assert sent_at < run.tokens.expires_at[bearer] - RENEW_BEFORE_EXPIRY_SECONDS
+        assert sent_at < run.tokens.expires_at[bearer] - RENEWAL_MARGIN_SECONDS
 
 
 async def test_an_accept_never_carries_a_bearer_that_expired_while_the_read_and_earlier_accepts_ran(scenario):
@@ -86,7 +93,7 @@ async def test_an_accept_never_carries_a_bearer_that_expired_while_the_read_and_
 
     assert len(run.session.accepted) == 3
     for bearer, sent_at in run.session.bearers_with_time:
-        assert sent_at < run.tokens.expires_at[bearer] - RENEW_BEFORE_EXPIRY_SECONDS
+        assert sent_at < run.tokens.expires_at[bearer] - RENEWAL_MARGIN_SECONDS
 
 
 async def test_a_refused_token_suspends_the_loop_without_an_app_call_and_logs_it_once(scenario):
@@ -247,7 +254,7 @@ async def test_a_stream_reopened_after_a_renewal_carries_the_new_token_and_each_
     assert run.session.opened == 2
     assert run.session.opened_with[0] != run.session.opened_with[1]
     for bearer, sent_at in run.session.bearers_with_time:
-        assert sent_at < run.tokens.expires_at[bearer] - RENEW_BEFORE_EXPIRY_SECONDS
+        assert sent_at < run.tokens.expires_at[bearer] - RENEWAL_MARGIN_SECONDS
 
 
 async def test_a_stream_reopened_after_a_graceful_end_carries_the_token_renewed_since(scenario):
@@ -258,7 +265,7 @@ async def test_a_stream_reopened_after_a_graceful_end_carries_the_token_renewed_
     assert len(run.session.entered_with_time) == 2
     assert run.session.opened == 1
     for bearer, entered_at in run.session.entered_with_time:
-        assert entered_at < run.tokens.expires_at[bearer] - RENEW_BEFORE_EXPIRY_SECONDS
+        assert entered_at < run.tokens.expires_at[bearer] - RENEWAL_MARGIN_SECONDS
 
 
 async def test_a_place_gone_between_the_read_and_the_accept_is_the_refusal_and_no_failure(scenario):

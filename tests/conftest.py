@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterable, Iterator
     from pathlib import Path
 
+    from agents.mcp_client import GrantedToken
     from agents.member import MemberStanding
     from agents.member_outcomes import CallFailure
     from agents.tools import HandTool
@@ -69,7 +70,6 @@ if TYPE_CHECKING:
     from personas.remembering import LineStore
     from personas.reporting import StateChange
     from personas.sweep import SweptStore
-    from personas.tokens import GrantedToken
     from tests.support.histories_in_postgres import HistoriesInPostgres
     from tests.support.line_store import ObservedStore
 
