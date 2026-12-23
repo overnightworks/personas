@@ -16,7 +16,7 @@ from agents.turn import RejectionCode
 from agents.turn_events import FinalEvent, ToolCallEvent, ToolResultEvent
 from logline import StepTimer
 
-from personas.circles import listeners
+from personas.circles import listeners, narrowed
 from personas.decision import (
     LOAD_TOOLS_CALLS,
     LOAD_TOOLS_TOOL,
@@ -93,7 +93,7 @@ if TYPE_CHECKING:
 
     from agents.backend import TurnEvent
     from agents.mcp_client import MemberSession
-    from agents.member import PlaceRef, PlaceWindow
+    from agents.member import Parties, PlaceRef, PlaceWindow
     from agents.turn import FailureCode, JsonObject, Principal
 
     from personas.admission import Admitted
@@ -324,7 +324,8 @@ class Turning:
                     listeners=listeners(stamp.speaker, stamp.present),
                 )
                 offered = TurnOffer.of(self._apps, lists, self._tools_left_out)
-                own: list[OwnMessage] = [*await self._skills.block(session, admitted, offered, record)]
+                audience = narrowed(stamp, turn.listeners).audience
+                own: list[OwnMessage] = [*await self._skills.block(session, admitted, offered, audience, record)]
                 if admitted.went_on:
                     own.append(WentOn())
                 if admitted.held is not None:
@@ -357,7 +358,7 @@ class Turning:
         offered: TurnOffer,
     ) -> None:
         raise_if_cancelled()
-        deciding = None if admitted.held is None else TurnHold(admitted.held)
+        deciding = None if admitted.held is None else TurnHold(admitted.held, turn.listeners)
         inbox = self._inbox_of(admitted) if admitted.aloud else None
         place = admitted.place
         speaking, answering = (None, None)
@@ -369,6 +370,7 @@ class Turning:
                 bound,
                 inbox,
                 deciding,
+                turn.listeners,
                 partial(self._holds.hold_decided, place),
                 lambda hold: self._holds.end_hold(place, record, hold, HoldEnding.DROPPED, bound),
                 partial(self._holds.retold, place, record),
@@ -376,6 +378,7 @@ class Turning:
         hold = HoldBack(
             admitted.history,
             inbox,
+            turn.listeners,
             deciding,
             went_on_to_tell=partial(self._mind.went_on_to_tell, self._app.at(admitted.place)),
         )
@@ -517,7 +520,7 @@ class Turning:
             Calls(LOAD_TOOLS_CALLS),
             hold,
             self._reached,
-            partial(self._enter_load, at),
+            partial(self._enter_load, at, hold.listeners),
         )
         tools.extend((AnswerTool(READ_SKILL_DECLARATION, reading), AnswerTool(LOAD_TOOLS_DECLARATION, loads.load)))
         bounds.extend((READ_SKILL_CALLS, LOAD_TOOLS_CALLS))
@@ -560,9 +563,16 @@ class Turning:
         return app_reached(own=own, listens=listens, holds_place=self._mind.holds_place(app))
 
     def _enter_load(
-        self, at: AppPlace, app: str, skill: str, tools: tuple[str, ...], derived_from: DerivedFrom
+        self,
+        at: AppPlace,
+        listeners: Parties | None,
+        app: str,
+        skill: str,
+        tools: tuple[str, ...],
+        derived_from: DerivedFrom,
     ) -> None:
-        self._mind.tools_loaded(at, app, skill, tools, self._clock.wall(), derived_from)
+        stamp = narrowed(self._mind.own_act(at)[1], listeners)
+        self._mind.tools_loaded(stamp, app, skill, tools, self._clock.wall(), derived_from)
 
     def _inbox_of(self, admitted: Admitted) -> HoldInbox:
         """What the spoken turn hears of a hold: the one that stands in the record, told at the turn's start or not."""
@@ -623,7 +633,7 @@ class Turning:
         if listed is None:
             return told_refusal(NO_SUCH_SKILL_TEXT)
         app = self._app_at[listed.app]
-        stamp = self._mind.own_act(at)[1]
+        stamp = narrowed(self._mind.own_act(at)[1], hold.listeners)
         read = await self._skill_read(app, listed.skill, app_calls[listed.app], session, hold, record)
         if isinstance(read, ToolAnswer):
             return hold.telling_went_on(read)
@@ -679,7 +689,9 @@ class Turning:
             return told_refusal(_CALL_BOUND_TEXT)
         sent, acts = await _sent(
             hold,
-            self._recorded_as_act(self._app, at, name, arguments, derived_from, self._invoke(session, name, arguments)),
+            self._recorded_as_act(
+                self._app, at, name, arguments, derived_from, hold.listeners, self._invoke(session, name, arguments)
+            ),
         )
         return hold.telling_went_on(answer_of(sent, acts))
 
@@ -706,7 +718,10 @@ class Turning:
         if not self._reached(app.mcp_url):
             return told_refusal(NO_ACTIVE_PLACE_TEXT)
         answer = await self._asked_elsewhere(
-            app, calls, hold, partial(self._relayed_elsewhere, app, at, name, arguments, derived_from, record)
+            app,
+            calls,
+            hold,
+            partial(self._relayed_elsewhere, app, at, name, arguments, derived_from, hold.listeners, record),
         )
         return hold.telling_went_on(answer)
 
@@ -717,6 +732,7 @@ class Turning:
         name: str,
         arguments: JsonObject,
         derived_from: DerivedFrom,
+        listeners: Parties | None,
         record: TaskRecord,
     ) -> ToolAnswer | CallFailure:
         """What the app answers a call to it from another app's turn, as the model is shown it, or its failure."""
@@ -726,6 +742,7 @@ class Turning:
             name,
             arguments,
             derived_from,
+            listeners,
             self._sessions.ask_elsewhere(app, lambda session: session.invoke(name, arguments), record),
         )
         return answer if isinstance(answer, CallFailure) else answer_of(answer, acts)
@@ -751,13 +768,15 @@ class Turning:
         name: str,
         arguments: JsonObject,
         derived_from: DerivedFrom,
+        listeners: Parties | None,
         request: Awaitable[Answer],
     ) -> tuple[Answer, tuple[ActDone, ...]]:
         """Awaits the request of a relayed call and records it as an act of the agent however it ends, made in the room
-        of the turn's place ``at`` as it stood when the call went out; with the answer, the act it recorded, which the
-        answer shows the model."""
+        of the turn's place ``at`` as it stood when the call went out, its audience none but those of the turn's
+        ``listeners``; with the answer, the act it recorded, which the answer shows the model."""
         self._calls_in_flight += 1
-        generation, stamp = self._mind.own_act(at)
+        generation, sent = self._mind.own_act(at)
+        stamp = narrowed(sent, listeners)
 
         def act_for(outcome: ActOutcome) -> ActDone:
             room = Room(at.app, at.place, generation)

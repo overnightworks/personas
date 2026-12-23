@@ -7,6 +7,7 @@ import secrets
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from typing import TYPE_CHECKING
 
 import pytest
 from agents.member import PartyKind, PlaceRef, PlaceView
@@ -47,6 +48,9 @@ from personas.speech import Answered, HoldKey
 from personas.stored import stored_turns, turns_from_stored
 from tests.support.history import a_hold_decision, message_texts
 from tests.support.standings import APP, line, party
+
+if TYPE_CHECKING:
+    from agents.member import Parties
 
 READ_AT = datetime(2026, 11, 11, 20, 0, tzinfo=UTC)
 CALL = Visit(APP, PlaceRef(kind="call", id="room-7"), "generation-1")
@@ -746,7 +750,7 @@ def test_the_newest_entry_stays_when_it_alone_is_past_the_kept_bytes():
 
 def one_sentence_sent(mind: Mind, at: AppPlace) -> None:
     """The sender at the place sent a sentence, which stays in flight."""
-    mind.sentences_released(at, ("One.",), 100.0, 30.0, None, READ_AT, replacing=False)
+    mind.sentences_released(at, ("One.",), 100.0, 30.0, None, None, READ_AT, replacing=False)
     sentence, _ = mind.sentence_to_send(at, 0.0)
     assert sentence is not None
 
@@ -757,7 +761,7 @@ def test_a_change_of_the_speech_record_wakes_the_sender_of_its_place_only_and_no
     waiting_here, waiting_there = mind.speech_wake(here), mind.speech_wake(there)
     mind.changed().clear()
 
-    mind.sentences_released(here, ("One.",), 100.0, 30.0, None, READ_AT, replacing=False)
+    mind.sentences_released(here, ("One.",), 100.0, 30.0, None, None, READ_AT, replacing=False)
 
     assert (waiting_here.is_set(), waiting_there.is_set(), mind.changed().is_set()) == (True, False, False)
 
@@ -847,9 +851,7 @@ def test_a_place_claimed_in_another_app_is_named_as_held_until_released_or_read_
             SkillRead,
         ),
         (
-            lambda mind: partial(
-                mind.tools_loaded, AppPlace(CALL.app, CALL.place), CALL.app, "greeting", ("say", "play"), READ_AT, None
-            ),
+            lambda mind: partial(mind.tools_loaded, Stamp(), CALL.app, "greeting", ("say", "play"), READ_AT, None),
             ToolsLoaded,
         ),
     ],
@@ -941,9 +943,9 @@ def a_holds_turn(mind: Mind) -> None:
     assert mind.claim(CALL.app, NOW) is not None
 
 
-def releases(mind: Mind, text: str) -> None:
-    """The running turn releases a sentence at ``CALL_AT_A``, behind those not said yet."""
-    mind.sentences_released(CALL_AT_A, (text,), NOW + 100, 100.0, None, READ_AT, replacing=False)
+def releases(mind: Mind, *texts: str, listeners: Parties | None = None) -> None:
+    """The running turn releases these sentences at ``CALL_AT_A``, behind those not said yet."""
+    mind.sentences_released(CALL_AT_A, texts, NOW + 100, 100.0, None, listeners, READ_AT, replacing=False)
 
 
 def sends(mind: Mind) -> None:
@@ -956,6 +958,28 @@ def refused_as_taken(mind: Mind) -> None:
     releases(mind, "Mine.")
     sends(mind)
     mind.speech_answered(CALL_AT_A, Answered.TAKEN)
+
+
+def test_sentences_of_two_turns_that_go_unheard_in_one_refusal_each_keep_the_audience_of_their_own_turn():
+    """TURNS-208."""
+    mind = _mind_with_a_voice_at_a()
+    after_a_read_of(mind)
+
+    a_line_turn(mind)
+    releases(mind, "Sent.", "Of the first.", listeners=(party(ADA),))
+    sends(mind)
+    mind.release()
+    a_line_turn(mind, 2)
+    releases(mind, "Of the second.", listeners=(party(BO),))
+    _, unheard = mind.speech_answered(CALL_AT_A, Answered.TAKEN)
+    assert unheard is not None
+    mind.unheard(CALL_AT_A, unheard, READ_AT)
+
+    said_aloud = [each for each in mind.history.entries if isinstance(each, SaidAloud)]
+    assert [(each.text, each.stamp.audience) for each in said_aloud] == [
+        ("Of the first.", (party(ADA), HIS_PARTY)),
+        ("Of the second.", (party(BO), HIS_PARTY)),
+    ]
 
 
 def a_holds_turn_while_the_answer_waits(mind: Mind) -> None:

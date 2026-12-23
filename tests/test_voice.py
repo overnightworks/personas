@@ -12,6 +12,7 @@ from agents.tools import ToolOutcome
 from agents.turn import FailureCode
 from agents.turn_events import AssistantTextEvent, FinalEvent
 
+from personas.circles import listeners
 from personas.config import DEFAULT_BUDGET_PAUSE_CAP_SECONDS, AppTarget
 from personas.decision import AppPlace
 from personas.entries import KeptLine, Reading, SaidAloud, Stamp, Unanswered, Visit
@@ -39,6 +40,7 @@ READ_AT = datetime(2026, 11, 14, 9, 0, tzinfo=UTC)
 
 HIM = party(secrets.token_hex(8), PartyKind.AGENT)
 CIRCLE = (party(secrets.token_hex(8)), party(secrets.token_hex(8)), HIM)
+HEARD_BY = listeners(HIM, CIRCLE)
 
 
 def a_line(*, own: bool, spoken: bool, place: PlaceRef = PLACE) -> KeptLine:
@@ -101,6 +103,7 @@ class Scenario:
             self.tally,
             lambda reason, count: self.report_dropped(reason, count),
             told=None,
+            listeners=HEARD_BY,
             replacing=False,
         )
         hear_whole(self.speaking, text)
@@ -165,7 +168,7 @@ class Scenario:
             _undecided,
             _retold,
         )
-        return await answering.instead(TurnHold(Held("hold-1", "g1", (), False, NO_PLACE)), ("One.",), None)
+        return await answering.instead(TurnHold(Held("hold-1", "g1", (), False, NO_PLACE), HEARD_BY), ("One.",), None)
 
     async def sending(self) -> asyncio.Task[None]:
         """Starts the sender and returns once it has nothing left to do but wait."""
@@ -196,6 +199,10 @@ async def _undecided(_hold):
     return None
 
 
+def unsaid(mind: Mind) -> tuple[str, ...]:
+    return tuple(sentence.text for sentence in mind.speech_unsaid(AT))
+
+
 def hear_whole(speaking: Speaking, text: str) -> None:
     speaking.hear(AssistantTextEvent(text=text), lambda: None)
     speaking.hear(FinalEvent(text=text), lambda: None)
@@ -218,14 +225,14 @@ def test_the_sentences_a_round_completes_are_released_and_counted_and_sent_by_no
     scenario = Scenario("One. Two. Three.")
 
     assert (scenario.tally.sentence_count, scenario.sent) == (3, [])
-    assert scenario.mind.speech_unsaid(AT) == ("One.", "Two.", "Three.")
+    assert unsaid(scenario.mind) == ("One.", "Two.", "Three.")
 
 
 def test_a_round_that_opens_with_the_silent_marker_is_counted_and_releases_no_sentence():
     """TURNS-26, LOG-29."""
     scenario = Scenario("[silent]")
 
-    assert (scenario.tally.silent_count, scenario.tally.sentence_count, scenario.mind.speech_unsaid(AT)) == (1, 0, ())
+    assert (scenario.tally.silent_count, scenario.tally.sentence_count, unsaid(scenario.mind)) == (1, 0, ())
 
 
 def test_a_stopped_turn_releases_no_sentence_from_then_on():
@@ -234,7 +241,7 @@ def test_a_stopped_turn_releases_no_sentence_from_then_on():
     scenario.speaking.cut()
     hear_whole(scenario.speaking, "One.")
 
-    assert (scenario.tally.sentence_count, scenario.mind.speech_unsaid(AT)) == (0, ())
+    assert (scenario.tally.sentence_count, unsaid(scenario.mind)) == (0, ())
 
 
 @pytest.mark.parametrize(("replacing", "unsent"), [(True, ("New.",)), (False, ("Old.", "New."))])
@@ -250,12 +257,13 @@ def test_the_first_sentence_of_a_turn_told_no_hold_replaces_the_unsent_rest_of_t
         scenario.tally,
         scenario.report_dropped,
         told=None,
+        listeners=HEARD_BY,
         replacing=replacing,
     )
 
     hear_whole(later, "New.")
 
-    assert scenario.mind.speech_unsaid(AT) == unsent
+    assert unsaid(scenario.mind) == unsent
     assert scenario.dropped == ([(DropReason.REPLACED, 1)] if replacing else [])
 
 
@@ -305,20 +313,13 @@ async def said_instead_of_a_hold(scenario: Scenario) -> None:
     await scenario.answered_instead()
 
 
-@pytest.mark.parametrize(
+SENDINGS = pytest.mark.parametrize(
     "sending", [sent_by_the_sender, said_instead_of_a_hold], ids=["by the sender", "naming a hold"]
 )
-@pytest.mark.parametrize(
-    "meanwhile",
-    [
-        lambda mind: mind.move_checkpoint(AT, Reading("generation-6", 1)),
-        lambda mind: mind.move_checkpoint(AT, None),
-    ],
-    ids=["the visit turns", "the window is lost"],
-)
-async def test_a_sentence_keeps_the_visit_and_circle_it_went_out_in_when_they_change_while_its_request_is_in_flight(
-    sending: Callable[[Scenario], Awaitable[None]], meanwhile
-):
+
+
+async def the_stamp_said_in_a_circle(sending, meanwhile) -> tuple[str | None, Stamp]:
+    """The visit and stamp of a sentence that went out in ``CIRCLE`` while ``meanwhile`` changed the mind."""
     scenario = Scenario("One.", line_follows=False, meanwhile=meanwhile)
     scenario.mind.known_as(HIM.principal)
     scenario.mind.move_checkpoint(AT, Reading("generation-5", 1))
@@ -327,7 +328,35 @@ async def test_a_sentence_keeps_the_visit_and_circle_it_went_out_in_when_they_ch
     await sending(scenario)
 
     [said] = scenario.entered
-    assert (said.generation, said.stamp) == ("generation-5", Stamp(HIM, CIRCLE, CIRCLE, HIM))
+    return said.generation, said.stamp
+
+
+@SENDINGS
+async def test_a_sentence_the_app_took_is_entered_with_the_circle_it_went_out_in(
+    sending: Callable[[Scenario], Awaitable[None]],
+):
+    """TURNS-207, TURNS-208."""
+    entered = await the_stamp_said_in_a_circle(sending, lambda _mind: None)
+
+    assert entered == ("generation-5", Stamp(HIM, CIRCLE, CIRCLE, HIM))
+
+
+@SENDINGS
+@pytest.mark.parametrize(
+    "meanwhile",
+    [
+        lambda mind: mind.move_checkpoint(AT, Reading("generation-6", 1)),
+        lambda mind: mind.move_checkpoint(AT, None),
+    ],
+    ids=["the visit turns", "the window is lost"],
+)
+async def test_a_sentence_keeps_the_visit_it_went_out_in_and_its_circle_is_unknown_when_they_change_before_it_is_taken(
+    sending: Callable[[Scenario], Awaitable[None]], meanwhile
+):
+    """TURNS-210."""
+    entered = await the_stamp_said_in_a_circle(sending, meanwhile)
+
+    assert entered == ("generation-5", Stamp(HIM, None, None, HIM))
 
 
 async def test_sentences_the_app_wrote_instead_of_voicing_are_each_sent_and_entered_with_no_wait_between_them():
@@ -349,7 +378,7 @@ async def test_a_sentence_refused_is_reported_and_enters_and_the_unsent_after_it
 
     assert scenario.sent == ["One.", "Two."]
     assert scenario.reported == [(Event.SPEAK_REFUSED, SpeakRefusal.STOPPED.value)]
-    assert scenario.mind.speech_unsaid(AT) == ()
+    assert unsaid(scenario.mind) == ()
     await ended(sending)
 
 

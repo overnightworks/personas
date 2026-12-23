@@ -219,7 +219,7 @@ async def kept_stamps(histories, database, kind: str) -> list[tuple[object, ...]
 async def test_every_act_of_his_is_kept_with_him_as_speaker_and_origin_and_the_circle_the_place_served_if_any(
     recording_runner, postgres_histories, database, arrange, kinds, window_serves_circle
 ):
-    """TURNS-151, TURNS-152."""
+    """TURNS-151, TURNS-152, TURNS-209."""
     circle = his_circle(Subjects())
     if window_serves_circle:
         recording_runner.app.present[PLACE_ID] = circle

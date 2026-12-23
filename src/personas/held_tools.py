@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Mapping
     from contextlib import AbstractContextManager
 
-    from agents.member import PartialSpeech
+    from agents.member import PartialSpeech, Parties
     from agents.tools import ToolDeclaration
     from agents.turn import JsonObject, Principal
 
@@ -72,6 +72,8 @@ class HoldBack:
 
     admitted: History = field(repr=False)
     inbox: HoldInbox | None
+    listeners: Parties | None = field(repr=False)
+    """Who listened to the turn, none where that is unknown: an act of the turn reaches nobody else."""
     told: TurnHold | None = None
     spent: bool = False
     went_on_to_tell: Callable[[], bool] = field(default=lambda: False, repr=False)
@@ -157,7 +159,7 @@ class ToolLoads:
     calls: Calls
     hold: HoldBack
     reached: Callable[[str], bool]
-    enter: Callable[[str, str, tuple[str, ...], DerivedFrom], None]
+    enter: Callable[[str, str, tuple[str, ...], DerivedFrom], None] = field(repr=False)
 
     async def load(self, _principal: Principal, arguments: JsonObject, derived_from: DerivedFrom) -> ToolAnswer:
         """Loads the tools of a skill this turn listed that its app sends deferred and that nothing loaded yet, and

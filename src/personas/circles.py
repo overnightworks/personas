@@ -1,4 +1,5 @@
-"""Who a place's circle held when he acted in it: pure values with no process, network or clock."""
+"""Who a place's circle held when he acted in it, and whom an act of his reached: pure values with no process,
+network or clock."""
 
 from __future__ import annotations
 
@@ -31,3 +32,25 @@ def own_stamp(him: Party | None, present: Parties | None) -> Stamp:
     its audience and who was present. Each part is unknown where it is not given: he before his first grant, the
     circle where the window served none."""
     return Stamp(speaker=him, audience=present, present=present, origin=him)
+
+
+def narrowed(stamp: Stamp, circle: Parties | None) -> Stamp:
+    """``stamp`` with its audience cut to its speaker and the parties of ``circle``, in the order served, so it adds
+    nobody; the audience is unknown where the circle or the audience is."""
+    allowed = None
+    if circle is not None:
+        allowed = circle if stamp.speaker is None else (*circle, stamp.speaker)
+    return Stamp(stamp.speaker, _among(stamp.audience, allowed), stamp.present, stamp.origin)
+
+
+def there_throughout(sent: Stamp, answered: Stamp) -> Stamp:
+    """``sent``, the stamp of what went out, with its audience and present cut to the parties still present in
+    ``answered``, the stamp read when its request ended; both are unknown where either present is."""
+    stayed = None if sent.present is None else answered.present
+    return Stamp(sent.speaker, _among(sent.audience, stayed), _among(sent.present, stayed), sent.origin)
+
+
+def _among(parties: Parties | None, allowed: Parties | None) -> Parties | None:
+    if parties is None or allowed is None:
+        return None
+    return tuple(party for party in parties if party in allowed)

@@ -149,12 +149,18 @@ async def in_a_voice_call_and_at_a_table(runner, *replies):
 
 
 async def calling_while_held(
-    runner, *after_the_hold, hold_round: bool = False, words: bool = True, wordless: bool = False
+    runner,
+    *after_the_hold,
+    hold_round: bool = False,
+    words: bool = True,
+    wordless: bool = False,
+    before_the_hold: Callable[[], Awaitable[None]] | None = None,
 ):
     """A spoken turn whose first round writes a sentence and calls ``say`` while it plays, whose second round, held back
     until a hold without words stands at the app, calls ``say`` again; people then talk over him. With ``hold_round``
     the round that decides the hold waits for the returned event; with no ``words`` nobody talks over him; a
-    ``wordless`` hold is one the app ends by itself."""
+    ``wordless`` hold is one the app ends by itself. ``before_the_hold`` runs while the second round is held back and
+    no hold stands yet."""
     holding_sentence_ends(runner)
     first, second = tool_round(say("before", PLACE_ID), content=FIRST), tool_round(say("waits", PLACE_ID))
     await a_voice_call(runner, first, second, *after_the_hold)
@@ -162,6 +168,8 @@ async def calling_while_held(
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.app.said_count(1)
     await runner.app.spoken_count(1)
+    if before_the_hold is not None:
+        await before_the_hold()
     if wordless:
         runner.app.hold_wordless(PLACE_ID, HOLD_ID, ("Ada", "…"))
     else:
