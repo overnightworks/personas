@@ -27,7 +27,7 @@ from tests.support.gateway import Gateway
 from tests.support.hopin import CALL, READ, FakeApp
 from tests.support.loopback import over_http, serving
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
-from tests.support.standings import AGENT_SUBJECT, SECOND_AGENT
+from tests.support.standings import AGENT_SUBJECT, SECOND_AGENT, SECOND_SUBJECT
 from tests.support.waiting import until
 
 if TYPE_CHECKING:
@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from personas.config import DatabaseTarget
 
 SCOPE = "mcp-hopin"
-SECOND_SUBJECT = "ada-subject"
 ENTRY_POINT_CALL = "from personas.main import command_line; command_line()"
 """What the console script `personas` runs; the test environment does not install the project's scripts."""
 PROCESS_LIMIT_SECONDS = 60

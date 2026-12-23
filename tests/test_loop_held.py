@@ -31,7 +31,7 @@ from tests.support.hopin import CALL, LIST_TOOLS, PLAY_TOOL, READ, SAY_TOOL
 from tests.support.hopin_places import ISSUER
 from tests.support.songmaker import CALLS, CREATE_SONG, GENERATE_SONG, lists_only, songmaker_url
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active
+from tests.support.standings import BACH_AGENT, BACH_NAME, BACH_SUBJECT, active
 from tests.support.voice import HeldSleeps, a_voice_call, deciding, holding_sentence_ends
 from tests.support.wire import (
     answers_once_met,
@@ -527,17 +527,16 @@ async def test_every_agents_turn_holds_the_tools_of_every_configured_app_whereve
     runner, other
 ):
     """TURNS-117."""
-    second_subject = "agent-subject-2"
-    runner.add_agent("agent-bach", second_subject, "Bach")
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT, BACH_NAME)
     runner.gateway = Gateway(completion("done"))
     runner.app.stand(SUBJECT, active(PLACE_ID))
-    runner.app.stand(second_subject, active(PLACE_ID))
+    runner.app.stand(BACH_SUBJECT, active(PLACE_ID))
     other.stand(SUBJECT, serving())
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
     await other.until_standing_read()
     await settled(other)
-    await settled(runner.app, second_subject)
+    await settled(runner.app, BACH_SUBJECT)
     say_in_the_call(runner, ADDRESSED)
     await runner.gateway.until_turns(2, why="lines")
 
@@ -546,7 +545,7 @@ async def test_every_agents_turn_holds_the_tools_of_every_configured_app_whereve
         offered.setdefault(runner.gateway.user_of(number), runner.gateway.offered_tools(number))
     assert offered == {
         person_fingerprint(Principal(iss=ISSUER, sub=SUBJECT)): [SAY_TOOL, PLAY_TOOL],
-        person_fingerprint(Principal(iss=ISSUER, sub=second_subject)): [SAY_TOOL, PLAY_TOOL],
+        person_fingerprint(Principal(iss=ISSUER, sub=BACH_SUBJECT)): [SAY_TOOL, PLAY_TOOL],
     }
 
 

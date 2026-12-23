@@ -15,7 +15,7 @@ from tests.support.call import PLACE_ID
 from tests.support.openers import opener_cancelled_once
 from tests.support.ownership import AllAgentsOwned
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import SECOND_AGENT, active
+from tests.support.standings import SECOND_AGENT, SECOND_SUBJECT, active
 from tests.support.voice import ended_by
 
 if TYPE_CHECKING:
@@ -24,8 +24,6 @@ if TYPE_CHECKING:
     from personas.ownership import ServeAgent
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
-
-SECOND_SUBJECT = "ada-subject"
 
 
 async def test_a_loop_cancelled_by_nobody_ends_the_runner_loud_and_adds_no_other_leaf(runner):

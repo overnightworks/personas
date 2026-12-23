@@ -28,6 +28,10 @@ APP = "https://app.test/mcp"
 AGENT = "agent-mozart"
 SECOND_AGENT = "agent-ada"
 AGENT_SUBJECT = "agent-subject"
+SECOND_SUBJECT = "ada-subject"
+BACH_AGENT = "agent-bach"
+BACH_SUBJECT = "agent-subject-2"
+BACH_NAME = "Bach"
 GENERATION = "generation-1"
 PLACE = PlaceRef(kind="call", id="room-7")
 NO_PLACE = hold_place(None, None)

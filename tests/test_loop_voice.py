@@ -18,7 +18,7 @@ from tests.support.hopin_places import ISSUER, Line
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active
+from tests.support.standings import BACH_AGENT, BACH_NAME, BACH_SUBJECT, active
 from tests.support.told import read_result
 from tests.support.voice import (
     FIRST,
@@ -40,7 +40,6 @@ from tests.support.voice import (
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 QUIET_PLACE_ID = "room-8"
-SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME = "agent-bach", "agent-subject-2", "Bach"
 SPEAK = "speak"
 WRITTEN = "Written."
 
@@ -569,11 +568,11 @@ async def test_a_turn_that_outlives_its_token_speaks_its_next_sentence_with_a_re
 
 
 async def test_two_agents_in_one_place_make_no_turn_of_their_own_spoken_lines_and_one_of_the_others(runner):
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME)
-    runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT, BACH_NAME)
+    runner.app.stand(BACH_SUBJECT, active(PLACE_ID))
     await a_voice_call(runner, completion("[silent]"))
     mozart = person_fingerprint(runner.app_principal)
-    bach = person_fingerprint(Principal(iss=ISSUER, sub=SECOND_SUBJECT))
+    bach = person_fingerprint(Principal(iss=ISSUER, sub=BACH_SUBJECT))
     runner.gateway.script_for(mozart, completion("Mozart answers."), completion("[silent]"))
     runner.gateway.script_for(bach, completion("Bach answers."), completion("[silent]"))
     say_in_the_call(runner, "Both of you, hello.")

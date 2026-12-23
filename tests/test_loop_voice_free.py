@@ -14,7 +14,7 @@ from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
 from tests.support.gateway import say
 from tests.support.hopin_places import ISSUER
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import SECOND_AGENT, active, paused
+from tests.support.standings import BACH_AGENT, BACH_NAME, BACH_SUBJECT, active, paused
 from tests.support.voice import (
     FIRST,
     HOLD_ID,
@@ -32,7 +32,6 @@ from tests.support.voice import (
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 SILENT = "[silent]"
-SECOND_SUBJECT, SECOND_NAME = "agent-subject-2", "Bach"
 NUMBER = 60.0
 """The number the waits of a moment turn around; the runner's drawn half makes a wait last exactly it."""
 LONG_DURATION_SECONDS = 3600
@@ -291,12 +290,12 @@ async def test_a_sentence_of_the_answer_refused_after_a_holds_turn_still_owes_th
 
 async def test_two_refused_agents_get_one_turn_each_and_the_one_refused_again_gets_no_other(runner):
     """TURNS-202."""
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME)
-    runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT, BACH_NAME)
+    runner.app.stand(BACH_SUBJECT, active(PLACE_ID))
     runner.app.state_floor(PLACE_ID, PlaceFloor.TAKEN)
     await a_voice_call(runner, completion(SILENT))
     mozart = person_fingerprint(runner.app_principal)
-    bach = person_fingerprint(Principal(iss=ISSUER, sub=SECOND_SUBJECT))
+    bach = person_fingerprint(Principal(iss=ISSUER, sub=BACH_SUBJECT))
     for agent in (mozart, bach):
         runner.gateway.script_for(agent, completion("I think so."), completion("As I said."), completion(SILENT))
     runner.app.speak_outcomes.extend([refusing(SpeakRefusal.TAKEN)] * 3)
@@ -309,7 +308,7 @@ async def test_two_refused_agents_get_one_turn_each_and_the_one_refused_again_ge
     await runner.reports.until(Event.SPEAK_REFUSED, count=3)
     speaking.set()
     await runner.reports.until_a_turn_completed(count=5)
-    await settled(runner.app, SECOND_SUBJECT)
+    await settled(runner.app, BACH_SUBJECT)
     await settled(runner.app)
 
     for agent in (mozart, bach):

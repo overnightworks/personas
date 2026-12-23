@@ -16,11 +16,10 @@ from tests.support.gateway import Gateway
 from tests.support.history import TABLE
 from tests.support.hopin import look_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active, invited
+from tests.support.standings import BACH_AGENT, BACH_SUBJECT, active, invited
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
-SECOND_AGENT, SECOND_SUBJECT = "agent-bach", "agent-subject-2"
 VOICE_NAMES = ("Rachel_V2.en-GB", "de_DE-thorsten-medium", "Amy.en-US")
 
 
@@ -67,27 +66,27 @@ async def test_an_agent_without_named_voices_sends_neither_voices_nor_voice(runn
 
 
 async def test_two_agents_each_bring_their_own_voices_or_none(runner):
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT)
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT)
     first, second = runner.config.agents
     runner.config = replace(
         runner.config, agents=(replace(first, voice=Voice(VOICE_NAMES)), replace(second, voice=None))
     )
     runner.app.stand(SUBJECT, invited(PLACE_ID, "inv-3"))
-    runner.app.stand(SECOND_SUBJECT, invited(PLACE_ID, "inv-4"))
+    runner.app.stand(BACH_SUBJECT, invited(PLACE_ID, "inv-4"))
     runner.start()
     await runner.reports.until(Event.JOINED, count=2)
 
     assert the_voices_sent(runner.app) == list(VOICE_NAMES)
-    assert the_voices_sent(runner.app, SECOND_SUBJECT) is None
+    assert the_voices_sent(runner.app, BACH_SUBJECT) is None
 
 
 async def test_only_the_turn_of_an_agent_with_a_voice_is_told_aloud(runner):
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT)
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT)
     first, second = runner.config.agents
     runner.config = replace(runner.config, agents=(replace(first, voice=Voice(())), replace(second, voice=None)))
     runner.gateway = Gateway(completion(ANSWER))
     runner.app.stand(SUBJECT, active(PLACE_ID))
-    runner.app.stand(SECOND_SUBJECT, active(PLACE_ID))
+    runner.app.stand(BACH_SUBJECT, active(PLACE_ID))
     runner.start()
     await runner.app.until_window_read(PLACE_ID, 2)
     say_in_the_call(runner, ADDRESSED)

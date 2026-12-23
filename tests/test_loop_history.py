@@ -56,7 +56,7 @@ from tests.support.hopin_places import ACCEPTED_NAME, ISSUER
 from tests.support.ownership import KeptHistories
 from tests.support.realm import AGENT_NAME
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import active, paused
+from tests.support.standings import BACH_AGENT, BACH_NAME, BACH_SUBJECT, active, paused
 from tests.support.told import read_result
 from tests.support.voice import a_voice_call
 
@@ -67,8 +67,6 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 BLOCK_BYTES = entry_size(a_tools_load(tools=(SAY_TOOL,)))
 """What the block of the call's app adds to a history that is bounded: its load's tool names."""
-
-SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME = "agent-bach", "agent-subject-2", "Bach"
 
 
 async def test_a_line_said_in_a_call_of_one_app_is_told_to_his_view_turn_of_another_app_after_a_silent_written_turn(
@@ -549,9 +547,9 @@ async def test_a_line_said_while_a_view_turn_runs_holds_its_call_once_and_is_tol
 
 
 async def test_each_agent_is_told_the_history_of_his_own_places_only(runner):
-    runner.add_agent(SECOND_AGENT, SECOND_SUBJECT, SECOND_NAME)
+    runner.add_agent(BACH_AGENT, BACH_SUBJECT, BACH_NAME)
     runner.app.stand(SUBJECT, active(PLACE_ID), serving())
-    runner.app.stand(SECOND_SUBJECT, serving())
+    runner.app.stand(BACH_SUBJECT, serving())
     runner.start()
     await runner.app.until_window_read(PLACE_ID)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
@@ -564,7 +562,7 @@ async def test_each_agent_is_told_the_history_of_his_own_places_only(runner):
         person_fingerprint(Principal(iss=ISSUER, sub=SUBJECT)): history_of(
             [entry(url_of(runner, 0), PLACE_ID, REMARK), table]
         ),
-        person_fingerprint(Principal(iss=ISSUER, sub=SECOND_SUBJECT)): history_of([table]),
+        person_fingerprint(Principal(iss=ISSUER, sub=BACH_SUBJECT)): history_of([table]),
     }
 
 

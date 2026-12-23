@@ -67,7 +67,18 @@ from tests.support.postgres import (
     waiting_statements,
 )
 from tests.support.realm import AGENT_NAME
-from tests.support.standings import AGENT, APP, GENERATION, SECOND_AGENT, active, invited, line, party, paused
+from tests.support.standings import (
+    AGENT,
+    APP,
+    GENERATION,
+    SECOND_AGENT,
+    SECOND_SUBJECT,
+    active,
+    invited,
+    line,
+    party,
+    paused,
+)
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.told import read_result
 from tests.support.voice import ended_by
@@ -77,7 +88,6 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
-SECOND_SUBJECT = "ada-subject"
 BOUND_SECONDS = 0.5
 MARGIN_SECONDS = 1.0
 CLOSED_PORT = 1
