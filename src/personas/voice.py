@@ -126,6 +126,7 @@ class Voicing:
         decided: Callable[[Held, HoldEnding], None],
         ended_undecided: Callable[[Held], Awaitable[HoldEnding | NotDecided | None]],
         retold: Callable[[TurnHold], Awaitable[ToolAnswer]],
+        stop_speech: Callable[[], None],
     ) -> tuple[Speaking, Answering]:
         """One spoken turn's speech and its answer instead of a hold of his."""
         speaking = Speaking(
@@ -140,7 +141,10 @@ class Voicing:
             listeners=listeners,
             replacing=told is None,
         )
-        return speaking, Answering(self, place, record, tally, bound, inbox, told, decided, ended_undecided, retold)
+        answering = Answering(
+            self, place, record, tally, bound, inbox, told, decided, ended_undecided, retold, stop_speech
+        )
+        return speaking, answering
 
 
 class Answering:
@@ -166,6 +170,7 @@ class Answering:
         decided: Callable[[Held, HoldEnding], None],
         ended_undecided: Callable[[Held], Awaitable[HoldEnding | NotDecided | None]],
         retold: Callable[[TurnHold], Awaitable[ToolAnswer]],
+        stop_speech: Callable[[], None],
     ) -> None:
         self._told = told
         self._sessions = loop.sessions
@@ -183,6 +188,7 @@ class Answering:
         self._decided = decided
         self._ended_undecided = ended_undecided
         self._retold = retold
+        self._stop_speech = stop_speech
 
     async def hear_round(self, run: ModelRun, told: TurnHold, cut_parked_run: Callable[[], Awaitable[object]]) -> bool:
         """Reads the events of the round that decides the hold ``told``: its first text while the hold is undecided
@@ -348,8 +354,7 @@ class Answering:
             self._report(Event.SPEAK_REFUSED, answer.value)
             if isinstance(not_decided := hold_ended_as(ended_as, answer), NotDecided):
                 if not_decided is NotDecided.NOT_ACTIVE:
-                    dropped = self._mind.speech_stopped(self._at, DropReason.STOPPED)
-                    self._report_dropped(DropReason.STOPPED, dropped)
+                    self._stop_speech()
                 return not_decided
         return await self._ended_undecided(hold) or HoldEnding.DROPPED
 

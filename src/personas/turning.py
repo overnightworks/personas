@@ -374,6 +374,7 @@ class Turning:
                 partial(self._holds.hold_decided, place),
                 lambda hold: self._holds.end_hold(place, record, hold, HoldEnding.DROPPED, bound),
                 partial(self._holds.retold, place, record),
+                partial(self._holds.stop_speech, place),
             )
         hold = HoldBack(
             admitted.history,
