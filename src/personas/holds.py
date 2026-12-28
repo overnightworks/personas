@@ -175,6 +175,7 @@ class TurnHold:
         self.listeners = listeners
         """Who listened to the turn or round that was told it, none where that is unknown."""
         self.outcome: HoldEnding | NotDecided | None = None
+        self._sent_as: HoldEnding | None = None
         self._decisions = 0
 
     def take_decision(self) -> bool:
@@ -184,9 +185,19 @@ class TurnHold:
         self._decisions += 1
         return True
 
+    @contextmanager
+    def on_its_way(self, ending: HoldEnding) -> Generator[None]:
+        """His decision of this hold, which ends it as ``ending``, is on its way to the app until the app answers. A
+        request cut before that leaves the mark, since nobody knows whether the app took it."""
+        self._sent_as = ending
+        yield
+        self._sent_as = None
+
     @property
     def pending(self) -> bool:
-        return self.outcome is None
+        """Whether he has not decided it. His answer instead on its way decides nothing yet, so that a call of his is
+        answered as before it."""
+        return self.outcome is None and self._sent_as in (None, HoldEnding.ANSWERED)
 
     @property
     def silenced(self) -> bool:
@@ -195,12 +206,12 @@ class TurnHold:
         return self.outcome is HoldEnding.DROPPED or self.outcome is NotDecided.NOT_ACTIVE
 
     def dropped(self) -> bool:
-        """The turn's speech was cut before he decided this hold: it counts as undecided, once. Whether it was still
-        pending."""
+        """The turn's speech was cut before he decided this hold: it counts as undecided, once. Whether it is to be
+        said dropped, which it is not while his answer instead is on its way, since the app may have taken it."""
         if not self.pending:
             return False
         self.outcome = HoldEnding.DROPPED
-        return True
+        return self._sent_as is None
 
 
 @contextmanager
@@ -741,14 +752,13 @@ class HoldDeciding:
             return await answering.line_decided(deciding, arguments, derived_from)
         if not deciding.take_decision():
             return told_refusal(DECISIONS_BOUND_TEXT)
-        deciding.outcome = outcome
         unsaid = self._unsaid_texts(self._app.at(place))
-        ended = await self.end_hold(place, record, deciding.held, outcome, bound, derived_from)
+        with deciding.on_its_way(outcome):
+            ended = await self.end_hold(place, record, deciding.held, outcome, bound, derived_from)
         if ended is None:
-            deciding.outcome = None
             return told_refusal(APP_FAILED_TEXT)
         if isinstance(ended, NotDecided):
-            deciding.outcome = None
             return await self._not_decided(place, record, deciding, ended)
+        deciding.outcome = ended
         told = CONTINUED_TEXT if outcome is HoldEnding.CONTINUED else told_stop(unsaid, None)
         return told_answer(told)
