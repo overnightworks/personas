@@ -342,7 +342,8 @@ Ruled by the operator.
 - TURNS-86: An app whose `continue_speaking` declares no `finish` is sent nothing. That is no decision: his call is told the app does not serve it, he decides again, and nothing is logged.
 - TURNS-51: A `finish` with a `line` or a `style` decides nothing.
 - TURNS-52: A turn told a hold sends no other call until he decided: after a stop its sentences play at once, after a continue they follow the rest.
-- TURNS-53: A round or turn that ends without a decision stops him and drops what waited unsaid. Each hold id of a window generation is logged once as `hold.decided`; a decision the app took none of is logged as none. So is a decision whose request his later stop cut before the app answered, which TURNS-134 keeps as `cancelled`: nobody knows whether the app took it.
+- TURNS-53: A round or turn that ends without a decision stops him and drops what waited unsaid. Each hold id of a window generation is logged once as `hold.decided`; a decision the app took none of is logged as none.
+- TURNS-214: A decision his later stop cut before the app answered is kept as `cancelled` (TURNS-134) and logged as none, since nobody knows whether the app took it.
 - TURNS-54: A call made while a hold stands at the place where the turn speaks waits for his decision; a call already sent runs to its answer.
 - TURNS-55: A call waits so for a wordless hold too, as does a sentence refused as held; both go once the hold stands no more, whether he decided it or the app ended it, also for another agent's `speak`.
 - TURNS-56: When the turn's deadline passes first, the turn ends `limit_exceeded`, its waiting call is never sent and its unsent sentences drop, as for any failed turn; the runner ends no wordless hold, which lasts as long as someone speaks.

@@ -239,7 +239,7 @@ async def test_a_decision_his_stop_cuts_in_flight_is_kept_as_cancelled(runner, r
 
 
 async def test_a_continue_the_stop_of_a_newer_hold_cuts_in_flight_is_kept_as_cancelled_and_logged_as_none(runner):
-    """TURNS-53, TURNS-134, LOG-17."""
+    """TURNS-134, TURNS-214, LOG-17."""
     runner.remember_in(ScriptedStore())
     await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), deciding(STOP_SPEAKING_TOOL, SECOND_HOLD))
     entered = asyncio.Event()
