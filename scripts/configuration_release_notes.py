@@ -403,6 +403,17 @@ def placement_outside_entries(
         yield f"It is required only where `{optional.label}` is set."
 
 
+def which_entries(change: Change, field: ConfigField) -> str:
+    """The words after "entry" that say which of an array's entries the field's TOML goes into."""
+    if field.required:
+        return ""
+    if change is Change.ADDED:
+        return " that is to have it"
+    if change is Change.DEFAULT_CHANGED:
+        return " that leaves it unset"
+    return " that sets it"
+
+
 def placement_inside_entry(
     change: Change, field: ConfigField, parent: ConfigField, entry: ConfigField, optional: ConfigField | None
 ) -> Iterator[str]:
@@ -419,14 +430,7 @@ def placement_inside_entry(
         yield f"It goes {into} the `{parent.label}` of each `{entry.label}` entry that has {has}{wanted}{stays}."
         return
     where = "every existing" if field.required else "each"
-    if field.required:
-        that = ""
-    elif new_and_optional:
-        that = " that is to have it"
-    elif change is Change.DEFAULT_CHANGED:
-        that = " that leaves it unset"
-    else:
-        that = " that sets it"
+    that = which_entries(change, field)
     if field.table:
         yield f"It goes at the end of {where} `{entry.label}` entry{that}{stays}."
         return
