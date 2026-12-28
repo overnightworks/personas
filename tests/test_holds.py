@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import anyio
 import pytest
-from agents.member import Interrupted, PlaceWindow
 
 from personas.holds import HoldInbox
 from personas.speech import Held, HoldKey, Telling
@@ -13,56 +12,20 @@ pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 HOLD_ID = "hold-1"
 
 
-def _window_stating(hold_id: str, generation: str = GENERATION) -> PlaceWindow:
-    return PlaceWindow(
-        generation=generation,
-        starts_at=1,
-        entries=(),
-        interrupted=Interrupted(id=hold_id, place=NO_PLACE),
-    )
-
-
 def _standing(hold_id: str) -> Held:
     return Held(hold_id, GENERATION, (), record_gone=False, place=NO_PLACE, telling=Telling.NOT_TOLD)
 
 
-def test_a_window_read_before_the_decision_that_states_the_hold_does_not_bring_it_back():
+@pytest.mark.parametrize(
+    ("decided_id", "standing_id"),
+    [pytest.param(HOLD_ID, None, id="the standing hold"), pytest.param("hold-0", HOLD_ID, id="an older hold")],
+)
+def test_only_a_decision_of_the_standing_hold_ends_it(decided_id, standing_id):
     inbox = HoldInbox(_standing(HOLD_ID))
-    inbox.decided(HoldKey(GENERATION, HOLD_ID))
 
-    inbox.hear(_window_stating(HOLD_ID))
+    inbox.decided(HoldKey(GENERATION, decided_id))
 
-    assert inbox.hold is None
-
-
-def test_a_window_that_states_a_newer_hold_after_the_decision_holds_him_again():
-    inbox = HoldInbox(_standing(HOLD_ID))
-    inbox.decided(HoldKey(GENERATION, HOLD_ID))
-
-    inbox.hear(_window_stating("hold-2"))
-
-    assert inbox.hold is not None
-    assert inbox.hold.id == "hold-2"
-
-
-def test_a_late_decision_of_an_older_hold_keeps_the_newer_decided_one_from_coming_back():
-    inbox = HoldInbox(_standing(HOLD_ID))
-    inbox.decided(HoldKey(GENERATION, "hold-2"))
-    inbox.decided(HoldKey(GENERATION, HOLD_ID))
-
-    inbox.hear(_window_stating("hold-2"))
-
-    assert inbox.hold is None
-
-
-def test_a_window_of_a_new_generation_that_states_the_decided_id_holds_him_again():
-    inbox = HoldInbox(_standing(HOLD_ID))
-    inbox.decided(HoldKey(GENERATION, HOLD_ID))
-
-    inbox.hear(_window_stating(HOLD_ID, "generation-2"))
-
-    assert inbox.hold is not None
-    assert inbox.hold.key == HoldKey("generation-2", HOLD_ID)
+    assert (None if inbox.hold is None else inbox.hold.id) == standing_id
 
 
 async def test_no_round_is_told_a_hold_once_his_answer_is_on_its_way():

@@ -369,11 +369,26 @@ def test_only_a_hold_that_may_be_told_and_that_no_turn_was_told_is_to_be_told():
     assert hold_untold(SpeechRecord()) is None
 
 
-def test_a_hold_id_decided_in_an_earlier_window_generation_is_a_new_hold():
-    decided = _record_with(None, decided=frozenset({HoldKey("g", "h1")}))
-    later = PlaceWindow(generation="g2", starts_at=1, entries=(), interrupted=Interrupted(id="h1", place=NO_PLACE))
+@pytest.mark.parametrize(
+    ("decided_ids", "generation", "hold_id", "stands"),
+    [
+        pytest.param(("h1",), "g", "h1", False, id="the decided hold"),
+        pytest.param(("h1",), "g", "h2", True, id="a newer hold"),
+        pytest.param(("h2", "h1"), "g", "h2", False, id="a decided hold, an older one decided after it"),
+        pytest.param(("h1",), "g2", "h1", True, id="a decided id in a new window generation"),
+    ],
+)
+def test_a_window_read_after_a_decision_holds_him_only_at_a_hold_not_decided(decided_ids, generation, hold_id, stands):
+    record = _record_with(_held())
+    for each in decided_ids:
+        record = hold_decided(record, HoldKey("g", each))
+    window = PlaceWindow(
+        generation=generation, starts_at=1, entries=(), interrupted=Interrupted(id=hold_id, place=NO_PLACE)
+    )
 
-    assert hold_read(decided, later, NOW).hold == Held("h1", "g2", (), record_gone=True, place=NO_PLACE)
+    held = hold_read(record, window, NOW).hold
+
+    assert (None if held is None else held.key) == (HoldKey(generation, hold_id) if stands else None)
 
 
 def test_a_place_that_left_forgets_the_hold_it_decided():
