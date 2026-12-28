@@ -185,13 +185,13 @@ class TurnHold:
         self._decisions += 1
         return True
 
-    @contextmanager
-    def on_its_way(self, ending: HoldEnding) -> Generator[None]:
-        """His decision of this hold, which ends it as ``ending``, is on its way to the app until the app answers. A
-        request cut before that leaves the mark, since nobody knows whether the app took it."""
+    async def on_its_way[Reply](self, ending: HoldEnding, sending: Awaitable[Reply]) -> Reply:
+        """His decision of this hold, which ends it as ``ending``, is on its way to the app in ``sending`` until the app
+        answers. A request cut before that leaves the mark, since nobody knows whether the app took it."""
         self._sent_as = ending
-        yield
+        reply = await sending
         self._sent_as = None
+        return reply
 
     @property
     def pending(self) -> bool:
@@ -753,8 +753,8 @@ class HoldDeciding:
         if not deciding.take_decision():
             return told_refusal(DECISIONS_BOUND_TEXT)
         unsaid = self._unsaid_texts(self._app.at(place))
-        with deciding.on_its_way(outcome):
-            ended = await self.end_hold(place, record, deciding.held, outcome, bound, derived_from)
+        ending = self.end_hold(place, record, deciding.held, outcome, bound, derived_from)
+        ended = await deciding.on_its_way(outcome, ending)
         if ended is None:
             return told_refusal(APP_FAILED_TEXT)
         if isinstance(ended, NotDecided):

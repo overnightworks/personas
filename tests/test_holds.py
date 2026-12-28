@@ -58,10 +58,9 @@ async def test_calls_answered_waits_while_one_of_two_calls_is_still_on_its_way()
 
 
 @pytest.mark.parametrize("ending", [HoldEnding.STOPPED, HoldEnding.ANSWERED], ids=["a stop", "an answer instead"])
-def test_a_decision_the_app_answered_without_taking_leaves_the_hold_to_be_said_dropped(ending):
+async def test_a_decision_the_app_answered_without_taking_leaves_the_hold_to_be_said_dropped(ending):
     hold = TurnHold(_standing(HOLD_ID), None)
 
-    with hold.on_its_way(ending):
-        pass
+    await hold.on_its_way(ending, anyio.lowlevel.checkpoint())
 
     assert hold.dropped()
