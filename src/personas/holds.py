@@ -753,8 +753,8 @@ class HoldDeciding:
         if not deciding.take_decision():
             return told_refusal(DECISIONS_BOUND_TEXT)
         unsaid = self._unsaid_texts(self._app.at(place))
-        ending = self.end_hold(place, record, deciding.held, outcome, bound, derived_from)
-        ended = await deciding.on_its_way(outcome, ending)
+        sending = self.end_hold(place, record, deciding.held, outcome, bound, derived_from)
+        ended = await deciding.on_its_way(outcome, sending)
         if ended is None:
             return told_refusal(APP_FAILED_TEXT)
         if isinstance(ended, NotDecided):
