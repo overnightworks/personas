@@ -1,0 +1,8 @@
+claim_id = "c20266146d5b43a8a54bd21645979915"
+agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+role = "builder"
+base = "da28799efa7cc0ba2e7ecf2fa346d336338fdad8"
+branch = "claude/issue-773-short-line-cut-by-his-stop"
+scope = ["docs/turns.md", "src/personas/holds.py", "src/personas/voice.py", "tests/test_holds.py", "tests/test_loop_voice_line.py", "tests/test_loop_voice_record.py"]
+opened_commit = "db5ae50783bfaef90d9d822dc58f745d5b9b4c8f"
+whole_reason = "One decision about what is logged and kept of a cut answer, with its rule and its tests."
