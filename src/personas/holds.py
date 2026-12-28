@@ -577,10 +577,11 @@ class HoldDeciding:
         return told_answer(told_stop(unsaid, waiting))
 
     async def _cut_parked_run(self, voiced: Voiced, hearing: _Hearing) -> str | None:
-        """A round for a newer hold ends the turn's speech: the turn releases no sentence from now on and the parked
+        """The round of a hold ends the turn's speech: the turn releases no sentence from now on and the parked
         reply is dropped with its waiting call unsent; a call already sent runs to its answer, which enters his history,
-        before the reply is dropped. A hold the turn was told, with no decision of it on its way or taken by then, gets
-        its line, though the app may have ended it already. The tool of the call that was never sent."""
+        before the reply is dropped. When a newer hold's round cuts, the hold the turn was told, with no decision of it
+        on its way or taken by then, gets its line, though the app may have ended it already. The tool of the call that
+        was never sent."""
         waiting = voiced.inbox.waiting
         voiced.speaking.cut()
         await voiced.inbox.calls_answered()
