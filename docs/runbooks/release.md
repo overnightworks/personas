@@ -2,7 +2,7 @@
 
 Task: a change on `main` should reach the deployment. Impact: the image is the runner's release, so a
 release changes the runner, its characters, their figures and their rooms together. The rules it follows are owned by
-[quality's release path](https://github.com/overnightworks/quality/blob/v0.21.1/docs/release.md).
+[quality's release path](https://github.com/overnightworks/quality/blob/v0.41.0/docs/release.md).
 
 ## Check
 
@@ -39,7 +39,8 @@ release changes the runner, its characters, their figures and their rooms togeth
 
 1. Dispatch the `Release` workflow (`.github/workflows/release.yml`) on `main` with the version as
    `YYYY.MM.DD.N`, for example `2026.11.08.1`.
-2. Expect quality's gate to refuse a commit whose checks are not green. Otherwise the image is pushed to
+2. Expect quality's gate to refuse a commit whose checks are not green, and one whose dependencies are not
+   clean that day, as when an advisory was published since CI ran. Otherwise the image is pushed to
    GHCR with an attestation, and the tag `v<version>` is created with the figures `src/characters/*.vrm`,
    their gesture clips `src/characters/*.vrma` and the rooms `src/characters/*.room.glb` as assets.
 3. The release notes open with the configuration changes, written by
@@ -63,12 +64,21 @@ code and a line naming the floor and its own head, so the old pods keep serving;
 above the floor.
 
 A migration that cannot be made on what the database holds refuses too: `personas migrate` ends with the store's
-exit code and changes nothing, so the init container fails and the old pods keep serving. For the migration that drops
-`lines` it prints counts and client ids, no content, naming the agents whose history and record disagree: serve each of
-them once with the release before it, or erase him with `personas memory erase --agent`, which deletes everything he
-keeps and needs the operator's yes, then migrate again. The migration that adds the check
-`kept_entries_history_has_ordinal` prints only `personas: memory: store_defect` and exits with 4: a row of
-`kept_entries` holds a `history_json` and no `ordinal`. Find it by those two columns; its `client_id` names the agent.
+exit code and changes nothing, so the init container fails and the old pods keep serving.
+
+- The migration that drops `lines` prints counts and client ids, no content, naming the agents whose history and
+  record disagree: serve each of them once with the release before it, or erase him as below, then migrate again.
+- The migration that adds the check `kept_entries_history_has_ordinal` prints only
+  `personas: memory: store_defect` and exits with 4: a row of `kept_entries` holds a `history_json` and no
+  `ordinal`. Find it by those two columns; its `client_id` names the agent.
+- The migration that empties `history_entries` prints counts and client ids, no content, naming the agents with a
+  row there that the record has no row for. A row below his history's first entry is harmless and leaves with his
+  next write, so after the report migrate again once he has been served.
+
+No release leaves what the last two refuse: report it as a defect first and erase nothing. Only if the refusal
+stays, and only with the operator's yes, erase the agent with `personas memory erase --agent <client id>` from the
+release still running, since the new one refuses a schema behind its head. The erase deletes everything he keeps.
+Then migrate again.
 
 ## Escalate
 

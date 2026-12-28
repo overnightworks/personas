@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 from agents.member import PlaceRef
+from sqlalchemy import text as sql_text
 from sqlalchemy.exc import IntegrityError
 
 import personas
@@ -40,7 +41,9 @@ from tests.support.postgres import (
     LINES_FIRST_READ_AT,
     PARTY_COLUMNS,
     a_line_of_the_lines_table,
+    an_owner_row,
     at_an_unknown_revision,
+    kept_history,
     kept_lines,
     kept_marks,
     kept_people,
@@ -51,6 +54,8 @@ from tests.support.postgres import (
     revision_of,
     run_sql,
     tables_of,
+    uncommitted,
+    until_a_statement_waits,
 )
 
 pytestmark = pytest.mark.integration
@@ -328,31 +333,40 @@ def test_migrating_a_database_at_the_thirteenth_revision_unknowns_the_sets_of_th
     assert kept_record(target, "ordinal", "derived_from") == [(0, None), (1, [1]), (2, [1]), (3, None)]
 
 
+LONE_HISTORY_ENTRY: Final = "INSERT INTO history_entries VALUES (:client, 5, now(), '{}')"
 LONE_ROWS: Final = {
-    "a history entry without its row": (
-        "INSERT INTO history_entries VALUES (:client, 5, now(), '{}')",
-        "1 entries without a row, 0 rows without an entry",
-    ),
+    "a history entry without its row": ("0013", LONE_HISTORY_ENTRY, "1 entries without a row, 0 rows without an entry"),
     "a row without its history entry": (
+        "0013",
         "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json)"
         " VALUES (:client, 5, now(), 'speech', 'app', true, '{}', '{}')",
         "0 entries without a row, 1 rows without an entry",
+    ),
+    "a history entry without its row, beside one with it, before the table is emptied": (
+        "0016",
+        LONE_HISTORY_ENTRY,
+        f"without one: agent {HISTORY_CLIENT_ID}: 1.",
     ),
 }
 
 
 @pytest.mark.postgres
-@pytest.mark.parametrize(("lone_row", "counts"), LONE_ROWS.values(), ids=LONE_ROWS.keys())
+@pytest.mark.parametrize(("revision", "lone_row", "counts"), LONE_ROWS.values(), ids=LONE_ROWS.keys())
 @pytest.mark.usefixtures("restored_logging")
 def test_migrating_over_a_history_and_a_record_that_disagree_stops_with_the_store_code_and_changes_nothing(
-    files, unmigrated_database, monkeypatch, capsys, lone_row, counts
+    files, unmigrated_database, monkeypatch, capsys, revision, lone_row, counts
 ):
     target = unmigrated_database
     files.use_database(target)
-    migrated_to(target, "0013")
+    migrated_to(target, revision)
     a_row_of_his_history(target, 0, "speech", {"text": "secret words"})
     run_sql(target, lone_row, {"client": HISTORY_CLIENT_ID})
-    before = (tables_of(target), revision_of(target), release_floor_of(target))
+
+    def held() -> tuple[object, ...]:
+        rows = kept_history(target, "client_id", "ordinal", "entry")
+        return (tables_of(target), revision_of(target), release_floor_of(target), rows)
+
+    before = held()
 
     with pytest.raises(SystemExit) as stopped:
         migrate(files, monkeypatch)
@@ -363,9 +377,63 @@ def test_migrating_over_a_history_and_a_record_that_disagree_stops_with_the_stor
     assert HISTORY_CLIENT_ID in error
     assert counts in error
     assert "secret words" not in error
-    after = (tables_of(target), revision_of(target), release_floor_of(target))
-    assert after == before
-    assert "lines" in before[0]
+    assert held() == before
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize(
+    "let_go", [False, True], ids=["his history holds the row", "his history let the row go and the record keeps it"]
+)
+@pytest.mark.usefixtures("restored_logging")
+def test_migrating_to_the_emptying_revision_empties_history_entries_and_leaves_the_record_and_the_people(
+    files, unmigrated_database, monkeypatch, let_go
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0016")
+    a_row_of_his_history(target, 0, "speech", {"text": "words"})
+    if let_go:
+        run_sql(target, "UPDATE kept_entries SET history_json = NULL")
+    a_person(target, HISTORY_CLIENT_ID, "named by nothing")
+
+    def left() -> tuple[object, ...]:
+        return (kept_record(target, "ordinal", "entry", "history_json"), kept_people(target, "sub"))
+
+    before = left()
+
+    migrate(files, monkeypatch)
+
+    assert kept_history(target, "ordinal") == []
+    assert left() == before
+
+
+@pytest.mark.postgres
+@pytest.mark.anyio
+@pytest.mark.usefixtures("restored_logging")
+async def test_migrating_to_the_emptying_revision_waits_for_an_open_write_and_empties_the_table_after_it(
+    files, unmigrated_database, monkeypatch
+):
+    """The write is one of a release that still adds to the table: it holds the owner row while it does."""
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, "0016")
+    an_owner_row(target, HISTORY_CLIENT_ID)
+    write = [
+        sql_text("SELECT generation FROM agent_owner WHERE client_id = :client FOR UPDATE"),
+        sql_text("INSERT INTO history_entries VALUES (:client, 0, now(), '{}')"),
+        sql_text(
+            "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json)"
+            " VALUES (:client, 0, now(), 'speech', 'app', true, '{}', '{}')"
+        ),
+    ]
+
+    with uncommitted(target, [statement.bindparams(client=HISTORY_CLIENT_ID) for statement in write]) as commit:
+        migrating = asyncio.create_task(asyncio.to_thread(migrate, files, monkeypatch))
+        await until_a_statement_waits(target)
+        commit()
+        await migrating
+
+    assert kept_history(target, "ordinal") == []
 
 
 NAMING_ROW: Final = (
@@ -447,11 +515,11 @@ def taken_over_by_the_store(target: DatabaseTarget) -> None:
 @pytest.mark.postgres
 @pytest.mark.parametrize(
     ("head", "starting"),
-    [("0014", pytest.raises(ReleaseBelowFloorError)), ("0015", nullcontext())],
-    ids=["a release that may free a person only a turn names is refused", "the release before this one starts"],
+    [("0015", pytest.raises(ReleaseBelowFloorError)), ("0016", nullcontext())],
+    ids=["a release that writes a row there is refused", "the release before this one starts"],
 )
 @pytest.mark.usefixtures("restored_logging")
-def test_the_database_that_frees_unnamed_people_admits_no_release_that_may_free_a_person_only_a_turn_names(
+def test_the_database_that_empties_history_entries_admits_no_release_that_writes_a_row_there(
     files, unmigrated_database, monkeypatch, tmp_path, head, starting
 ):
     target = unmigrated_database

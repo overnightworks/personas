@@ -53,7 +53,6 @@ from tests.support.history import (
 from tests.support.postgres import (
     HISTORY_JSON_IS_NULL,
     answered_turn_rows,
-    kept_history,
     kept_people,
     kept_record,
     named_by_id,
@@ -139,16 +138,6 @@ async def test_answered_turns_load_in_the_order_they_were_appended_whatever_thei
     assert (await histories.load(AGENT)).told == (*at_the_same_time, earlier)
 
 
-async def test_a_write_inserts_no_history_entries_row_and_his_history_loads_from_the_record(histories, database):
-    mine = await histories.take_over(AGENT)
-    entries = (said(1, "a"), an_act())
-
-    await histories.write(AGENT, mine, appended(0, *entries, told=[a_turn(2)]), NO_TURNS_KEPT)
-
-    assert kept_history(database, "ordinal") == []
-    assert await histories.load(AGENT) == KeptHistory(0, entries, 0, (a_turn(2),))
-
-
 async def test_an_agent_with_no_history_loads_an_empty_one(histories):
     assert await histories.load(AGENT) == KeptHistory(0, (), 0, ())
 
@@ -180,21 +169,6 @@ async def test_a_row_with_no_party_columns_and_no_derived_from_loads_unstamped_a
     run_sql(database, "UPDATE kept_entries SET derived_from = NULL")
 
     assert (await histories.load(AGENT)).entries == (an_act(),)
-
-
-async def test_what_only_the_history_entries_table_holds_is_no_part_of_his_history_and_a_takeover_adds_no_row(
-    histories, database
-):
-    run_sql(
-        database,
-        "INSERT INTO history_entries VALUES (:client_id, 0, now(), :stored)",
-        {"client_id": AGENT, "stored": json.dumps(stored_entry(said(1, "only here")))},
-    )
-
-    await histories.take_over(AGENT)
-
-    assert kept_record(database, "ordinal") == []
-    assert await histories.load(AGENT) == KeptHistory(0, (), 0, ())
 
 
 async def test_entries_that_left_the_history_and_the_turns_that_told_only_them_are_gone_after_the_write(histories):
@@ -730,21 +704,6 @@ async def test_the_cut_deletes_the_rows_nothing_keeps_and_a_skill_and_a_load_and
 
     left = [0, 1, 4, 5] if keeping_record else [5]
     assert kept_record(database, "ordinal", HISTORY_JSON_IS_NULL) == [(ordinal, ordinal < 5) for ordinal in left]
-
-
-async def test_a_cut_deletes_the_history_entries_rows_a_release_before_wrote_below_his_history(histories, database):
-    mine = await histories.take_over(AGENT)
-    await histories.write(AGENT, mine, appended(0, said(1, "a"), said(2, "b"), said(3, "c")), NO_TURNS_KEPT)
-    for ordinal in range(3):
-        run_sql(
-            database,
-            "INSERT INTO history_entries VALUES (:client_id, :ordinal, now(), '{}')",
-            {"client_id": AGENT, "ordinal": ordinal},
-        )
-
-    await histories.write(AGENT, mine, delta_that_lets_go(2), NO_TURNS_KEPT)
-
-    assert kept_history(database, "ordinal") == [(2,)]
 
 
 async def test_what_the_cut_leaves_a_row_that_holds_no_json_is_no_concern_of_it(histories, database):

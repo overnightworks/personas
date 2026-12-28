@@ -34,7 +34,6 @@ from personas.sweep import Swept
 from personas.tables import (
     AGENT_OWNER,
     ANSWERED_TURNS,
-    HISTORY_ENTRIES,
     KEPT_ENTRIES,
     PEOPLE,
     READ_MARKS,
@@ -259,8 +258,7 @@ class PostgresMemory(PostgresStore):
 
     async def _erase(self, erased: Callable[[Table], ColumnElement[bool]]) -> MemoryErased:
         """Erases, in one transaction, the rows ``erased`` selects of each table. The history entries it counts are the
-        record's rows that held ``history_json``; the rows of ``history_entries``, which a release before this one
-        wrote, leave uncounted."""
+        record's rows that held ``history_json``."""
         record = delete(KEPT_ENTRIES).where(erased(KEPT_ENTRIES)).returning(HISTORY_HELD.label("held")).cte("erased")
         counts = select(func.count().filter(record.c.held), func.count()).select_from(record)
         turns = delete(ANSWERED_TURNS).where(erased(ANSWERED_TURNS))
@@ -269,6 +267,5 @@ class PostgresMemory(PostgresStore):
             await connection.execute(turns_carried(erased(AGENT_OWNER)))
             # The renewal above waited for every keep in flight, so the people delete sees the people each added.
             await people_deleted(connection, erased(PEOPLE))
-            await connection.execute(delete(HISTORY_ENTRIES).where(erased(HISTORY_ENTRIES)))
             entries, kept_entries = (await connection.execute(counts)).one()
             return MemoryErased(entries, kept_entries, (await connection.execute(turns)).rowcount)

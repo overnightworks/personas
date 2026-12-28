@@ -214,8 +214,7 @@ def ordinals_his_history_holds(target: DatabaseTarget) -> list[int]:
 
 
 def kept_history(target: DatabaseTarget, *columns: Selected) -> list[tuple[object, ...]]:
-    """The rows of ``history_entries``, which a release before this one wrote, read with plain SQL in the order of agent
-    and ordinal."""
+    """The rows of ``history_entries``, read with plain SQL in the order of agent and ordinal."""
     return _rows_of(target, _selected(columns, table("history_entries"), "client_id", "ordinal"))
 
 
