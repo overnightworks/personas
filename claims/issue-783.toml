@@ -1,0 +1,8 @@
+claim_id = "2f10f523696e4339b972dee0a74107c6"
+agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+role = "builder"
+base = "37b6a08a68da5d4bc7dc625e31ed3639901eb603"
+branch = "claude/issue-783-every-character-looks-into-its-memory"
+scope = ["src/characters", "tests/test_config_characters.py"]
+opened_commit = "ff4f866af8d56a84fdac608d8153a1839ab3df0f"
+whole_reason = "One paragraph in each character file, and the test that holds all of them to it."
