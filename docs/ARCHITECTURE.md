@@ -181,7 +181,6 @@ release path is in [the release runbook](runbooks/release.md).
 
 | Table | Holds | Kept until |
 |---|---|---|
-| `history_entries` | nothing: no release the floor admits writes a row | it stays empty |
 | `answered_turns` | what each answered turn's message told, and who listened to it: the circle the place served at his latest read, without him, as party records by `people` id, null where unknown | the entries it told left, or `memory erase` |
 | `agent_turns` | checkpoints, due places, unanswered count, pause end | next write; on a takeover, as below |
 | `agent_owner` | the generation of the pod that owns him | every takeover and every erase renews it |
@@ -297,8 +296,7 @@ store defect: it takes nothing and he stops on this pod (LOG-23) until `memory e
 `[memory]` the record is never swept and keeps no line no turn was told. Of the agents it locked, the sweep deletes the
 rows older than `keep_days` that hold no `history_json`. The age cut reads his entries, their kind and whether a row
 is kept from the record's rows that hold `history_json`. The release floor (`release_floor`) is the oldest release that
-writes no row to `history_entries`: one before it fails at start, so none can leave an account there that no erase
-reaches.
+names no dropped table: one before it fails at start, not at its first statement on a table that is gone.
 `recall` reads the record in the turn's own app and place, every visit, for the entries below the ordinal his history
 begins at, of every kind, and the lines no turn was told that were first read before his history; a line his history
 holds is told once. It writes nothing and uses no index of its own.

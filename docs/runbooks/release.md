@@ -75,11 +75,13 @@ exit code and changes nothing, so the init container fails and the old pods keep
   row there that the record has no row for. A row below his history's first entry is harmless and leaves with his
   next write, so after the report migrate again once he has written, for example after a line to him; being served
   alone leaves the row.
+- The migration that drops `history_entries` prints counts and client ids, no content, naming the agents with a
+  row in the table. Such a row came after the table was emptied, so nothing checked it against the record.
 
-No release leaves what the last two refuse: report it as a defect first and erase nothing. Only if the refusal
-stays, and only with the operator's yes, erase the agent with `personas memory erase --agent <client id>` from the
-release still running, since the new one refuses a schema behind its head. The erase deletes everything he keeps.
-Then migrate again.
+No release leaves what the last three refuse: report it as a defect first and erase nothing. For the drop of
+`history_entries`, that is all. For the other two, only if the refusal stays, and only with the operator's yes,
+erase the agent with `personas memory erase --agent <client id>` from the release still running, since the new
+one refuses a schema behind its head. The erase deletes everything he keeps. Then migrate again.
 
 ## Escalate
 
