@@ -1,0 +1,8 @@
+claim_id = "bea4f3cf91b144619fa47d5d060f60c7"
+agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+role = "builder"
+base = "06ea2dc777370ddb1b44f64bb5b0eccf3986ca09"
+branch = "claude/issue-769-each-decided-hold-is-kept-once-and-logge"
+scope = ["docs/turns.md", "src/personas/holds.py", "src/personas/mind.py", "src/personas/speech.py", "src/personas/turning.py", "src/personas/voice.py", "tests"]
+opened_commit = "641e490fa0ef14a3e1151807a07f4fe77fbe96d5"
+whole_reason = "one record of the decided holds, and its readers and tests change with it"
