@@ -1,7 +1,0 @@
-claim_id = "198bc2d497df4b2181cb7fb99723d7b0"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
-role = "builder"
-base = "c905d805bd708dacc71b5c1c57062ff6224967f0"
-branch = "claude/issue-765-notes-say-where-a-new-field-goes"
-scope = ["scripts/configuration_release_notes.py", "tests/scripts/test_configuration_release_notes.py"]
-opened_commit = "78882ed76f2936e13999cf3b2ac0f9d1a6bdf399"
