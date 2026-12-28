@@ -1,8 +1,0 @@
-claim_id = "0af898a17e734aa383edfd9abd30fff2"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
-role = "builder"
-base = "06ea2dc777370ddb1b44f64bb5b0eccf3986ca09"
-branch = "claude/issue-772-one-engine-for-every-store"
-scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "src/personas/config.py", "src/personas/database.py", "src/personas/history_store.py", "src/personas/locks.py", "src/personas/main.py", "src/personas/memory.py", "tests"]
-opened_commit = "954b1b355992db2a4e807c6bad45560ccb62b74d"
-whole_reason = "Every store takes the shared engine in one step; a half-way state would keep both pools."
