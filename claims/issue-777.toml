@@ -1,8 +1,0 @@
-claim_id = "8dc05458058e404daf90fcf272f58dff"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
-role = "builder"
-base = "3f0f461101586c1a5e51521f24a6b54edea8f1f5"
-branch = "claude/issue-777-answer-instead-cut-by-his-stop"
-scope = ["docs/turns.md", "src/personas/holds.py", "src/personas/voice.py", "tests/test_holds.py", "tests/test_loop_voice_hold.py", "tests/test_loop_voice_record.py"]
-opened_commit = "3bd23fc5cdf5785b4b8234e93415ef1d27e01516"
-whole_reason = "One mark for one question, with its three callers, its rule and its tests."
