@@ -395,12 +395,10 @@ def test_migrating_over_history_rows_a_migration_refuses_stops_with_the_store_co
 @pytest.mark.parametrize(
     "let_go", [False, True], ids=["his history holds the row", "his history let the row go and the record keeps it"]
 )
-@pytest.mark.usefixtures("restored_logging")
 def test_migrating_to_the_emptying_revision_empties_history_entries_and_leaves_the_record_and_the_people(
-    files, unmigrated_database, monkeypatch, let_go
+    unmigrated_database, let_go
 ):
     target = unmigrated_database
-    files.use_database(target)
     migrated_to(target, "0016")
     a_row_of_his_history(target, 0, "speech", {"text": "words"})
     if let_go:
@@ -420,13 +418,11 @@ def test_migrating_to_the_emptying_revision_empties_history_entries_and_leaves_t
 
 @pytest.mark.postgres
 @pytest.mark.anyio
-@pytest.mark.usefixtures("restored_logging")
 async def test_migrating_to_the_emptying_revision_waits_for_an_open_write_and_empties_the_table_after_it(
-    files, unmigrated_database, monkeypatch
+    unmigrated_database,
 ):
     """The write is one of a release that still adds to the table: it holds the owner row while it does."""
     target = unmigrated_database
-    files.use_database(target)
     migrated_to(target, "0016")
     an_owner_row(target, HISTORY_CLIENT_ID)
     write = [
