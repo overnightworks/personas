@@ -4,7 +4,7 @@ import anyio
 import pytest
 
 from personas.holds import HoldInbox
-from personas.speech import Held, HoldKey, Telling
+from personas.speech import Held, Telling
 from tests.support.standings import GENERATION, NO_PLACE
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
@@ -17,15 +17,14 @@ def _standing(hold_id: str) -> Held:
 
 
 @pytest.mark.parametrize(
-    ("decided_id", "standing_id"),
-    [pytest.param(HOLD_ID, None, id="the standing hold"), pytest.param("hold-0", HOLD_ID, id="an older hold")],
+    "standing", [pytest.param(None, id="none stands"), pytest.param(_standing("hold-2"), id="a newer hold stands")]
 )
-def test_only_a_decision_of_the_standing_hold_ends_it(decided_id, standing_id):
+def test_after_a_decision_the_inbox_has_the_hold_the_record_has_standing(standing):
     inbox = HoldInbox(_standing(HOLD_ID))
 
-    inbox.decided(HoldKey(GENERATION, decided_id))
+    inbox.decided(standing)
 
-    assert (None if inbox.hold is None else inbox.hold.id) == standing_id
+    assert inbox.hold == standing
 
 
 async def test_no_round_is_told_a_hold_once_his_answer_is_on_its_way():
