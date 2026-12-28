@@ -10,9 +10,7 @@ down_revision = "0017"
 ROWS_PER_AGENT = sa.text("SELECT client_id, count(*) FROM history_entries GROUP BY client_id ORDER BY client_id")
 
 
-def upgrade() -> None:
-    # The lock comes first, so that a row an open transaction writes is counted once it commits.
-    op.execute(sa.text("LOCK TABLE history_entries IN ACCESS EXCLUSIVE MODE"))
+def refuse_a_held_row() -> None:
     held = op.get_bind().execute(ROWS_PER_AGENT).all()
     if held:
         refusal = context.config.attributes["refusal"]
@@ -21,6 +19,12 @@ def upgrade() -> None:
             + "; ".join(f"agent {client_id}: {rows}" for client_id, rows in held)
             + ". This is a defect: report it first; the release runbook says what follows"
         )
+
+
+def upgrade() -> None:
+    # The lock comes first, so that a row an open transaction writes is counted once it commits.
+    op.execute(sa.text("LOCK TABLE history_entries IN ACCESS EXCLUSIVE MODE"))
+    refuse_a_held_row()
     op.drop_table("history_entries")
     # A release before 0017 names the table in its erase.
     op.execute(sa.text("UPDATE release_floor SET revision = :floor").bindparams(floor=down_revision))
