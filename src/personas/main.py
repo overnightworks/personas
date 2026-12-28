@@ -84,7 +84,7 @@ class SchemaChecked(Protocol):
 @dataclass(frozen=True, kw_only=True)
 class SweepingBoundaries(Boundaries):
     """The loops' boundaries, the ownership they run under, the store the sweep erases from, none without a memory,
-    and the store whose schema the runner checks before it starts."""
+    and the database whose schema the runner checks before it starts."""
 
     ownership: Ownership
     swept: SweptStore | None = None

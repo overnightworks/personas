@@ -1,4 +1,4 @@
-"""The connections a store holds against the database: how many at most, and how long a dark one keeps a write."""
+"""The connections a process holds against the database: how many at most, and how long a dark one keeps a write."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ async def until_waiting(target: DatabaseTarget, count: int) -> None:
             continue
 
 
-async def test_a_store_holds_at_most_a_pool_of_five_with_an_overflow_of_ten_connections(database):
+async def test_the_database_pool_holds_at_most_five_connections_with_an_overflow_of_ten(database):
     """CONFIG-38."""
     async with store_over(replace(database, write_seconds=math.inf), PostgresLineStore) as store:
         await store.keep(a_read(1))
