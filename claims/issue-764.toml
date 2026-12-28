@@ -1,8 +1,0 @@
-claim_id = "d3baaeae282a4ec4a2bd4d0909de83d0"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
-role = "builder"
-base = "c905d805bd708dacc71b5c1c57062ff6224967f0"
-branch = "claude/issue-764-a-late-answer-changes-nothing"
-scope = ["docs/turns.md", "src/personas/holds.py", "src/personas/mind.py", "src/personas/speech.py", "src/personas/voice.py", "tests"]
-opened_commit = "6c3b850c052da1a3cd2c66ac2f5e010631019ce3"
-whole_reason = "the three cases are one rule in the one record of his speech, and its readers change with it"
