@@ -11,7 +11,7 @@ from tests.support.hopin import LIMIT_SECONDS
 from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
-    from personas.config import DatabaseTarget
+    from personas.database import Database
     from personas.entries import WindowRead
 
 
@@ -19,8 +19,8 @@ class ObservedStore(PostgresLineStore):
     """The real store, which tells which lines it has kept and how many writes have finished, in all and per agent,
     whatever way they ended."""
 
-    def __init__(self, target: DatabaseTarget) -> None:
-        super().__init__(target)
+    def __init__(self, database: Database) -> None:
+        super().__init__(database)
         self.finished = 0
         self._finished_by_client_id = Counter[str]()
         self._kept_texts: set[str] = set()

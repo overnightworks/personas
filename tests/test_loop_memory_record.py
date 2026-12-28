@@ -4,6 +4,7 @@ record."""
 from __future__ import annotations
 
 import secrets
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
@@ -33,6 +34,7 @@ from tests.support.skills import skilled
 from tests.support.songmaker import a_song
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import Subjects, party
+from tests.support.stores import store_over
 from tests.support.told import read_result
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, continuing, deciding
 
@@ -418,11 +420,8 @@ async def test_each_statement_a_turn_stated_is_kept_once_as_a_turn_state_and_lis
         ("turn_state", 0, None),
         ("turn_state", 1, None),
     ]
-    store = PostgresHistoryStore(database, keeping_record=True)
-    try:
+    async with store_over(database, partial(PostgresHistoryStore, keeping_record=True)) as store:
         kept = await store.kept_records(None)
-    finally:
-        await store.close()
     assert [(each.kind, each.entries) for each in kept if each.kind == "turn_state"] == [("turn_state", 2)]
 
 

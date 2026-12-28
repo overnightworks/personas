@@ -8,6 +8,7 @@ import io
 import secrets
 from dataclasses import replace
 from datetime import datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
@@ -36,6 +37,7 @@ from tests.support.history import TABLE, a_sentence, an_act
 from tests.support.memory_search import a_read_in
 from tests.support.postgres import kept_lines, kept_people, kept_record, run_sql
 from tests.support.standings import AGENT, APP, SECOND_AGENT, party
+from tests.support.stores import store_over
 
 if TYPE_CHECKING:
     from personas.config import DatabaseTarget
@@ -91,12 +93,9 @@ class Spoken:
 
 def kept_by_the_store(target: DatabaseTarget, *reads: WindowRead) -> None:
     async def keep_each() -> None:
-        store = PostgresLineStore(target)
-        try:
+        async with store_over(target, PostgresLineStore) as store:
             for read in reads:
                 await store.keep(read)
-        finally:
-            await store.close()
 
     asyncio.run(keep_each())
 
@@ -126,23 +125,17 @@ def a_history_delta(entries: tuple[KeptLine, ...], turns: tuple[TurnTold, ...] =
 
 def histories_kept(target: DatabaseTarget, *histories: tuple[str, HistoryDelta], keeping_record: bool = True) -> None:
     async def append_each() -> None:
-        store = PostgresHistoryStore(target, keeping_record=keeping_record)
-        try:
+        async with store_over(target, partial(PostgresHistoryStore, keeping_record=keeping_record)) as store:
             for client_id, delta in histories:
                 await store.write(client_id, await store.take_over(client_id), delta, NO_TURNS_KEPT)
-        finally:
-            await store.close()
 
     asyncio.run(append_each())
 
 
 def history_loaded(target: DatabaseTarget, client_id: str) -> KeptHistory:
     async def load() -> KeptHistory:
-        store = PostgresHistoryStore(target, keeping_record=True)
-        try:
+        async with store_over(target, partial(PostgresHistoryStore, keeping_record=True)) as store:
             return await store.load(client_id)
-        finally:
-            await store.close()
 
     return asyncio.run(load())
 
@@ -161,13 +154,11 @@ def written_under(target: DatabaseTarget, client_id: str, generation: int, delta
     """Whether the store took the delta under ``generation``, or refused it as stale."""
 
     async def append() -> bool:
-        store = PostgresHistoryStore(target, keeping_record=True)
-        try:
-            await store.write(client_id, generation, delta, NO_TURNS_KEPT)
-        except StaleGenerationError:
-            return False
-        finally:
-            await store.close()
+        async with store_over(target, partial(PostgresHistoryStore, keeping_record=True)) as store:
+            try:
+                await store.write(client_id, generation, delta, NO_TURNS_KEPT)
+            except StaleGenerationError:
+                return False
         return True
 
     return asyncio.run(append())
@@ -175,11 +166,8 @@ def written_under(target: DatabaseTarget, client_id: str, generation: int, delta
 
 def taken_over(target: DatabaseTarget, client_id: str) -> int:
     async def take_over() -> int:
-        store = PostgresHistoryStore(target, keeping_record=True)
-        try:
+        async with store_over(target, partial(PostgresHistoryStore, keeping_record=True)) as store:
             return await store.take_over(client_id)
-        finally:
-            await store.close()
 
     return asyncio.run(take_over())
 

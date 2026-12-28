@@ -64,6 +64,7 @@ from tests.support.postgres import (
     until_a_statement_waits,
 )
 from tests.support.standings import AGENT, APP, SECOND_AGENT, party
+from tests.support.stores import store_over
 
 if TYPE_CHECKING:
     from sqlalchemy import TextClause
@@ -256,11 +257,8 @@ async def nothing_between(database: DatabaseTarget) -> None:
 
 
 async def erased(database: DatabaseTarget) -> None:
-    memory = PostgresMemory(database)
-    try:
+    async with store_over(database, PostgresMemory) as memory:
         await memory.erase_agent(AGENT)
-    finally:
-        await memory.close()
 
 
 async def taken_over_by_a_release_that_keeps_no_turns(database: DatabaseTarget) -> None:

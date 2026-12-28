@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from sqlalchemy import ColumnElement, Select, Update
     from sqlalchemy.ext.asyncio import AsyncConnection
 
-    from personas.config import DatabaseTarget
+    from personas.database import Database
     from personas.entries import Entry, HistoryDelta, KeptTurns
     from personas.stored import RecordRow
 
@@ -111,8 +111,8 @@ class PostgresHistoryStore(PostgresStore):
     otherwise they leave with the cut. A row the record holds is never written again, so a cut stands.
     """
 
-    def __init__(self, target: DatabaseTarget, *, keeping_record: bool) -> None:
-        super().__init__(target)
+    def __init__(self, database: Database, *, keeping_record: bool) -> None:
+        super().__init__(database)
         self._keeping_record = keeping_record
 
     async def take_over(self, client_id: str) -> int:
@@ -128,7 +128,7 @@ class PostgresHistoryStore(PostgresStore):
             .on_conflict_do_update(index_elements=[AGENT_OWNER.c.client_id], set_={"generation": _RENEWED_GENERATION})
             .returning(AGENT_OWNER.c.generation)
         )
-        async with self._bounded_transaction() as connection:
+        async with self._database.bounded_transaction() as connection:
             generation = (await connection.execute(statement)).scalar_one()
             await connection.execute(turns_carried(AGENT_OWNER.c.client_id == client_id))
             await connection.execute(
@@ -141,7 +141,7 @@ class PostgresHistoryStore(PostgresStore):
     async def generation(self, client_id: str) -> int | None:
         """The agent's current generation; none before his first owner took him."""
         statement = select(AGENT_OWNER.c.generation).where(AGENT_OWNER.c.client_id == client_id)
-        async with self._bounded_transaction() as connection:
+        async with self._database.bounded_transaction() as connection:
             return (await connection.execute(statement)).scalar_one_or_none()
 
     async def write(self, client_id: str, generation: int, delta: HistoryDelta | None, turns: KeptTurns) -> None:
@@ -149,7 +149,7 @@ class PostgresHistoryStore(PostgresStore):
         or raises ``StaleGenerationError`` and writes nothing. It cuts his history at the later of the delta's first
         entry and the store's, so a delta written again brings back nothing a cut removed while the record holds a row
         at or after that cut."""
-        async with self._bounded_transaction() as connection:
+        async with self._database.bounded_transaction() as connection:
             # The row lock holds a take-over, a sweep and a second write of his back until this write has committed,
             # and so does the line keep of ``PostgresLineStore``, the record's second writer when the runner keeps it:
             # it adds rows and the people they name, which this write's cut must see.
@@ -314,7 +314,7 @@ class PostgresHistoryStore(PostgresStore):
         )
         kept_turns = select(AGENT_TURNS.c.turns).where(AGENT_TURNS.c.client_id == client_id)
         try:
-            async with self._bounded_transaction(repeatable_read=True) as connection:
+            async with self._database.bounded_transaction(repeatable_read=True) as connection:
                 rows = (await connection.execute(held)).all()
                 last = (await connection.execute(_record_last(client_id))).scalar_one()
                 turn_rows = (await connection.execute(told)).all()
@@ -362,7 +362,7 @@ class PostgresHistoryStore(PostgresStore):
         )
         if client_id is not None:
             statement = statement.where(KEPT_ENTRIES.c.client_id == client_id)
-        async with self._bounded_transaction() as connection:
+        async with self._database.bounded_transaction() as connection:
             rows = (await connection.execute(statement)).all()
         return tuple(KeptAgentHistory(*row) for row in rows)
 
@@ -381,7 +381,7 @@ class PostgresHistoryStore(PostgresStore):
         )
         if client_id is not None:
             statement = statement.where(KEPT_ENTRIES.c.client_id == client_id)
-        async with self._bounded_transaction() as connection:
+        async with self._database.bounded_transaction() as connection:
             rows = (await connection.execute(statement)).all()
         return tuple(KeptRecord(*row) for row in rows)
 

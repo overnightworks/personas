@@ -17,6 +17,7 @@ from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import PlaceEntry, PlaceRef
 from sqlalchemy.exc import ProgrammingError
 
+from personas.database import connected
 from personas.entries import (
     KeptLine,
     Visit,
@@ -80,6 +81,7 @@ from tests.support.standings import (
     paused,
 )
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
+from tests.support.stores import store_over
 from tests.support.told import read_result
 from tests.support.voice import ended_by
 
@@ -194,8 +196,7 @@ async def test_a_write_waiting_on_a_lock_ends_within_its_bound_releases_its_stat
     store, database
 ):
     await store.keep(a_read(line(1, "Before the lock")))
-    bounded = PostgresLineStore(replace(database, write_seconds=BOUND_SECONDS))
-    try:
+    async with store_over(replace(database, write_seconds=BOUND_SECONDS), PostgresLineStore) as bounded:
         with table_locked(database, "kept_entries"):
             started = time.monotonic()
             during_the_lock = a_read(line(2, "During the lock"))
@@ -206,8 +207,6 @@ async def test_a_write_waiting_on_a_lock_ends_within_its_bound_releases_its_stat
             still_waiting = waiting_statements(database)
 
         await store.keep(a_read(line(3, "After the lock")))
-    finally:
-        await bounded.close()
 
     assert cut.value.code == STORE_TIMEOUT_CODE
     assert still_waiting == 0
@@ -220,21 +219,20 @@ async def test_a_write_cancelled_while_its_connection_answers_nothing_ends_as_th
     database, reset_after_seconds
 ):
     forwarder = Forwarder(replace(database, write_seconds=DARK_WRITE_SECONDS))
-    async with forwarder.serving() as through_the_forwarder:
-        store = PostgresLineStore(through_the_forwarder)
-        try:
-            await store.keep(a_read(line(1, "Before the dark")))
-            forwarder.go_dark()
-            write = asyncio.create_task(store.keep(a_read(line(2, "Into the dark"))))
-            async with asyncio.timeout(LIMIT_SECONDS):
-                await forwarder.dropped.wait()
-            write.cancel()
-            if reset_after_seconds is not None:
-                asyncio.get_running_loop().call_later(reset_after_seconds, forwarder.reset_dark)
-            ended = await ended_by(write)
-            await store.keep(a_read(line(3, "After the dark")))
-        finally:
-            await store.close()
+    async with (
+        forwarder.serving() as through_the_forwarder,
+        store_over(through_the_forwarder, PostgresLineStore) as store,
+    ):
+        await store.keep(a_read(line(1, "Before the dark")))
+        forwarder.go_dark()
+        write = asyncio.create_task(store.keep(a_read(line(2, "Into the dark"))))
+        async with asyncio.timeout(LIMIT_SECONDS):
+            await forwarder.dropped.wait()
+        write.cancel()
+        if reset_after_seconds is not None:
+            asyncio.get_running_loop().call_later(reset_after_seconds, forwarder.reset_dark)
+        ended = await ended_by(write)
+        await store.keep(a_read(line(3, "After the dark")))
 
     assert isinstance(ended, asyncio.CancelledError)
     assert kept_lines(database, "seq") == [(1,), (3,)]
@@ -247,34 +245,28 @@ async def test_a_line_whose_seq_is_beyond_64_bits_is_kept_with_the_other_lines_o
 
 
 async def test_a_store_without_a_write_bound_keeps_a_window(database):
-    store = PostgresLineStore(replace(database, write_seconds=math.inf))
-
-    await store.keep(a_read(line(1, "Unbounded")))
-    await store.close()
+    async with store_over(replace(database, write_seconds=math.inf), PostgresLineStore) as store:
+        await store.keep(a_read(line(1, "Unbounded")))
 
     assert kept_lines(database, "seq") == [(1,)]
 
 
 async def test_a_store_that_cannot_be_reached_is_unavailable_by_its_code(database):
-    store = PostgresLineStore(replace(database, port=CLOSED_PORT))
+    async with store_over(replace(database, port=CLOSED_PORT), PostgresLineStore) as store:
+        nowhere_to_go = a_read(line(1, "Nowhere to go"))
 
-    nowhere_to_go = a_read(line(1, "Nowhere to go"))
-
-    with pytest.raises(StoreUnavailableError) as unreachable:
-        await store.keep(nowhere_to_go)
-    await store.close()
+        with pytest.raises(StoreUnavailableError) as unreachable:
+            await store.keep(nowhere_to_go)
 
     assert unreachable.value.code == STORE_UNREACHABLE_CODE
 
 
 async def test_a_schema_behind_its_head_ends_the_write_naming_the_field_and_no_secret(unmigrated_database):
-    store = PostgresLineStore(unmigrated_database)
+    async with store_over(unmigrated_database, PostgresLineStore) as store:
+        no_table_yet = a_read(line(1, "No table yet"))
 
-    no_table_yet = a_read(line(1, "No table yet"))
-
-    with pytest.raises(SchemaNotAtHeadError) as behind:
-        await store.keep(no_table_yet)
-    await store.close()
+        with pytest.raises(SchemaNotAtHeadError) as behind:
+            await store.keep(no_table_yet)
 
     assert "memory" in str(behind.value)
     assert unmigrated_database.password.get_secret_value() not in str(behind.value)
@@ -282,18 +274,16 @@ async def test_a_schema_behind_its_head_ends_the_write_naming_the_field_and_no_s
 
 async def test_a_schema_at_a_known_revision_behind_its_head_ends_the_write(unmigrated_database):
     migrated_to(unmigrated_database, "0001")
-    store = PostgresLineStore(unmigrated_database)
-    behind_the_head = a_read(line(1, "Behind"))
+    async with store_over(unmigrated_database, PostgresLineStore) as store:
+        behind_the_head = a_read(line(1, "Behind"))
 
-    try:
         with pytest.raises(SchemaNotAtHeadError):
             await store.keep(behind_the_head)
-    finally:
-        await store.close()
 
 
-async def test_a_schema_check_on_a_database_at_its_head_answers(store):
-    await store.require_head()
+async def test_a_schema_check_on_a_database_at_its_head_answers(database):
+    async with connected(database) as shared:
+        await shared.require_head()
 
 
 async def test_a_database_at_a_revision_the_scripts_do_not_know_is_served(store, database):
@@ -322,49 +312,46 @@ async def test_a_database_error_that_is_no_outage_raises_a_code_that_holds_no_li
 
 
 async def test_a_runner_whose_store_cannot_be_reached_starts_and_reports_the_failure_once(runner, database):
-    store = ObservedStore(replace(database, port=CLOSED_PORT))
-    runner.remember_in(store)
-    await restarted_in_the_call(runner)
-    say_in_the_call(runner, "First line")
-    await store.until_finished(1)
-    say_in_the_call(runner, "Second line")
-    await store.until_finished(2)
+    async with store_over(replace(database, port=CLOSED_PORT), ObservedStore) as store:
+        runner.remember_in(store)
+        await restarted_in_the_call(runner)
+        say_in_the_call(runner, "First line")
+        await store.until_finished(1)
+        say_in_the_call(runner, "Second line")
+        await store.until_finished(2)
 
-    assert runner.reports.reported() == [(Event.STARTED, None), (Event.STORE_FAILED, STORE_UNREACHABLE_CODE)]
-    await store.close()
+        assert runner.reports.reported() == [(Event.STARTED, None), (Event.STORE_FAILED, STORE_UNREACHABLE_CODE)]
 
 
 async def test_a_runner_with_a_schema_behind_its_head_ends_loud_with_nothing_but_the_field_in_its_error(
     runner, unmigrated_database
 ):
-    store = ObservedStore(unmigrated_database)
-    runner.remember_in(store)
-    await restarted_in_the_call(runner)
-    say_in_the_call(runner, ADDRESSED)
+    async with store_over(unmigrated_database, ObservedStore) as store:
+        runner.remember_in(store)
+        await restarted_in_the_call(runner)
+        say_in_the_call(runner, ADDRESSED)
 
-    ended = await ended_by(runner.task)
+        ended = await ended_by(runner.task)
 
-    assert "memory" in "".join(traceback.format_exception(ended))
-    assert unmigrated_database.password.get_secret_value() not in "".join(traceback.format_exception(ended))
-    await store.close()
+        assert "memory" in "".join(traceback.format_exception(ended))
+        assert unmigrated_database.password.get_secret_value() not in "".join(traceback.format_exception(ended))
 
 
 async def test_a_runner_met_by_a_database_error_that_is_no_outage_ends_with_a_code_and_logs_no_line(
     runner, database, entry_log
 ):
-    store = ObservedStore(database)
-    runner.remember_in(store)
-    await store.keep(a_read(line(1, "Kept before")))
-    run_sql(database, REFUSE_EVERY_NEW_ROW)
-    say_in_the_call(runner, "A line to be lost")
-    await restarted_in_the_call(runner)
+    async with store_over(database, ObservedStore) as store:
+        runner.remember_in(store)
+        await store.keep(a_read(line(1, "Kept before")))
+        run_sql(database, REFUSE_EVERY_NEW_ROW)
+        say_in_the_call(runner, "A line to be lost")
+        await restarted_in_the_call(runner)
 
-    ended = await ended_by(runner.task)
+        ended = await ended_by(runner.task)
 
-    shown = "".join(traceback.format_exception(ended)) + entry_log.text()
-    assert "A line to be lost" not in shown
-    assert database.password.get_secret_value() not in shown
-    await store.close()
+        shown = "".join(traceback.format_exception(ended)) + entry_log.text()
+        assert "A line to be lost" not in shown
+        assert database.password.get_secret_value() not in shown
 
 
 async def test_back_four_hours_after_a_visit_his_first_turn_is_told_its_history_and_nothing_the_memory_kept(
@@ -402,16 +389,13 @@ async def test_back_four_hours_after_a_visit_his_first_turn_is_told_its_history_
 
 async def test_a_write_slower_than_its_bound_is_cut_as_a_timeout_and_the_turn_answers(runner, database):
     bounded = replace(database, write_seconds=BOUND_SECONDS)
-    store = ObservedStore(bounded)
-    runner.remember_in(store)
-    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
-    await restarted_in_the_call(runner)
-    try:
+    async with store_over(bounded, ObservedStore) as store:
+        runner.remember_in(store)
+        runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+        await restarted_in_the_call(runner)
         with table_locked(database, "kept_entries"):
             say_in_the_call(runner, ADDRESSED)
             await runner.app.said_count(1)
-    finally:
-        await store.close()
 
     assert runner.reports.reported().count((Event.STORE_FAILED, STORE_TIMEOUT_CODE)) == 1
 
@@ -549,14 +533,11 @@ async def test_a_u0000_in_the_text_or_in_the_places_key_is_replaced_as_a_write_r
 
 
 async def test_a_search_on_a_schema_behind_its_head_raises_what_a_write_raises(unmigrated_database):
-    store = PostgresLineStore(unmigrated_database)
-    search = a_search()
+    async with store_over(unmigrated_database, PostgresLineStore) as store:
+        search = a_search()
 
-    try:
         with pytest.raises(SchemaNotAtHeadError) as behind:
             await entries_found(store, search)
-    finally:
-        await store.close()
 
     assert unmigrated_database.password.get_secret_value() not in str(behind.value)
 
@@ -604,22 +585,19 @@ class _DriverAnsweringACancellationWithADefect:
 async def test_a_search_met_by_a_defect_while_its_task_is_being_cancelled_raises_the_defect(database):
     """The engine is a fake that never connects: it models a driver defect that asyncpg's real cancel path does not
     raise, so the test pins how the store treats one."""
-    store = PostgresLineStore(database, lambda *_arguments, **_options: _DriverAnsweringACancellationWithADefect())
-
-    try:
+    async with store_over(
+        database, PostgresLineStore, lambda *_arguments, **_options: _DriverAnsweringACancellationWithADefect()
+    ) as store:
         searching = asyncio.create_task(store.search(a_search()))
         ended = await ended_by(searching)
-    finally:
-        await store.close()
 
     assert isinstance(ended, StoreDefectError)
 
 
 async def test_a_search_waiting_on_a_lock_ends_within_the_write_bound_as_a_timeout(store, database):
     await store.keep(a_read(line(1, "Before the lock")))
-    bounded = PostgresLineStore(replace(database, write_seconds=BOUND_SECONDS))
-    searching_during_the_lock = a_search()
-    try:
+    async with store_over(replace(database, write_seconds=BOUND_SECONDS), PostgresLineStore) as bounded:
+        searching_during_the_lock = a_search()
         with table_locked(database, "kept_entries"):
             started = time.monotonic()
             async with asyncio.timeout(LIMIT_SECONDS):
@@ -629,8 +607,6 @@ async def test_a_search_waiting_on_a_lock_ends_within_the_write_bound_as_a_timeo
             still_waiting = waiting_statements(database)
 
         after_the_lock = await entries_found(store, a_search())
-    finally:
-        await bounded.close()
 
     assert cut.value.code == STORE_TIMEOUT_CODE
     assert still_waiting == 0

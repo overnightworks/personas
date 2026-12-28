@@ -52,6 +52,7 @@ from tests.support.postgres import (
     until_a_statement_waits,
 )
 from tests.support.standings import AGENT, APP, SECOND_AGENT, line, party
+from tests.support.stores import store_over
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -581,11 +582,8 @@ async def test_a_search_reads_the_people_of_its_rows_as_they_stood_when_it_read_
         event.listen(engine.sync_engine, "after_cursor_execute", erase_after_the_rows_are_read)
         return engine
 
-    store = PostgresLineStore(database, engine_factory=engine_erasing)
-    try:
+    async with store_over(database, PostgresLineStore, engine_factory=engine_erasing) as store:
         (hit,) = await store.search(a_search())
-    finally:
-        await store.close()
 
     assert hit.entry.stamp == stamped
     assert subject not in people_by_subject(database)
@@ -625,7 +623,8 @@ async def test_erasing_one_agent_deletes_his_people_and_leaves_another_agents_an
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo), client_id=SECOND_AGENT))
 
-    await PostgresMemory(database).erase_agent(AGENT)
+    async with store_over(database, PostgresMemory) as memory:
+        await memory.erase_agent(AGENT)
 
     assert {owner for (owner,) in kept_people(database, "client_id")} == {SECOND_AGENT}
     assert len(kept_marks(database, "client_id")) == 2
@@ -636,7 +635,8 @@ async def test_erasing_every_agent_deletes_every_people_row_and_keeps_every_mark
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo)))
     await store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo), client_id=SECOND_AGENT))
 
-    await PostgresMemory(database).erase_all()
+    async with store_over(database, PostgresMemory) as memory:
+        await memory.erase_all()
 
     assert kept_people(database, "id") == []
     assert len(kept_marks(database, "client_id")) == 2
@@ -648,13 +648,14 @@ async def test_erasing_every_agent_deletes_every_people_row_and_keeps_every_mark
 async def test_an_erase_waits_for_a_keep_in_flight_and_deletes_the_person_it_added(store, database, erase):
     ada, bo = two_people()
     an_owner_row(database)
-    with uncommitted_behind_a_lock(database, "kept_entries", []) as commit:
-        keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
-        await until_a_statement_waits(database)
-        erasing = asyncio.create_task(erase(PostgresMemory(database)))
-        await until_a_statement_waits(database, count=2)
-        commit()
-    await asyncio.gather(keeping, erasing)
+    async with store_over(database, PostgresMemory) as memory:
+        with uncommitted_behind_a_lock(database, "kept_entries", []) as commit:
+            keeping = asyncio.create_task(store.keep(a_read_in(a_visit(VISIT), a_circle_of(ada, bo))))
+            await until_a_statement_waits(database)
+            erasing = asyncio.create_task(erase(memory))
+            await until_a_statement_waits(database, count=2)
+            commit()
+        await asyncio.gather(keeping, erasing)
 
     assert kept_people(database, "id") == []
     assert kept_lines(database, "seq") == []
@@ -666,7 +667,8 @@ async def test_an_erase_waits_for_a_keep_in_flight_and_deletes_the_person_it_add
 @pytest.mark.parametrize("visit", [VISIT, "visit\x00one"], ids=["plain generation", "generation with a NUL"])
 async def test_a_window_still_open_after_an_erase_keeps_only_the_lines_said_after_it(store, database, erase, visit):
     await store.keep(a_read_in(a_visit(visit), line(1, "before"), line(2, "before too")))
-    await erase(PostgresMemory(database))
+    async with store_over(database, PostgresMemory) as memory:
+        await erase(memory)
 
     await store.keep(a_read_in(a_visit(visit), line(1, "before"), line(2, "before too"), line(3, "after")))
 
@@ -769,14 +771,10 @@ async def test_a_write_with_kept_and_untold_rows_locks_an_earlier_untold_person_
 
 
 async def test_two_stores_keeping_the_same_window_at_once_keep_each_line_once(database):
-    first, second = PostgresLineStore(database), PostgresLineStore(database)
-    read = a_read_in(a_visit(VISIT), *(line(seq, f"line {seq}") for seq in range(1, 6)))
+    async with store_over(database, PostgresLineStore) as first, store_over(database, PostgresLineStore) as second:
+        read = a_read_in(a_visit(VISIT), *(line(seq, f"line {seq}") for seq in range(1, 6)))
 
-    try:
         await asyncio.gather(first.keep(read), second.keep(read))
-    finally:
-        await first.close()
-        await second.close()
 
     assert kept_lines(database, "seq") == [(seq,) for seq in range(1, 6)]
     assert kept_marks(database, "seq") == [(5,)]
@@ -784,30 +782,26 @@ async def test_two_stores_keeping_the_same_window_at_once_keep_each_line_once(da
 
 async def test_two_stores_keeping_one_place_at_once_over_rounds_abort_no_keep(database):
     patient = replace(database, write_seconds=120.0)
-    first, second = PostgresLineStore(patient), PostgresLineStore(patient)
-    failures: list[BaseException] = []
+    async with store_over(patient, PostgresLineStore) as first, store_over(patient, PostgresLineStore) as second:
+        failures: list[BaseException] = []
 
-    async def keep_rounds(store: PostgresLineStore, agent: str, people: tuple, tag: str) -> None:
-        for round_ in range(6):
-            lines = [
-                line(1 + round_ * 2 + each, f"{tag}{round_}{each}", by=people[0], audience=people, present=people)
-                for each in range(2)
-            ]
-            try:
-                await store.keep(a_read_in(a_visit(VISIT), *lines, client_id=agent))
-            except Exception as error:
-                failures.append(error)
+        async def keep_rounds(store: PostgresLineStore, agent: str, people: tuple, tag: str) -> None:
+            for round_ in range(6):
+                lines = [
+                    line(1 + round_ * 2 + each, f"{tag}{round_}{each}", by=people[0], audience=people, present=people)
+                    for each in range(2)
+                ]
+                try:
+                    await store.keep(a_read_in(a_visit(VISIT), *lines, client_id=agent))
+                except Exception as error:
+                    failures.append(error)
 
-    try:
         for attempt in range(6):
             people = tuple(party(secrets.token_hex(4)) for _ in range(300))
             await asyncio.gather(
                 keep_rounds(first, f"agent-{attempt}", people, "a"),
                 keep_rounds(second, f"agent-{attempt}", people, "b"),
             )
-    finally:
-        await first.close()
-        await second.close()
 
     assert failures == []
 

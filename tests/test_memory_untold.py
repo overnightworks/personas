@@ -18,6 +18,7 @@ from personas.stored import entry_from_stored
 from tests.support.history import TABLE, a_hold_decision, a_lookup, a_statement, said
 from tests.support.postgres import PARTY_COLUMNS, kept_record, named_by_id
 from tests.support.standings import AGENT, SECOND_AGENT, party
+from tests.support.stores import store_over
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
@@ -165,6 +166,7 @@ async def test_an_erase_removes_the_hold_decisions_and_lookups_with_every_other_
         owner = await histories.take_over(client_id)
         await histories.write(client_id, owner, stated(0, a_hold_decision(), a_lookup()), NO_TURNS_KEPT)
 
-    await erase(PostgresMemory(database))
+    async with store_over(database, PostgresMemory) as memory:
+        await erase(memory)
 
     assert sorted(set(kept_record(database, "client_id"))) == left

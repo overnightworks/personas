@@ -1,5 +1,5 @@
-"""The connection to personas' Postgres: the base every store stands on, and the migration that is the only code that
-changes the schema."""
+"""The connection to personas' Postgres: how the driver reaches the database, the one engine and pool every store of a
+process shares, and the migration that is the only code that changes the schema."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from alembic import command
 from alembic.config import Config as AlembicConfig
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.errors import DeadlockDetected, SerializationFailure
 from sqlalchemy import URL, Connection, create_engine, text
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
@@ -34,6 +35,8 @@ from personas.failures import (
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator
 
+    from psycopg.abc import ConnDict
+
     from personas.config import DatabaseTarget
 
 MIGRATIONS_DIRECTORY: Final = Path(__file__).parent / "migrations"
@@ -45,27 +48,28 @@ POSTGRES_DRIVER: Final = "postgresql+psycopg"
 MINIMUM_CONNECT_SECONDS: Final = 2
 """The least connect timeout the driver honours; it raises a smaller one to this and truncates a
 fraction, so the bound is rounded up."""
+ENGINE_URL: Final = URL.create(POSTGRES_DRIVER)
+"""Names the driver alone: everything about the database reaches it as connect arguments."""
 
 
-def _url(target: DatabaseTarget) -> URL:
-    return URL.create(
-        POSTGRES_DRIVER,
-        username=target.user,
-        password=target.password.get_secret_value(),
+def conninfo(target: DatabaseTarget, *, connect_seconds: float) -> str:
+    """How the driver reaches the target; an infinite ``connect_seconds`` is no connect timeout. It holds the
+    password."""
+    return make_conninfo(
         host=target.host,
         port=target.port,
-        database=target.dbname,
+        dbname=target.dbname,
+        user=target.user,
+        password=target.password.get_secret_value(),
+        connect_timeout=None
+        if math.isinf(connect_seconds)
+        else max(MINIMUM_CONNECT_SECONDS, math.ceil(connect_seconds)),
     )
 
 
-def _write_bound(target: DatabaseTarget) -> float | None:
-    """The seconds one write may take; an infinite ``write_seconds`` is no bound."""
-    return None if math.isinf(target.write_seconds) else target.write_seconds
-
-
-def _connect_arguments(target: DatabaseTarget) -> dict[str, int]:
-    bound = _write_bound(target)
-    return {} if bound is None else {"connect_timeout": max(MINIMUM_CONNECT_SECONDS, math.ceil(bound))}
+def _connect_arguments(target: DatabaseTarget) -> ConnDict:
+    """What an engine hands the driver: a connect is bounded as long as a write."""
+    return conninfo_to_dict(conninfo(target, connect_seconds=target.write_seconds))
 
 
 def alembic_config() -> AlembicConfig:
@@ -131,7 +135,11 @@ def migrate(target: DatabaseTarget) -> None:
 
     It is synchronous and bounded by the driver's connect timeout alone.
     """
-    engine = create_engine(_url(target), hide_parameters=True, connect_args=_connect_arguments(target))
+    engine = create_engine(
+        ENGINE_URL,
+        hide_parameters=True,
+        connect_args=_connect_arguments(target),
+    )
     try:
         with _as_store_failure(), engine.connect() as connection:
             connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
@@ -153,25 +161,27 @@ def migrate(target: DatabaseTarget) -> None:
         engine.dispose()
 
 
-class PostgresStore:
-    """A store in the database the configuration names, with no connection until its first statement, which checks
-    the schema is at its head and the database's release floor is one of this release's revisions; a database that fails
-    either check ends the runner. A pooled connection is not checked before its use:
-    a stale one fails its statement, and the pool takes another for the next. ``engine_factory`` makes the engine; a
-    test hands it a driver of its own.
+class Database:
+    """The database the configuration names, reached through one engine and its pool, which every store of a process
+    shares. It holds no connection until the first statement, which checks the schema is at its head and the
+    database's release floor is one of this release's revisions; a database that fails either check ends the runner. A
+    pooled connection is not checked before its use: a stale one fails its statement, and the pool takes another for
+    the next. ``engine_factory`` makes the engine; a test hands it a driver of its own.
     """
 
     def __init__(
         self, target: DatabaseTarget, engine_factory: Callable[..., AsyncEngine] = create_async_engine
     ) -> None:
-        self._write_bound = _write_bound(target)
+        self._write_bound = None if math.isinf(target.write_seconds) else target.write_seconds
         self._engine: AsyncEngine = engine_factory(
-            _url(target), hide_parameters=True, connect_args=_connect_arguments(target)
+            ENGINE_URL,
+            hide_parameters=True,
+            connect_args=_connect_arguments(target),
         )
         self._schema_checked = False
 
     @asynccontextmanager
-    async def _bounded_transaction(self, *, repeatable_read: bool = False) -> AsyncGenerator[AsyncConnection]:
+    async def bounded_transaction(self, *, repeatable_read: bool = False) -> AsyncGenerator[AsyncConnection]:
         """A transaction on a schema at its head, whose failure leaves as ``StoreUnavailableError`` or
         ``StoreDefectError``. With ``repeatable_read`` all its statements read one snapshot, which a transaction that
         only reads never fails to serialize at.
@@ -203,7 +213,7 @@ class PostgresStore:
         """Raises ``SchemaNotAtHeadError`` when the schema is behind this release's head, its subclass
         ``ReleaseBelowFloorError`` when the release floor is a revision this release lacks, or
         ``StoreUnavailableError`` or ``StoreDefectError`` with a code when it cannot tell now."""
-        async with self._bounded_transaction():
+        async with self.bounded_transaction():
             # Opening the transaction checks the schema; the check is the whole work.
             pass
 
@@ -218,3 +228,22 @@ class PostgresStore:
 
     async def close(self) -> None:
         await self._engine.dispose()
+
+
+@asynccontextmanager
+async def connected(
+    target: DatabaseTarget, engine_factory: Callable[..., AsyncEngine] = create_async_engine
+) -> AsyncGenerator[Database]:
+    """The target's ``Database``, closed at the end; everything that uses it must have ended by then."""
+    database = Database(target, engine_factory)
+    try:
+        yield database
+    finally:
+        await database.close()
+
+
+class PostgresStore:
+    """A store in the ``database`` it is given, which it neither builds nor closes."""
+
+    def __init__(self, database: Database) -> None:
+        self._database = database

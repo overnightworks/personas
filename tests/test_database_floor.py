@@ -3,6 +3,8 @@ floor its release lacks."""
 
 from __future__ import annotations
 
+from functools import partial
+
 import pytest
 from alembic.script import ScriptDirectory
 from sqlalchemy.exc import IntegrityError
@@ -20,6 +22,7 @@ from tests.support.postgres import (
     tables_of,
     with_a_release_floor,
 )
+from tests.support.stores import store_over
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
@@ -64,12 +67,8 @@ def test_a_database_migrated_to_the_revision_that_drops_the_lines_table_has_the_
 @pytest.mark.parametrize("floor", ["0001", None], ids=["the first", "the migrated head"])
 async def test_a_store_on_a_database_whose_floor_its_release_has_works(database, floor):
     with_a_release_floor(database, floor or revision_of(database))
-    store = PostgresHistoryStore(database, keeping_record=False)
-
-    try:
+    async with store_over(database, partial(PostgresHistoryStore, keeping_record=False)) as store:
         generation = await store.take_over("agent")
-    finally:
-        await store.close()
 
     assert generation
 

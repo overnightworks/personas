@@ -111,9 +111,9 @@ flowchart LR
   refusals. `stored.py` is pure too: it owns the form the stores keep entries, decisions, turns and the record's rows
   in, above `entries` and imported by the stores alone.
 - **The stores** (`memory.py` for the lines and the erase, `history_store.py` for each agent's history and the
-  generation that fences it, `database.py` for the connection and `migrate`, `record_columns.py` for a record row's
-  columns, their migrations in `src/personas/migrations`, `tables.py` for the schema they read,
-  `record_search.py` for the record lookup's SQL, `record_words.py` for the words of a row it matches and
+  generation that fences it, `database.py` for the one engine they share, how the driver reaches the database and
+  `migrate`, `record_columns.py` for a record row's columns, their migrations in `src/personas/migrations`,
+  `tables.py` for the schema they read, `record_search.py` for the record lookup's SQL, `record_words.py` for the words of a row it matches and
   `people.py` for the one owner of the `people` table) are the history store, always, and the line store with
   `[memory]`; `sweep.py` removes what the agents kept past `keep_days`. Only `locks.py`, for ownership's advisory locks, holds SQL beside them.
 - **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the
