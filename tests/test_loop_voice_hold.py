@@ -653,26 +653,35 @@ async def test_a_round_sends_no_stop_for_its_hold_once_it_was_decided_though_an_
     assert runner.app.hold_calls == [(CONTINUE_SPEAKING_TOOL, SECOND_HOLD), (CONTINUE_SPEAKING_TOOL, HOLD_ID)]
 
 
-async def test_a_sentence_the_app_answers_held_after_it_took_his_stop_is_dropped_and_never_sent_again(runner):
-    """TURNS-212, TURNS-31, TURNS-61."""
+@pytest.mark.parametrize(
+    ("reply", "outcome", "why", "answers"),
+    [
+        pytest.param(deciding(STOP_SPEAKING_TOOL), "stopped", "stopped", [], id="his stop"),
+        pytest.param(completion(SECOND_ANSWER), "answered", "replaced", [SECOND_ANSWER], id="his answer"),
+    ],
+)
+async def test_a_sentence_the_app_answers_held_after_it_took_his_decision_is_dropped_and_never_sent_again(
+    runner, reply, outcome, why, answers
+):
+    """TURNS-212, TURNS-31, TURNS-61, TURNS-64."""
     holding_sentence_ends(runner)
-    await a_voice_call(runner, completion(TWO_SENTENCES), deciding(STOP_SPEAKING_TOOL), completion())
+    await a_voice_call(runner, completion(TWO_SENTENCES), reply, completion())
     first = runner.app.hold_next_speak()
-    runner.app.speak_outcomes.extend([None, refusing(SpeakRefusal.HELD)])
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.app.until_called(1)
     second = runner.app.hold_next_speak()
     first.set()
     await runner.app.until_called(2)
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
-    assert await decided(runner) == ["stopped"]
+    assert await decided(runner) == [outcome]
 
+    runner.app.speak_outcomes.append(refusing(SpeakRefusal.HELD))
     second.set()
     await runner.reports.until(Event.SPEECH_DROPPED)
     await window_read_after(runner)
 
-    assert [text for text, _ in runner.app.speaks_naming_holds] == [FIRST, SECOND]
-    assert runner.reports.codes_of(Event.SPEECH_DROPPED) == ["stopped"]
+    assert [text for text, _ in runner.app.speaks_naming_holds] == [FIRST, SECOND, *answers]
+    assert runner.reports.codes_of(Event.SPEECH_DROPPED) == [why]
 
 
 async def test_a_go_on_the_app_refuses_as_not_active_decides_nothing_and_keeps_nothing_over_the_pause(runner):
