@@ -14,9 +14,10 @@ from sqlalchemy import text
 from personas.config import load_config
 from personas.entries import NO_TURNS_KEPT
 from personas.failures import STORE_TIMEOUT_CODE, StoreUnavailableError
-from personas.main import real_boundaries
+from personas.main import main, real_boundaries
 from personas.memory import PostgresLineStore
 from personas.readiness import FileReadyMarker
+from tests.support.configfiles import configured_for
 from tests.support.hopin import LIMIT_SECONDS
 from tests.support.memory_search import a_read_in, a_visit
 from tests.support.postgres import Forwarder, engine_of, server_url, table_locked, waiting_statements
@@ -132,6 +133,19 @@ async def test_a_runner_with_a_memory_holds_at_most_the_lock_connection_and_one_
             await asyncio.wait([serving, *writes])
 
     assert held == LOCK_CONNECTIONS + POOL_WITH_OVERFLOW
+
+
+@pytest.mark.usefixtures("restored_logging")
+@pytest.mark.parametrize("command", [("memory", "list"), ("memory", "erase", "--all")], ids=["list", "erase-all"])
+async def test_a_memory_command_holds_one_connection(files: Files, database, monkeypatch, command):
+    """CONFIG-38."""
+    forwarder = Forwarder(database)
+    async with forwarder.serving() as through_the_forwarder:
+        configured_for(files, through_the_forwarder, monkeypatch)
+        async with asyncio.timeout(LIMIT_SECONDS):
+            await asyncio.to_thread(main, arguments=command)
+
+    assert forwarder.accepted == 1
 
 
 async def test_a_write_whose_connection_goes_dark_is_given_up_only_after_the_drivers_cancel_wait(database):
