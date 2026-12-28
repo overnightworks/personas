@@ -23,7 +23,7 @@ from personas.app_session import open_app_session
 from personas.chance import SystemChance
 from personas.clock import SystemClock
 from personas.config import Config, ConfigError, load_config
-from personas.database import migrate
+from personas.database import connected, migrate
 from personas.failures import MigrationRefusedError, SchemaNotAtHeadError, StoreDefectError, StoreUnavailableError
 from personas.history_store import PostgresHistoryStore
 from personas.locks import PostgresAgentLocks
@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Iterable, Sequence
 
     from personas.config import DatabaseTarget
+    from personas.database import Database
     from personas.history_store import KeptAgentHistory, KeptRecord
     from personas.memory import KeptVisit
     from personas.ownership import Ownership
@@ -83,37 +84,32 @@ class SchemaChecked(Protocol):
 @dataclass(frozen=True, kw_only=True)
 class SweepingBoundaries(Boundaries):
     """The loops' boundaries, the ownership they run under, the store the sweep erases from, none without a memory,
-    and the store whose schema the runner checks before it starts."""
+    and the database whose schema the runner checks before it starts."""
 
     ownership: Ownership
     swept: SweptStore | None = None
     schema: SchemaChecked
 
 
-@asynccontextmanager
-async def _line_store(config: Config) -> AsyncGenerator[tuple[Recollection, PostgresLineStore] | None]:
-    """The store the configuration names, opened on its first write, with the recollection over it; without a memory
-    table there is none."""
+def _line_store(config: Config, database: Database) -> tuple[Recollection, PostgresLineStore] | None:
+    """The store of the lines, with the recollection over it; without a memory table there is none."""
     if config.memory is None:
-        yield None
-        return
-    store = PostgresLineStore(config.database)
-    try:
-        yield Recollection.of(store, config.memory), store
-    finally:
-        await store.close()
+        return None
+    store = PostgresLineStore(database)
+    return Recollection.of(store, config.memory), store
 
 
 @asynccontextmanager
 async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[SweepingBoundaries]:
     clock = SystemClock()
     locks = PostgresAgentLocks(config.database, config.ownership)
-    histories = PostgresHistoryStore(config.database, keeping_record=config.memory is not None)
     try:
         async with (
+            connected(config.database) as database,
             policy_client(timeout=TOKEN_TIMEOUT_SECONDS) as token_client,
-            _line_store(config) as kept,
         ):
+            histories = PostgresHistoryStore(database, keeping_record=config.memory is not None)
+            kept = _line_store(config, database)
             yield SweepingBoundaries(
                 tokens=HttpTokenSource(config.token_endpoint, token_client),
                 open_session=partial(open_app_session, stream_timeout=clock.timeout),
@@ -125,10 +121,9 @@ async def real_boundaries(config: Config, ready: ReadyMarker) -> AsyncGenerator[
                 memory=None if kept is None else kept[0],
                 ownership=LockedOwnership(locks, histories, clock, config.ownership, log_state_change),
                 swept=None if kept is None else kept[1],
-                schema=histories,
+                schema=database,
             )
     finally:
-        await histories.close()
         # Closing the connection frees the pod's locks: the loops have ended by now, so the next owner may start.
         await locks.close()
 
@@ -342,22 +337,17 @@ def _print_records(records: Iterable[KeptRecord]) -> None:
 
 
 async def _list_memory(target: DatabaseTarget, client_id: str | None) -> None:
-    lines, histories = PostgresLineStore(target), PostgresHistoryStore(target, keeping_record=False)
-    try:
+    async with connected(target) as database:
+        lines, histories = PostgresLineStore(database), PostgresHistoryStore(database, keeping_record=False)
         _print_visits(await lines.kept_visits(client_id))
         _print_histories(await histories.kept_histories(client_id))
         _print_records(await histories.kept_records(client_id))
-    finally:
-        await lines.close()
-        await histories.close()
 
 
 async def _erase_memory(target: DatabaseTarget, request: argparse.Namespace) -> None:
-    memory = PostgresMemory(target)
-    try:
+    async with connected(target) as database:
+        memory = PostgresMemory(database)
         erased = await (memory.erase_all() if request.every_agent else memory.erase_agent(request.agent))
-    finally:
-        await memory.close()
     entries = _counted(erased.entries, "history entry", "history entries")
     kept = _counted(erased.kept_entries, "kept entry", "kept entries")
     turns = _counted(erased.answered_turns, "answered turn", "answered turns")

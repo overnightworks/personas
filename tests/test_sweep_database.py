@@ -55,10 +55,11 @@ from tests.support.postgres import (
     until_a_statement_waits,
 )
 from tests.support.standings import AGENT, APP, SECOND_AGENT, line, party
+from tests.support.stores import store_over
 from tests.support.voice import ended_by
 
 if TYPE_CHECKING:
-    from personas.config import DatabaseTarget
+    from personas.database import Database
     from personas.history_store import PostgresHistoryStore
 
 
@@ -78,8 +79,8 @@ HOLD_HIS_OWNER_ROW = text("SELECT client_id FROM agent_owner WHERE client_id = :
 class UnreachableUntilMended(PostgresLineStore):
     """The real store, whose sweeps meet an outage until it is mended."""
 
-    def __init__(self, target: DatabaseTarget) -> None:
-        super().__init__(target)
+    def __init__(self, database: Database) -> None:
+        super().__init__(database)
         self.mended = False
 
     async def erase_before(self, first_read_before) -> Swept:
@@ -154,29 +155,28 @@ async def test_a_line_a_sweep_removed_is_not_kept_again_from_a_window_still_open
 async def test_a_store_that_cannot_be_reached_at_a_sweep_is_reported_once_costs_no_answer_and_is_swept_when_back(
     runner, database
 ):
-    store = UnreachableUntilMended(database)
-    an_owner_row(database)
-    await store.keep(read_of("Older", days_ago=OLD_DAYS, now=runner.clock.wall()))
-    clock = sweeping(runner, store)
-    runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
-    await restarted_in_the_call(runner)
-    await clock.until_waiting(1)
-    clock.open_gate()
-    await clock.until_waiting(2)
-    say_in_the_call(runner, ADDRESSED)
-    await runner.app.said_count(1)
-    store.mended = True
-    clock.open_gate()
-    await runner.reports.until(Event.SWEPT)
+    async with store_over(database, UnreachableUntilMended) as store:
+        an_owner_row(database)
+        await store.keep(read_of("Older", days_ago=OLD_DAYS, now=runner.clock.wall()))
+        clock = sweeping(runner, store)
+        runner.gateway = Gateway(*says(PLACE_ID, ANSWER))
+        await restarted_in_the_call(runner)
+        await clock.until_waiting(1)
+        clock.open_gate()
+        await clock.until_waiting(2)
+        say_in_the_call(runner, ADDRESSED)
+        await runner.app.said_count(1)
+        store.mended = True
+        clock.open_gate()
+        await runner.reports.until(Event.SWEPT)
 
-    assert runner.app.said == [(runner.app_principal.sub, PLACE_ID, ANSWER)]
-    assert runner.reports.of_the_sweep() == [
-        (Event.STORE_FAILED, STORE_UNREACHABLE_CODE),
-        (Event.STORE_RESUMED, None),
-        (Event.SWEPT, None),
-    ]
-    assert "Older" not in [row[0] for row in kept_lines(database, "text")]
-    await store.close()
+        assert runner.app.said == [(runner.app_principal.sub, PLACE_ID, ANSWER)]
+        assert runner.reports.of_the_sweep() == [
+            (Event.STORE_FAILED, STORE_UNREACHABLE_CODE),
+            (Event.STORE_RESUMED, None),
+            (Event.SWEPT, None),
+        ]
+        assert "Older" not in [row[0] for row in kept_lines(database, "text")]
 
 
 async def test_a_database_error_at_a_sweep_that_is_no_outage_ends_the_runner_with_a_code_and_no_secret(
@@ -194,15 +194,12 @@ async def test_a_database_error_at_a_sweep_that_is_no_outage_ends_the_runner_wit
 
 async def test_a_sweep_slower_than_the_write_bound_is_cut_as_a_timeout_logged_and_every_line_stays(runner, database):
     bounded = replace(database, write_seconds=BOUND_SECONDS)
-    store = PostgresLineStore(bounded)
-    await store.keep(read_of("Older", days_ago=OLD_DAYS, now=runner.clock.wall()))
-    clock = sweeping(runner, store)
-    try:
+    async with store_over(bounded, PostgresLineStore) as store:
+        await store.keep(read_of("Older", days_ago=OLD_DAYS, now=runner.clock.wall()))
+        clock = sweeping(runner, store)
         with table_locked(database, "kept_entries"):
             runner.start()
             await clock.until_waiting(1)
-    finally:
-        await store.close()
 
     assert runner.reports.of_the_sweep() == [(Event.STORE_FAILED, STORE_TIMEOUT_CODE)]
     assert kept_lines(database, "text") == [("Older",)]

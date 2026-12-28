@@ -9,11 +9,11 @@ silent loss.
 from __future__ import annotations
 
 import asyncio
-import math
 from typing import TYPE_CHECKING, Final
 
 import psycopg
 
+from personas.database import conninfo
 from personas.lock_keys import key_of
 from personas.ownership import LockConnectionLostError
 
@@ -105,13 +105,7 @@ class PostgresAgentLocks:
 
     async def _open(self) -> psycopg.AsyncConnection:
         return await psycopg.AsyncConnection.connect(
-            host=self._database.host,
-            port=self._database.port,
-            dbname=self._database.dbname,
-            user=self._database.user,
-            password=self._database.password.get_secret_value(),
-            connect_timeout=math.ceil(self._timeout),
-            autocommit=True,
+            conninfo(self._database, connect_seconds=self._timeout), autocommit=True
         )
 
     @staticmethod

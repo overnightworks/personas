@@ -156,7 +156,7 @@ class PostgresLineStore(PostgresStore):
 
         Its rows are those of a record kept beyond his history: the runner has a line store only with a ``[memory]``.
         """
-        async with self._bounded_transaction() as connection:
+        async with self._database.bounded_transaction() as connection:
             await _owner_held(connection, read.client_id)
             await _place_held(connection, place)
             mark = await _read_mark(connection, place)
@@ -192,7 +192,7 @@ class PostgresLineStore(PostgresStore):
         """
         words = func.plainto_tsquery(SIMPLE_CONFIGURATION, literal(without_nul(search.text), Text))
         try:
-            async with self._bounded_transaction(repeatable_read=True) as connection:
+            async with self._database.bounded_transaction(repeatable_read=True) as connection:
                 stored = (await connection.execute(recorded_entries(search, words))).all()
                 stamps = await stamps_read(connection, search.client_id, [stamp_columns_of(row) for row in stored])
             return tuple(
@@ -220,7 +220,7 @@ class PostgresLineStore(PostgresStore):
         )
         if client_id is not None:
             statement = statement.where(KEPT_ENTRIES.c.client_id == client_id)
-        async with self._bounded_transaction() as connection:
+        async with self._database.bounded_transaction() as connection:
             rows = (await connection.execute(statement)).all()
         return tuple(
             KeptVisit(agent, Visit(app, PlaceRef(kind=kind, id=place_id), generation), count, first, last)
@@ -232,7 +232,7 @@ class PostgresLineStore(PostgresStore):
         first read before the time with the answered turns it ended, and every entry of the record that entered before
         it and whose row holds no ``history_json``, frees their people that no row and no answered turn names any
         more, and returns how many of each left."""
-        async with self._bounded_transaction() as connection:
+        async with self._database.bounded_transaction() as connection:
             entries, history, turns, unreadable = await cut_delete_and_free_aged(connection, first_read_before)
             return Swept(entries, history, turns, unreadable)
 
@@ -262,7 +262,7 @@ class PostgresMemory(PostgresStore):
         record = delete(KEPT_ENTRIES).where(erased(KEPT_ENTRIES)).returning(HISTORY_HELD.label("held")).cte("erased")
         counts = select(func.count().filter(record.c.held), func.count()).select_from(record)
         turns = delete(ANSWERED_TURNS).where(erased(ANSWERED_TURNS))
-        async with self._bounded_transaction() as connection:
+        async with self._database.bounded_transaction() as connection:
             await connection.execute(renewed(erased(AGENT_OWNER)))
             await connection.execute(turns_carried(erased(AGENT_OWNER)))
             # The renewal above waited for every keep in flight, so the people delete sees the people each added.

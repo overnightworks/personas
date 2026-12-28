@@ -402,20 +402,20 @@ async def postgres_histories(database: DatabaseTarget) -> AsyncIterator[Historie
     """The histories a runner test holds, which every write also reaches in the database."""
     from personas.history_store import PostgresHistoryStore
     from tests.support.histories_in_postgres import HistoriesInPostgres
+    from tests.support.stores import store_over
 
-    postgres = PostgresHistoryStore(database, keeping_record=True)
-    yield HistoriesInPostgres(postgres=postgres)
-    await postgres.close()
+    async with store_over(database, partial(PostgresHistoryStore, keeping_record=True)) as postgres:
+        yield HistoriesInPostgres(postgres=postgres)
 
 
 @pytest.fixture
 async def store(database: DatabaseTarget) -> AsyncIterator[ObservedStore]:
     """The store of the lines, of this test's database."""
     from tests.support.line_store import ObservedStore
+    from tests.support.stores import store_over
 
-    kept = ObservedStore(database)
-    yield kept
-    await kept.close()
+    async with store_over(database, ObservedStore) as kept:
+        yield kept
 
 
 @pytest.fixture
@@ -446,10 +446,10 @@ def keeping_record() -> bool:
 async def histories(database: DatabaseTarget, keeping_record: bool) -> AsyncIterator[PostgresHistoryStore]:
     """The store of the histories and the record, of this test's database."""
     from personas.history_store import PostgresHistoryStore
+    from tests.support.stores import store_over
 
-    store = PostgresHistoryStore(database, keeping_record=keeping_record)
-    yield store
-    await store.close()
+    async with store_over(database, partial(PostgresHistoryStore, keeping_record=keeping_record)) as store:
+        yield store
 
 
 @pytest.fixture
@@ -457,10 +457,10 @@ async def other_histories(database: DatabaseTarget, keeping_record: bool) -> Asy
     """A second runner's store of this test's database, whose setting of ``[memory]`` is the other one: a rollout, or
     a configuration that changed, has the two meet in one database."""
     from personas.history_store import PostgresHistoryStore
+    from tests.support.stores import store_over
 
-    store = PostgresHistoryStore(database, keeping_record=not keeping_record)
-    yield store
-    await store.close()
+    async with store_over(database, partial(PostgresHistoryStore, keeping_record=not keeping_record)) as store:
+        yield store
 
 
 @pytest.fixture

@@ -111,9 +111,9 @@ flowchart LR
   refusals. `stored.py` is pure too: it owns the form the stores keep entries, decisions, turns and the record's rows
   in, above `entries` and imported by the stores alone.
 - **The stores** (`memory.py` for the lines and the erase, `history_store.py` for each agent's history and the
-  generation that fences it, `database.py` for the connection and `migrate`, `record_columns.py` for a record row's
-  columns, their migrations in `src/personas/migrations`, `tables.py` for the schema they read,
-  `record_search.py` for the record lookup's SQL, `record_words.py` for the words of a row it matches and
+  generation that fences it, `database.py` for the one engine they share, how the driver reaches the database and
+  `migrate`, `record_columns.py` for a record row's columns, their migrations in `src/personas/migrations`,
+  `tables.py` for the schema they read, `record_search.py` for the record lookup's SQL, `record_words.py` for the words of a row it matches and
   `people.py` for the one owner of the `people` table) are the history store, always, and the line store with
   `[memory]`; `sweep.py` removes what the agents kept past `keep_days`. Only `locks.py`, for ownership's advisory locks, holds SQL beside them.
 - **Boundaries** are the token endpoint, agents' member client (the MCP session), the model gateway, the clock, the
@@ -307,11 +307,11 @@ releases run, apart from a migration that drops a table no release that can star
 made on what the database holds refuses with the store's exit code and changes nothing; the old pods keep serving. What
 it prints holds no content: counts and client ids, or the store's code alone, as the migration that adds the check
 `kept_entries_history_has_ordinal` does ([the release runbook](runbooks/release.md)).
-A store reads the floor in its first statement, after the revision check, and a release whose migrations lack the
-floor's revision refuses with `ReleaseBelowFloorError` instead of running on a schema it cannot keep safe: the runner
-and each command that reads the store, `migrate` included, end with its exit code and a line naming the floor and the release's head. A rollback below
-the floor therefore fails at start, and the pods of the newer release keep serving. A release from before the floor
-existed cannot read it.
+The first statement of a process, through the one engine its stores share, reads the floor after the revision check, and
+a release whose migrations lack the floor's revision refuses with `ReleaseBelowFloorError` instead of running on a
+schema it cannot keep safe: the runner and each command that reads the store, `migrate` included, end with its exit code
+and a line naming the floor and the release's head. A rollback below the floor therefore fails at start, and the pods of
+the newer release keep serving. A release from before the floor existed cannot read it.
 
 **Trust.** The model as the code and `AGENTS.md` state it today. The operator and his configuration are
 trusted. Secrets enter only as files the configuration names, are held in pydantic's `SecretStr`, and reach no

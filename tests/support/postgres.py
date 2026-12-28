@@ -384,6 +384,8 @@ class Forwarder:
         self._dark: set[asyncio.StreamWriter] = set()
         self._open: set[asyncio.StreamWriter] = set()
         self.dropped = asyncio.Event()
+        self.accepted = 0
+        """How many connections clients have opened through it."""
 
     @asynccontextmanager
     async def serving(self) -> AsyncIterator[DatabaseTarget]:
@@ -408,6 +410,7 @@ class Forwarder:
             writer.transport.abort()
 
     async def _forward(self, client_reader: asyncio.StreamReader, client_writer: asyncio.StreamWriter) -> None:
+        self.accepted += 1
         server_reader, server_writer = await asyncio.open_connection(self._target.host, self._target.port)
         self._open |= {client_writer, server_writer}
         await asyncio.gather(

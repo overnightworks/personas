@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -59,6 +60,7 @@ from tests.support.postgres import (
     uncommitted,
     until_a_statement_waits,
 )
+from tests.support.stores import store_over
 
 pytestmark = pytest.mark.integration
 
@@ -561,11 +563,8 @@ def as_a_release_at(head: str, directory: Path, monkeypatch: pytest.MonkeyPatch)
 
 def taken_over_by_the_store(target: DatabaseTarget) -> None:
     async def take_over() -> None:
-        store = PostgresHistoryStore(target, keeping_record=False)
-        try:
+        async with store_over(target, partial(PostgresHistoryStore, keeping_record=False)) as store:
             await store.take_over("a")
-        finally:
-            await store.close()
 
     asyncio.run(take_over())
 

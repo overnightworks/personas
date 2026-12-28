@@ -20,6 +20,7 @@ from tests.support.hopin import SAY_TOOL
 from tests.support.postgres import kept_lines, table_locked
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.standings import active
+from tests.support.stores import store_over
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
 
@@ -51,19 +52,16 @@ async def test_a_line_heard_in_a_voice_place_is_kept_once_with_the_sentence_he_s
 
 async def test_a_write_cut_as_a_timeout_lets_the_turn_speak_and_is_logged_once(runner, database):
     bounded = replace(database, write_seconds=BOUND_SECONDS)
-    store = PostgresLineStore(bounded)
-    runner.remember_in(store)
-    runner.give_voice()
-    runner.gateway = Gateway(completion(ANSWER))
-    runner.app.stand(SUBJECT, active(PLACE_ID))
-    try:
+    async with store_over(bounded, PostgresLineStore) as store:
+        runner.remember_in(store)
+        runner.give_voice()
+        runner.gateway = Gateway(completion(ANSWER))
+        runner.app.stand(SUBJECT, active(PLACE_ID))
         with table_locked(database, "kept_entries"):
             runner.start()
             await runner.app.until_window_read(PLACE_ID)
             say_in_the_call(runner, ADDRESSED, spoken=True)
             await runner.app.spoken_count(1)
-    finally:
-        await store.close()
 
     assert runner.app.spoken == [(SUBJECT, PLACE_ID, ANSWER)]
     assert runner.reports.reported().count((Event.STORE_FAILED, STORE_TIMEOUT_CODE)) == 1
