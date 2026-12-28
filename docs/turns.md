@@ -531,9 +531,9 @@ Decided by the head.
 
 - TURNS-133: With `[memory]` each `continue_speaking` and `stop_speaking` sent for him is kept once as a `hold_decision`
   with the hold's id, how it was to end, the `line` and `style` of a short line and the changes he was told.
-- TURNS-134: A `hold_decision` keeps the app's answer: `decided`, `stale`, `gone`, `not_served`, `refused` for a short
-  line the app refused for another reason, or the code of the failure that left it unanswered, `cancelled` where his
-  stop cut the request.
+- TURNS-134: A `hold_decision` keeps the app's answer: `decided`, `stale`, `gone`, `not_active`, `not_served`,
+  `refused` for a short line the app refused for another reason, or the code of the failure that left it unanswered,
+  `cancelled` where his stop cut the request.
 - TURNS-135: The runner's own stop of a hold his turn left undecided is kept as a `hold_decision` that ends `dropped`
   and names no changes.
 - TURNS-136: With `[memory]` each lookup of his is kept as a `lookup`, once across write retries, with its `text` where
