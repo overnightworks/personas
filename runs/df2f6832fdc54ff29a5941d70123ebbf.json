@@ -97,6 +97,11 @@
         "sample": "taken",
         "recut": false
       }
+    },
+    {
+      "run": "b03f1a19a17944478a09d08dd4df8f83-3",
+      "start_tip": "6be60c59d03b3caff4e0d90dfcba4454f9f65b5b",
+      "follows": true
     }
   ]
 }
