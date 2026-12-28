@@ -1,0 +1,7 @@
+claim_id = "df2f6832fdc54ff29a5941d70123ebbf"
+agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+role = "builder"
+base = "ae48b5999196299cf177295985b15159e9197828"
+branch = "claude/issue-780-newer-answer-instead-logs-older-hold"
+scope = ["src/personas/holds.py", "tests/test_loop_voice_decide.py"]
+opened_commit = "2d2f00b9b0dd49548b7c0bdd56a944743bc90a99"
