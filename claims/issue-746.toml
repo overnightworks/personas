@@ -1,8 +1,0 @@
-claim_id = "196cae2156804ed5b96d70f519a58bca"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
-role = "builder"
-base = "c905d805bd708dacc71b5c1c57062ff6224967f0"
-branch = "claude/issue-746-history-entries-emptied"
-scope = ["docs/ARCHITECTURE.md", "docs/runbooks/release.md", "src/personas/history_store.py", "src/personas/memory.py", "src/personas/migrations/versions/0017_history_entries_emptied.py", "src/personas/tables.py", "tests/support/postgres.py", "tests/test_history_store.py", "tests/test_main_memory.py", "tests/test_main_migrate.py"]
-opened_commit = "7308f783cffb4b4a14eea80f3070c3b494461b23"
-whole_reason = "the migration, the code that stops naming the table and the runbook sentences are one release step"
