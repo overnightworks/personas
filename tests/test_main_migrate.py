@@ -24,6 +24,7 @@ from personas.entries import KeptLine, Visit
 from personas.failures import (
     STORE_DEFECT_CODE,
     STORE_UNREACHABLE_CODE,
+    MigrationRefusedError,
     ReleaseBelowFloorError,
 )
 from personas.history_store import PostgresHistoryStore
@@ -42,6 +43,7 @@ from tests.support.postgres import (
     PARTY_COLUMNS,
     a_line_of_the_lines_table,
     an_owner_row,
+    answered_turn_rows,
     at_an_unknown_revision,
     kept_history,
     kept_lines,
@@ -99,7 +101,7 @@ def test_migrating_an_empty_database_creates_the_schema_and_migrating_again_chan
 
     tables, revision, _ = after_the_first
     assert {"alembic_version", "kept_entries"} <= set(tables)
-    assert "lines" not in tables
+    assert not {"lines", "history_entries"} & set(tables)
     assert revision is not None
     assert after_the_second == after_the_first
 
@@ -334,6 +336,7 @@ def test_migrating_a_database_at_the_thirteenth_revision_unknowns_the_sets_of_th
 
 
 LONE_HISTORY_ENTRY: Final = "INSERT INTO history_entries VALUES (:client, 5, now(), '{}')"
+ANOTHER_AGENTS_HISTORY_ENTRY: Final = LONE_HISTORY_ENTRY.replace(":client", "'agent-y'")
 LONE_RECORD_ROW: Final = (
     "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json)"
     " VALUES (:client, 5, now(), 'speech', 'app', true, '{}', '{}')"
@@ -350,13 +353,18 @@ LONE_ROWS: Final = {
         "WITH another_agents_row AS (" + LONE_RECORD_ROW.replace(":client", "'agent-y'") + ") " + LONE_HISTORY_ENTRY,
         f"without one: agent {HISTORY_CLIENT_ID}: 1.",
     ),
+    "a row left after the emptying, one the record has too, beside another agent's": (
+        "0017",
+        ANOTHER_AGENTS_HISTORY_ENTRY,
+        f"rows in it: agent {HISTORY_CLIENT_ID}: 1; agent agent-y: 1.",
+    ),
 }
 
 
 @pytest.mark.postgres
 @pytest.mark.parametrize(("revision", "lone_row", "counts"), LONE_ROWS.values(), ids=LONE_ROWS.keys())
 @pytest.mark.usefixtures("restored_logging")
-def test_migrating_over_a_history_and_a_record_that_disagree_stops_with_the_store_code_and_changes_nothing(
+def test_migrating_over_history_rows_a_migration_refuses_stops_with_the_store_code_and_changes_nothing(
     files, unmigrated_database, monkeypatch, capsys, revision, lone_row, counts
 ):
     target = unmigrated_database
@@ -387,12 +395,10 @@ def test_migrating_over_a_history_and_a_record_that_disagree_stops_with_the_stor
 @pytest.mark.parametrize(
     "let_go", [False, True], ids=["his history holds the row", "his history let the row go and the record keeps it"]
 )
-@pytest.mark.usefixtures("restored_logging")
 def test_migrating_to_the_emptying_revision_empties_history_entries_and_leaves_the_record_and_the_people(
-    files, unmigrated_database, monkeypatch, let_go
+    unmigrated_database, let_go
 ):
     target = unmigrated_database
-    files.use_database(target)
     migrated_to(target, "0016")
     a_row_of_his_history(target, 0, "speech", {"text": "words"})
     if let_go:
@@ -404,7 +410,7 @@ def test_migrating_to_the_emptying_revision_empties_history_entries_and_leaves_t
 
     before = left()
 
-    migrate(files, monkeypatch)
+    migrated_to(target, "0017")
 
     assert kept_history(target, "ordinal") == []
     assert left() == before
@@ -412,13 +418,11 @@ def test_migrating_to_the_emptying_revision_empties_history_entries_and_leaves_t
 
 @pytest.mark.postgres
 @pytest.mark.anyio
-@pytest.mark.usefixtures("restored_logging")
 async def test_migrating_to_the_emptying_revision_waits_for_an_open_write_and_empties_the_table_after_it(
-    files, unmigrated_database, monkeypatch
+    unmigrated_database,
 ):
     """The write is one of a release that still adds to the table: it holds the owner row while it does."""
     target = unmigrated_database
-    files.use_database(target)
     migrated_to(target, "0016")
     an_owner_row(target, HISTORY_CLIENT_ID)
     write = [
@@ -428,12 +432,66 @@ async def test_migrating_to_the_emptying_revision_waits_for_an_open_write_and_em
     ]
 
     with uncommitted(target, [statement.bindparams(client=HISTORY_CLIENT_ID) for statement in write]) as commit:
-        migrating = asyncio.create_task(asyncio.to_thread(migrate, files, monkeypatch))
+        migrating = asyncio.create_task(asyncio.to_thread(migrated_to, target, "0017"))
         await until_a_statement_waits(target)
         commit()
         await migrating
 
     assert kept_history(target, "ordinal") == []
+
+
+@pytest.mark.postgres
+@pytest.mark.anyio
+async def test_migrating_to_the_dropping_revision_waits_for_an_open_write_and_refuses_the_row_it_commits(
+    unmigrated_database,
+):
+    target = unmigrated_database
+    migrated_to(target, "0017")
+    write = sql_text(LONE_HISTORY_ENTRY).bindparams(client=HISTORY_CLIENT_ID)
+
+    with uncommitted(target, [write]) as commit:
+        migrating = asyncio.create_task(asyncio.to_thread(database_module.migrate, target))
+        await until_a_statement_waits(target)
+        commit()
+        with pytest.raises(MigrationRefusedError):
+            await migrating
+
+    assert kept_history(target, "client_id", "ordinal") == [(HISTORY_CLIENT_ID, 5)]
+
+
+ROWS_BEFORE_THE_DROP: Final = {
+    "from before the emptying, with a row in the table": ("0016", (LONE_HISTORY_ENTRY, LONE_RECORD_ROW)),
+    "from after the emptying": ("0017", (LONE_RECORD_ROW,)),
+}
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize(("revision", "writes"), ROWS_BEFORE_THE_DROP.values(), ids=ROWS_BEFORE_THE_DROP.keys())
+@pytest.mark.usefixtures("restored_logging")
+def test_migrating_a_database_with_a_record_leaves_neither_old_table_and_keeps_every_row_it_holds(
+    files, unmigrated_database, monkeypatch, revision, writes
+):
+    target = unmigrated_database
+    files.use_database(target)
+    migrated_to(target, revision)
+    for write in writes:
+        run_sql(target, write, {"client": HISTORY_CLIENT_ID})
+    person = a_person(target, "a", "named by a turn")
+    run_sql(target, *naming("listeners", person))
+
+    def left() -> tuple[object, ...]:
+        return (
+            kept_record(target, "client_id", "ordinal", "entry", "history_json"),
+            kept_people(target, "client_id", "sub"),
+            answered_turn_rows(target, "client_id", "ordinal", "turn", "listeners"),
+        )
+
+    before = left()
+
+    migrate(files, monkeypatch)
+
+    assert not {"lines", "history_entries"} & set(tables_of(target))
+    assert left() == before
 
 
 NAMING_ROW: Final = (
@@ -515,11 +573,11 @@ def taken_over_by_the_store(target: DatabaseTarget) -> None:
 @pytest.mark.postgres
 @pytest.mark.parametrize(
     ("head", "starting"),
-    [("0015", pytest.raises(ReleaseBelowFloorError)), ("0016", nullcontext())],
-    ids=["a release that writes a row there is refused", "the release before this one starts"],
+    [("0016", pytest.raises(ReleaseBelowFloorError)), ("0017", nullcontext())],
+    ids=["a release that names the table is refused", "the release that emptied it starts"],
 )
 @pytest.mark.usefixtures("restored_logging")
-def test_the_database_that_empties_history_entries_admits_no_release_that_writes_a_row_there(
+def test_the_database_without_history_entries_admits_no_release_that_names_it(
     files, unmigrated_database, monkeypatch, tmp_path, head, starting
 ):
     target = unmigrated_database
