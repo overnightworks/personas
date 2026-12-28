@@ -345,9 +345,9 @@ LONE_ROWS: Final = {
         LONE_RECORD_ROW,
         "0 entries without a row, 1 rows without an entry",
     ),
-    "a history entry without its row, beside one with it, before the table is emptied": (
+    "a history entry without its row, beside one with it and another agent's row at its ordinal": (
         "0016",
-        LONE_HISTORY_ENTRY,
+        "WITH another_agents_row AS (" + LONE_RECORD_ROW.replace(":client", "'agent-y'") + ") " + LONE_HISTORY_ENTRY,
         f"without one: agent {HISTORY_CLIENT_ID}: 1.",
     ),
 }
