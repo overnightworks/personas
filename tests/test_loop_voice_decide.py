@@ -11,14 +11,11 @@ from agents.member import (
     SPEAK_TOOL,
     STOP_SPEAKING_TOOL,
     ContinueSpeakingRefusal,
-    ContinueSpeakingRefused,
     PartialSpeech,
     StopSpeakingRefusal,
-    StopSpeakingRefused,
     VoiceState,
     hold_place,
 )
-from agents.tools import ToolOutcome
 
 from personas.decision import LOAD_TOOLS_TOOL, READ_SKILL_TOOL
 from personas.recall import RECALL_TOOL
@@ -39,6 +36,7 @@ from tests.support.voice import (
     a_voice_call,
     decided,
     holding_sentence_ends,
+    refusing,
     sentences_spoken,
 )
 from tests.support.wire import refuses_with_a_server_error
@@ -276,8 +274,7 @@ async def test_a_round_for_a_newer_hold_logs_no_line_for_the_older_hold_the_turn
 async def test_a_stop_the_app_refuses_because_no_such_hold_stands_decides_nothing_and_a_new_hold_gets_its_round(runner):
     """TURNS-31, TURNS-61, LOG-17."""
     await a_voice_call(runner, completion("[silent]"), completion("[silent]"))
-    refusal = StopSpeakingRefused(refused=StopSpeakingRefusal.NOT_INTERRUPTED)
-    runner.app.hold_outcomes.append(ToolOutcome(refusal.model_dump_json(), is_error=True))
+    runner.app.hold_outcomes.append(refusing(StopSpeakingRefusal.NOT_INTERRUPTED))
 
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
     await settled(runner.app)
@@ -291,12 +288,8 @@ async def test_a_stop_the_app_refuses_because_no_such_hold_stands_decides_nothin
 NOT_INTERRUPTED_REFUSALS = pytest.mark.parametrize(
     ("tool", "refusal"),
     [
-        pytest.param(
-            CONTINUE_SPEAKING_TOOL,
-            ContinueSpeakingRefused(refused=ContinueSpeakingRefusal.NOT_INTERRUPTED),
-            id="continue",
-        ),
-        pytest.param(STOP_SPEAKING_TOOL, StopSpeakingRefused(refused=StopSpeakingRefusal.NOT_INTERRUPTED), id="stop"),
+        pytest.param(CONTINUE_SPEAKING_TOOL, ContinueSpeakingRefusal.NOT_INTERRUPTED, id="continue"),
+        pytest.param(STOP_SPEAKING_TOOL, StopSpeakingRefusal.NOT_INTERRUPTED, id="stop"),
     ],
 )
 
@@ -305,7 +298,7 @@ NOT_INTERRUPTED_REFUSALS = pytest.mark.parametrize(
 async def test_a_decision_for_a_hold_that_no_longer_stands_decides_nothing_and_he_is_told_so(runner, tool, refusal):
     """TURNS-31, TURNS-62, LOG-17."""
     await a_voice_call(runner, deciding(tool), completion("[silent]"))
-    runner.app.hold_outcomes.append(ToolOutcome(refusal.model_dump_json(), is_error=True))
+    runner.app.hold_outcomes.append(refusing(refusal))
 
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
 
@@ -320,7 +313,7 @@ async def test_a_turn_told_a_hold_whose_decision_the_app_voided_keeps_the_rest_o
 ):
     """TURNS-31, TURNS-62, LOG-17."""
     await a_voice_call(runner, deciding(tool), completion(TWO_SENTENCES))
-    runner.app.hold_outcomes.append(ToolOutcome(refusal.model_dump_json(), is_error=True))
+    runner.app.hold_outcomes.append(refusing(refusal))
 
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
     await runner.reports.until_a_turn_completed()

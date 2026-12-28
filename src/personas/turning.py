@@ -453,7 +453,7 @@ class Turning:
         sentences at the place drop. Whether the hold made the place due."""
         at = self._app.at(place)
         held = self._mind.hold_read(at, window, self._clock.now())
-        if self._holds.heard_at(place, window) or held is None or self._aloud_at == place:
+        if self._holds.heard_at(place, window, held) or held is None or self._aloud_at == place:
             return False
         if held.telling is Telling.UNDECIDED:
             await self._sessions.renew(self._app)

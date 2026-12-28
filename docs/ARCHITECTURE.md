@@ -62,10 +62,10 @@ flowchart LR
 - **The mind** (`mind.py`) holds one agent's present in memory: his history, the answered turns it tells, his due
   places in the order they are claimed, his pause, one turn at a time across all his apps, and per place a speech
   record, in memory only: the request in flight, the sentences released and not yet sent, each with its turn's time
-  bound and listeners, the hold that stands there with what was said over him and whether a turn was told it, and the id
-  of the hold decided last. Of the quiet it holds, in memory only, when he last heard someone and when a person at each
-  place, which after a takeover it reads from his kept history, the places whose view waits and since when an offered
-  moment counts. In memory only it also holds the newest turn a line gave at each place and whether another agent had
+  bound and listeners, the hold that stands there with what was said over him and whether a turn was told it, and the
+  holds decided there, which no other part keeps. Of the quiet it holds, in memory only, when he last heard someone and
+  when a person at each place, which after a takeover it reads from his kept history, the places whose view waits and
+  since when an offered moment counts. In memory only it also holds the newest turn a line gave at each place and whether another agent had
   the place then, which owes him one more once the place is free. It also holds his party, which the loop of a
   turn-taking app sets from the token it holds, and per window place the `present` of the latest read of its current
   visit, dropped with the place's checkpoint; every act of his is stamped from them by `Mind.own_act`, which returns the
