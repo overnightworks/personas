@@ -286,10 +286,11 @@ Ruled by the operator.
   error, so the characters end a silent turn with `[silent]`. A turn TURNS-153 ended has no final round.
 - TURNS-27: A refused sentence (`stopped` included) drops every unsent sentence at the place, is logged as
   `speak.refused`, and the turn goes on; a sentence answered as held stays first among the unsent and waits
-  for his decision, unless his stop or answer cut its request and the app took that: it then drops with the rest,
-  logged `speech.dropped`. A refusal as `stopped` of a request his own stop or answer cut is no refusal and drops
+  for his decision. A refusal as `stopped` of a request his own stop or answer cut is no refusal and drops
   nothing. A sentence the app wrote instead is entered as written. A `speak` that fails as a call ends the
   loop's session, and a turn running on it, into the loop's reaction.
+- TURNS-212: A sentence answered as held whose request his stop or answer cut, once the app took that, drops with
+  what waited instead, logged `speech.dropped`.
 - TURNS-28: The persona's `maxDurationSeconds` bounds the turn and each sentence it released: a turn past it ends
   `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands.
 - TURNS-106: A continue gives a sentence that waited at a hold the deciding turn's bound.
@@ -350,7 +351,8 @@ Ruled by the operator.
 - TURNS-59: One hold takes eight decisions of his in a round or a turn; the round or turn that ends without the hold decided stops him, which names no count and so is never refused as `stale`.
 - TURNS-60: The eight bound the model requests a talk-over that keeps changing may cost, beside the turn's deadline.
 - TURNS-61: His stop drops what waited only once the app took it, and the place's sender sends nothing while the stop is on its way.
-- TURNS-62: A decision the app refused as `not_interrupted`, because the hold no longer stands, drops and decides nothing for that id; he is told it is gone, and a new id gets its round as the first. One refused as `not_active` decides nothing either, but what he had not said drops, logged `speech.dropped` `stopped`, and no more of that reply or its parked run is spoken.
+- TURNS-62: A decision the app refused as `not_interrupted`, because the hold no longer stands, drops and decides nothing for that id; he is told it is gone, and a new id gets its round as the first.
+- TURNS-213: A decision the app refused as `not_active` decides nothing; what he had not said drops, logged `speech.dropped` `stopped`, and no more of that reply or its parked run is spoken.
 - TURNS-63: A line of a person that repeats the words he was told of them wakes no turn.
 - TURNS-64: Text in a reply while the hold he was told is undecided, in a round beside his parked run or a turn told the hold, answers it instead of either call; what he had not said drops, logged `speech.dropped` `replaced`.
 - TURNS-65: The parked run is cut with its waiting call unsent, and a decision call of the same reply is answered that the hold is decided.

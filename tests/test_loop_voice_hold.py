@@ -655,7 +655,7 @@ async def test_a_round_sends_no_stop_for_its_hold_once_it_was_decided_though_an_
 
 
 async def test_a_sentence_the_app_answers_held_after_it_took_his_stop_is_dropped_and_never_sent_again(runner):
-    """TURNS-27, TURNS-31, TURNS-61."""
+    """TURNS-212, TURNS-31, TURNS-61."""
     holding_sentence_ends(runner)
     await a_voice_call(runner, completion(TWO_SENTENCES), deciding(STOP_SPEAKING_TOOL), completion())
     first = runner.app.hold_next_speak()
@@ -685,7 +685,7 @@ def refused(answer: ContinueSpeakingRefused | StopSpeakingRefused) -> ToolOutcom
 
 
 async def test_a_go_on_the_app_refuses_as_not_active_decides_nothing_and_keeps_nothing_over_the_pause(runner):
-    """TURNS-53."""
+    """TURNS-53, TURNS-213."""
     runner.app.hold_outcomes.extend([refused(INACTIVE_CONTINUE), refused(INACTIVE_STOP)])
     await held_in_the_first_sentence(
         runner, completion(THREE_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion("[silent]")
@@ -700,7 +700,7 @@ async def test_a_go_on_the_app_refuses_as_not_active_decides_nothing_and_keeps_n
 
 
 async def test_a_turn_told_the_hold_speaks_nothing_once_the_app_refuses_its_decision_as_not_active(runner):
-    """TURNS-62."""
+    """TURNS-213."""
     runner.app.hold_outcomes.extend([refused(INACTIVE_STOP)] * 4)
     holding_sentence_ends(runner)
     await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), completion(TWO_SENTENCES))
@@ -712,7 +712,7 @@ async def test_a_turn_told_the_hold_speaks_nothing_once_the_app_refuses_its_deci
 
 
 async def test_an_answer_the_app_refuses_as_not_active_stops_nothing_and_keeps_nothing_over_the_pause(runner):
-    """TURNS-62, TURNS-68."""
+    """TURNS-213, TURNS-68."""
     runner.app.speak_outcomes.extend([None, None, refusing(SpeakRefusal.NOT_ACTIVE)])
     await held_in_the_first_sentence(runner, completion(THREE_SENTENCES), completion("I hear you."))
     await runner.reports.until(Event.SPEECH_DROPPED)

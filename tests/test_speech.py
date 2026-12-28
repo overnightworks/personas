@@ -164,7 +164,7 @@ def test_the_answer_to_the_open_request_decides_what_stays_unsent(answered, unse
     ],
 )
 def test_a_request_answered_held_drops_its_sentence_once_the_app_took_his_stop_or_answer(record, unsent, cut):
-    """TURNS-27, TURNS-31, TURNS-61."""
+    """TURNS-212, TURNS-31, TURNS-61."""
     after, request, _ = speech_answered(record, Answered.HELD)
 
     assert (after.unsent, after.held_unread, request.cut) == (unsent, True, cut)
@@ -404,7 +404,7 @@ REFUSALS_THAT_DECIDE_NOTHING = {
     ids=lambda refusal: f"{type(refusal).__name__} {refusal}",
 )
 def test_a_refusal_of_a_call_that_decides_a_hold_leaves_it_undecided_when_the_app_took_nothing_of_it(refusal):
-    """TURNS-53, TURNS-58, TURNS-62."""
+    """TURNS-53, TURNS-58, TURNS-62, TURNS-213."""
     expected = REFUSALS_THAT_DECIDE_NOTHING.get(refusal.value, HoldEnding.CONTINUED)
 
     assert hold_ended_as(HoldEnding.CONTINUED, refusal) == expected
