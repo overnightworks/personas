@@ -128,7 +128,8 @@ Persistence.
 
 Decided by the head.
 
-- CONFIG-38: A pod holds 1 lock connection and one pool of 5 with an overflow of 10, which its stores share: 16 with
-  and without `[memory]`. A rolling update with two replicas and a surge of one runs three pods. `personas migrate`
-  holds 1 and each `personas memory` command 1. Set the server's `max_connections` above the sum of these and
-  everything else that uses the database.
+- CONFIG-38: A pod holds 1 lock connection and one pool of 5 with an overflow of 10, 16 with and without `[memory]`.
+  `personas migrate` and each `personas memory` command hold 1.
+
+A rolling update with two replicas and a surge of one runs three pods. Set the server's `max_connections` above the sum
+of these and everything else that uses the database.
