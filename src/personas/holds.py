@@ -314,7 +314,6 @@ class HoldInbox:
         self.told: tuple[PartialSpeech, ...] | None = standing.speech if told and standing is not None else None
         self._said: tuple[PartialSpeech, ...] = () if standing is None else standing.speech
         self._taken: HoldKey | None = standing.key if told and standing is not None else None
-        self._decided: set[HoldKey] = set()
         self._answering = False
         self._stopping = False
         self._calls_sent = 0
@@ -330,9 +329,9 @@ class HoldInbox:
         self._changed.set()
         self._freed.set()
 
-    def hear(self, window: PlaceWindow) -> None:
-        stated = hold_stated(window, self.hold)
-        self.hold = None if stated is not None and stated.key in self._decided else stated
+    def hear(self, window: PlaceWindow, held: Held | None) -> None:
+        """A read of the window, with ``held`` the hold the record has standing after it: none for a decided one."""
+        self.hold = held
         self._said = () if window.talked_over is None else window.talked_over.speech
         self._wake()
 
@@ -359,8 +358,7 @@ class HoldInbox:
             self._wake()
 
     def decided(self, key: HoldKey) -> None:
-        """The hold ``key`` was decided: it stands no more, whatever a window read before the decision says."""
-        self._decided.add(key)
+        """The hold ``key`` was decided: it stands no more."""
         if self.hold is not None and self.hold.key == key:
             self.hold = None
         self._wake()
@@ -469,11 +467,12 @@ class HoldDeciding:
         finally:
             self._listening = None
 
-    def heard_at(self, place: PlaceRef, window: PlaceWindow) -> bool:
-        """Whether a spoken turn listens at ``place``, which then hears the window."""
+    def heard_at(self, place: PlaceRef, window: PlaceWindow, held: Held | None) -> bool:
+        """Whether a spoken turn listens at ``place``, which then hears the window and the hold ``held`` that stands
+        after it."""
         if self._listening is None or self._listening[0] != place:
             return False
-        self._listening[1].hear(window)
+        self._listening[1].hear(window, held)
         return True
 
     def _inbox_at(self, place: PlaceRef) -> HoldInbox | None:

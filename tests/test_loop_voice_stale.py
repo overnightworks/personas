@@ -12,12 +12,9 @@ from agents.member import (
     CONTINUE_SPEAKING_TOOL,
     STOP_SPEAKING_TOOL,
     ContinueSpeakingRefusal,
-    ContinueSpeakingRefused,
     StopSpeakingRefusal,
-    StopSpeakingRefused,
     VoiceState,
 )
-from agents.tools import ToolOutcome
 
 from personas.holds import DECISION_CALLS, GONE_TEXT
 from personas.reporting import Event
@@ -37,11 +34,14 @@ from tests.support.voice import (
     deciding,
     held_in_the_first_sentence,
     play_out,
+    refusing,
     sentences_spoken,
 )
 
 if TYPE_CHECKING:
     import asyncio
+
+    from agents.tools import ToolOutcome
 
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
@@ -79,12 +79,7 @@ FIRST_SENTENCE_HEARD = {True: "before", False: FIRST}
 
 
 def stale(tool: str) -> ToolOutcome:
-    refusal = (
-        StopSpeakingRefused(refused=StopSpeakingRefusal.STALE)
-        if tool == STOP_SPEAKING_TOOL
-        else ContinueSpeakingRefused(refused=ContinueSpeakingRefusal.STALE)
-    )
-    return ToolOutcome(refusal.model_dump_json(), is_error=True)
+    return refusing(StopSpeakingRefusal.STALE if tool == STOP_SPEAKING_TOOL else ContinueSpeakingRefusal.STALE)
 
 
 async def held_and_decided_by(runner, beside_parked_run: bool, *replies):
