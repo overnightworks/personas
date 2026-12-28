@@ -37,6 +37,7 @@ from tests.scripts.support.configuration_schemas import (
     WithAgentLookup,
     WithAgentMemory,
     WithAgentModedMemory,
+    WithAgentNamedQuiet,
     WithAgentQuiet,
     WithAgentVoice,
     WithAgentVoiceBehindGateway,
@@ -307,6 +308,14 @@ def notes_between(before: type[BaseModel], after: type[BaseModel]) -> str:
             " an entry without it stays valid.\n\n"
             "```toml\nquiet_seconds = <number>\n```\n",
             id="a new optional field of an array of tables",
+        ),
+        pytest.param(
+            WithAgentQuiet,
+            WithAgentNamedQuiet,
+            "- `[[agents]] quiet_seconds`: now takes `string`, was `number`.\n\n"
+            "It goes into each `[[agents]]` entry that sets it. Where the file already sets it, it replaces that.\n\n"
+            "```toml\nquiet_seconds = <string>\n```\n",
+            id="a changed field of an array of tables, into the entries that set it",
         ),
         pytest.param(
             WithAgentMemory,
