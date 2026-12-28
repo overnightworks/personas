@@ -1,0 +1,7 @@
+claim_id = "ca96124c726449ef9ccaf5c70dde81bc"
+agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+role = "builder"
+base = "357931fe9ec8d4ccced47c2843e65f0147a24b13"
+branch = "dependabot/uv/ruff-0.17.8"
+scope = ["uv.lock"]
+opened_commit = "a24abe29c9c7a481764b98d5dcd46271bb9da56d"
