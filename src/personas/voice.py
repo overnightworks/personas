@@ -279,10 +279,9 @@ class Answering:
             derived_from=derived_from,
             stamp=self._mind.own_act(self._at)[1],
         )
-        told.outcome = HoldEnding.SAID_THEN_CONTINUED
         with unanswered_kept(keep):
-            answer = await self._speak_naming(told, line, HoldEnding.SAID_THEN_CONTINUED, style, derived_from)
-        told.outcome = None
+            speaking = self._speak_naming(told, line, HoldEnding.SAID_THEN_CONTINUED, style, derived_from)
+            answer = await told.on_its_way(HoldEnding.SAID_THEN_CONTINUED, speaking)
         keep(line_answer(answer, cancelling=task_is_being_cancelled()))
         return await self._ended_by(answer, hold, HoldEnding.SAID_THEN_CONTINUED, (), told.listeners, derived_from)
 
@@ -297,7 +296,8 @@ class Answering:
         hold ends answered, what he had not said drops if his answer replaces it, and the rest follows; how the hold
         ended."""
         hold = told.held
-        answer = await self._speak_naming(told, first, HoldEnding.ANSWERED, None, derived_from)
+        speaking = self._speak_naming(told, first, HoldEnding.ANSWERED, None, derived_from)
+        answer = await told.on_its_way(HoldEnding.ANSWERED, speaking)
         return await self._ended_by(answer, hold, HoldEnding.ANSWERED, rest, told.listeners, derived_from)
 
     async def _speak_naming(
