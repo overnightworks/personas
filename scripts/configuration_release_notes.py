@@ -407,24 +407,31 @@ def placement_inside_entry(
     change: Change, field: ConfigField, parent: ConfigField, entry: ConfigField, optional: ConfigField | None
 ) -> Iterator[str]:
     """Where a field inside an array of tables goes: into its entries, under its table there if it has one; a
-    table at the end of its entry, or of its table there, since its header takes every line below it. An old
-    default is kept only in the entries that leave the field unset, since an entry that sets it keeps its own."""
+    table at the end of its entry, or of its table there, since its header takes every line below it. A new optional
+    one is set by no entry yet, so it goes into the entries that are to have it. An old default is kept only in the
+    entries that leave the field unset, since an entry that sets it keeps its own."""
+    new_and_optional = change is Change.ADDED and not field.required
+    stays = "; an entry without it stays valid" if new_and_optional else ""
     if optional is not None and len(optional.path) > len(entry.path):
         has = "one" if optional == parent else f"`{optional.label}`"
         into = "at the end of" if field.table else "into"
-        yield f"It goes {into} the `{parent.label}` of each `{entry.label}` entry that has {has}."
+        wanted = " and is to have it" if new_and_optional else ""
+        yield f"It goes {into} the `{parent.label}` of each `{entry.label}` entry that has {has}{wanted}{stays}."
         return
     where = "every existing" if field.required else "each"
-    that = " that sets it"
     if field.required:
         that = ""
+    elif new_and_optional:
+        that = " that is to have it"
     elif change is Change.DEFAULT_CHANGED:
         that = " that leaves it unset"
+    else:
+        that = " that sets it"
     if field.table:
-        yield f"It goes at the end of {where} `{entry.label}` entry{that}."
+        yield f"It goes at the end of {where} `{entry.label}` entry{that}{stays}."
         return
     under = "" if parent == entry else f", under `{parent.label}`"
-    yield f"It goes into {where} `{entry.label}` entry{that}{under}."
+    yield f"It goes into {where} `{entry.label}` entry{that}{under}{stays}."
 
 
 def already_set(change: Change, field: ConfigField, then: ConfigField | None) -> Iterator[str]:
