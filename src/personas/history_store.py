@@ -46,7 +46,7 @@ from personas.stored import (
     turns_from_stored,
     untold_rows,
 )
-from personas.tables import AGENT_OWNER, AGENT_TURNS, ANSWERED_TURNS, HISTORY_ENTRIES, KEPT_ENTRIES
+from personas.tables import AGENT_OWNER, AGENT_TURNS, ANSWERED_TURNS, KEPT_ENTRIES
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -455,9 +455,8 @@ async def _record_left(
 
 async def history_left(connection: AsyncConnection, client_id: str, before: int) -> CutLeft:
     """Deletes the answered turns whose message ends at or before the ordinal ``before``, lets the record go of the
-    entries before it, deletes their rows of ``history_entries``, which only a release before this one wrote, and
-    returns what left his history: the entries are the record's rows that held ``history_json``. It frees no person:
-    its caller does, or refuses the cut."""
+    entries before it and returns what left his history: the entries are the record's rows that held ``history_json``.
+    It frees no person: its caller does, or refuses the cut."""
     turns = (
         await connection.execute(
             delete(ANSWERED_TURNS)
@@ -466,9 +465,6 @@ async def history_left(connection: AsyncConnection, client_id: str, before: int)
         )
     ).all()
     entries, stamps = await _record_left(connection, client_id, before)
-    await connection.execute(
-        delete(HISTORY_ENTRIES).where(HISTORY_ENTRIES.c.client_id == client_id, HISTORY_ENTRIES.c.ordinal < before)
-    )
     named, unreadable = _people_named_by(stamps, (listeners for (listeners,) in turns))
     return CutLeft(entries, len(turns), named, unreadable)
 

@@ -34,7 +34,7 @@ from tests.support.configfiles import configured_for
 from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_sentence, an_act
 from tests.support.memory_search import a_read_in
-from tests.support.postgres import kept_history, kept_lines, kept_people, kept_record, run_sql
+from tests.support.postgres import kept_lines, kept_people, kept_record, run_sql
 from tests.support.standings import AGENT, APP, SECOND_AGENT, party
 
 if TYPE_CHECKING:
@@ -450,7 +450,7 @@ def test_a_memory_command_against_a_store_that_cannot_be_reached_stops_with_its_
 @pytest.mark.postgres
 @pytest.mark.parametrize(
     ("arguments", "broken_table"),
-    [(LIST, "kept_entries"), (ERASE_AGENT, "history_entries"), (ERASE_AGENT, "answered_turns")],
+    [(LIST, "kept_entries"), (ERASE_AGENT, "kept_entries"), (ERASE_AGENT, "answered_turns")],
     ids=["list", "erase", "erase failing past the entries"],
 )
 def test_a_memory_command_met_by_a_database_error_stops_with_its_code_and_deletes_nothing(
@@ -599,22 +599,16 @@ def test_the_list_for_one_agent_shows_only_that_agents_history(files, database, 
 
 
 @pytest.mark.postgres
-@pytest.mark.parametrize(
-    "of_an_earlier_release", [False, True], ids=["holding none of them", "holding one an earlier release wrote"]
-)
-def test_erasing_counts_the_entries_his_history_held_from_the_record_whatever_history_entries_holds(
-    files, database, monkeypatch, capsys, of_an_earlier_release
+def test_erasing_counts_the_entries_his_history_held_apart_from_the_entries_the_record_keeps(
+    files, database, monkeypatch, capsys
 ):
     entries = Spoken().history(3, 0)
     histories_kept(database, (AGENT, HistoryDelta(0, (), left_out=1, kept_first=0, kept=entries)))
-    if of_an_earlier_release:
-        run_sql(database, "INSERT INTO history_entries VALUES (:agent, 99, now(), '{}')", {"agent": AGENT})
     configured_for(files, database, monkeypatch)
 
     main(arguments=list(ERASE_AGENT))
 
     assert capsys.readouterr().out == "2 history entries, 3 kept entries and 0 answered turns erased\n"
-    assert kept_history(database, "ordinal") == []
 
 
 @pytest.mark.postgres

@@ -36,15 +36,6 @@ def _stamp_columns() -> tuple[Column[Any], ...]:
     return tuple(Column(name, JSONB(none_as_null=True)) for name in ("speaker_id", "audience", "present", "origin"))
 
 
-HISTORY_ENTRIES: Final = Table(
-    "history_entries",
-    MetaData(),
-    Column("client_id", Text),
-    Column("ordinal", BigInteger),
-    Column("at", DateTime(timezone=True)),
-    Column("entry", Text),
-    PrimaryKeyConstraint("client_id", "ordinal"),
-)
 KEPT_ENTRIES: Final = Table(
     "kept_entries",
     MetaData(),
