@@ -286,7 +286,8 @@ Ruled by the operator.
   error, so the characters end a silent turn with `[silent]`. A turn TURNS-153 ended has no final round.
 - TURNS-27: A refused sentence (`stopped` included) drops every unsent sentence at the place, is logged as
   `speak.refused`, and the turn goes on; a sentence answered as held stays first among the unsent and waits
-  for his decision. A refusal as `stopped` of a request his own stop or answer cut is no refusal and drops
+  for his decision, unless his stop or answer cut its request and the app took that: it then drops with the rest,
+  logged `speech.dropped`. A refusal as `stopped` of a request his own stop or answer cut is no refusal and drops
   nothing. A sentence the app wrote instead is entered as written. A `speak` that fails as a call ends the
   loop's session, and a turn running on it, into the loop's reaction.
 - TURNS-28: The persona's `maxDurationSeconds` bounds the turn and each sentence it released: a turn past it ends

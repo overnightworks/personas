@@ -50,19 +50,19 @@ class Sentence:
 
 @dataclass(frozen=True)
 class Request:
-    """The request to ``speak`` that is open for a sentence, whether his own stop reached it and, once a short line of
-    his cut the hold, the bound the sentence keeps if the app drops it."""
+    """The request to ``speak`` that is open for a sentence, whether his own stop or answer reached it and, once a short
+    line of his cut the hold, the bound the sentence keeps if the app drops it."""
 
     sentence: Sentence
-    cut: bool = False
-    cut_before_dropping: bool = False
-    """Whether a stop of his had cut the request before the decision now on its way marked it, which stays if the app
-    takes none."""
+    cut: DropReason | None = None
+    """Why what waited beside it dropped when his stop or answer reached the request, none while neither has."""
+    cut_before_dropping: DropReason | None = None
+    """The cut the request had before the decision now on its way marked it, which stays if the app takes none."""
     line_bound: float | None = None
 
     def cut_by_stop(self, refusal: SpeakRefusal) -> bool:
         """Whether the refusal is the app's answer to his own stop or to his short line, which is no news."""
-        return (self.cut or self.line_bound is not None) and refusal is SpeakRefusal.STOPPED
+        return (self.cut is not None or self.line_bound is not None) and refusal is SpeakRefusal.STOPPED
 
 
 class Answered(StrEnum):
@@ -198,16 +198,22 @@ def speech_over(record: SpeechRecord, turn: int) -> SpeakRefusal | None:
 
 
 def speech_answered(record: SpeechRecord, answered: Answered) -> tuple[SpeechRecord, Request, Unheard | None]:
-    """The open request ended: the request it was, and the unsent sentences that go unheard with it. One answered as
-    held goes back first among the unsent. One refused as taken, or as stopped without his stop, short line or answer,
-    ends the speech of its turn and of each turn whose sentence drops with it, and those go unheard; any other refusal
-    drops the unsent ones untold."""
+    """The open request ended: the request it was, which names a cut only when that cut stands, and the unsent sentences
+    that go unheard with it. One answered as held goes back first among the unsent, unless his stop or answer cut it and
+    the app took that: then it drops like what waited beside it. One refused as taken, or as stopped without his stop,
+    short line or answer, ends the speech of its turn and of each turn whose sentence drops with it, and those go
+    unheard; any other refusal drops the unsent ones untold."""
     request = known(record.in_flight, "an answer ends the request that was sent")
     ended = _revised(record, in_flight=None)
     match answered:
+        case Answered.HELD if request.cut is not None and (
+            not record.dropping or request.cut_before_dropping is not None
+        ):
+            return _revised(ended, held_unread=True), request, None
         case Answered.HELD:
-            return _revised(ended, unsent=(request.sentence, *record.unsent), held_unread=True), request, None
-        case Answered.STOPPED if request.cut:
+            unsent = (request.sentence, *record.unsent)
+            return _revised(ended, unsent=unsent, held_unread=True), replace(request, cut=None), None
+        case Answered.STOPPED if request.cut is not None:
             return ended, request, None
         case Answered.STOPPED if request.line_bound is not None:
             unsent = (replace(request.sentence, bound=request.line_bound), *record.unsent)
@@ -237,10 +243,10 @@ def speech_unsaid(record: SpeechRecord) -> tuple[Sentence, ...]:
     return (*open_, *record.unsent)
 
 
-def speech_stopped(record: SpeechRecord) -> tuple[SpeechRecord, int]:
-    """His own stop: the unsent sentences drop, which is how many; a request in flight is marked cut and runs to its
-    answer."""
-    cut = None if record.in_flight is None else replace(record.in_flight, cut=True)
+def speech_stopped(record: SpeechRecord, reason: DropReason) -> tuple[SpeechRecord, int]:
+    """His own stop, or his answer instead of a hold: the unsent sentences drop, which is how many; a request in flight
+    is marked cut for that reason and runs to its answer."""
+    cut = None if record.in_flight is None else replace(record.in_flight, cut=reason)
     return replace(record, in_flight=cut, unsent=(), dropping=False), len(record.unsent)
 
 
@@ -249,7 +255,7 @@ def speech_dropping(record: SpeechRecord) -> SpeechRecord:
     which the app may answer stopped before his decision's answer arrives, is marked cut."""
     request = record.in_flight
     if request is not None and not record.dropping:
-        request = replace(request, cut=True, cut_before_dropping=request.cut)
+        request = replace(request, cut=request.cut or DropReason.STOPPED, cut_before_dropping=request.cut)
     return _revised(record, in_flight=request, dropping=True)
 
 

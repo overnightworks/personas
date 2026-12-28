@@ -16,6 +16,7 @@ from agents.member import (
 
 from personas.speech import (
     Answered,
+    DropReason,
     Held,
     HoldKey,
     Request,
@@ -134,6 +135,37 @@ def test_the_answer_to_the_open_request_decides_what_stays_unsent(answered, unse
 
 
 @pytest.mark.parametrize(
+    ("record", "unsent", "cut"),
+    [
+        pytest.param(
+            speech_stopped(SpeechRecord(in_flight=Request(ONE)), DropReason.STOPPED)[0],
+            (),
+            DropReason.STOPPED,
+            id="his stop the app took",
+        ),
+        pytest.param(
+            speech_stopped(SpeechRecord(in_flight=Request(ONE)), DropReason.REPLACED)[0],
+            (),
+            DropReason.REPLACED,
+            id="his answer the app took",
+        ),
+        pytest.param(
+            speech_dropping(speech_stopped(SpeechRecord(in_flight=Request(ONE)), DropReason.STOPPED)[0]),
+            (),
+            DropReason.STOPPED,
+            id="his stop taken before the next one on its way",
+        ),
+        pytest.param(speech_dropping(SpeechRecord(in_flight=Request(ONE))), (ONE,), None, id="his stop on its way"),
+    ],
+)
+def test_a_request_answered_held_drops_its_sentence_once_the_app_took_his_stop_or_answer(record, unsent, cut):
+    """TURNS-27, TURNS-31, TURNS-61."""
+    after, request, _ = speech_answered(record, Answered.HELD)
+
+    assert (after.unsent, after.held_unread, request.cut) == (unsent, True, cut)
+
+
+@pytest.mark.parametrize(
     ("answered", "refusal"),
     [(Answered.TAKEN, SpeakRefusal.TAKEN), (Answered.STOPPED, SpeakRefusal.STOPPED)],
     ids=["taken", "a stopped he did not cause"],
@@ -152,7 +184,7 @@ def test_a_refusal_that_ends_the_speech_ends_it_for_the_turns_whose_sentences_dr
 
 def test_a_stopped_the_app_answers_to_a_request_his_own_stop_or_answer_cut_leaves_the_unsent_sentences():
     """TURNS-186."""
-    cut, _ = speech_stopped(SpeechRecord(in_flight=Request(ONE)))
+    cut, _ = speech_stopped(SpeechRecord(in_flight=Request(ONE)), DropReason.STOPPED)
     answered, _, _ = speech_answered(replace(cut, unsent=(TWO,)), Answered.STOPPED)
 
     assert (answered.in_flight, answered.unsent) == (None, (TWO,))
@@ -172,16 +204,16 @@ def test_the_sentences_not_said_yet_are_the_one_in_flight_and_the_unsent_ones_in
 
 
 def test_his_stop_drops_the_unsent_sentences_and_marks_the_request_in_flight_cut_which_runs_to_its_answer():
-    stopped, dropped = speech_stopped(SpeechRecord(in_flight=Request(ONE), unsent=(TWO, THREE)))
+    stopped, dropped = speech_stopped(SpeechRecord(in_flight=Request(ONE), unsent=(TWO, THREE)), DropReason.STOPPED)
 
     assert (stopped.unsent, dropped) == ((), 2)
-    assert stopped.in_flight == Request(ONE, cut=True)
+    assert stopped.in_flight == Request(ONE, cut=DropReason.STOPPED)
     assert stopped.in_flight.cut_by_stop(SpeakRefusal.STOPPED)
     assert not stopped.in_flight.cut_by_stop(SpeakRefusal.HELD)
     assert not Request(ONE).cut_by_stop(SpeakRefusal.STOPPED)
 
 
-@pytest.mark.parametrize("cut_before", [False, True], ids=["uncut request", "request his stop cut"])
+@pytest.mark.parametrize("cut_before", [None, DropReason.STOPPED], ids=["uncut request", "request his stop cut"])
 def test_a_decision_the_app_took_none_of_leaves_the_request_in_flight_as_cut_as_before_it_was_sent(cut_before):
     """TURNS-186."""
     record = SpeechRecord(in_flight=Request(ONE, cut=cut_before), unsent=(TWO,))
@@ -190,7 +222,7 @@ def test_a_decision_the_app_took_none_of_leaves_the_request_in_flight_as_cut_as_
     ended = speech_dropping_ended(dropping)
 
     assert dropping.in_flight is not None
-    assert (dropping.dropping, dropping.in_flight.cut) == (True, True)
+    assert (dropping.dropping, dropping.in_flight.cut) == (True, DropReason.STOPPED)
     assert (ended.dropping, ended.unsent) == (False, (TWO,))
     assert ended.in_flight is not None
     assert ended.in_flight.cut is cut_before

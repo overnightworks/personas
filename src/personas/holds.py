@@ -580,7 +580,7 @@ class HoldDeciding:
 
     def stop_speech(self, place: PlaceRef) -> None:
         """The unsent sentences at the place drop."""
-        self._report_dropped(DropReason.STOPPED, self._mind.speech_stopped(self._app.at(place)))
+        self._report_dropped(DropReason.STOPPED, self._mind.speech_stopped(self._app.at(place), DropReason.STOPPED))
 
     def _unsaid_texts(self, at: AppPlace) -> tuple[str, ...]:
         """The text of each sentence not said yet at the place, the one in flight first."""

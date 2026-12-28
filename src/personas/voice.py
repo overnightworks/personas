@@ -339,7 +339,7 @@ class Answering:
         if isinstance(answer, Spoken | Written):
             self._decided(hold, ended_as)
             if ended_as is HoldEnding.ANSWERED:
-                self._report_dropped(DropReason.REPLACED, self._mind.speech_stopped(self._at))
+                self._report_dropped(DropReason.REPLACED, self._mind.speech_stopped(self._at, DropReason.REPLACED))
             self._release(rest, listeners, derived_from)
             return ended_as
         if isinstance(answer, CallFailure):
@@ -457,11 +457,12 @@ class Sender:
     """The sender of one place's sentences on the loop's session: it takes the next sentence of the mind's record and
     sends it to ``speak``, one request open at a time, which the app answers when its sentence starts to play, so he is
     never more than one sentence ahead. Nothing goes out while a hold stands. A sentence unsent at its bound is dropped
-    and logged, and a request not answered by its bound is given up. Each sentence sent enters the agent's history as
-    a ``SaidAloud`` however its request ends, unless the app answered it as held, which keeps it first among the
-    unsent. Any other refusal drops the unsent sentences and is reported; one that his own stop caused is not. One
-    refused as taken, or as stopped without his doing, also enters those it drops into the history, and its turn says
-    nothing more. It wakes on the place's own event, never on the mind's change.
+    and logged, and a request not answered by its bound is given up. Each sentence sent enters the agent's history as a
+    ``SaidAloud`` however its request ends, unless the app answered it as held, which keeps it first among the unsent,
+    or drops it as logged where his stop or answer had cut its request. Any other refusal drops the unsent sentences and
+    is reported; one that his own stop caused is not. One refused as taken, or as stopped without his doing, also enters
+    those it drops into the history, and its turn says nothing more. It wakes on the place's own event, never on the
+    mind's change.
 
     A ``speak`` that fails as a call ends the sender with the failure, which ends the loop's session. A defect ends the
     runner loud, a cancel included. At its end the request in flight is gone and the unsent sentences drop.
@@ -585,6 +586,8 @@ class Sender:
                 )
             if unheard is not None:
                 self._mind.unheard(self._at, unheard, self._clock.wall())
+        if answered is Answered.HELD and request.cut is not None:
+            self._report_dropped(request.cut, 1)
         if isinstance(answer, SpeakRefusal) and answered in _REFUSED and not request.cut_by_stop(answer):
             self._report(Event.SPEAK_REFUSED, answer.value, mid_answer=sentence.turn == self._said_in)
         if answered in {Answered.SPOKEN, Answered.WRITTEN}:

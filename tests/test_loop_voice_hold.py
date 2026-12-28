@@ -8,7 +8,7 @@ from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
-from agents.member import CONTINUE_SPEAKING_TOOL, SPEAK_TOOL, STOP_SPEAKING_TOOL, VoiceState, hold_place
+from agents.member import CONTINUE_SPEAKING_TOOL, SPEAK_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal, VoiceState, hold_place
 from agents.member_outcomes import Unreachable, status_code
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode
@@ -42,6 +42,7 @@ from tests.support.voice import (
     holding_sentence_ends,
     leaf_names_of,
     play_out,
+    refusing,
     sentences_spoken,
 )
 from tests.support.wire import cuts, refuses_with_a_server_error
@@ -639,3 +640,25 @@ async def test_a_round_sends_no_stop_for_its_hold_once_it_was_decided_though_an_
     await runner.reports.until_a_turn_completed()
 
     assert runner.app.hold_calls == [(CONTINUE_SPEAKING_TOOL, SECOND_HOLD), (CONTINUE_SPEAKING_TOOL, HOLD_ID)]
+
+
+async def test_a_sentence_the_app_answers_held_after_it_took_his_stop_is_dropped_and_never_sent_again(runner):
+    """TURNS-27, TURNS-31, TURNS-61."""
+    holding_sentence_ends(runner)
+    await a_voice_call(runner, completion(TWO_SENTENCES), deciding(STOP_SPEAKING_TOOL), completion())
+    first = runner.app.hold_next_speak()
+    runner.app.speak_outcomes.extend([None, refusing(SpeakRefusal.HELD)])
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.app.until_called(1)
+    second = runner.app.hold_next_speak()
+    first.set()
+    await runner.app.until_called(2)
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    assert await decided(runner) == ["stopped"]
+
+    second.set()
+    await runner.reports.until(Event.SPEECH_DROPPED)
+    await window_read_after(runner)
+
+    assert [text for text, _ in runner.app.speaks_naming_holds] == [FIRST, SECOND]
+    assert runner.reports.codes_of(Event.SPEECH_DROPPED) == ["stopped"]

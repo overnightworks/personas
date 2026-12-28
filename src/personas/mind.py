@@ -296,9 +296,10 @@ class Mind:
         """The sentences not said yet at the place: the one in flight, then the unsent ones."""
         return speech_unsaid(self._speech.get(at, NO_SPEECH))
 
-    def speech_stopped(self, at: AppPlace) -> int:
-        """His stop at the place: how many unsent sentences dropped. A request in flight runs to its answer."""
-        stopped, dropped = speech_stopped(self._speech.get(at, NO_SPEECH))
+    def speech_stopped(self, at: AppPlace, reason: DropReason) -> int:
+        """His stop or answer at the place: how many unsent sentences dropped for ``reason``. A request in flight runs
+        to its answer."""
+        stopped, dropped = speech_stopped(self._speech.get(at, NO_SPEECH), reason)
         self._set_speech(at, stopped)
         return dropped
 
