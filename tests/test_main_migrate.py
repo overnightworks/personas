@@ -334,12 +334,15 @@ def test_migrating_a_database_at_the_thirteenth_revision_unknowns_the_sets_of_th
 
 
 LONE_HISTORY_ENTRY: Final = "INSERT INTO history_entries VALUES (:client, 5, now(), '{}')"
+LONE_RECORD_ROW: Final = (
+    "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json)"
+    " VALUES (:client, 5, now(), 'speech', 'app', true, '{}', '{}')"
+)
 LONE_ROWS: Final = {
     "a history entry without its row": ("0013", LONE_HISTORY_ENTRY, "1 entries without a row, 0 rows without an entry"),
     "a row without its history entry": (
         "0013",
-        "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json)"
-        " VALUES (:client, 5, now(), 'speech', 'app', true, '{}', '{}')",
+        LONE_RECORD_ROW,
         "0 entries without a row, 1 rows without an entry",
     ),
     "a history entry without its row, beside one with it, before the table is emptied": (
@@ -420,11 +423,8 @@ async def test_migrating_to_the_emptying_revision_waits_for_an_open_write_and_em
     an_owner_row(target, HISTORY_CLIENT_ID)
     write = [
         sql_text("SELECT generation FROM agent_owner WHERE client_id = :client FOR UPDATE"),
-        sql_text("INSERT INTO history_entries VALUES (:client, 0, now(), '{}')"),
-        sql_text(
-            "INSERT INTO kept_entries (client_id, ordinal, at, kind, app, own, entry, history_json)"
-            " VALUES (:client, 0, now(), 'speech', 'app', true, '{}', '{}')"
-        ),
+        sql_text(LONE_HISTORY_ENTRY),
+        sql_text(LONE_RECORD_ROW),
     ]
 
     with uncommitted(target, [statement.bindparams(client=HISTORY_CLIENT_ID) for statement in write]) as commit:
