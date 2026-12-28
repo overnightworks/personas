@@ -357,10 +357,9 @@ class HoldInbox:
             self._stopping = False
             self._wake()
 
-    def decided(self, key: HoldKey) -> None:
-        """The hold ``key`` was decided: it stands no more."""
-        if self.hold is not None and self.hold.key == key:
-            self.hold = None
+    def decided(self, standing: Held | None) -> None:
+        """A hold was decided, with ``standing`` the hold the record has standing after it."""
+        self.hold = standing
         self._wake()
 
     async def until_none_stands(self, bound: TurnBound) -> None:
@@ -479,9 +478,10 @@ class HoldDeciding:
         return self._listening[1] if self._listening is not None and self._listening[0] == place else None
 
     def hold_decided(self, place: PlaceRef, held: Held, outcome: HoldEnding) -> None:
-        self._mind.hold_decided(self._app.at(place), held.key)
+        at = self._app.at(place)
+        self._mind.hold_decided(at, held.key)
         if (inbox := self._inbox_at(place)) is not None:
-            inbox.decided(held.key)
+            inbox.decided(self._mind.hold_standing(at))
         self._report(Event.HOLD_DECIDED, outcome.value, None, None, hold_id=held.id)
 
     async def decide_holds(self, voiced: Voiced, hearing: _Hearing) -> None:
@@ -587,8 +587,8 @@ class HoldDeciding:
         return tuple(each.text for each in self._mind.speech_unsaid(at))
 
     def _report_told_hold_dropped(self, voiced: Voiced) -> None:
-        """A round for a newer hold cut the speech before the turn decided the hold it was told, which the app may have
-        ended already: the older id gets its line."""
+        """A round for a newer hold cut the speech while no decision of the hold the turn was told was on its way or
+        taken, though the app may have ended it already: the older id gets its line."""
         told = voiced.held.told
         if told is not None and told.dropped():
             self._report(Event.HOLD_DECIDED, HoldEnding.DROPPED.value, None, None, hold_id=told.held.id)

@@ -653,6 +653,36 @@ async def test_a_round_sends_no_stop_for_its_hold_once_it_was_decided_though_an_
     assert runner.app.hold_calls == [(CONTINUE_SPEAKING_TOOL, SECOND_HOLD), (CONTINUE_SPEAKING_TOOL, HOLD_ID)]
 
 
+async def test_a_call_waits_for_a_newer_hold_that_stands_when_the_older_one_the_turn_was_told_is_decided(runner):
+    """TURNS-54."""
+    holding_sentence_ends(runner)
+    await a_voice_call(
+        runner,
+        deciding(CONTINUE_SPEAKING_TOOL),
+        tool_round(say("waits", PLACE_ID)),
+        deciding(CONTINUE_SPEAKING_TOOL, SECOND_HOLD),
+        completion("[silent]"),
+    )
+    told_turn, newer_round = runner.gateway.hold_request(1), runner.gateway.hold_request(2)
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await runner.gateway.until_requested(1)
+    runner.app.hold(PLACE_ID, SECOND_HOLD, ("Bob", "no, wait"))
+    await runner.gateway.until_requested(2)
+
+    runner.app.hold_outcomes.append(ToolOutcome(json.dumps({"continued": True}), is_error=False))
+    told_turn.set()
+    assert await decided(runner) == ["continued"]
+    await runner.gateway.until_answered(2)
+    await settled(runner.app)
+    assert said_texts(runner) == []
+
+    newer_round.set()
+    await runner.app.said_count(1)
+
+    assert said_texts(runner) == ["waits"]
+    assert await decided(runner, 2) == ["continued", "continued"]
+
+
 @pytest.mark.parametrize(
     ("reply", "outcome", "why", "answers"),
     [
