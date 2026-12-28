@@ -36,6 +36,9 @@ from tests.scripts.support.configuration_schemas import (
     UnboundLookups,
     WithAgentLookup,
     WithAgentMemory,
+    WithAgentModedMemory,
+    WithAgentNamedQuiet,
+    WithAgentQuiet,
     WithAgentVoice,
     WithAgentVoiceBehindGateway,
     WithClipOrName,
@@ -293,9 +296,35 @@ def notes_between(before: type[BaseModel], after: type[BaseModel]) -> str:
         pytest.param(
             WithAgentMemory,
             WithAgentVoice,
-            "- `[agents.voice]`: added, optional.\n\nIt goes at the end of each `[[agents]]` entry that sets it.\n\n"
+            "- `[agents.voice]`: added, optional.\n\nIt goes at the end of each `[[agents]]` entry that is to have it;"
+            " an entry without it stays valid.\n\n"
             "```toml\n[agents.voice]\norigin = <string>\n```\n",
             id="a table of an array of tables, at the end of an entry",
+        ),
+        pytest.param(
+            WithAgentMemory,
+            WithAgentQuiet,
+            "- `[[agents]] quiet_seconds`: added, optional.\n\nIt goes into each `[[agents]]` entry that is to have it;"
+            " an entry without it stays valid.\n\n"
+            "```toml\nquiet_seconds = <number>\n```\n",
+            id="a new optional field of an array of tables",
+        ),
+        pytest.param(
+            WithAgentQuiet,
+            WithAgentNamedQuiet,
+            "- `[[agents]] quiet_seconds`: now takes `string`, was `number`.\n\n"
+            "It goes into each `[[agents]]` entry that sets it. Where the file already sets it, it replaces that.\n\n"
+            "```toml\nquiet_seconds = <string>\n```\n",
+            id="a changed field of an array of tables, into the entries that set it",
+        ),
+        pytest.param(
+            WithAgentMemory,
+            WithAgentModedMemory,
+            '- `[agents.memory] mode`: added, optional, default `"x"`.\n\n'
+            "It goes into the `[agents.memory]` of each `[[agents]]` entry that has one and is to have it;"
+            " an entry without it stays valid.\n\n"
+            '```toml\nmode = "x"\n```\n',
+            id="a new optional field of an optional table inside an array of tables",
         ),
         pytest.param(
             DeclaresNoRules,
@@ -413,6 +442,15 @@ def into_each_without(entry: str, key: str) -> Paste:
     return paste
 
 
+def into_the_first(entry: str) -> Paste:
+    """Pastes the block under the first entry's start, leaving every other entry without it."""
+
+    def paste(text: str, block: list[str]) -> str:
+        return text.replace(f"{entry}\n", "\n".join([entry, *block, ""]), 1)
+
+    return paste
+
+
 TWO_AGENTS = '[[agents]]\nclient_id = "a"\n[agents.memory]\nkeep_days = 7.0\n\n[[agents]]\nclient_id = "b"\n'
 
 
@@ -491,6 +529,21 @@ TWO_AGENTS = '[[agents]]\nclient_id = "a"\n[agents.memory]\nkeep_days = 7.0\n\n[
             id="a value of an optional table inside the entries that have it",
         ),
         pytest.param(
+            WithAgentMemory,
+            WithAgentQuiet,
+            "It goes into each `[[agents]]` entry that is to have it; an entry without it stays valid.",
+            into_the_first("[[agents]]"),
+            "90.0",
+            TWO_AGENTS,
+            {
+                "agents": [
+                    {"client_id": "a", "memory": {"keep_days": 7.0}, "quiet_seconds": 90.0},
+                    {"client_id": "b"},
+                ]
+            },
+            id="a new optional value, into the one entry that is to have it",
+        ),
+        pytest.param(
             WithIntPort,
             WithGateway,
             "It goes at the end of the file.",
@@ -503,7 +556,7 @@ TWO_AGENTS = '[[agents]]\nclient_id = "a"\n[agents.memory]\nkeep_days = 7.0\n\n[
         pytest.param(
             WithAgentMemory,
             WithAgentVoice,
-            "It goes at the end of each `[[agents]]` entry that sets it.",
+            "It goes at the end of each `[[agents]]` entry that is to have it; an entry without it stays valid.",
             at_the_end_of_each("[[agents]]"),
             '"https://voice.test"',
             TWO_AGENTS,

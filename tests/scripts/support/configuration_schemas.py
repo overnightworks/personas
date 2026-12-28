@@ -252,6 +252,35 @@ class WithAgentLookup(BaseModel):
     agents: list[AgentWithLookup]
 
 
+class AgentWithQuiet(Entry):
+    client_id: str
+    memory: Memory | None = None
+    quiet_seconds: float | None = None
+
+
+class WithAgentQuiet(BaseModel):
+    agents: list[AgentWithQuiet]
+
+
+class AgentWithNamedQuiet(Entry):
+    client_id: str
+    memory: Memory | None = None
+    quiet_seconds: str | None = None
+
+
+class WithAgentNamedQuiet(BaseModel):
+    agents: list[AgentWithNamedQuiet]
+
+
+class AgentWithModedMemory(Entry):
+    client_id: str
+    memory: MemoryWithMode | None = None
+
+
+class WithAgentModedMemory(BaseModel):
+    agents: list[AgentWithModedMemory]
+
+
 class IntPortBehindGateway(Entry):
     port: int
     gateway: Gateway
