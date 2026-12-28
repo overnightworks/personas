@@ -774,7 +774,7 @@ def test_a_place_dropped_from_the_due_places_keeps_its_decided_hold():
 
     mind.undue(lambda at: at == here)
 
-    assert mind.hold_decided_key(here) == HoldKey(CALL.generation, "hold-1")
+    assert mind.was_hold_decided(here, HoldKey(CALL.generation, "hold-1"))
 
 
 def test_a_place_that_leaves_the_standing_forgets_its_decided_hold_and_keeps_the_request_in_flight():
@@ -786,7 +786,8 @@ def test_a_place_that_leaves_the_standing_forgets_its_decided_hold_and_keeps_the
 
     mind.left(lambda at: at == here)
 
-    assert (mind.hold_decided_key(here), mind.hold_decided_key(there)) == (None, HoldKey(CALL.generation, "hold-1"))
+    key = HoldKey(CALL.generation, "hold-1")
+    assert (mind.was_hold_decided(here, key), mind.was_hold_decided(there, key)) == (False, True)
     request, _ = mind.speech_answered(here, Answered.SPOKEN)
     assert request.sentence.text == "One."
 

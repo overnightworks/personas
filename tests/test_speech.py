@@ -307,15 +307,15 @@ def _held(telling: Telling = Telling.NOT_TOLD) -> Held:
     return Held("h1", "g", ADA_SAYS, record_gone=False, telling=telling, place=NO_PLACE)
 
 
-def _record_with(held: Held | None, *, decided: HoldKey | None = None) -> SpeechRecord:
+def _record_with(held: Held | None, *, decided: frozenset[HoldKey] = frozenset()) -> SpeechRecord:
     return SpeechRecord(hold=held, decided=decided)
 
 
-def test_the_hold_a_window_states_stands_in_the_record_unless_it_is_the_one_decided_last():
+def test_the_hold_a_window_states_stands_in_the_record_unless_it_was_decided():
     stating = _window(interrupted="h1", speech=ADA_SAYS)
 
     assert hold_read(SpeechRecord(), stating, NOW).hold == _held()
-    assert hold_read(_record_with(None, decided=HoldKey("g", "h1")), stating, NOW).hold is None
+    assert hold_read(_record_with(None, decided=frozenset({HoldKey("g", "h1")})), stating, NOW).hold is None
     assert hold_read(_record_with(_held()), _window(interrupted=None, speech=None), NOW).hold is None
 
 
@@ -333,14 +333,14 @@ def test_only_a_hold_that_may_be_told_and_that_no_turn_was_told_is_to_be_told():
 
 
 def test_a_hold_id_decided_in_an_earlier_window_generation_is_a_new_hold():
-    decided = _record_with(None, decided=HoldKey("g", "h1"))
+    decided = _record_with(None, decided=frozenset({HoldKey("g", "h1")}))
     later = PlaceWindow(generation="g2", starts_at=1, entries=(), interrupted=Interrupted(id="h1", place=NO_PLACE))
 
     assert hold_read(decided, later, NOW).hold == Held("h1", "g2", (), record_gone=True, place=NO_PLACE)
 
 
 def test_a_place_that_left_forgets_the_hold_it_decided():
-    decided = _record_with(None, decided=HoldKey("g", "h1"))
+    decided = _record_with(None, decided=frozenset({HoldKey("g", "h1")}))
 
     assert hold_forgotten(decided) == SpeechRecord()
 
@@ -351,7 +351,17 @@ def test_a_hold_the_turn_that_was_told_it_did_not_decide_stays_undecided_and_a_d
     assert hold_turn_ended(told).hold == _held(Telling.UNDECIDED)
     assert hold_turn_ended(_record_with(_held())).hold == _held()
     assert hold_turn_ended(SpeechRecord()) == SpeechRecord()
-    assert hold_decided(told, HoldKey("g", "h1")) == SpeechRecord(hold=None, decided=HoldKey("g", "h1"))
+    assert hold_decided(told, HoldKey("g", "h1")) == SpeechRecord(hold=None, decided=frozenset({HoldKey("g", "h1")}))
+
+
+def test_a_late_decision_of_an_older_hold_leaves_the_newer_one_standing_and_both_count_as_decided():
+    """TURNS-53."""
+    older, newer = HoldKey("g", "h0"), HoldKey("g", "h1")
+
+    late = hold_decided(_record_with(_held()), older)
+
+    assert (late.hold, late.decided) == (_held(), {older})
+    assert hold_decided(hold_decided(late, newer), older).decided == {older, newer}
 
 
 def test_the_end_of_the_sender_drops_the_unsent_sentences_and_keeps_the_hold():

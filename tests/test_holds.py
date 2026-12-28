@@ -45,6 +45,16 @@ def test_a_window_that_states_a_newer_hold_after_the_decision_holds_him_again():
     assert inbox.hold.id == "hold-2"
 
 
+def test_a_late_decision_of_an_older_hold_keeps_the_newer_decided_one_from_coming_back():
+    inbox = HoldInbox(_standing(HOLD_ID))
+    inbox.decided(HoldKey(GENERATION, "hold-2"))
+    inbox.decided(HoldKey(GENERATION, HOLD_ID))
+
+    inbox.hear(_window_stating("hold-2"))
+
+    assert inbox.hold is None
+
+
 def test_a_window_of_a_new_generation_that_states_the_decided_id_holds_him_again():
     inbox = HoldInbox(_standing(HOLD_ID))
     inbox.decided(HoldKey(GENERATION, HOLD_ID))

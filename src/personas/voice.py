@@ -199,7 +199,7 @@ class Answering:
             sentences = reading.sentences
             if sentences and answer is HoldEnding.ANSWERED:
                 self._release(sentences, told.listeners, run.derived_from)
-            elif sentences and not tried and self._mind.hold_decided_key(self._at) != told.held.key:
+            elif sentences and not tried and not self._mind.was_hold_decided(self._at, told.held.key):
                 tried = True
                 answer = await self.instead(told, sentences, run.derived_from)
                 if isinstance(answer, HoldEnding):

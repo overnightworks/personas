@@ -108,7 +108,7 @@ class Unheard(NamedTuple):
 @dataclass(frozen=True)
 class SpeechRecord:
     """What he holds of his speech at one place: the request in flight, the sentences released and not yet sent, the
-    hold that stands there and the key of the last hold decided there. All of it outlives the turn that released the
+    hold that stands there and the keys of the holds decided there. All of it outlives the turn that released the
     sentences. ``held_unread`` says the app answered a sentence as held and no read of the window
     has stated the hold since. ``went_on`` is the hold the window states as gone on by itself and ``went_on_told`` the
     one a round was told of. ``dropping`` says his decision to drop what waited is on its way to the app, and
@@ -118,7 +118,7 @@ class SpeechRecord:
     in_flight: Request | None = None
     unsent: tuple[Sentence, ...] = ()
     hold: Held | None = None
-    decided: HoldKey | None = None
+    decided: frozenset[HoldKey] = frozenset()
     held_unread: bool = False
     went_on: HoldKey | None = None
     went_on_told: HoldKey | None = None
@@ -370,13 +370,13 @@ def hold_stated(window: PlaceWindow, seen: Held | None) -> Held | None:
 
 
 def hold_read(record: SpeechRecord, window: PlaceWindow, now: float) -> SpeechRecord:
-    """The record once the window is read at ``now``: the hold it states, none when that is the one decided last, and
+    """The record once the window is read at ``now``: the hold it states, none when that one was decided, and
     the hold that went on by itself, whose going on gives what waited a renewed bound."""
     went_on = None if window.went_on is None else HoldKey(window.generation, window.went_on.id)
     if went_on is not None and went_on != record.went_on:
         record = _renewed(record, now)
     record = _revised(record, went_on=went_on)
-    if window.interrupted is not None and HoldKey(window.generation, window.interrupted.id) == record.decided:
+    if window.interrupted is not None and HoldKey(window.generation, window.interrupted.id) in record.decided:
         return _revised(record, hold=None, held_unread=False)
     return _revised(record, hold=hold_stated(window, record.hold), held_unread=False)
 
@@ -427,13 +427,17 @@ def hold_turn_ended(record: SpeechRecord) -> SpeechRecord:
 
 
 def hold_decided(record: SpeechRecord, key: HoldKey) -> SpeechRecord:
-    """The hold ended with a decision: it stands no more and is never decided again in its window generation."""
-    return _revised(record, hold=None, decided=key, held_unread=False)
+    """The hold ``key`` ended with a decision: it stands no more and is never decided again in its window generation.
+    A hold the app stated since under another key stays standing."""
+    decided = record.decided | {key}
+    if record.hold is not None and record.hold.key != key:
+        return _revised(record, decided=decided)
+    return _revised(record, hold=None, decided=decided, held_unread=False)
 
 
 def hold_forgotten(record: SpeechRecord) -> SpeechRecord:
-    """The place left the standing: the hold decided there is forgotten, and the rest of the record stays."""
-    return _revised(record, decided=None, told_talk=())
+    """The place left the standing: the holds decided there are forgotten, and the rest of the record stays."""
+    return _revised(record, decided=frozenset[HoldKey](), told_talk=())
 
 
 def talk_told(record: SpeechRecord, speech: Iterable[PartialSpeech]) -> SpeechRecord:

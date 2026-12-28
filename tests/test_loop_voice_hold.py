@@ -613,3 +613,29 @@ async def test_a_relayed_call_that_fails_beside_a_speak_that_fails_ends_the_runn
     ended = await ended_by(runner.task)
 
     assert leaf_names_of(ended) == [BrokenResourceError.__name__, KeyError.__name__]
+
+
+async def test_a_round_sends_no_stop_for_its_hold_once_it_was_decided_though_an_older_one_was_decided_since(runner):
+    """TURNS-53."""
+    holding_sentence_ends(runner)
+    await a_voice_call(
+        runner,
+        deciding(CONTINUE_SPEAKING_TOOL),
+        deciding(CONTINUE_SPEAKING_TOOL, SECOND_HOLD),
+        completion("[silent]"),
+        completion("[silent]"),
+    )
+    told_turn, round_again = runner.gateway.hold_request(1), runner.gateway.hold_request(3)
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await runner.gateway.until_requested(1)
+    runner.app.hold(PLACE_ID, SECOND_HOLD, ("Bob", "no, wait"))
+    assert await decided(runner) == ["continued"]
+    await runner.gateway.until_requested(3)
+
+    runner.app.hold_outcomes.append(ToolOutcome(json.dumps({"continued": True}), is_error=False))
+    told_turn.set()
+    assert await decided(runner, 2) == ["continued", "continued"]
+    round_again.set()
+    await runner.reports.until_a_turn_completed()
+
+    assert runner.app.hold_calls == [(CONTINUE_SPEAKING_TOOL, SECOND_HOLD), (CONTINUE_SPEAKING_TOOL, HOLD_ID)]

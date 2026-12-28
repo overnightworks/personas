@@ -313,7 +313,7 @@ class HoldInbox:
         self.told: tuple[PartialSpeech, ...] | None = standing.speech if told and standing is not None else None
         self._said: tuple[PartialSpeech, ...] = () if standing is None else standing.speech
         self._taken: HoldKey | None = standing.key if told and standing is not None else None
-        self._decided: HoldKey | None = None
+        self._decided: set[HoldKey] = set()
         self._answering = False
         self._stopping = False
         self._calls_sent = 0
@@ -331,7 +331,7 @@ class HoldInbox:
 
     def hear(self, window: PlaceWindow) -> None:
         stated = hold_stated(window, self.hold)
-        self.hold = None if stated is not None and stated.key == self._decided else stated
+        self.hold = None if stated is not None and stated.key in self._decided else stated
         self._said = () if window.talked_over is None else window.talked_over.speech
         self._wake()
 
@@ -359,7 +359,7 @@ class HoldInbox:
 
     def decided(self, key: HoldKey) -> None:
         """The hold ``key`` was decided: it stands no more, whatever a window read before the decision says."""
-        self._decided = key
+        self._decided.add(key)
         if self.hold is not None and self.hold.key == key:
             self.hold = None
         self._wake()
@@ -524,7 +524,7 @@ class HoldDeciding:
             raise
         except TurnStopped:
             pass
-        if not answered_instead and self._mind.hold_decided_key(self._app.at(admitted.place)) != hold.key:
+        if not answered_instead and not self._mind.was_hold_decided(self._app.at(admitted.place), hold.key):
             ended = await self.end_hold(admitted.place, voiced.record, turn_hold.held, HoldEnding.DROPPED, voiced.bound)
             if not isinstance(ended, NotDecided):
                 await self._cut_parked_run(voiced, hearing)
@@ -545,7 +545,7 @@ class HoldDeciding:
         if name not in (CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL):
             return told_refusal(DECIDING_FIRST_TEXT)
         at = self._app.at(voiced.admitted.place)
-        if self._mind.hold_decided_key(at) == told.held.key:
+        if self._mind.was_hold_decided(at, told.held.key):
             return told_refusal(DECIDED_TEXT)
         outcome = decision_ending(name, arguments)
         if isinstance(outcome, ToolAnswer):
