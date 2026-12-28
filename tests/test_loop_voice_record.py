@@ -246,12 +246,23 @@ async def test_a_decision_his_stop_cuts_in_flight_is_kept_as_cancelled(runner, r
         pytest.param(continuing({"line": LINE}), HoldEnding.SAID_THEN_CONTINUED, id="line"),
     ],
 )
-async def test_a_decision_the_stop_of_a_newer_hold_cuts_in_flight_is_kept_as_cancelled_and_logged_as_none(
-    runner, reply, ending
+@pytest.mark.parametrize(
+    ("newer_reply", "newer_kept"),
+    [
+        pytest.param(
+            deciding(STOP_SPEAKING_TOOL, SECOND_HOLD),
+            [(SECOND_HOLD, HoldEnding.STOPPED, HoldAnswer.DECIDED)],
+            id="stopped",
+        ),
+        pytest.param(completion(SECOND_ANSWER), [], id="answered instead"),
+    ],
+)
+async def test_a_decision_the_round_of_a_newer_hold_cuts_in_flight_is_kept_as_cancelled_and_logged_as_none(
+    runner, reply, ending, newer_reply, newer_kept
 ):
     """TURNS-134, TURNS-214, LOG-17."""
     runner.remember_in(ScriptedStore())
-    await a_voice_call(runner, reply, deciding(STOP_SPEAKING_TOOL, SECOND_HOLD))
+    await a_voice_call(runner, reply, newer_reply)
     entered = asyncio.Event()
     runner.app.script(CALL, hangs_once_entered(entered))
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
@@ -260,10 +271,10 @@ async def test_a_decision_the_stop_of_a_newer_hold_cuts_in_flight_is_kept_as_can
 
     runner.app.hold(PLACE_ID, SECOND_HOLD, SAID)
 
-    assert [(hold_id, ending, outcome) for hold_id, ending, *_, outcome in await kept(runner, 2)] == [
-        (SECOND_HOLD, HoldEnding.STOPPED, HoldAnswer.DECIDED),
-        (HOLD_ID, ending, Unanswered(TURN_CANCELLED_CODE)),
-    ]
+    decisions = [*newer_kept, (HOLD_ID, ending, Unanswered(TURN_CANCELLED_CODE))]
+    assert [(hold_id, ending, outcome) for hold_id, ending, *_, outcome in await kept(runner, len(decisions))] == (
+        decisions
+    )
     await runner.reports.until_a_turn_completed()
     assert [each.hold_id for each in runner.reports.changes_of(Event.HOLD_DECIDED)] == [SECOND_HOLD]
 
