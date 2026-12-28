@@ -539,8 +539,6 @@ class HoldDeciding:
             ended = await self.end_hold(admitted.place, voiced.record, turn_hold.held, HoldEnding.DROPPED, voiced.bound)
             if not isinstance(ended, NotDecided) or ended is NotDecided.NOT_ACTIVE:
                 await self._cut_parked_run(voiced, hearing)
-            if isinstance(ended, HoldEnding):
-                self._report_told_hold_dropped(voiced)
 
     async def _answer_round(
         self,
@@ -576,17 +574,20 @@ class HoldDeciding:
         if outcome is HoldEnding.CONTINUED:
             return told_answer(CONTINUED_TEXT)
         waiting = await self._cut_parked_run(voiced, hearing)
-        self._report_told_hold_dropped(voiced)
         return told_answer(told_stop(unsaid, waiting))
 
     async def _cut_parked_run(self, voiced: Voiced, hearing: _Hearing) -> str | None:
-        """The app took his stop: the turn releases no sentence from now on and the parked reply is dropped with its
-        waiting call unsent; a call already sent runs to its answer, which enters his history, before the reply is
-        dropped. The tool of the call that was never sent."""
+        """A round for a newer hold ends the turn's speech: the turn releases no sentence from now on and the parked
+        reply is dropped with its waiting call unsent; a call already sent runs to its answer, which enters his history,
+        before the reply is dropped. A hold the turn was told, with no decision of it on its way or taken by then, gets
+        its line, though the app may have ended it already. The tool of the call that was never sent."""
         waiting = voiced.inbox.waiting
         voiced.speaking.cut()
         await voiced.inbox.calls_answered()
         hearing.cancel()
+        told = voiced.held.told
+        if told is not None and told.dropped():
+            self._report(Event.HOLD_DECIDED, HoldEnding.DROPPED.value, None, None, hold_id=told.held.id)
         return None if waiting is None else waiting.name
 
     def stop_speech(self, place: PlaceRef) -> None:
@@ -596,13 +597,6 @@ class HoldDeciding:
     def _unsaid_texts(self, at: AppPlace) -> tuple[str, ...]:
         """The text of each sentence not said yet at the place, the one in flight first."""
         return tuple(each.text for each in self._mind.speech_unsaid(at))
-
-    def _report_told_hold_dropped(self, voiced: Voiced) -> None:
-        """A round for a newer hold cut the speech while no decision of the hold the turn was told was on its way or
-        taken, though the app may have ended it already: the older id gets its line."""
-        told = voiced.held.told
-        if told is not None and told.dropped():
-            self._report(Event.HOLD_DECIDED, HoldEnding.DROPPED.value, None, None, hold_id=told.held.id)
 
     async def _asked[Answer](
         self, record: TaskRecord, ask: Callable[[MemberSession], Awaitable[Answer]]

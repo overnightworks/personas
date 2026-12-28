@@ -12,10 +12,12 @@ from agents.member import (
     STOP_SPEAKING_TOOL,
     ContinueSpeakingRefusal,
     PartialSpeech,
+    SpeakRefusal,
     StopSpeakingRefusal,
     VoiceState,
     hold_place,
 )
+from agents.tools import ToolOutcome
 
 from personas.decision import LOAD_TOOLS_TOOL, READ_SKILL_TOOL
 from personas.recall import RECALL_TOOL
@@ -235,14 +237,15 @@ async def test_a_turn_told_a_hold_that_ends_undecided_drops_the_rest_of_an_ended
 
 
 @pytest.mark.parametrize(
-    ("reply", "outcome"),
+    ("reply", "outcome", "spoken"),
     [
-        pytest.param(deciding(STOP_SPEAKING_TOOL, "hold-2"), "stopped", id="stopped"),
-        pytest.param(completion("[silent]"), "dropped", id="dropped"),
+        pytest.param(deciding(STOP_SPEAKING_TOOL, "hold-2"), "stopped", [], id="stopped"),
+        pytest.param(completion("[silent]"), "dropped", [], id="dropped"),
+        pytest.param(completion(FIRST), "answered", [FIRST], id="answered instead"),
     ],
 )
-async def test_a_round_for_a_newer_hold_that_stops_him_or_ends_undecided_logs_the_older_hold_the_turn_was_told(
-    runner, reply, outcome
+async def test_a_round_for_a_newer_hold_that_cuts_the_turn_logs_the_older_hold_the_turn_was_told(
+    runner, reply, outcome, spoken
 ):
     """TURNS-31, TURNS-53, LOG-17."""
     await a_voice_call(runner, reply)
@@ -253,7 +256,39 @@ async def test_a_round_for_a_newer_hold_that_stops_him_or_ends_undecided_logs_th
     runner.app.hold(PLACE_ID, "hold-2", ("Bob", "no, stop"))
 
     assert await decided(runner, 2) == [outcome, "dropped"]
-    assert sentences_spoken(runner) == []
+    assert [each.hold_id for each in runner.reports.changes_of(Event.HOLD_DECIDED)] == ["hold-2", HOLD_ID]
+    assert sentences_spoken(runner) == spoken
+
+
+@pytest.mark.parametrize(
+    ("reply", "outcomes", "refused"),
+    [
+        pytest.param(
+            completion("[silent]"), "hold_outcomes", refusing(StopSpeakingRefusal.NOT_ACTIVE), id="stop not_active"
+        ),
+        pytest.param(
+            completion("[silent]"),
+            "hold_outcomes",
+            ToolOutcome("the app failed", is_error=True),
+            id="stop unanswered",
+        ),
+        pytest.param(completion(FIRST), "speak_outcomes", refusing(SpeakRefusal.NOT_ACTIVE), id="answer not_active"),
+    ],
+)
+async def test_a_round_that_cuts_the_turn_without_deciding_the_newer_hold_logs_the_older_hold_it_was_told(
+    runner, reply, outcomes, refused
+):
+    """TURNS-53, TURNS-213, LOG-17."""
+    await a_voice_call(runner, reply)
+    runner.gateway.pause_request(1, "[sil", "ent]")
+    getattr(runner.app, outcomes).append(refused)
+
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await runner.gateway.until_requested(1)
+    runner.app.hold(PLACE_ID, "hold-2", ("Bob", "no, stop"))
+    await runner.reports.until_a_turn_completed()
+
+    assert [each.hold_id for each in runner.reports.changes_of(Event.HOLD_DECIDED)] == [HOLD_ID]
 
 
 async def test_a_round_for_a_newer_hold_logs_no_line_for_the_older_hold_the_turn_already_decided(runner):
