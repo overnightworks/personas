@@ -257,6 +257,8 @@ class NotDecided(StrEnum):
     """His decision was told fewer changes of the talk-over than the app counted."""
     NOT_SERVED = "not_served"
     """The app's ``continue_speaking`` declares no ``finish``: nothing was sent, and the hold stands."""
+    NOT_ACTIVE = "not_active"
+    """He is no active member there: nothing was decided, and what he had not said drops."""
 
 
 class HoldAnswer(StrEnum):

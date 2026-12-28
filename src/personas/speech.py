@@ -334,24 +334,40 @@ class Held:
         return HoldKey(self.generation, self.id)
 
 
-_NOT_DECIDED: Final = {
-    ContinueSpeakingRefusal.NOT_INTERRUPTED: NotDecided.GONE,
-    StopSpeakingRefusal.NOT_INTERRUPTED: NotDecided.GONE,
-    SpeakRefusal.NOT_INTERRUPTED: NotDecided.GONE,
-    ContinueSpeakingRefusal.STALE: NotDecided.STALE,
-    StopSpeakingRefusal.STALE: NotDecided.STALE,
-    SpeakRefusal.STALE: NotDecided.STALE,
-    Delivery.NOT_SERVED: NotDecided.NOT_SERVED,
-}
-
-
 def hold_ended_as(
     decided: HoldEnding,
     refusal: ContinueSpeakingRefusal | StopSpeakingRefusal | SpeakRefusal | Literal[Delivery.NOT_SERVED] | None,
 ) -> HoldEnding | NotDecided:
     """How the hold ended once the app answered the decision: as decided, or not decided when the app refused it because
-    no such hold stood or because it was told too few changes, or served no ``finish``."""
-    return _NOT_DECIDED.get(refusal, decided) if refusal is not None else decided
+    no such hold stood, because it was told too few changes or because he is not active there, or served no ``finish``.
+    Every refusal is named here, so that the type check fails on one a later release adds."""
+    match refusal:
+        case (
+            ContinueSpeakingRefusal.NOT_INTERRUPTED | StopSpeakingRefusal.NOT_INTERRUPTED | SpeakRefusal.NOT_INTERRUPTED
+        ):
+            return NotDecided.GONE
+        case ContinueSpeakingRefusal.STALE | StopSpeakingRefusal.STALE | SpeakRefusal.STALE:
+            return NotDecided.STALE
+        case ContinueSpeakingRefusal.NOT_ACTIVE | StopSpeakingRefusal.NOT_ACTIVE | SpeakRefusal.NOT_ACTIVE:
+            return NotDecided.NOT_ACTIVE
+        case Delivery.NOT_SERVED:
+            return NotDecided.NOT_SERVED
+        case remaining:
+            # pyright narrows `remaining` to the answers that decide, so a new refusal fails the type check here.
+            _: (
+                Literal[
+                    StopSpeakingRefusal.NOTHING_PLAYING,
+                    SpeakRefusal.TOO_LONG,
+                    SpeakRefusal.LANGUAGE_UNAVAILABLE,
+                    SpeakRefusal.STYLE_UNAVAILABLE,
+                    SpeakRefusal.STOPPED,
+                    SpeakRefusal.HELD,
+                    SpeakRefusal.UNAVAILABLE,
+                    SpeakRefusal.TAKEN,
+                ]
+                | None
+            ) = remaining
+            return decided
 
 
 def hold_stated(window: PlaceWindow, seen: Held | None) -> Held | None:

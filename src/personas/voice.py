@@ -81,7 +81,7 @@ def _line_told(ended: HoldEnding | NotDecided) -> ToolAnswer:
     match ended:
         case HoldEnding.SAID_THEN_CONTINUED:
             return told_answer(CONTINUED_TEXT)
-        case NotDecided.GONE:
+        case NotDecided.GONE | NotDecided.NOT_ACTIVE:
             return told_answer(GONE_TEXT)
         case _:
             return told_refusal(APP_FAILED_TEXT)
@@ -202,7 +202,7 @@ class Answering:
             elif sentences and not tried and not self._mind.was_hold_decided(self._at, told.held.key):
                 tried = True
                 answer = await self.instead(told, sentences, run.derived_from)
-                if isinstance(answer, HoldEnding):
+                if isinstance(answer, HoldEnding) or answer is NotDecided.NOT_ACTIVE:
                     await cut_parked_run()
             if isinstance(event, ToolCallEvent | FinalEvent):
                 answer = None
@@ -226,7 +226,7 @@ class Answering:
             ended = await self._sent_naming(told, first, rest, derived_from)
             if ended is NotDecided.STALE:
                 ended = await self._ended_undecided(told.held) or HoldEnding.DROPPED
-        if ended is NotDecided.GONE:
+        if ended is NotDecided.GONE or ended is NotDecided.NOT_ACTIVE:
             self._inbox.answer_refused()
         return ended
 
@@ -347,6 +347,9 @@ class Answering:
         else:
             self._report(Event.SPEAK_REFUSED, answer.value)
             if isinstance(not_decided := hold_ended_as(ended_as, answer), NotDecided):
+                if not_decided is NotDecided.NOT_ACTIVE:
+                    dropped = self._mind.speech_stopped(self._at, DropReason.STOPPED)
+                    self._report_dropped(DropReason.STOPPED, dropped)
                 return not_decided
         return await self._ended_undecided(hold) or HoldEnding.DROPPED
 

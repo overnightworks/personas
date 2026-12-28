@@ -350,13 +350,13 @@ Ruled by the operator.
 - TURNS-59: One hold takes eight decisions of his in a round or a turn; the round or turn that ends without the hold decided stops him, which names no count and so is never refused as `stale`.
 - TURNS-60: The eight bound the model requests a talk-over that keeps changing may cost, beside the turn's deadline.
 - TURNS-61: His stop drops what waited only once the app took it, and the place's sender sends nothing while the stop is on its way.
-- TURNS-62: A decision the app refused as `not_interrupted`, because the hold no longer stands, drops and decides nothing for that id; he is told it is gone, and a new id gets its round as the first.
+- TURNS-62: A decision the app refused as `not_interrupted`, because the hold no longer stands, drops and decides nothing for that id; he is told it is gone, and a new id gets its round as the first. One refused as `not_active` decides nothing either, but what he had not said drops, logged `speech.dropped` `stopped`, and no more of that reply or its parked run is spoken.
 - TURNS-63: A line of a person that repeats the words he was told of them wakes no turn.
 - TURNS-64: Text in a reply while the hold he was told is undecided, in a round beside his parked run or a turn told the hold, answers it instead of either call; what he had not said drops, logged `speech.dropped` `replaced`.
 - TURNS-65: The parked run is cut with its waiting call unsent, and a decision call of the same reply is answered that the hold is decided.
 - TURNS-66: The first sentence of such a reply goes to `speak` naming the hold, in a session of its own, and counts in the turn's tally.
 - TURNS-67: Once the app took the first sentence, the rest of the reply joins the record, which his place's sender sends plain, also after the turn.
-- TURNS-68: A first sentence the app refused or never answered sends no further one and is logged; the hold is stopped with its id and ends `dropped`, unless refused as `not_interrupted`, which decides nothing for that id.
+- TURNS-68: A first sentence the app refused or never answered sends no further one and is logged; the hold is stopped with its id and ends `dropped`, unless refused as `not_interrupted` or `not_active`, which decides nothing for that id.
 - TURNS-69: What he had not said drops only once the app took the first sentence.
 - TURNS-70: A new hold during his answer starts no round and stands for his next turn; words said over him after it start no second decision. Text in a round after his decision says nothing.
 - TURNS-46: `continue_speaking(id, line, style)` says one short line and then goes on: the line goes to `speak` naming the hold with `keeps_queue`, in a session of its own, with the optional `style` unchanged, and counts in the turn's tally.
@@ -364,7 +364,7 @@ Ruled by the operator.
 - TURNS-72: An app whose `speak` declares no `keeps_queue` drops its queued sentences for the line, and the one it dropped first is sent again before the unsent ones.
 - TURNS-73: The parked run is not cut: its waiting call goes on once the hold no longer stands; a turn told the hold sends its sentences after the line.
 - TURNS-74: A line or style the app refused (`style_unavailable` for a style the voice does not take) or never answered sends no further sentence and is logged.
-- TURNS-75: After such a refusal the hold is stopped with its id and ends `dropped`, unless refused as `not_interrupted`, which decides nothing for that id.
+- TURNS-75: After such a refusal the hold is stopped with its id and ends `dropped`, unless refused as `not_interrupted` or `not_active`, which decides nothing for that id.
 - TURNS-76: A line refused as `stale` is no decision: his call is told what was said since, as for `continue_speaking`.
 - TURNS-77: A `line` or `style` that is no non-empty string decides nothing, and so does a `style` without a `line` and a line in a turn that does not speak.
 - TURNS-78: In a turn told the hold no sentence of that turn is playing when the line is said, so none is cut.

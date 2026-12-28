@@ -3,17 +3,21 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from agents.floor import HoldEnding
 from agents.member import (
+    ContinueSpeakingRefusal,
     Interrupted,
     PartialSpeech,
     PlaceWindow,
     SpeakRefusal,
     Spoken,
+    StopSpeakingRefusal,
     TalkedOver,
     WentOn,
     Written,
 )
 
+from personas.entries import NotDecided
 from personas.speech import (
     Answered,
     DropReason,
@@ -26,6 +30,7 @@ from personas.speech import (
     Unheard,
     answered_as,
     hold_decided,
+    hold_ended_as,
     hold_forgotten,
     hold_read,
     hold_stated,
@@ -384,6 +389,25 @@ def test_a_hold_the_turn_that_was_told_it_did_not_decide_stays_undecided_and_a_d
     assert hold_turn_ended(_record_with(_held())).hold == _held()
     assert hold_turn_ended(SpeechRecord()) == SpeechRecord()
     assert hold_decided(told, HoldKey("g", "h1")) == SpeechRecord(hold=None, decided=frozenset({HoldKey("g", "h1")}))
+
+
+REFUSALS_THAT_DECIDE_NOTHING = {
+    "not_interrupted": NotDecided.GONE,
+    "stale": NotDecided.STALE,
+    "not_active": NotDecided.NOT_ACTIVE,
+}
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [*ContinueSpeakingRefusal, *StopSpeakingRefusal, *SpeakRefusal],
+    ids=lambda refusal: f"{type(refusal).__name__} {refusal}",
+)
+def test_a_refusal_of_a_call_that_decides_a_hold_leaves_it_undecided_when_the_app_took_nothing_of_it(refusal):
+    """TURNS-53, TURNS-58, TURNS-62."""
+    expected = REFUSALS_THAT_DECIDE_NOTHING.get(refusal.value, HoldEnding.CONTINUED)
+
+    assert hold_ended_as(HoldEnding.CONTINUED, refusal) == expected
 
 
 def test_a_late_decision_of_an_older_hold_leaves_the_newer_one_standing_and_both_count_as_decided():
