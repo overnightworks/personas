@@ -1,8 +1,0 @@
-claim_id = "5226a4888c0a40c3a84718067f756c02"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
-role = "builder"
-base = "06ea2dc777370ddb1b44f64bb5b0eccf3986ca09"
-branch = "claude/issue-771-history-entries-is-dropped"
-scope = ["docs/ARCHITECTURE.md", "docs/runbooks/release.md", "src/personas/migrations/versions/0018_history_entries_dropped.py", "tests/support/postgres.py", "tests/test_main_migrate.py"]
-opened_commit = "971ed94a69bb96056ef85f7db628726d6f70dc4e"
-whole_reason = "One migration with its tests and the two documents that name the table."
