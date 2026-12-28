@@ -296,9 +296,10 @@ class Mind:
         """The sentences not said yet at the place: the one in flight, then the unsent ones."""
         return speech_unsaid(self._speech.get(at, NO_SPEECH))
 
-    def speech_stopped(self, at: AppPlace) -> int:
-        """His stop at the place: how many unsent sentences dropped. A request in flight runs to its answer."""
-        stopped, dropped = speech_stopped(self._speech.get(at, NO_SPEECH))
+    def speech_stopped(self, at: AppPlace, reason: DropReason) -> int:
+        """His stop or answer at the place: how many unsent sentences dropped for ``reason``. A request in flight runs
+        to its answer."""
+        stopped, dropped = speech_stopped(self._speech.get(at, NO_SPEECH), reason)
         self._set_speech(at, stopped)
         return dropped
 
@@ -394,9 +395,9 @@ class Mind:
         ``bound``, and the request in flight, if the app drops it for the line, goes back first among them."""
         self._set_speech(at, speech_line_said(self._speech.get(at, NO_SPEECH), bound))
 
-    def hold_decided_key(self, at: AppPlace) -> HoldKey | None:
-        """The key of the hold decided last at the place."""
-        return self._speech.get(at, NO_SPEECH).decided
+    def was_hold_decided(self, at: AppPlace, key: HoldKey) -> bool:
+        """Whether the hold ``key`` at the place was decided, whatever was decided there since."""
+        return key in self._speech.get(at, NO_SPEECH).decided
 
     def hold_standing(self, at: AppPlace) -> Held | None:
         """The hold that stands at the place."""
@@ -647,7 +648,7 @@ class Mind:
         self._change()
 
     def left(self, leaving: Callable[[AppPlace], bool]) -> None:
-        """The places for which ``leaving`` holds left the standing: the hold decided at each is forgotten, and the
+        """The places for which ``leaving`` holds left the standing: the holds decided at each are forgotten, and the
         place is no longer due."""
         for at in [each for each in self._speech if leaving(each)]:
             self._set_speech(at, hold_forgotten(self._speech[at]))

@@ -50,19 +50,19 @@ class Sentence:
 
 @dataclass(frozen=True)
 class Request:
-    """The request to ``speak`` that is open for a sentence, whether his own stop reached it and, once a short line of
-    his cut the hold, the bound the sentence keeps if the app drops it."""
+    """The request to ``speak`` that is open for a sentence, whether his own stop or answer reached it and, once a short
+    line of his cut the hold, the bound the sentence keeps if the app drops it."""
 
     sentence: Sentence
-    cut: bool = False
-    cut_before_dropping: bool = False
-    """Whether a stop of his had cut the request before the decision now on its way marked it, which stays if the app
-    takes none."""
+    cut: DropReason | None = None
+    """Why what waited beside it dropped when his stop or answer reached the request, none while neither has."""
+    cut_before_dropping: DropReason | None = None
+    """The cut the request had before the decision now on its way marked it, which stays if the app takes none."""
     line_bound: float | None = None
 
     def cut_by_stop(self, refusal: SpeakRefusal) -> bool:
         """Whether the refusal is the app's answer to his own stop or to his short line, which is no news."""
-        return (self.cut or self.line_bound is not None) and refusal is SpeakRefusal.STOPPED
+        return (self.cut is not None or self.line_bound is not None) and refusal is SpeakRefusal.STOPPED
 
 
 class Answered(StrEnum):
@@ -108,7 +108,7 @@ class Unheard(NamedTuple):
 @dataclass(frozen=True)
 class SpeechRecord:
     """What he holds of his speech at one place: the request in flight, the sentences released and not yet sent, the
-    hold that stands there and the key of the last hold decided there. All of it outlives the turn that released the
+    hold that stands there and the keys of the holds decided there. All of it outlives the turn that released the
     sentences. ``held_unread`` says the app answered a sentence as held and no read of the window
     has stated the hold since. ``went_on`` is the hold the window states as gone on by itself and ``went_on_told`` the
     one a round was told of. ``dropping`` says his decision to drop what waited is on its way to the app, and
@@ -118,7 +118,7 @@ class SpeechRecord:
     in_flight: Request | None = None
     unsent: tuple[Sentence, ...] = ()
     hold: Held | None = None
-    decided: HoldKey | None = None
+    decided: frozenset[HoldKey] = frozenset()
     held_unread: bool = False
     went_on: HoldKey | None = None
     went_on_told: HoldKey | None = None
@@ -198,16 +198,22 @@ def speech_over(record: SpeechRecord, turn: int) -> SpeakRefusal | None:
 
 
 def speech_answered(record: SpeechRecord, answered: Answered) -> tuple[SpeechRecord, Request, Unheard | None]:
-    """The open request ended: the request it was, and the unsent sentences that go unheard with it. One answered as
-    held goes back first among the unsent. One refused as taken, or as stopped without his stop, short line or answer,
-    ends the speech of its turn and of each turn whose sentence drops with it, and those go unheard; any other refusal
-    drops the unsent ones untold."""
+    """The open request ended: the request it was, which names a cut only when that cut stands, and the unsent sentences
+    that go unheard with it. One answered as held goes back first among the unsent, unless his stop or answer cut it and
+    the app took that: then it drops like what waited beside it. One refused as taken, or as stopped without his stop,
+    short line or answer, ends the speech of its turn and of each turn whose sentence drops with it, and those go
+    unheard; any other refusal drops the unsent ones untold."""
     request = known(record.in_flight, "an answer ends the request that was sent")
     ended = _revised(record, in_flight=None)
     match answered:
+        case Answered.HELD if request.cut is not None and (
+            not record.dropping or request.cut_before_dropping is not None
+        ):
+            return _revised(ended, held_unread=True), request, None
         case Answered.HELD:
-            return _revised(ended, unsent=(request.sentence, *record.unsent), held_unread=True), request, None
-        case Answered.STOPPED if request.cut:
+            unsent = (request.sentence, *record.unsent)
+            return _revised(ended, unsent=unsent, held_unread=True), replace(request, cut=None), None
+        case Answered.STOPPED if request.cut is not None:
             return ended, request, None
         case Answered.STOPPED if request.line_bound is not None:
             unsent = (replace(request.sentence, bound=request.line_bound), *record.unsent)
@@ -237,10 +243,10 @@ def speech_unsaid(record: SpeechRecord) -> tuple[Sentence, ...]:
     return (*open_, *record.unsent)
 
 
-def speech_stopped(record: SpeechRecord) -> tuple[SpeechRecord, int]:
-    """His own stop: the unsent sentences drop, which is how many; a request in flight is marked cut and runs to its
-    answer."""
-    cut = None if record.in_flight is None else replace(record.in_flight, cut=True)
+def speech_stopped(record: SpeechRecord, reason: DropReason) -> tuple[SpeechRecord, int]:
+    """His own stop, or his answer instead of a hold: the unsent sentences drop, which is how many; a request in flight
+    is marked cut for that reason and runs to its answer."""
+    cut = None if record.in_flight is None else replace(record.in_flight, cut=reason)
     return replace(record, in_flight=cut, unsent=(), dropping=False), len(record.unsent)
 
 
@@ -249,7 +255,7 @@ def speech_dropping(record: SpeechRecord) -> SpeechRecord:
     which the app may answer stopped before his decision's answer arrives, is marked cut."""
     request = record.in_flight
     if request is not None and not record.dropping:
-        request = replace(request, cut=True, cut_before_dropping=request.cut)
+        request = replace(request, cut=request.cut or DropReason.STOPPED, cut_before_dropping=request.cut)
     return _revised(record, in_flight=request, dropping=True)
 
 
@@ -328,24 +334,40 @@ class Held:
         return HoldKey(self.generation, self.id)
 
 
-_NOT_DECIDED: Final = {
-    ContinueSpeakingRefusal.NOT_INTERRUPTED: NotDecided.GONE,
-    StopSpeakingRefusal.NOT_INTERRUPTED: NotDecided.GONE,
-    SpeakRefusal.NOT_INTERRUPTED: NotDecided.GONE,
-    ContinueSpeakingRefusal.STALE: NotDecided.STALE,
-    StopSpeakingRefusal.STALE: NotDecided.STALE,
-    SpeakRefusal.STALE: NotDecided.STALE,
-    Delivery.NOT_SERVED: NotDecided.NOT_SERVED,
-}
-
-
 def hold_ended_as(
     decided: HoldEnding,
     refusal: ContinueSpeakingRefusal | StopSpeakingRefusal | SpeakRefusal | Literal[Delivery.NOT_SERVED] | None,
 ) -> HoldEnding | NotDecided:
     """How the hold ended once the app answered the decision: as decided, or not decided when the app refused it because
-    no such hold stood or because it was told too few changes, or served no ``finish``."""
-    return _NOT_DECIDED.get(refusal, decided) if refusal is not None else decided
+    no such hold stood, because it was told too few changes or because he is not active there, or served no ``finish``.
+    Every refusal is named here, so that the type check fails on one a later release adds."""
+    match refusal:
+        case (
+            ContinueSpeakingRefusal.NOT_INTERRUPTED | StopSpeakingRefusal.NOT_INTERRUPTED | SpeakRefusal.NOT_INTERRUPTED
+        ):
+            return NotDecided.GONE
+        case ContinueSpeakingRefusal.STALE | StopSpeakingRefusal.STALE | SpeakRefusal.STALE:
+            return NotDecided.STALE
+        case ContinueSpeakingRefusal.NOT_ACTIVE | StopSpeakingRefusal.NOT_ACTIVE | SpeakRefusal.NOT_ACTIVE:
+            return NotDecided.NOT_ACTIVE
+        case Delivery.NOT_SERVED:
+            return NotDecided.NOT_SERVED
+        case remaining:
+            # pyright narrows `remaining` to the answers that decide, so a new refusal fails the type check here.
+            _: (
+                Literal[
+                    StopSpeakingRefusal.NOTHING_PLAYING,
+                    SpeakRefusal.TOO_LONG,
+                    SpeakRefusal.LANGUAGE_UNAVAILABLE,
+                    SpeakRefusal.STYLE_UNAVAILABLE,
+                    SpeakRefusal.STOPPED,
+                    SpeakRefusal.HELD,
+                    SpeakRefusal.UNAVAILABLE,
+                    SpeakRefusal.TAKEN,
+                ]
+                | None
+            ) = remaining
+            return decided
 
 
 def hold_stated(window: PlaceWindow, seen: Held | None) -> Held | None:
@@ -370,13 +392,13 @@ def hold_stated(window: PlaceWindow, seen: Held | None) -> Held | None:
 
 
 def hold_read(record: SpeechRecord, window: PlaceWindow, now: float) -> SpeechRecord:
-    """The record once the window is read at ``now``: the hold it states, none when that is the one decided last, and
+    """The record once the window is read at ``now``: the hold it states, none when that one was decided, and
     the hold that went on by itself, whose going on gives what waited a renewed bound."""
     went_on = None if window.went_on is None else HoldKey(window.generation, window.went_on.id)
     if went_on is not None and went_on != record.went_on:
         record = _renewed(record, now)
     record = _revised(record, went_on=went_on)
-    if window.interrupted is not None and HoldKey(window.generation, window.interrupted.id) == record.decided:
+    if window.interrupted is not None and HoldKey(window.generation, window.interrupted.id) in record.decided:
         return _revised(record, hold=None, held_unread=False)
     return _revised(record, hold=hold_stated(window, record.hold), held_unread=False)
 
@@ -427,13 +449,17 @@ def hold_turn_ended(record: SpeechRecord) -> SpeechRecord:
 
 
 def hold_decided(record: SpeechRecord, key: HoldKey) -> SpeechRecord:
-    """The hold ended with a decision: it stands no more and is never decided again in its window generation."""
-    return _revised(record, hold=None, decided=key, held_unread=False)
+    """The hold ``key`` ended with a decision: it stands no more and is never decided again in its window generation.
+    A hold the app stated since under another key stays standing."""
+    decided = record.decided | {key}
+    if record.hold is not None and record.hold.key != key:
+        return _revised(record, decided=decided)
+    return _revised(record, hold=None, decided=decided, held_unread=False)
 
 
 def hold_forgotten(record: SpeechRecord) -> SpeechRecord:
-    """The place left the standing: the hold decided there is forgotten, and the rest of the record stays."""
-    return _revised(record, decided=None, told_talk=())
+    """The place left the standing: the holds decided there are forgotten, and the rest of the record stays."""
+    return _revised(record, decided=frozenset[HoldKey](), told_talk=())
 
 
 def talk_told(record: SpeechRecord, speech: Iterable[PartialSpeech]) -> SpeechRecord:

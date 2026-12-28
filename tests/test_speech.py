@@ -3,19 +3,24 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from agents.floor import HoldEnding
 from agents.member import (
+    ContinueSpeakingRefusal,
     Interrupted,
     PartialSpeech,
     PlaceWindow,
     SpeakRefusal,
     Spoken,
+    StopSpeakingRefusal,
     TalkedOver,
     WentOn,
     Written,
 )
 
+from personas.entries import NotDecided
 from personas.speech import (
     Answered,
+    DropReason,
     Held,
     HoldKey,
     Request,
@@ -25,6 +30,7 @@ from personas.speech import (
     Unheard,
     answered_as,
     hold_decided,
+    hold_ended_as,
     hold_forgotten,
     hold_read,
     hold_stated,
@@ -134,6 +140,37 @@ def test_the_answer_to_the_open_request_decides_what_stays_unsent(answered, unse
 
 
 @pytest.mark.parametrize(
+    ("record", "unsent", "cut"),
+    [
+        pytest.param(
+            speech_stopped(SpeechRecord(in_flight=Request(ONE)), DropReason.STOPPED)[0],
+            (),
+            DropReason.STOPPED,
+            id="his stop the app took",
+        ),
+        pytest.param(
+            speech_stopped(SpeechRecord(in_flight=Request(ONE)), DropReason.REPLACED)[0],
+            (),
+            DropReason.REPLACED,
+            id="his answer the app took",
+        ),
+        pytest.param(
+            speech_dropping(speech_stopped(SpeechRecord(in_flight=Request(ONE)), DropReason.STOPPED)[0]),
+            (),
+            DropReason.STOPPED,
+            id="his stop taken before the next one on its way",
+        ),
+        pytest.param(speech_dropping(SpeechRecord(in_flight=Request(ONE))), (ONE,), None, id="his stop on its way"),
+    ],
+)
+def test_a_request_answered_held_drops_its_sentence_once_the_app_took_his_stop_or_answer(record, unsent, cut):
+    """TURNS-212, TURNS-31, TURNS-61."""
+    after, request, _ = speech_answered(record, Answered.HELD)
+
+    assert (after.unsent, after.held_unread, request.cut) == (unsent, True, cut)
+
+
+@pytest.mark.parametrize(
     ("answered", "refusal"),
     [(Answered.TAKEN, SpeakRefusal.TAKEN), (Answered.STOPPED, SpeakRefusal.STOPPED)],
     ids=["taken", "a stopped he did not cause"],
@@ -152,7 +189,7 @@ def test_a_refusal_that_ends_the_speech_ends_it_for_the_turns_whose_sentences_dr
 
 def test_a_stopped_the_app_answers_to_a_request_his_own_stop_or_answer_cut_leaves_the_unsent_sentences():
     """TURNS-186."""
-    cut, _ = speech_stopped(SpeechRecord(in_flight=Request(ONE)))
+    cut, _ = speech_stopped(SpeechRecord(in_flight=Request(ONE)), DropReason.STOPPED)
     answered, _, _ = speech_answered(replace(cut, unsent=(TWO,)), Answered.STOPPED)
 
     assert (answered.in_flight, answered.unsent) == (None, (TWO,))
@@ -172,16 +209,16 @@ def test_the_sentences_not_said_yet_are_the_one_in_flight_and_the_unsent_ones_in
 
 
 def test_his_stop_drops_the_unsent_sentences_and_marks_the_request_in_flight_cut_which_runs_to_its_answer():
-    stopped, dropped = speech_stopped(SpeechRecord(in_flight=Request(ONE), unsent=(TWO, THREE)))
+    stopped, dropped = speech_stopped(SpeechRecord(in_flight=Request(ONE), unsent=(TWO, THREE)), DropReason.STOPPED)
 
     assert (stopped.unsent, dropped) == ((), 2)
-    assert stopped.in_flight == Request(ONE, cut=True)
+    assert stopped.in_flight == Request(ONE, cut=DropReason.STOPPED)
     assert stopped.in_flight.cut_by_stop(SpeakRefusal.STOPPED)
     assert not stopped.in_flight.cut_by_stop(SpeakRefusal.HELD)
     assert not Request(ONE).cut_by_stop(SpeakRefusal.STOPPED)
 
 
-@pytest.mark.parametrize("cut_before", [False, True], ids=["uncut request", "request his stop cut"])
+@pytest.mark.parametrize("cut_before", [None, DropReason.STOPPED], ids=["uncut request", "request his stop cut"])
 def test_a_decision_the_app_took_none_of_leaves_the_request_in_flight_as_cut_as_before_it_was_sent(cut_before):
     """TURNS-186."""
     record = SpeechRecord(in_flight=Request(ONE, cut=cut_before), unsent=(TWO,))
@@ -190,7 +227,7 @@ def test_a_decision_the_app_took_none_of_leaves_the_request_in_flight_as_cut_as_
     ended = speech_dropping_ended(dropping)
 
     assert dropping.in_flight is not None
-    assert (dropping.dropping, dropping.in_flight.cut) == (True, True)
+    assert (dropping.dropping, dropping.in_flight.cut) == (True, DropReason.STOPPED)
     assert (ended.dropping, ended.unsent) == (False, (TWO,))
     assert ended.in_flight is not None
     assert ended.in_flight.cut is cut_before
@@ -307,15 +344,15 @@ def _held(telling: Telling = Telling.NOT_TOLD) -> Held:
     return Held("h1", "g", ADA_SAYS, record_gone=False, telling=telling, place=NO_PLACE)
 
 
-def _record_with(held: Held | None, *, decided: HoldKey | None = None) -> SpeechRecord:
+def _record_with(held: Held | None, *, decided: frozenset[HoldKey] = frozenset()) -> SpeechRecord:
     return SpeechRecord(hold=held, decided=decided)
 
 
-def test_the_hold_a_window_states_stands_in_the_record_unless_it_is_the_one_decided_last():
+def test_the_hold_a_window_states_stands_in_the_record_unless_it_was_decided():
     stating = _window(interrupted="h1", speech=ADA_SAYS)
 
     assert hold_read(SpeechRecord(), stating, NOW).hold == _held()
-    assert hold_read(_record_with(None, decided=HoldKey("g", "h1")), stating, NOW).hold is None
+    assert hold_read(_record_with(None, decided=frozenset({HoldKey("g", "h1")})), stating, NOW).hold is None
     assert hold_read(_record_with(_held()), _window(interrupted=None, speech=None), NOW).hold is None
 
 
@@ -333,14 +370,14 @@ def test_only_a_hold_that_may_be_told_and_that_no_turn_was_told_is_to_be_told():
 
 
 def test_a_hold_id_decided_in_an_earlier_window_generation_is_a_new_hold():
-    decided = _record_with(None, decided=HoldKey("g", "h1"))
+    decided = _record_with(None, decided=frozenset({HoldKey("g", "h1")}))
     later = PlaceWindow(generation="g2", starts_at=1, entries=(), interrupted=Interrupted(id="h1", place=NO_PLACE))
 
     assert hold_read(decided, later, NOW).hold == Held("h1", "g2", (), record_gone=True, place=NO_PLACE)
 
 
 def test_a_place_that_left_forgets_the_hold_it_decided():
-    decided = _record_with(None, decided=HoldKey("g", "h1"))
+    decided = _record_with(None, decided=frozenset({HoldKey("g", "h1")}))
 
     assert hold_forgotten(decided) == SpeechRecord()
 
@@ -351,7 +388,36 @@ def test_a_hold_the_turn_that_was_told_it_did_not_decide_stays_undecided_and_a_d
     assert hold_turn_ended(told).hold == _held(Telling.UNDECIDED)
     assert hold_turn_ended(_record_with(_held())).hold == _held()
     assert hold_turn_ended(SpeechRecord()) == SpeechRecord()
-    assert hold_decided(told, HoldKey("g", "h1")) == SpeechRecord(hold=None, decided=HoldKey("g", "h1"))
+    assert hold_decided(told, HoldKey("g", "h1")) == SpeechRecord(hold=None, decided=frozenset({HoldKey("g", "h1")}))
+
+
+REFUSALS_THAT_DECIDE_NOTHING = {
+    "not_interrupted": NotDecided.GONE,
+    "stale": NotDecided.STALE,
+    "not_active": NotDecided.NOT_ACTIVE,
+}
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [*ContinueSpeakingRefusal, *StopSpeakingRefusal, *SpeakRefusal],
+    ids=lambda refusal: f"{type(refusal).__name__} {refusal}",
+)
+def test_a_refusal_of_a_call_that_decides_a_hold_leaves_it_undecided_when_the_app_took_nothing_of_it(refusal):
+    """TURNS-53, TURNS-58, TURNS-62, TURNS-213."""
+    expected = REFUSALS_THAT_DECIDE_NOTHING.get(refusal.value, HoldEnding.CONTINUED)
+
+    assert hold_ended_as(HoldEnding.CONTINUED, refusal) == expected
+
+
+def test_a_late_decision_of_an_older_hold_leaves_the_newer_one_standing_and_both_count_as_decided():
+    """TURNS-53."""
+    older, newer = HoldKey("g", "h0"), HoldKey("g", "h1")
+
+    late = hold_decided(_record_with(_held()), older)
+
+    assert (late.hold, late.decided) == (_held(), {older})
+    assert hold_decided(hold_decided(late, newer), older).decided == {older, newer}
 
 
 def test_the_end_of_the_sender_drops_the_unsent_sentences_and_keeps_the_hold():

@@ -5,10 +5,14 @@ from __future__ import annotations
 
 import pytest
 from agents.backend.fake_gateway import Reply, completion
-from agents.member import STOP_SPEAKING_TOOL, SpeakRefusal, VoiceState
+from agents.floor import HoldEnding
+from agents.member import STOP_SPEAKING_TOOL, SpeakRefusal, StopSpeakingRefusal, VoiceState
 
+from personas.entries import HoldDecisionSent, NotDecided
+from personas.holds import GONE_TEXT
 from personas.reporting import Event
 from tests.support.call import ADDRESSED, PLACE_ID, say_in_the_call
+from tests.support.store import ScriptedStore
 from tests.support.voice import (
     FIRST,
     HOLD_ID,
@@ -28,6 +32,7 @@ from tests.support.voice import (
     held_in_the_first_sentence,
     play_out,
     refused_ends_the_hold_as_the_app_says,
+    refusing,
     sentences_spoken,
 )
 
@@ -122,6 +127,28 @@ async def test_a_short_line_the_app_refused_sends_no_further_sentence_and_ends_t
         taken_before=0 if told else 2,
         cut=None if told else SECOND,
     )
+
+
+async def test_a_short_line_refused_as_not_active_decides_nothing_and_keeps_nothing_over_the_pause(runner):
+    """TURNS-75, TURNS-134, TURNS-213."""
+    runner.remember_in(ScriptedStore())
+    runner.app.speak_outcomes.extend([None, None, refusing(SpeakRefusal.NOT_ACTIVE)])
+    runner.app.hold_outcomes.append(refusing(StopSpeakingRefusal.NOT_ACTIVE))
+
+    await held_with_a_line(runner)
+    after_the_line = runner.gateway.hold_request(3)
+    await runner.gateway.until_requested(3)
+
+    assert runner.app.hold_calls == []
+
+    after_the_line.set()
+    decisions = await runner.histories.until_untold(HoldDecisionSent, 2)
+
+    assert runner.gateway.tool_results(3) == [GONE_TEXT]
+    assert runner.app.hold_calls == [(STOP_SPEAKING_TOOL, HOLD_ID)]
+    assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
+    assert runner.reports.codes_of(Event.SPEECH_DROPPED) == ["stopped"]
+    assert (decisions[0].ending, decisions[0].outcome) == (HoldEnding.SAID_THEN_CONTINUED, NotDecided.NOT_ACTIVE)
 
 
 @ARRANGEMENTS

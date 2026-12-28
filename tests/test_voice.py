@@ -167,6 +167,7 @@ class Scenario:
             lambda *_ended: None,
             _undecided,
             _retold,
+            lambda: None,
         )
         return await answering.instead(TurnHold(Held("hold-1", "g1", (), False, NO_PLACE), HEARD_BY), ("One.",), None)
 

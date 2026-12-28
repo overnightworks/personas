@@ -8,7 +8,16 @@ from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
-from agents.member import CONTINUE_SPEAKING_TOOL, SPEAK_TOOL, STOP_SPEAKING_TOOL, VoiceState, hold_place
+from agents.member import (
+    CONTINUE_SPEAKING_TOOL,
+    SPEAK_TOOL,
+    STOP_SPEAKING_TOOL,
+    ContinueSpeakingRefusal,
+    SpeakRefusal,
+    StopSpeakingRefusal,
+    VoiceState,
+    hold_place,
+)
 from agents.member_outcomes import Unreachable, status_code
 from agents.tools import ToolOutcome
 from agents.turn import FailureCode
@@ -28,9 +37,11 @@ from tests.support.voice import (
     HOLD_ID,
     SAID,
     SECOND,
+    SECOND_ANSWER,
     SECOND_HOLD,
     SECOND_HOLD_DECISIONS,
     THIRD,
+    THREE_SENTENCES,
     TWO_SENTENCES,
     a_voice_call,
     calling_while_held,
@@ -42,6 +53,7 @@ from tests.support.voice import (
     holding_sentence_ends,
     leaf_names_of,
     play_out,
+    refusing,
     sentences_spoken,
 )
 from tests.support.wire import cuts, refuses_with_a_server_error
@@ -613,3 +625,136 @@ async def test_a_relayed_call_that_fails_beside_a_speak_that_fails_ends_the_runn
     ended = await ended_by(runner.task)
 
     assert leaf_names_of(ended) == [BrokenResourceError.__name__, KeyError.__name__]
+
+
+async def test_a_round_sends_no_stop_for_its_hold_once_it_was_decided_though_an_older_one_was_decided_since(runner):
+    """TURNS-53."""
+    holding_sentence_ends(runner)
+    await a_voice_call(
+        runner,
+        deciding(CONTINUE_SPEAKING_TOOL),
+        deciding(CONTINUE_SPEAKING_TOOL, SECOND_HOLD),
+        completion("[silent]"),
+        completion("[silent]"),
+    )
+    told_turn, round_again = runner.gateway.hold_request(1), runner.gateway.hold_request(3)
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await runner.gateway.until_requested(1)
+    runner.app.hold(PLACE_ID, SECOND_HOLD, ("Bob", "no, wait"))
+    assert await decided(runner) == ["continued"]
+    await runner.gateway.until_requested(3)
+
+    runner.app.hold_outcomes.append(ToolOutcome(json.dumps({"continued": True}), is_error=False))
+    told_turn.set()
+    assert await decided(runner, 2) == ["continued", "continued"]
+    round_again.set()
+    await runner.reports.until_a_turn_completed()
+
+    assert runner.app.hold_calls == [(CONTINUE_SPEAKING_TOOL, SECOND_HOLD), (CONTINUE_SPEAKING_TOOL, HOLD_ID)]
+
+
+@pytest.mark.parametrize(
+    ("reply", "outcome", "why", "answers"),
+    [
+        pytest.param(deciding(STOP_SPEAKING_TOOL), "stopped", "stopped", [], id="his stop"),
+        pytest.param(completion(SECOND_ANSWER), "answered", "replaced", [SECOND_ANSWER], id="his answer"),
+    ],
+)
+async def test_a_sentence_the_app_answers_held_after_it_took_his_decision_is_dropped_and_never_sent_again(
+    runner, reply, outcome, why, answers
+):
+    """TURNS-212, TURNS-31, TURNS-61, TURNS-64."""
+    holding_sentence_ends(runner)
+    await a_voice_call(runner, completion(TWO_SENTENCES), reply, completion())
+    first = runner.app.hold_next_speak()
+    say_in_the_call(runner, ADDRESSED, spoken=True)
+    await runner.app.until_called(1)
+    second = runner.app.hold_next_speak()
+    first.set()
+    await runner.app.until_called(2)
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    assert await decided(runner) == [outcome]
+
+    runner.app.speak_outcomes.append(refusing(SpeakRefusal.HELD))
+    second.set()
+    await runner.reports.until(Event.SPEECH_DROPPED)
+    await window_read_after(runner)
+
+    assert [text for text, _ in runner.app.speaks_naming_holds] == [FIRST, SECOND, *answers]
+    assert runner.reports.codes_of(Event.SPEECH_DROPPED) == [why]
+
+
+async def test_a_go_on_the_app_refuses_as_not_active_decides_nothing_and_keeps_nothing_over_the_pause(runner):
+    """TURNS-53, TURNS-213."""
+    runner.app.hold_outcomes.extend(
+        [refusing(ContinueSpeakingRefusal.NOT_ACTIVE), refusing(StopSpeakingRefusal.NOT_ACTIVE)]
+    )
+    await held_in_the_first_sentence(
+        runner, completion(THREE_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion("[silent]")
+    )
+    await runner.app.until_called(4)
+    await runner.reports.until(Event.SPEECH_DROPPED)
+
+    assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
+    assert runner.reports.codes_of(Event.SPEECH_DROPPED) == ["stopped"]
+    assert runner.app.hold_calls == [(CONTINUE_SPEAKING_TOOL, HOLD_ID), (STOP_SPEAKING_TOOL, HOLD_ID)]
+    assert [text for text, _ in runner.app.speaks_naming_holds] == [FIRST, SECOND]
+
+
+async def test_a_turn_told_the_hold_speaks_nothing_once_the_app_refuses_its_decision_as_not_active(runner):
+    """TURNS-213."""
+    runner.app.hold_outcomes.extend([refusing(StopSpeakingRefusal.NOT_ACTIVE)] * 4)
+    holding_sentence_ends(runner)
+    await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), completion(TWO_SENTENCES))
+    runner.app.hold(PLACE_ID, HOLD_ID, SAID)
+    await runner.reports.until_a_turn_completed()
+
+    assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
+    assert runner.app.speaks_naming_holds == []
+
+
+async def test_an_answer_the_app_refuses_as_not_active_stops_nothing_and_keeps_nothing_over_the_pause(runner):
+    """TURNS-213, TURNS-68."""
+    runner.app.speak_outcomes.extend([None, None, refusing(SpeakRefusal.NOT_ACTIVE)])
+    await held_in_the_first_sentence(runner, completion(THREE_SENTENCES), completion("I hear you."))
+    await runner.reports.until(Event.SPEECH_DROPPED)
+    await window_read_after(runner)
+
+    assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
+    assert runner.reports.codes_of(Event.SPEECH_DROPPED) == ["stopped"]
+    assert runner.app.hold_calls == []
+    assert [text for text, _ in runner.app.speaks_naming_holds] == [FIRST, SECOND, "I hear you."]
+
+
+@pytest.mark.parametrize(
+    ("reply", "speak_outcomes", "hold_outcomes", "answers"),
+    [
+        pytest.param(
+            deciding(CONTINUE_SPEAKING_TOOL),
+            [],
+            [refusing(ContinueSpeakingRefusal.NOT_ACTIVE), refusing(StopSpeakingRefusal.NOT_ACTIVE)],
+            [],
+            id="his decision",
+        ),
+        pytest.param(
+            completion(SECOND_ANSWER),
+            [None, refusing(SpeakRefusal.NOT_ACTIVE)],
+            [],
+            [SECOND_ANSWER],
+            id="his answer",
+        ),
+    ],
+)
+async def test_the_parked_run_is_cut_once_the_app_refuses_as_not_active(
+    runner, reply, speak_outcomes, hold_outcomes, answers
+):
+    """TURNS-213."""
+    runner.app.speak_outcomes.extend(speak_outcomes)
+    runner.app.hold_outcomes.extend(hold_outcomes)
+
+    await calling_while_held(runner, reply, completion("[silent]"), completion("More."))
+    await runner.reports.until_a_turn_ended()
+
+    assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
+    assert said_texts(runner) == ["before"]
+    assert [text for text, _ in runner.app.speaks_naming_holds] == [FIRST, *answers]

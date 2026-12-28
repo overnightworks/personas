@@ -190,8 +190,9 @@ class TurnHold:
 
     @property
     def silenced(self) -> bool:
-        """His answer instead of this hold failed: the rest of its reply is dropped."""
-        return self.outcome is HoldEnding.DROPPED
+        """His answer instead of this hold failed, or the app refused him as not active: the rest of its reply is
+        dropped."""
+        return self.outcome is HoldEnding.DROPPED or self.outcome is NotDecided.NOT_ACTIVE
 
     def dropped(self) -> bool:
         """The turn's speech was cut before he decided this hold: it counts as undecided, once. Whether it was still
@@ -313,7 +314,7 @@ class HoldInbox:
         self.told: tuple[PartialSpeech, ...] | None = standing.speech if told and standing is not None else None
         self._said: tuple[PartialSpeech, ...] = () if standing is None else standing.speech
         self._taken: HoldKey | None = standing.key if told and standing is not None else None
-        self._decided: HoldKey | None = None
+        self._decided: set[HoldKey] = set()
         self._answering = False
         self._stopping = False
         self._calls_sent = 0
@@ -331,7 +332,7 @@ class HoldInbox:
 
     def hear(self, window: PlaceWindow) -> None:
         stated = hold_stated(window, self.hold)
-        self.hold = None if stated is not None and stated.key == self._decided else stated
+        self.hold = None if stated is not None and stated.key in self._decided else stated
         self._said = () if window.talked_over is None else window.talked_over.speech
         self._wake()
 
@@ -359,7 +360,7 @@ class HoldInbox:
 
     def decided(self, key: HoldKey) -> None:
         """The hold ``key`` was decided: it stands no more, whatever a window read before the decision says."""
-        self._decided = key
+        self._decided.add(key)
         if self.hold is not None and self.hold.key == key:
             self.hold = None
         self._wake()
@@ -524,9 +525,9 @@ class HoldDeciding:
             raise
         except TurnStopped:
             pass
-        if not answered_instead and self._mind.hold_decided_key(self._app.at(admitted.place)) != hold.key:
+        if not answered_instead and not self._mind.was_hold_decided(self._app.at(admitted.place), hold.key):
             ended = await self.end_hold(admitted.place, voiced.record, turn_hold.held, HoldEnding.DROPPED, voiced.bound)
-            if not isinstance(ended, NotDecided):
+            if not isinstance(ended, NotDecided) or ended is NotDecided.NOT_ACTIVE:
                 await self._cut_parked_run(voiced, hearing)
             if isinstance(ended, HoldEnding):
                 self._report_told_hold_dropped(voiced)
@@ -545,7 +546,7 @@ class HoldDeciding:
         if name not in (CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL):
             return told_refusal(DECIDING_FIRST_TEXT)
         at = self._app.at(voiced.admitted.place)
-        if self._mind.hold_decided_key(at) == told.held.key:
+        if self._mind.was_hold_decided(at, told.held.key):
             return told_refusal(DECIDED_TEXT)
         outcome = decision_ending(name, arguments)
         if isinstance(outcome, ToolAnswer):
@@ -580,7 +581,7 @@ class HoldDeciding:
 
     def stop_speech(self, place: PlaceRef) -> None:
         """The unsent sentences at the place drop."""
-        self._report_dropped(DropReason.STOPPED, self._mind.speech_stopped(self._app.at(place)))
+        self._report_dropped(DropReason.STOPPED, self._mind.speech_stopped(self._app.at(place), DropReason.STOPPED))
 
     def _unsaid_texts(self, at: AppPlace) -> tuple[str, ...]:
         """The text of each sentence not said yet at the place, the one in flight first."""
@@ -649,11 +650,16 @@ class HoldDeciding:
                 return None
             ended = hold_ended_as(outcome, answer)
             keep(hold_answer(ended, cancelling=False))
-            if isinstance(ended, HoldEnding):
-                if drops:
-                    self.stop_speech(place)
-                self.hold_decided(place, hold, ended)
+            self._apply_ending(place, hold, ended, drops=drops)
             return ended
+
+    def _apply_ending(self, place: PlaceRef, hold: Held, ended: HoldEnding | NotDecided, *, drops: bool) -> None:
+        """What the app's answer to a decision does at the place: the hold is decided if the app took it, and what
+        waited drops if the decision drops it, or if he is not active there, whatever he decided."""
+        if ended is NotDecided.NOT_ACTIVE or (drops and isinstance(ended, HoldEnding)):
+            self.stop_speech(place)
+        if isinstance(ended, HoldEnding):
+            self.hold_decided(place, hold, ended)
 
     def standing_of(self, place: PlaceRef, held: Held, waiting: tuple[str, JsonObject] | None = None) -> HoldStanding:
         """The telling of the hold: what was said over him, the place the app states for it, his unsaid sentences and
@@ -683,12 +689,12 @@ class HoldDeciding:
 
     async def _not_decided(self, place: PlaceRef, record: TaskRecord, told: TurnHold, why: NotDecided) -> ToolAnswer:
         """The result of a decision the app took none of: what was said since when it was told too few changes, that the
-        hold is gone otherwise, which leaves what waited and the parked run as they were."""
+        hold is gone otherwise, which leaves what waited and the parked run as they were unless he is not active."""
         if why is NotDecided.STALE:
             return await self.retold(place, record, told)
         if why is NotDecided.NOT_SERVED:
             return told_refusal(NOT_SERVED_TEXT)
-        told.outcome = NotDecided.GONE
+        told.outcome = why
         return told_answer(GONE_TEXT)
 
     async def stop_undecided(self, session: MemberSession, place: PlaceRef, held: Held) -> None:
@@ -710,9 +716,7 @@ class HoldDeciding:
                 answer = await session.stop_speaking(place, held.id)
             ended = hold_ended_as(HoldEnding.DROPPED, answer)
             keep(hold_answer(ended, cancelling=False))
-            if isinstance(ended, HoldEnding):
-                self.stop_speech(place)
-                self.hold_decided(place, held, ended)
+            self._apply_ending(place, held, ended, drops=True)
 
     async def decide_told(
         self,

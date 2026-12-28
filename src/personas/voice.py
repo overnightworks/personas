@@ -81,7 +81,7 @@ def _line_told(ended: HoldEnding | NotDecided) -> ToolAnswer:
     match ended:
         case HoldEnding.SAID_THEN_CONTINUED:
             return told_answer(CONTINUED_TEXT)
-        case NotDecided.GONE:
+        case NotDecided.GONE | NotDecided.NOT_ACTIVE:
             return told_answer(GONE_TEXT)
         case _:
             return told_refusal(APP_FAILED_TEXT)
@@ -126,6 +126,7 @@ class Voicing:
         decided: Callable[[Held, HoldEnding], None],
         ended_undecided: Callable[[Held], Awaitable[HoldEnding | NotDecided | None]],
         retold: Callable[[TurnHold], Awaitable[ToolAnswer]],
+        stop_speech: Callable[[], None],
     ) -> tuple[Speaking, Answering]:
         """One spoken turn's speech and its answer instead of a hold of his."""
         speaking = Speaking(
@@ -140,7 +141,10 @@ class Voicing:
             listeners=listeners,
             replacing=told is None,
         )
-        return speaking, Answering(self, place, record, tally, bound, inbox, told, decided, ended_undecided, retold)
+        answering = Answering(
+            self, place, record, tally, bound, inbox, told, decided, ended_undecided, retold, stop_speech
+        )
+        return speaking, answering
 
 
 class Answering:
@@ -166,6 +170,7 @@ class Answering:
         decided: Callable[[Held, HoldEnding], None],
         ended_undecided: Callable[[Held], Awaitable[HoldEnding | NotDecided | None]],
         retold: Callable[[TurnHold], Awaitable[ToolAnswer]],
+        stop_speech: Callable[[], None],
     ) -> None:
         self._told = told
         self._sessions = loop.sessions
@@ -183,6 +188,7 @@ class Answering:
         self._decided = decided
         self._ended_undecided = ended_undecided
         self._retold = retold
+        self._stop_speech = stop_speech
 
     async def hear_round(self, run: ModelRun, told: TurnHold, cut_parked_run: Callable[[], Awaitable[object]]) -> bool:
         """Reads the events of the round that decides the hold ``told``: its first text while the hold is undecided
@@ -199,10 +205,10 @@ class Answering:
             sentences = reading.sentences
             if sentences and answer is HoldEnding.ANSWERED:
                 self._release(sentences, told.listeners, run.derived_from)
-            elif sentences and not tried and self._mind.hold_decided_key(self._at) != told.held.key:
+            elif sentences and not tried and not self._mind.was_hold_decided(self._at, told.held.key):
                 tried = True
                 answer = await self.instead(told, sentences, run.derived_from)
-                if isinstance(answer, HoldEnding):
+                if isinstance(answer, HoldEnding) or answer is NotDecided.NOT_ACTIVE:
                     await cut_parked_run()
             if isinstance(event, ToolCallEvent | FinalEvent):
                 answer = None
@@ -226,7 +232,7 @@ class Answering:
             ended = await self._sent_naming(told, first, rest, derived_from)
             if ended is NotDecided.STALE:
                 ended = await self._ended_undecided(told.held) or HoldEnding.DROPPED
-        if ended is NotDecided.GONE:
+        if ended is NotDecided.GONE or ended is NotDecided.NOT_ACTIVE:
             self._inbox.answer_refused()
         return ended
 
@@ -339,7 +345,7 @@ class Answering:
         if isinstance(answer, Spoken | Written):
             self._decided(hold, ended_as)
             if ended_as is HoldEnding.ANSWERED:
-                self._report_dropped(DropReason.REPLACED, self._mind.speech_stopped(self._at))
+                self._report_dropped(DropReason.REPLACED, self._mind.speech_stopped(self._at, DropReason.REPLACED))
             self._release(rest, listeners, derived_from)
             return ended_as
         if isinstance(answer, CallFailure):
@@ -347,6 +353,8 @@ class Answering:
         else:
             self._report(Event.SPEAK_REFUSED, answer.value)
             if isinstance(not_decided := hold_ended_as(ended_as, answer), NotDecided):
+                if not_decided is NotDecided.NOT_ACTIVE:
+                    self._stop_speech()
                 return not_decided
         return await self._ended_undecided(hold) or HoldEnding.DROPPED
 
@@ -457,11 +465,12 @@ class Sender:
     """The sender of one place's sentences on the loop's session: it takes the next sentence of the mind's record and
     sends it to ``speak``, one request open at a time, which the app answers when its sentence starts to play, so he is
     never more than one sentence ahead. Nothing goes out while a hold stands. A sentence unsent at its bound is dropped
-    and logged, and a request not answered by its bound is given up. Each sentence sent enters the agent's history as
-    a ``SaidAloud`` however its request ends, unless the app answered it as held, which keeps it first among the
-    unsent. Any other refusal drops the unsent sentences and is reported; one that his own stop caused is not. One
-    refused as taken, or as stopped without his doing, also enters those it drops into the history, and its turn says
-    nothing more. It wakes on the place's own event, never on the mind's change.
+    and logged, and a request not answered by its bound is given up. Each sentence sent enters the agent's history as a
+    ``SaidAloud`` however its request ends, unless the app answered it as held, which keeps it first among the unsent,
+    or drops it as logged where his stop or answer had cut its request. Any other refusal drops the unsent sentences and
+    is reported; one that his own stop caused is not. One refused as taken, or as stopped without his doing, also enters
+    those it drops into the history, and its turn says nothing more. It wakes on the place's own event, never on the
+    mind's change.
 
     A ``speak`` that fails as a call ends the sender with the failure, which ends the loop's session. A defect ends the
     runner loud, a cancel included. At its end the request in flight is gone and the unsent sentences drop.
@@ -585,6 +594,8 @@ class Sender:
                 )
             if unheard is not None:
                 self._mind.unheard(self._at, unheard, self._clock.wall())
+        if answered is Answered.HELD and request.cut is not None:
+            self._report_dropped(request.cut, 1)
         if isinstance(answer, SpeakRefusal) and answered in _REFUSED and not request.cut_by_stop(answer):
             self._report(Event.SPEAK_REFUSED, answer.value, mid_answer=sentence.turn == self._said_in)
         if answered in {Answered.SPOKEN, Answered.WRITTEN}:

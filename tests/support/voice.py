@@ -7,7 +7,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
-from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, SpeakRefusal, SpeakRefused
+from agents.member import (
+    CONTINUE_SPEAKING_TOOL,
+    STOP_SPEAKING_TOOL,
+    ContinueSpeakingRefusal,
+    ContinueSpeakingRefused,
+    SpeakRefusal,
+    SpeakRefused,
+    StopSpeakingRefusal,
+    StopSpeakingRefused,
+)
 from agents.member_outcomes import leaves_of
 from agents.tools import ToolOutcome
 
@@ -255,8 +264,15 @@ async def decided(runner, count: int = 1) -> list[str | None]:
     return runner.reports.codes_of(Event.HOLD_DECIDED)
 
 
-def refusing(refusal: SpeakRefusal) -> ToolOutcome:
-    return ToolOutcome(SpeakRefused(refused=refusal).model_dump_json(), is_error=True)
+def refusing(refusal: SpeakRefusal | ContinueSpeakingRefusal | StopSpeakingRefusal) -> ToolOutcome:
+    match refusal:
+        case SpeakRefusal():
+            answer = SpeakRefused(refused=refusal)
+        case ContinueSpeakingRefusal():
+            answer = ContinueSpeakingRefused(refused=refusal)
+        case StopSpeakingRefusal():
+            answer = StopSpeakingRefused(refused=refusal)
+    return ToolOutcome(answer.model_dump_json(), is_error=True)
 
 
 REFUSALS = pytest.mark.parametrize(

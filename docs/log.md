@@ -148,8 +148,8 @@ Ruled by the operator.
   hold's text. A block's rounds count once, in the next answered turn's `told_new_bytes`; the two texts count in none.
 - LOG-45: A `speech.dropped` has `reason` `replaced` (a later spoken turn's first sentence, or his answer instead of a hold)
   or `limit_exceeded` (unsent at its bound, or a request not answered by it).
-- LOG-46: A `speech.dropped` has `reason` `stopped` (a hold's stop or dropped end, a runner stop) or `failed` (its turn
-  ended without an answer, a `speak` failed as a call, the session ended).
+- LOG-46: A `speech.dropped` has `reason` `stopped` (a hold's stop or dropped end, a decision refused as `not_active`, a
+  runner stop) or `failed` (its turn ended without an answer, a `speak` failed as a call, the session ended).
 - LOG-48: The optional arguments are `voices`, `looks` and `looks[].room` of `accept_invitation`, `style` and
   `interrupted` of `speak`, `thinking` of `set_turn_state`. A required argument is never left out.
 - LOG-49: An `accept_invitation` that carries `voices` or `looks` on a session with no tool list yet asks the app for
