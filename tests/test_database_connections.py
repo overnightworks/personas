@@ -136,8 +136,10 @@ async def test_a_runner_with_a_memory_holds_at_most_the_lock_connection_and_one_
 
 
 @pytest.mark.usefixtures("restored_logging")
-@pytest.mark.parametrize("command", [("memory", "list"), ("memory", "erase", "--all")], ids=["list", "erase-all"])
-async def test_a_memory_command_holds_one_connection(files: Files, database, monkeypatch, command):
+@pytest.mark.parametrize(
+    "command", [("memory", "list"), ("memory", "erase", "--all"), ("migrate",)], ids=["list", "erase-all", "migrate"]
+)
+async def test_a_command_holds_one_connection(files: Files, database, monkeypatch, command):
     """CONFIG-38."""
     forwarder = Forwarder(database)
     async with forwarder.serving() as through_the_forwarder:
