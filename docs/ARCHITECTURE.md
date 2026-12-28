@@ -307,11 +307,11 @@ releases run, apart from a migration that drops a table no release that can star
 made on what the database holds refuses with the store's exit code and changes nothing; the old pods keep serving. What
 it prints holds no content: counts and client ids, or the store's code alone, as the migration that adds the check
 `kept_entries_history_has_ordinal` does ([the release runbook](runbooks/release.md)).
-A store reads the floor in its first statement, after the revision check, and a release whose migrations lack the
-floor's revision refuses with `ReleaseBelowFloorError` instead of running on a schema it cannot keep safe: the runner
-and each command that reads the store, `migrate` included, end with its exit code and a line naming the floor and the release's head. A rollback below
-the floor therefore fails at start, and the pods of the newer release keep serving. A release from before the floor
-existed cannot read it.
+The first statement of a process, through the one engine its stores share, reads the floor after the revision check, and
+a release whose migrations lack the floor's revision refuses with `ReleaseBelowFloorError` instead of running on a
+schema it cannot keep safe: the runner and each command that reads the store, `migrate` included, end with its exit code
+and a line naming the floor and the release's head. A rollback below the floor therefore fails at start, and the pods of
+the newer release keep serving. A release from before the floor existed cannot read it.
 
 **Trust.** The model as the code and `AGENTS.md` state it today. The operator and his configuration are
 trusted. Secrets enter only as files the configuration names, are held in pydantic's `SecretStr`, and reach no
