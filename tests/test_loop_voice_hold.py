@@ -13,10 +13,8 @@ from agents.member import (
     SPEAK_TOOL,
     STOP_SPEAKING_TOOL,
     ContinueSpeakingRefusal,
-    ContinueSpeakingRefused,
     SpeakRefusal,
     StopSpeakingRefusal,
-    StopSpeakingRefused,
     VoiceState,
     hold_place,
 )
@@ -676,17 +674,11 @@ async def test_a_sentence_the_app_answers_held_after_it_took_his_stop_is_dropped
     assert runner.reports.codes_of(Event.SPEECH_DROPPED) == ["stopped"]
 
 
-INACTIVE_STOP = StopSpeakingRefused(refused=StopSpeakingRefusal.NOT_ACTIVE)
-INACTIVE_CONTINUE = ContinueSpeakingRefused(refused=ContinueSpeakingRefusal.NOT_ACTIVE)
-
-
-def refused(answer: ContinueSpeakingRefused | StopSpeakingRefused) -> ToolOutcome:
-    return ToolOutcome(answer.model_dump_json(), is_error=True)
-
-
 async def test_a_go_on_the_app_refuses_as_not_active_decides_nothing_and_keeps_nothing_over_the_pause(runner):
     """TURNS-53, TURNS-213."""
-    runner.app.hold_outcomes.extend([refused(INACTIVE_CONTINUE), refused(INACTIVE_STOP)])
+    runner.app.hold_outcomes.extend(
+        [refusing(ContinueSpeakingRefusal.NOT_ACTIVE), refusing(StopSpeakingRefusal.NOT_ACTIVE)]
+    )
     await held_in_the_first_sentence(
         runner, completion(THREE_SENTENCES), deciding(CONTINUE_SPEAKING_TOOL), completion("[silent]")
     )
@@ -701,7 +693,7 @@ async def test_a_go_on_the_app_refuses_as_not_active_decides_nothing_and_keeps_n
 
 async def test_a_turn_told_the_hold_speaks_nothing_once_the_app_refuses_its_decision_as_not_active(runner):
     """TURNS-213."""
-    runner.app.hold_outcomes.extend([refused(INACTIVE_STOP)] * 4)
+    runner.app.hold_outcomes.extend([refusing(StopSpeakingRefusal.NOT_ACTIVE)] * 4)
     holding_sentence_ends(runner)
     await a_voice_call(runner, deciding(CONTINUE_SPEAKING_TOOL), completion(TWO_SENTENCES))
     runner.app.hold(PLACE_ID, HOLD_ID, SAID)
