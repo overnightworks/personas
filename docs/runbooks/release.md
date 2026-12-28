@@ -73,7 +73,8 @@ exit code and changes nothing, so the init container fails and the old pods keep
   `ordinal`. Find it by those two columns; its `client_id` names the agent.
 - The migration that empties `history_entries` prints counts and client ids, no content, naming the agents with a
   row there that the record has no row for. A row below his history's first entry is harmless and leaves with his
-  next write, so after the report migrate again once he has been served.
+  next write, so after the report migrate again once he has written, for example after a line to him; being served
+  alone leaves the row.
 
 No release leaves what the last two refuse: report it as a defect first and erase nothing. Only if the refusal
 stays, and only with the operator's yes, erase the agent with `personas memory erase --agent <client id>` from the
