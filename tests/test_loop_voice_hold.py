@@ -37,6 +37,7 @@ from tests.support.voice import (
     HOLD_ID,
     SAID,
     SECOND,
+    SECOND_ANSWER,
     SECOND_HOLD,
     SECOND_HOLD_DECISIONS,
     THIRD,
@@ -714,3 +715,37 @@ async def test_an_answer_the_app_refuses_as_not_active_stops_nothing_and_keeps_n
     assert runner.reports.codes_of(Event.SPEECH_DROPPED) == ["stopped"]
     assert runner.app.hold_calls == []
     assert [text for text, _ in runner.app.speaks_naming_holds] == [FIRST, SECOND, "I hear you."]
+
+
+@pytest.mark.parametrize(
+    ("reply", "speak_outcomes", "hold_outcomes", "answers"),
+    [
+        pytest.param(
+            deciding(CONTINUE_SPEAKING_TOOL),
+            [],
+            [refusing(ContinueSpeakingRefusal.NOT_ACTIVE), refusing(StopSpeakingRefusal.NOT_ACTIVE)],
+            [],
+            id="his decision",
+        ),
+        pytest.param(
+            completion(SECOND_ANSWER),
+            [None, refusing(SpeakRefusal.NOT_ACTIVE)],
+            [],
+            [SECOND_ANSWER],
+            id="his answer",
+        ),
+    ],
+)
+async def test_the_parked_run_is_cut_once_the_app_refuses_as_not_active(
+    runner, reply, speak_outcomes, hold_outcomes, answers
+):
+    """TURNS-213."""
+    runner.app.speak_outcomes.extend(speak_outcomes)
+    runner.app.hold_outcomes.extend(hold_outcomes)
+
+    await calling_while_held(runner, reply, completion("[silent]"), completion("More."))
+    await runner.reports.until_a_turn_ended()
+
+    assert runner.reports.codes_of(Event.HOLD_DECIDED) == []
+    assert said_texts(runner) == ["before"]
+    assert [text for text, _ in runner.app.speaks_naming_holds] == [FIRST, *answers]
