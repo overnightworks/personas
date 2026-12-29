@@ -364,6 +364,54 @@ async def test_a_line_both_his_history_and_a_read_kept_is_given_once_matched_by_
     assert texts_found(await entries_found(store, a_search("Only"))) == ["Only a line"]
 
 
+@pytest.mark.parametrize(
+    ("told", "left_out"),
+    [
+        (a_line_of(1, "red fox"), {"first_ordinal": 0}),
+        (a_line_of(1, "other words"), {}),
+        (replace(a_line_of(1, "red fox"), name="Bo"), {"person": "Ada"}),
+        (a_line_of(1, "red fox", hours=1), {"not_older_than": hours_in(3)}),
+        (a_line_of(1, "red fox", hours=9), {"before": hours_in(7)}),
+    ],
+    ids=[
+        "at or after the ordinal his history begins",
+        "by the words",
+        "by the person",
+        "as older than the time named",
+        "as new as the end named",
+    ],
+)
+async def test_an_untold_twin_of_a_told_line_the_search_leaves_out_is_left_out_too(store, histories, told, left_out):
+    """TURNS-88."""
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "red fox"), hours_after_start=5))
+    search = a_search("fox", **left_out)
+    assert texts_found(await entries_found(store, search)) == ["red fox"]
+
+    await recorded(histories, told)
+
+    assert await entries_found(store, search) == ()
+
+
+@pytest.mark.parametrize(
+    ("client_id", "app", "place"),
+    [
+        (SECOND_AGENT, APP, CALL_ROOM),
+        (AGENT, "https://other.test/mcp", CALL_ROOM),
+        (AGENT, APP, PlaceRef(kind="call", id="room-9")),
+        (AGENT, APP, PlaceRef(kind="table", id=PLACE_ID)),
+    ],
+    ids=["another agent", "another app", "another place", "another kind of place"],
+)
+async def test_a_told_line_of_another_room_hides_no_untold_line_of_the_same_visit_and_seq(
+    store, histories, client_id, app, place
+):
+    """TURNS-88."""
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "Untold")))
+    await recorded(histories, replace(a_line_of(1, "Told"), visit=Visit(app, place, VISIT)), client_id=client_id)
+
+    assert texts_found(await entries_found(store, a_search())) == ["Untold"]
+
+
 async def test_an_untold_line_is_found_only_before_the_time_his_history_begins(store, histories):
     """TURNS-88."""
     await store.keep(a_read_in(a_visit(VISIT), line(1, "Before"), hours_after_start=1))
