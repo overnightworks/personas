@@ -361,7 +361,7 @@ def _utc(*parts: int) -> datetime:
     ],
 )
 def test_arguments_are_read_as_what_the_lookup_asks_for_with_both_ends_included_whole(arguments, longest, asked):
-    """TURNS-216, TURNS-217."""
+    """TURNS-216, TURNS-217, CONFIG-37."""
     assert lookup_asked(arguments, longest) == asked
 
 
