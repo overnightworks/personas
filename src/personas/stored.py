@@ -5,7 +5,6 @@ clock."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime  # noqa: TC003 - pydantic resolves the fields' types at run time
 from typing import TYPE_CHECKING, Final, cast
 
 from pydantic import TypeAdapter
@@ -36,6 +35,7 @@ from personas.entries import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
+    from datetime import datetime
 
     from agents.member import Parties, PlaceEntry, PlaceRef
     from agents.turn import JsonObject, Principal

@@ -84,8 +84,13 @@ select = [
     "PT",     # flake8-pytest-style
 ]
 ignore = []
-# quality owns S and T20; its noqa lines would read as unused here
-external = ["S", "T20"]
+
+[tool.ruff.lint.flake8-type-checking]
+# pydantic reads a model's annotations at run time.
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+# typing is ruff's own default. stored.py's TypeAdapter resolves the annotations of agents.floor's types in a
+# dataclass at run time; naming every dataclass as run time evaluated would move far more imports than it saves.
+exempt-modules = ["typing", "agents.floor"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = [
@@ -139,7 +144,6 @@ relative_files = true
 
 [tool.coverage.report]
 exclude_lines = [
-    "pragma: no cover",
     "if TYPE_CHECKING:",
     "if __name__ == .__main__.",
 ]
