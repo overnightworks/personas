@@ -3,10 +3,13 @@ from pathlib import Path
 import pytest
 from agents.agent_file import load_agent
 
+from personas.recall import RECALL_TOOL
+
 CHARACTERS = Path(__file__).resolve().parents[1] / "src" / "characters"
 TABLE_PARAGRAPH_START = "Am Spieltisch:"
 TALKED_OVER_PARAGRAPH_START = "Wenn man über dich hinwegspricht:"
 CONVERSATION_PARAGRAPH_START = "Im Gespräch:"
+EARLIER_PARAGRAPH_START = "Was früher war:"
 QUIET_FACT = "Weckt dich die Stille, sagt dir deine Nachricht, wie lange schon niemand außer dir etwas gesagt hat."
 CONCEDING_RULE = (
     "nicht mehr gewinnen kannst, gibst du auf, wenn die App das anbietet",
@@ -52,3 +55,11 @@ def test_every_persona_file_says_in_its_conversation_paragraph_what_the_quiet_th
 
     assert len(paragraphs) == 1
     assert QUIET_FACT in paragraphs[0]
+
+
+@pytest.mark.parametrize("persona", sorted(CHARACTERS.glob("*.md")), ids=lambda path: path.stem)
+def test_every_persona_file_has_one_paragraph_about_earlier_that_names_no_tool(persona):
+    paragraphs = paragraphs_starting(persona, EARLIER_PARAGRAPH_START)
+
+    assert len(paragraphs) == 1
+    assert RECALL_TOOL not in paragraphs[0]
