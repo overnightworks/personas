@@ -1,5 +1,5 @@
 claim_id = "e000b7671a804ee28f3998481ee4e367"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+agent = "Claude 42fef703-478e-45df-90e4-89d16e2b8b13"
 role = "builder"
 base = "a6203e4f6282ccff333ec1e041623bdf42dd1e02"
 branch = "claude/issue-796-accept-carries-a-video-look"
