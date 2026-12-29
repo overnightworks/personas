@@ -1,0 +1,8 @@
+claim_id = "6170b4a09bd54a3ca2ddafbcd3a53e99"
+agent = "Claude 42fef703-478e-45df-90e4-89d16e2b8b13"
+role = "builder"
+base = "3dd0bff98ab1ce613454d80f896b85ddb726658b"
+branch = "claude/issue-800-an-agent-leaves-the-word-to-another-one"
+scope = ["docs/log.md", "docs/turns.md", "src/characters", "src/personas/due.py", "src/personas/entries.py", "src/personas/loop.py", "src/personas/mind.py", "src/personas/model_gate.py", "src/personas/reporting.py", "src/personas/speech.py", "src/personas/turning.py", "src/personas/voice.py", "tests"]
+opened_commit = "65e2ffdb5ea045600759713d87c50b0c50fdf40c"
+whole_reason = "One behaviour: the words that ask for it and the mark that counts it in a call."
