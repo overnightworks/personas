@@ -8,10 +8,11 @@
 
 **/__pycache__
 
-# The figures, clips and rooms are for the apps that draw them; the runner never reads them.
+# The figures, clips, rooms and portraits are for the apps and services that draw them; the runner never reads them.
 **/*.vrm
 **/*.vrma
 **/*.room.glb
+**/*.portrait.png
 
 # The tree above is admitted whole, so what must never be in an image is named
 # again here: a secret or a key nested inside it would otherwise ride in on its

@@ -393,6 +393,7 @@ class AgentLoop:
             held_elsewhere=held_elsewhere,
             figure=self._agent.figure,
             room=self._agent.room,
+            video_look=self._agent.video_look,
             voices=() if self._agent.voice is None else self._agent.voice.names,
         )
         unjoined = frozenset(accept.place for accept in accepts)

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Check the figures, clips and rooms under src/characters: scripts/check_figures.sh
 #
-# The generator's output must equal the tracked .vrm, .vrma and .room.glb files, none more and none fewer. Then, after
+# The generator's output must equal the tracked .vrm, .vrma and .room.glb files, none more and none fewer; a portrait,
+# <name>.portrait.png, is not generated. Then, after
 # the tarball's sha512 has matched the integrity its release notes print, the clips must be every figure times every
 # gesture of figure's release's vocabulary, and `figure check` from that release runs on each figure,
 # `figure check --as clip` on each clip and `figure check --as room` on each room. Needs uv, node (24 or newer, as the
@@ -20,7 +21,7 @@ work="$(mktemp --directory)"
 trap 'rm -rf "${work}"' EXIT
 
 uv run --no-project --python 3.14 scripts/write_figures.py "${work}/generated"
-if ! diff --recursive --brief --exclude='*.md' "${work}/generated" src/characters; then
+if ! diff --recursive --brief --exclude='*.md' --exclude='*.portrait.png' "${work}/generated" src/characters; then
     echo "src/characters/*.vrm, *.vrma and *.room.glb differ from the generator's output: run scripts/write_figures.py src/characters" >&2
     exit 1
 fi

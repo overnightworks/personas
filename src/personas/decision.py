@@ -29,12 +29,15 @@ from agents.member import (
     DeclineInvitationReason,
     DeclineInvitationRefusal,
     FigureLook,
+    Look,
+    LookName,
     PlaceEntry,
     PlaceRef,
     PlaceView,
     PlaceWindow,
     Standing,
     StandingState,
+    VideoLook,
     VoiceState,
 )
 from agents.member_outcomes import (
@@ -126,6 +129,7 @@ class Accept:
     figure: FigureRef | None = field(default=None, repr=False)
     voices: tuple[VoiceName, ...] = field(default=(), repr=False)
     room: HttpsFileRef | None = field(default=None, repr=False)
+    video_look: LookName | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -148,19 +152,21 @@ class Decline:
 
 
 def accept_arguments(accept: Accept) -> AcceptInvitationArguments:
-    """The accept tool's arguments: his figure as the one look, drawn in front of his room when he has one. A room
-    without a figure gives no look."""
-    looks = None
+    """The accept tool's arguments: his looks, the video look ahead of the figure, since an app shows the first it can.
+    The figure is drawn in front of his room when he has one; a room without a figure gives no look."""
+    looks: list[Look] = []
+    if accept.video_look is not None:
+        looks.append(VideoLook(kind="video", name=accept.video_look))
     if accept.figure is not None:
         figure = accept.figure
-        looks = (
-            FigureLook(kind="figure", url=figure.url, sha256=figure.sha256, gestures=figure.gestures, room=accept.room),
+        looks.append(
+            FigureLook(kind="figure", url=figure.url, sha256=figure.sha256, gestures=figure.gestures, room=accept.room)
         )
     return AcceptInvitationArguments(
         place=accept.place,
         invitation=accept.invitation_id,
         epoch=accept.epoch,
-        looks=looks,
+        looks=tuple(looks) or None,
         voices=accept.voices or None,
     )
 
@@ -246,14 +252,16 @@ def accepts_for(
     figure: FigureRef | None = None,
     voices: tuple[VoiceName, ...] = (),
     room: HttpsFileRef | None = None,
+    video_look: LookName | None = None,
 ) -> tuple[Accept, ...]:
     """One accept for each invited call standing whose invitation was not refused as stale, and, where the loop can
     take turns, for each other invited place, whether or not it serves a view yet: a seated agent that cannot act
-    leaves the place waiting. Every accept brings the agent's figure and room and, in his order, the names of his
-    voices, if he has them. At most one call is accepted, the first the standing lists; the others are declined busy, as
-    is every call while ``held_elsewhere`` names an active place the agent holds in another app; ``app`` is this one."""
+    leaves the place waiting. Every accept brings the agent's video look, figure and room
+    and, in his order, the names of his voices, if he has them. At most one call is accepted, the first the standing
+    lists; the others are declined busy, as is every call while ``held_elsewhere`` names an active place the agent holds
+    in another app; ``app`` is this one."""
     return tuple(
-        Accept(standing.place, invitation.id, invitation.epoch, figure, voices, room)
+        Accept(standing.place, invitation.id, invitation.epoch, figure, voices, room, video_look)
         for standing, invitation in _invited(standings)
         if _accepted(standing, takes_turns=takes_turns)
         and invitation.id not in memory.stale

@@ -1,7 +1,7 @@
 # Runbook: release the runner
 
 Task: a change on `main` should reach the deployment. Impact: the image is the runner's release, so a
-release changes the runner, its characters, their figures and their rooms together. The rules it follows are owned by
+release changes the runner, its characters, their figures, rooms and portraits together. The rules it follows are owned by
 [quality's release path](https://github.com/overnightworks/quality/blob/v0.41.0/docs/release.md).
 
 ## Check
@@ -42,7 +42,8 @@ release changes the runner, its characters, their figures and their rooms togeth
 2. Expect quality's gate to refuse a commit whose checks are not green, and one whose dependencies are not
    clean that day, as when an advisory was published since CI ran. Otherwise the image is pushed to
    GHCR with an attestation, and the tag `v<version>` is created with the figures `src/characters/*.vrm`,
-   their gesture clips `src/characters/*.vrma` and the rooms `src/characters/*.room.glb` as assets.
+   their gesture clips `src/characters/*.vrma`, the rooms `src/characters/*.room.glb` and the portraits
+   `src/characters/*.portrait.png` as assets.
 3. The release notes open with the configuration changes, written by
    `scripts/configuration_release_notes.sh`: each field of the runner's file added, removed, newly
    required or changed in what it takes (its type, its bounds, a map's key or value type) or in its
@@ -57,6 +58,10 @@ release changes the runner, its characters, their figures and their rooms togeth
    without the name and its colon, into that agent's `[[agents]]` entry. An app that shows figures and
    rooms fetches them only from the prefix its platform allows (hopin accepts
    `https://github.com/overnightworks/personas/releases/download/`).
+5. Last comes one line per portrait, from the same script, with its address and sha256, ready for the
+   [video service's look file](https://github.com/overnightworks/video/blob/main/docs/configuration.md), under the
+   name an agent's `video_look` gives. The video service fetches a picture only from an address its
+   configuration allows.
 
 Rollback: none here; a pushed image and its tag stay, and the deployment in overnightworks/platform
 chooses which release runs. A release below the database's release floor fails at start with the store's exit
