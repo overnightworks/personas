@@ -17,6 +17,7 @@ from agents.turn import FailureCode
 from agents.turn_events import FinalEvent, ToolCallEvent
 from agents.voice import StayedSilent
 from agents.voice.reply import Reading, ReplyReader
+from logline import current_traceparent, unit_trace
 
 from personas.circles import narrowed, there_throughout
 from personas.decision import AppPlace
@@ -36,7 +37,7 @@ from personas.holds import (
 from personas.outcomes import line_answer, sent_speech_outcome, speech_outcome
 from personas.present import told_answer, told_refusal
 from personas.reporting import Event, report_failed
-from personas.speech import Answered, DropReason, answered_as, bound_reached, hold_ended_as
+from personas.speech import Answered, DropReason, TurnTrace, answered_as, bound_reached, hold_ended_as
 from personas.task_record import (
     TaskRecord,
     ending_loud_when_cancelled,
@@ -94,6 +95,11 @@ def _kept_stamp(mind: Mind, at: AppPlace, sent: Stamp, listeners: Parties | None
     if isinstance(outcome, Spoken | Written):
         sent = there_throughout(sent, mind.own_act(at)[1])
     return narrowed(sent, listeners)
+
+
+def _turn_trace(tally: TurnTally) -> TurnTrace:
+    """Called inside the turn, whose trace the sentences it releases take along to their place's sender."""
+    return TurnTrace(current_traceparent(), tally.named)
 
 
 def count_silent_opening(tally: TurnTally, reading: Reading) -> None:
@@ -353,7 +359,7 @@ class Answering:
         if isinstance(answer, CallFailure):
             report_failed(self._report, self._app, answer)
         else:
-            self._report(Event.SPEAK_REFUSED, answer.value)
+            self._report(Event.SPEAK_REFUSED, answer.value, named=self._tally.named)
             if isinstance(not_decided := hold_ended_as(ended_as, answer), NotDecided):
                 if not_decided is NotDecided.NOT_ACTIVE:
                     self._stop_speech()
@@ -376,6 +382,7 @@ class Answering:
             listeners,
             self._clock.wall(),
             replacing=False,
+            trace=_turn_trace(self._tally),
         )
 
     async def _speak(
@@ -450,6 +457,7 @@ class Speaking:
             self._listeners,
             self._clock.wall(),
             replacing=self._replacing,
+            trace=_turn_trace(self._tally),
         )
         self._replacing = False
         self._report_dropped(DropReason.REPLACED, dropped)
@@ -529,7 +537,8 @@ class Sender:
                 await self._wake.wait()
                 continue
             try:
-                await self._sent(sentence)
+                with unit_trace(sentence.trace.traceparent):
+                    await self._sent(sentence)
             except TurnStopped:
                 given_up = 1
 
@@ -599,6 +608,11 @@ class Sender:
         if answered is Answered.HELD and request.cut is not None:
             self._report_dropped(request.cut, 1)
         if isinstance(answer, SpeakRefusal) and answered in _REFUSED and not request.cut_by_stop(answer):
-            self._report(Event.SPEAK_REFUSED, answer.value, mid_answer=sentence.turn == self._said_in)
+            self._report(
+                Event.SPEAK_REFUSED,
+                answer.value,
+                mid_answer=sentence.turn == self._said_in,
+                named=sentence.trace.named,
+            )
         if answered in {Answered.SPOKEN, Answered.WRITTEN}:
             self._said_in = sentence.turn

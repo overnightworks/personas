@@ -13,6 +13,7 @@ from personas.decision import (
     Paused,
     Perception,
     Restarted,
+    holds_name,
     perceive,
     sets_where_reading_starts,
     waking_line,
@@ -134,3 +135,28 @@ def test_the_newest_line_that_is_neither_his_own_nor_an_act_wakes_him_unless_the
     waking = waking_line(lines, serves_view=serves_view)
 
     assert (None if waking is None else waking.seq) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "held"),
+    [
+        ("Mozart", "mozart, what do you think?", True),
+        ("Mozart", "I would ask Mozart's sister.", True),
+        ("Ada Lovelace", "Ask Ada Lovelace about it.", True),
+        ("Ada Lovelace", "Ask Ada, or the Lovelace girl.", False),
+        ("Ada Lovelace", "Lovelace Ada, please.", False),
+        ("Ada", "Adam, are you there?", False),
+        ("Mozart", "Anyone there?", False),
+    ],
+    ids=[
+        "the name in other case",
+        "the name before an apostrophe",
+        "a name of several words",
+        "a name of several words apart",
+        "a name of several words turned round",
+        "the name inside a longer word",
+        "no name",
+    ],
+)
+def test_a_line_holds_a_name_when_it_holds_its_words_in_order_as_whole_words(name, text, held):
+    assert holds_name(text, name) is held

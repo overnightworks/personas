@@ -64,6 +64,7 @@ from personas.present import (
 )
 from personas.speech import (
     NO_SPEECH,
+    UNTRACED,
     Answered,
     DropReason,
     Held,
@@ -107,6 +108,7 @@ if TYPE_CHECKING:
     from personas.due import ClaimedDue, Due, LineTurns
     from personas.entries import DerivedFrom, Entry, History, Occasion, Owed, Stamp, TurnRecord, UntoldEntry, Visit
     from personas.present import Present
+    from personas.speech import TurnTrace
 
 
 class Mind:
@@ -232,6 +234,7 @@ class Mind:
         said_at: datetime,
         *,
         replacing: bool,
+        trace: TurnTrace = UNTRACED,
     ) -> int:
         """A spoken turn released sentences with its bound, which it gave for ``allowed`` seconds, whose words and views
         its request held (``derived_from``) and who listened to it (``listeners``); how many unsent ones of the turns
@@ -251,6 +254,7 @@ class Mind:
             listeners,
             replacing=replacing,
             turn=self._claims,
+            trace=trace,
         )
         self._set_speech(at, record)
         return dropped

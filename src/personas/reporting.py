@@ -86,7 +86,8 @@ class StateChange:
     invitation the loop leaves out says its place's kind and the reason as the code. A call declined as busy says
     the place that holds him, with its app. A pause of his turns says its reason as the code and its wait in
     seconds. Tools left out for an earlier app's of the same name say how many. Sentences dropped unsent say how
-    many and why, as the code. A refused sentence says whether an earlier one of its turn was said. Lines that never
+    many and why, as the code. A refused sentence says whether an earlier one of its turn was said, and whether the
+    line its turn's trace belongs to holds the agent's name. Lines that never
     came say how many. A hold decided says its id. A call that failed says its failure: the line holds its HTTP status,
     the MCP method that failed and a closed reason.
     """
@@ -108,6 +109,7 @@ class StateChange:
     sentences: int | None = None
     hold_id: str | None = None
     mid_answer: bool = False
+    named: bool = False
 
 
 type Reporter = Callable[[StateChange], None]
@@ -130,6 +132,7 @@ class LoopReport(Protocol):
         *,
         hold_id: str | None = None,
         mid_answer: bool = False,
+        named: bool = False,
     ) -> None: ...
 
 
@@ -202,6 +205,8 @@ def _fields_of(change: StateChange) -> dict[str, str | int | float]:
         fields["hold_id"] = change.hold_id
     if change.mid_answer:
         fields["mid_answer"] = True
+    if change.named:
+        fields["named"] = True
     return fields
 
 
@@ -237,7 +242,8 @@ class TurnTally:
     ``stop_code`` is the code of a stop the turn reported itself; ``answered`` says its final event came;
     ``cut_for_spoken`` says the loop ended it at a safe point for a spoken place; ``ended_at_view`` says it ended after
     a round because the view it was woken for no longer waited for the agent; ``quiet_ms`` is the quiet a moment's
-    turn was told, in milliseconds, none for any other turn.
+    turn was told, in milliseconds, none for any other turn; ``named`` says the line whose trace the turn carries holds
+    the agent's name.
     """
 
     timer: StepTimer
@@ -251,6 +257,7 @@ class TurnTally:
     cut_for_spoken: bool = False
     ended_at_view: bool = False
     quiet_ms: int | None = None
+    named: bool = False
 
     def sentence_released(self) -> None:
         self.sentence_count += 1
@@ -265,6 +272,8 @@ class TurnTally:
             self.timer.add(ended_at_view=True)
         if self.quiet_ms is not None:
             self.timer.add(quiet_ms=self.quiet_ms)
+        if self.named:
+            self.timer.add(named=True)
         if self.sizes is not None:
             self.timer.add(
                 tools_bytes=self.sizes.tools_bytes,

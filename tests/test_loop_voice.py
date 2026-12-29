@@ -13,7 +13,7 @@ from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ADDRESSED, ANSWER, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.gateway import Gateway, say, says, speaks_and_says
 from tests.support.history import REMARK, SPEAKER, bounded_history
-from tests.support.hopin import LISTEN, PLAY_TOOL, SAY_TOOL, QuietApp
+from tests.support.hopin import LISTEN, PLAY_TOOL, SAY_TOOL, QuietApp, a_traceparent, trace_id_of
 from tests.support.hopin_places import ISSUER, Line
 from tests.support.realm import LIFETIME_SECONDS
 from tests.support.songmaker import CREATE_SONG, GENERATE_SONG
@@ -337,6 +337,28 @@ async def test_a_refused_sentence_says_mid_answer_only_when_an_earlier_one_of_it
     assert "mid_answer" not in first_of_a_later_turn
 
 
+@pytest.mark.parametrize(
+    ("text", "marked"),
+    [(ADDRESSED, {"named": True}), ("Anyone there?", {})],
+    ids=["a line with his name", "a line without it"],
+)
+async def test_a_refused_sentence_is_logged_in_its_turns_trace_and_says_named_for_a_line_with_his_name(
+    runner, entry_log, text: str, marked: dict[str, bool]
+):
+    """LOG-4, LOG-64."""
+    await a_voice_call(runner, completion(TWO_SENTENCES))
+    runner.app.speak_outcomes.append(refusing(SpeakRefusal.TAKEN))
+    traceparent = a_traceparent()
+    say_in_the_call(runner, text, traceparent=traceparent)
+    await runner.reports.until(Event.SPEAK_REFUSED)
+    await runner.reports.until_a_turn_completed()
+
+    (refused,) = entry_log.events("speak.refused")
+    (ended,) = entry_log.events("turn.ended")
+    assert refused["trace_id"] == ended["trace_id"] == trace_id_of(traceparent)
+    assert {key: value for key, value in refused.items() if key == "named"} == marked
+
+
 async def test_the_first_sentence_of_an_answer_to_a_hold_is_no_earlier_one_for_mid_answer(runner, entry_log):
     """LOG-63."""
     await a_voice_call(runner, completion(TWO_SENTENCES))
@@ -368,6 +390,7 @@ async def test_a_refused_sentence_that_named_a_hold_never_says_mid_answer(
     assert runner.app.speaks_naming_holds == [(FIRST, None), (named, HOLD_ID)]
     (refused,) = entry_log.events("speak.refused")
     assert "mid_answer" not in refused
+    assert refused["named"] is True
 
 
 async def test_a_turn_at_a_place_whose_window_says_his_voice_is_unavailable_is_written_and_a_say_call_goes_through(

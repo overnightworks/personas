@@ -119,16 +119,16 @@ Decided by the head.
 
 Ruled by the operator.
 
-Every turn, written, aloud or at a view, is sent the same front: the persona followed by the reply rules and the form of
-what he is told (one fixed text) in the system text, then one line for each skill of every app the turn lists, which is
-every configured app whether he holds a place there or not, except a listening app whose loop waits out a refusal or a
-backoff (TURNS-148) and a tools-only app that refuses him (TURNS-42), and the runner's own tools, `read_skill`,
-`load_tools`, `continue_speaking` and `stop_speaking` among them, with every tool a skill of those apps names sent
-deferred (TURNS-118), so a join or a leave rewrites none of it. A line is the skill's name and its description as the
-app declared them; an app that declares no skills extension has one implicit skill, whose description names the app by
-its derived name. A name two apps' skills share goes to the first in the configuration's order. The rest is user
-messages and the rounds of the skills he read and the tools he loaded, those the runner appended among them, none an
-instruction:
+Every turn, written, aloud or at a view, is sent the same front: the persona followed by the reply rules, the rule of
+TURNS-220 and the form of what he is told (one fixed text each) in the system text, then one line for each skill of
+every app the turn lists, which is every configured app whether he holds a place there or not, except a listening app
+whose loop waits out a refusal or a backoff (TURNS-148) and a tools-only app that refuses him (TURNS-42), and the
+runner's own tools, `read_skill`, `load_tools`, `continue_speaking` and `stop_speaking` among them, with every tool a
+skill of those apps names sent deferred (TURNS-118), so a join or a leave rewrites none of it. A line is the skill's
+name and its description as the app declared them; an app that declares no skills extension has one implicit skill,
+whose description names the app by its derived name. A name two apps' skills share goes to the first in the
+configuration's order. The rest is user messages and the rounds of the skills he read and the tools he loaded, those the
+runner appended among them, none an instruction:
 
 1. A header: his name (`you`) and whether older entries have left his history (`older_dropped`).
 2. One message for each earlier answered turn whose entries his history still holds; a moment's turn leaves no
@@ -185,6 +185,8 @@ An entry is one of:
   and at each turn's admission, as whole messages (TURNS-16); one behind a newer entry waits for those before it.
 - TURNS-17: What lies before his history's first entry reaches no turn unasked; with `[memory]` the turn can look it
   up (see Recall), except a row older than `keep_days`.
+- TURNS-220: A line, of a person or an agent, that addresses another agent by name and not him leaves that agent the
+  word: he stays silent, and held he stops. A waiting view still gets his move; a passing name yields nothing.
 
 ## Tools and calls
 

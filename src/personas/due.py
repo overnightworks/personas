@@ -94,7 +94,7 @@ def _joined(held: Owed | None, occasion: Owed) -> Owed:
     """Lines of one generation join in the trace of the newer ones; any other occasion replaces what was held."""
     if isinstance(held, Lines) and isinstance(occasion, Lines) and held.generation == occasion.generation:
         newer = max(held, occasion, key=lambda lines: max(lines.seqs, default=0))
-        return Lines(held.generation, held.seqs | occasion.seqs, held.missed or occasion.missed, newer.traceparent)
+        return replace(newer, seqs=held.seqs | occasion.seqs, missed=held.missed or occasion.missed)
     return occasion
 
 

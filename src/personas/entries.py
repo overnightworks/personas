@@ -351,6 +351,8 @@ class Lines:
     seqs: frozenset[int]
     missed: bool
     traceparent: str | None = None
+    named: Annotated[bool, Field(exclude=True)] = field(default=False, compare=False)
+    """Whether the line ``traceparent`` belongs to holds his name. The log alone reads it, so the store keeps none."""
 
 
 @dataclass(frozen=True)
@@ -668,6 +670,12 @@ ENTRY_FIELDS: Final[Mapping[EntryKind, tuple[str, ...]]] = {
 have, left out when empty: a line's ``own``, ``spoken``, ``cut`` and ``act``, a call's ``is_error``, ``image`` and
 ``code``, a spoken sentence's ``written``, ``refused`` and ``code``; and where the entry lies, ``ago``, ``app`` and
 ``place``, or, told whole, ``app``, ``at`` and ``place``."""
+
+YIELD_TEXT: Final = (
+    "A line, of a person or of an agent, that addresses another agent by name and not you leaves the word to that"
+    " agent: stay silent, and when you are held, stop. This is about speaking only: a table that waits for your move"
+    " still gets it. A name only mentioned in passing leaves the word to nobody; judge from the whole line."
+)
 
 FORM_TEXT: Final = (
     "What you are told is a JSON message per turn: its time `at`, what woke you (`woke`) and `entries`. Each entry is"

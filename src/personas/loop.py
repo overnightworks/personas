@@ -41,6 +41,7 @@ from personas.decision import (
     decline_arguments,
     declines_for,
     forget_gone,
+    holds_name,
     is_defect,
     is_voice_app,
     left_out_for,
@@ -211,6 +212,7 @@ class AgentLoop:
         self._standings: tuple[Standing, ...] = ()
         self._turned_revisions: dict[PlaceRef, int] = {}
         self._missed_at_views: set[PlaceRef] = set()
+        self._agent_name: str | None = None
         self._turn: ActiveTurn | None = None
         self._senders: dict[PlaceRef, asyncio.Task[None]] = {}
         self._pause_wake: asyncio.Task[None] | None = None
@@ -355,7 +357,9 @@ class AgentLoop:
         await self._token.renewed()
         if self._turn_setup is not None:  # only a turn-taking app's token is read for claims
             # Another loop or a turn of his may have been granted it, so his party is set from the one that is kept.
-            self._mind.known_as(claims_of(self._token.bearer()).principal)
+            claims = claims_of(self._token.bearer())
+            self._mind.known_as(claims.principal)
+            self._agent_name = claims.name
 
     def _served(self) -> None:
         """A full pass of standing, accepts and windows went through: the failure counter starts over, and a
@@ -545,7 +549,9 @@ class AgentLoop:
         waking = waking_line(answerable, serves_view=serves_view)
         if waking is not None:
             seqs = frozenset(line.seq for line in answerable)
-            lines = Lines(window.generation, seqs, perception.missed, waking.traceparent)
+            name = known(self._agent_name, "a turn-taking app's token was read before its windows")
+            named = holds_name(waking.text, name)
+            lines = Lines(window.generation, seqs, perception.missed, waking.traceparent, named)
             if self._mind.due(at, lines, self._boundaries.clock.now()):
                 self._report_fell_due(at, lines, DueOccasion.LINE, began)
         return frozenset(line.seq for line in perception.new)
@@ -583,6 +589,7 @@ class AgentLoop:
             wait.end()
             occasion = admitted.occasion
             tally = start_turn_tally(self._agent.client_id, self._app.mcp_url)
+            tally.named = isinstance(occasion, Lines) and occasion.named
             if isinstance(occasion, Quiet):
                 tally.quiet_ms = occasion.seconds * 1000
             record = TaskRecord()
@@ -786,6 +793,7 @@ class AgentLoop:
         sentence_count: int | None = None,
         hold_id: str | None = None,
         mid_answer: bool = False,
+        named: bool = False,
     ) -> None:
         self._boundaries.report(
             StateChange(
@@ -800,5 +808,6 @@ class AgentLoop:
                 sentences=sentence_count,
                 hold_id=hold_id,
                 mid_answer=mid_answer,
+                named=named,
             )
         )

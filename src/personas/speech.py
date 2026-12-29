@@ -32,6 +32,18 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class TurnTrace:
+    """What a line about a sentence takes from the turn that released it: its trace, and whether the line the trace
+    belongs to holds the agent's name."""
+
+    traceparent: str | None = None
+    named: bool = False
+
+
+UNTRACED: Final = TurnTrace()
+
+
+@dataclass(frozen=True)
 class Sentence:
     """A sentence released into the record, with the time its sending turn's longest duration ends at, on the clock's
     monotonic scale."""
@@ -46,6 +58,7 @@ class Sentence:
     """The number of the claimed turn that released it, which tells it from one an earlier turn left on its way."""
     listeners: Parties | None = field(default=None, repr=False)
     """Who listened to the turn or hold round that released it, none where that is unknown."""
+    trace: TurnTrace = UNTRACED
 
 
 @dataclass(frozen=True)
@@ -168,12 +181,13 @@ def sentences_released(
     *,
     replacing: bool,
     turn: int = 0,
+    trace: TurnTrace = UNTRACED,
 ) -> tuple[SpeechRecord, int]:
     """The record once a turn released sentences with its bound, and how many unsent ones it dropped: the first
     sentence of a spoken turn replaces the rest of the turns before it, the sentence in flight
     staying."""
     kept = () if replacing else record.unsent
-    released = tuple(Sentence(text, bound, allowed, derived_from, turn, listeners) for text in texts)
+    released = tuple(Sentence(text, bound, allowed, derived_from, turn, listeners, trace) for text in texts)
     return replace(record, unsent=(*kept, *released)), len(record.unsent) - len(kept)
 
 

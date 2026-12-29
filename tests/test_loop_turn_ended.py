@@ -12,7 +12,7 @@ from agents.turn import RejectionCode
 from tests.support.call import ADDRESSED, PLACE_ID, restarted_in_the_call, say_in_the_call
 from tests.support.fakes import CANCELLED_TURN, COMPLETED_TURN, refused_turn
 from tests.support.gateway import Gateway, says
-from tests.support.hopin import CALL, LISTEN
+from tests.support.hopin import CALL, LISTEN, a_traceparent, trace_id_of
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
 from tests.support.voice import TWO_SENTENCES, a_voice_call, calling_while_held, ended_by, holding_sentence_ends
 from tests.support.wire import cuts
@@ -38,6 +38,29 @@ async def a_spoken_turn(runner, *replies) -> None:
     await a_voice_call(runner, *replies)
     say_in_the_call(runner, ADDRESSED, spoken=True)
     await runner.reports.until_a_turn_ended()
+
+
+@pytest.mark.parametrize(
+    ("said", "marked"),
+    [
+        ([ADDRESSED], {"named": True}),
+        (["Anyone there?"], {}),
+        ([ADDRESSED, "Anyone there?"], {}),
+    ],
+    ids=["a line with his name", "a line without it", "his name only in an earlier line of the turn"],
+)
+async def test_a_turn_says_named_when_the_line_whose_trace_it_carries_holds_his_name(runner, entry_log, said, marked):
+    """LOG-64."""
+    runner.gateway = Gateway(completion())
+    await restarted_in_the_call(runner)
+    traceparents = [a_traceparent() for _ in said]
+    for text, traceparent in zip(said, traceparents, strict=True):
+        say_in_the_call(runner, text, traceparent=traceparent)
+    await runner.reports.until_a_turn_ended()
+
+    (line,) = entry_log.events("turn.ended")
+    assert line["trace_id"] == trace_id_of(traceparents[-1])
+    assert {key: value for key, value in line.items() if key == "named"} == marked
 
 
 async def test_a_written_turn_that_called_a_tool_and_answered_says_its_call_and_no_sentence_or_first_output(
