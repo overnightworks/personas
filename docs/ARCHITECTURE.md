@@ -55,6 +55,10 @@ flowchart LR
   takes him up to serve him, and they go with that service. His loops, turns and hold decisions share them, and each
   is asked for by one caller at a time (TURNS-190 to TURNS-193). `agents.mcp_client` owns the grant at the realm,
   how a token is kept and what an agent reads of himself in its claims.
+- **The kept lists** (`tool_lists.py`) are one agent's, in memory only, made by `runner.py` beside his tokens: for each
+  other app, the tools and skills kept for his next turn. A turn holds them and asks each app again in a task of its
+  own in the loop's serving group; a cut asking leaves the list from before, a failed one none; a listening app's loop
+  drops its app's list (TURNS-220 to TURNS-225).
 - **The waiter** (`runner.py`) is one task beside the loops for each agent whose entry sets `quiet_seconds`: it sleeps
   on the clock for a wait that `due.py` sizes from a draw of the `Chance` port (`chance.py`), starts over when the mind
   says the wait starts anew, and at its end has the mind offer a moment of his own, which a loop takes in the step
@@ -71,8 +75,9 @@ flowchart LR
   visit, dropped with the place's checkpoint; every act of his is stamped from them by `Mind.own_act`, which returns the
   visit and the stamp from one read; `circles.py` cuts the stamp of a call, a sentence, a skill read and a tool load to
   who listened. A turn's `Speaking` (`voice.py`) releases its sentences into it; the record outlives the turn.
-- **A turn** (`turning.py`) runs on its loop's session at its own app, lists the tools of every configured app, whether the agent holds a place there or not (the place's own
-  app's list is kept on the loop's session while a stream that carries the tools notice is open, and a notice, an
+- **A turn** (`turning.py`) runs on its loop's session at its own app, lists the tools of its own app and holds, of
+  every other configured app, the kept list, or lists it where there is none, whether the agent holds a place there or
+  not (the place's own app's list is kept on the loop's session while a stream that carries the tools notice is open, and a notice, an
   acknowledgement or a stream's end drops it; a turn a notice overtook before it ended does not count for its view's
   revision; a listening app whose loop is parked is skipped, its loop being the one owner of its refusal), tells the
   model gate the turn and relays each call, refusing a call to a listening app where he holds no active place
@@ -146,11 +151,12 @@ sequenceDiagram
         Mind-->>Turn: the claim is kept in the store
         Turn->>App: state thinking
     and the tools are listed
-        opt the session keeps no list of the app's tools
-            Turn->>App: list the tools of his apps
+        opt a list is not kept
+            Turn->>App: list that app's tools
         end
     end
     Turn->>Gateway: persona and told messages
+    Note over App,Turn: meanwhile it asks the other apps for the next turn's lists
     Gateway-->>Turn: a tool call, say
     Turn->>Mind: did anything arrive that holds the call?
     Turn->>App: relay say

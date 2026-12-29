@@ -37,9 +37,9 @@ Decided by the head.
 | ID | Event | Written when | Fields beyond the ids |
 |---|---|---|---|
 | LOG-6 | `loop.started` | a loop starts | `model` when the agent can take turns |
-| LOG-7 | `loop.suspended` | the realm or an app refuses him: `app_id` is his own app, whose loop is suspended, or a tools-only app left out of turns while his loop goes on (TURNS-42) | `reason`; `status` and `mcp_method` when a call failed |
+| LOG-7 | `loop.suspended` | the realm or an app refuses him: `app_id` is his own app, whose loop is suspended, or a tools-only app left out of turns while his loop goes on (TURNS-42) | `reason`; `status` and `mcp_method` where the failure has them |
 | LOG-8 | `loop.resumed` | a full pass of standing, accepts and windows went through after a suspension or a backoff, so a retry whose window reads still fail logs none | none |
-| LOG-9 | `loop.backed_off` | a network failure, a lost stream or a 5xx | `reason`; `status` and `mcp_method` when a call failed |
+| LOG-9 | `loop.backed_off` | a network failure, a lost stream or a 5xx | `reason`; `status` and `mcp_method` where the failure has them |
 | LOG-10 | `invitation.accepted`, `invitation.refused` | an accept answered | `reason` for a refusal |
 | LOG-11 | `invitation.left_out`<br>`invitation.decline_refused` | an invitation the agent cannot take turns at<br>a decline of a call invitation the app refused | `place_kind`, `reason` `no_turns`<br>`place_kind`, `reason` the refusal's code, or `unrecognised` for an error answer that is none of the app's refusals |
 | LOG-41 | `invitation.declined` | an invitation to a call declined as busy while the agent held an active place | `place_kind`, `reason` `busy`; `held_app_id` (the host of the holding app), `held_place_kind`, `held_place_id` of the place that made him busy |
@@ -54,14 +54,14 @@ Decided by the head.
 | LOG-40 | `skill.refused` | the app served a skill file that is not what its listing promised, so `read_skill` answered an error or a turn's block left that read out | `reason` (the refusal's code), never a name or text |
 | LOG-18 | `tools.left_out` | an app lost tool names to an earlier app, once per session | `tool_count`, never a name |
 | LOG-39 | `argument.left_out` | a call went out without an optional argument its tool's declared schema does not name, once per tool and argument per app session; logged at info | `tool`, `argument`, never a value |
-| LOG-19 | `held_app.failed`, `tools_only_app.failed` | a call to another app failed, a read of a skill, a block's read and a listing included, where he holds a place or not | `status`, `mcp_method`, `reason` |
+| LOG-19 | `held_app.failed`, `tools_only_app.failed` | a call to another app failed, a read of a skill, a block's read and a listing included, where he holds a place or not | `reason`; `status` and `mcp_method` where the failure has them |
 | LOG-20 | `store.failed`, `store.resumed` | once per store outage, and when it answers again | `reason` `store_unreachable`, `store_timeout` or `store_conflict` (the store ended a write itself, as a deadlock or a serialization failure; a later write may win) |
 | LOG-21 | `memory.swept` | a sweep that erased record entries, history entries or answered turns | `entry_count`, `history_count`, `turn_count`; `unreadable_count`, only when above 0: the erased rows and turns whose people ids cannot be read; no agent or app |
 | LOG-22 | `agent.taken` | a pod holds an agent's lock | the agent only |
 | LOG-23 | `agent.lost` | a pod stops an agent it served or was taking over | `reason`: `hold_lost`, `generation_stale` or the store's code |
 | LOG-24 | `agent.stop_overran` | an agent took longer than `cancel_margin_seconds` to stop | the agent only |
 | LOG-25 | `runner.stop_cut` | the runner had not stopped `stop_seconds` after a SIGTERM and ends at once | none; no agent or app |
-| LOG-34 | `turn_state.failed` | the app refused or failed a statement of his turns at a place | `reason` (the app's refusal code, the failed call's reason, `invalid_params` for a tool it does not serve); `status` and `mcp_method` when a call failed |
+| LOG-34 | `turn_state.failed` | the app refused or failed a statement of his turns at a place | `reason` (the app's refusal code, the failed call's reason, `invalid_params` for a tool it does not serve); `status` and `mcp_method` where the failure has them |
 | LOG-35 | `turn_state.lost` | a statement whose answer was lost when its session ended on another call's failure or on the runner's stop; the runner recovers on its own, since the next full pass states it again, and the stop states each seat's last end again within its margin, so it logs at info, once for the statement and not again for that restatement | none |
 
 - LOG-47: A stop statement the app has not answered within the first half of `cancel_margin_seconds` is cut, kept as
@@ -106,6 +106,8 @@ Decided by the head.
   `thinking` and `turn_setup` run in sequence and add up to the time from due to the model request. `tool_list`
   and `session_open` may run beside `claim_write` and `thinking`: their overlap is read from each line's time
   minus its duration.
+- LOG-64: What a turn asks for the next turn (TURNS-220) is logged in its trace, perhaps beside the model request;
+  LOG-13's "that turn" is then the next one. Cut, it ends its open step `cancelled`, perhaps after `turn.ended`.
 
 - LOG-50: A turn TURNS-153 ended carries `ended_at_view` with the value `true`, and its `duration_ms` runs to the end of
   its view read; no other turn carries it.

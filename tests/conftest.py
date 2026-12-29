@@ -481,9 +481,9 @@ def unmigrated_database() -> Iterator[DatabaseTarget]:
 
 
 @pytest.fixture
-async def other(runner):
+async def other(runner, announces_tools):
     """A second app the agent listens to."""
-    app = FakeApp(line_tool=PLAY_TOOL)
+    app = FakeApp(line_tool=PLAY_TOOL, announces_tools=announces_tools)
     async with app.serving() as url:
         runner.add_listening_app(app, url, "mcp-other")
         yield app

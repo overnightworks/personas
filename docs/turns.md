@@ -238,7 +238,7 @@ Ruled by the operator.
   when the loop's session ends is cancelled before it closes. A tool's error result reaches the model inside
   the same turn. The skills of each app the turn lists are read in the session that lists its tools: an app
   that declares the skills extension is asked for its listing, and one that does not is sent no request; an app
-  whose skills listing fails has no lines in that turn and the turn goes on. A `read_skill` the model calls is a call to
+  whose skills listing fails has no lines and the turn goes on. A `read_skill` the model calls is a call to
   its app: at another app in a session of its own, which fails as a call there does, and for the own app on the
   loop's session, which ends the turn as a failed call does. A skill the app serves a file for that is not what its
   listing promised, a name no line holds and a text past one result's bound answer an error and enter nothing. A
@@ -291,8 +291,9 @@ Ruled by the operator.
   loop's session, and a turn running on it, into the loop's reaction.
 - TURNS-212: A sentence answered as held whose request his stop or answer cut, once the app took that, drops with
   what waited instead, logged `speech.dropped`.
-- TURNS-28: The persona's `maxDurationSeconds` bounds the turn and each sentence it released: a turn past it ends
-  `limit_exceeded`; a sentence still unsent past it is dropped and logged, except while a hold stands.
+- TURNS-28: The persona's `maxDurationSeconds` bounds the turn from its first model request, not its setup, and each
+  sentence it released: a turn past it ends `limit_exceeded`; a sentence still unsent past it is dropped and logged,
+  except while a hold stands.
 - TURNS-106: A continue gives a sentence that waited at a hold the deciding turn's bound.
 - TURNS-107: A hold going on by itself (TURNS-103) gives the unsent sentences, and the request the app holds in its
   queue, the bound they were given for, from that moment.
@@ -492,7 +493,23 @@ Ruled by the operator.
 - TURNS-148: No listing lists a listening app while its loop waits out a refusal or a backoff; that loop alone reports
   the refusal. A refused listing of a listening app is reported as a failed call only.
 - TURNS-149: Every other configured app is listed, tools and skills, in a session of its own beside the turn's other
-  listings, whether he holds a place there or not; a spoken turn waits on them side by side.
+  listings, whether he holds a place there or not.
+
+## Lists kept for the next turn
+
+Decided by the head.
+
+- TURNS-220: A turn holds of each other app the list kept from the turns before, however old, and asks again beside
+  itself for the next turn. A turn that finds no list waits for the listing.
+- TURNS-221: That asking ends with its turn, which does not wait for it. Cut, it leaves the list from before; failed or
+  refused, it leaves none, and a refusal counts from the next turn on (TURNS-42).
+- TURNS-222: A listening app's list is dropped when its loop takes a tools notice, parks or loses its session. What was
+  asked before the drop is not kept; a renewed stream drops nothing.
+- TURNS-223: A kept list grants nothing: the app judges each call, and a call to a tool it no longer serves fails as
+  any call there does (TURNS-19).
+- TURNS-224: Where the app sends no notice, no stream was open or its loop has not taken the notice yet, changed tools
+  reach his turns at other apps only after an asking that was not cut.
+- TURNS-225: Kept lists are one agent's own, in memory only; a pod that takes him up starts without any.
 
 ## Tokens
 

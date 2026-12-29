@@ -258,6 +258,7 @@ class FakeApp(AppVoice):
     withheld_tools: set[str] = field(default_factory=set[str])
     """The declared tools the app does not offer now."""
     held_offer: asyncio.Event | None = None
+    offer_held: asyncio.Event = field(default_factory=asyncio.Event)
     undeclared_arguments: frozenset[str] = frozenset()
     """The arguments no declared tool of the app names, as an app that predates them; ``looks[].room`` is the ``room``
     of each entry of ``looks``."""
@@ -285,13 +286,19 @@ class FakeApp(AppVoice):
         offered = {tool.declaration.name for tool in self._tools()} - self.withheld_tools
         held, self.held_offer = self.held_offer, None
         if held is not None:
+            self.offer_held.set()
             await held.wait()
         return offered
 
     def hold_next_offer(self) -> asyncio.Event:
         """The next time the app reads its offer, for a listing or a call, it answers once the event is set."""
         self.held_offer = asyncio.Event()
+        self.offer_held.clear()
         return self.held_offer
+
+    async def until_offer_held(self) -> None:
+        """Returns once a listing or a call has read the offer and waits to answer it; fails after the limit."""
+        await until_set(self.offer_held, "a read of the offer to be held", LIMIT_SECONDS)
 
     async def change_offer(self, subject: str, *, withheld: set[str]) -> None:
         """The offer changes, and the app tells the member's listeners once it is visible."""

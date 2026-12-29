@@ -8,6 +8,7 @@ cancellation.
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Final, cast
 
@@ -18,6 +19,8 @@ from agents.member_outcomes import Unreachable, leaves_of
 from pydantic import SecretStr
 
 from personas.failures import task_is_being_cancelled
+from tests.support.hopin import LIMIT_SECONDS
+from tests.support.waiting import until_changed
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -120,6 +123,36 @@ class ClosingHold:
                     await self._held()
 
         return waiting
+
+
+class SessionCloses:
+    """How many sessions each app's URL has seen close, and a wait for the next of them."""
+
+    def __init__(self) -> None:
+        self._closed: Counter[str] = Counter()
+        self._changed = asyncio.Event()
+
+    def opener(self, *, inner: SessionOpener) -> SessionOpener:
+        """The sessions ``inner`` opens, each counted once it has left."""
+
+        @asynccontextmanager
+        async def counting(
+            app: AppTarget, bearer: Callable[[], SecretStr], agent_id: str
+        ) -> AsyncGenerator[MemberSession]:
+            try:
+                async with inner(app, bearer, agent_id) as session:
+                    yield session
+            finally:
+                self._closed[str(app.mcp_url)] += 1
+                self._changed.set()
+
+        return counting
+
+    async def until(self, url: str, nth: int) -> None:
+        """Returns once the ``nth`` session at the URL has closed; fails after the limit."""
+        await until_changed(
+            self._changed, lambda: self._closed[url] >= nth, f"session {nth} at {url} closed", LIMIT_SECONDS
+        )
 
 
 type _Around = Callable[[Callable[[], Awaitable[object]]], Awaitable[object]]
