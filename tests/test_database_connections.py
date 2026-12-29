@@ -1,4 +1,5 @@
-"""The connections a process holds against the database: how many at most, and how long a dark one keeps a write."""
+"""The connections a process holds against the database: how many at most, the options they open with, and how long
+a dark one keeps a write."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import pytest
 from sqlalchemy import text
 
 from personas.config import load_config
+from personas.database import connected
 from personas.entries import NO_TURNS_KEPT
 from personas.failures import STORE_TIMEOUT_CODE, StoreUnavailableError
 from personas.main import main, real_boundaries
@@ -133,6 +135,25 @@ async def test_a_runner_with_a_memory_holds_at_most_the_lock_connection_and_one_
             await asyncio.wait([serving, *writes])
 
     assert held == LOCK_CONNECTIONS + POOL_WITH_OVERFLOW
+
+
+@pytest.mark.parametrize(
+    ("environment_options", "jit", "extra_float_digits"),
+    [(None, "off", "1"), ("-c extra_float_digits=2", "off", "2"), ("-c jit=on", "on", "1")],
+    ids=["nothing-in-the-environment", "beside-the-operators-PGOPTIONS", "the-operators-PGOPTIONS-turns-it-on"],
+)
+async def test_a_stores_connection_does_not_compile_queries_unless_the_operators_pgoptions_say_so(
+    database, monkeypatch, environment_options, jit, extra_float_digits
+):
+    monkeypatch.delenv("PGOPTIONS", raising=False)
+    if environment_options is not None:
+        monkeypatch.setenv("PGOPTIONS", environment_options)
+
+    async with connected(database) as runners, runners.bounded_transaction() as connection:
+        shown_jit = (await connection.execute(text("SHOW jit"))).scalar_one()
+        digits = (await connection.execute(text("SHOW extra_float_digits"))).scalar_one()
+
+    assert (shown_jit, digits) == (jit, extra_float_digits)
 
 
 @pytest.mark.usefixtures("restored_logging")
