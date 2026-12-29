@@ -393,6 +393,21 @@ async def test_a_refused_sentence_that_named_a_hold_never_says_mid_answer(
     assert refused["named"] is True
 
 
+async def test_a_refused_later_sentence_of_an_answer_to_a_hold_is_logged_in_its_turns_trace_and_says_named(
+    runner, entry_log
+):
+    """LOG-4, LOG-64."""
+    runner.app.speak_outcomes.extend([None, None, refusing(SpeakRefusal.TAKEN)])
+    await calling_while_held(runner, completion(TWO_SENTENCES))
+    await runner.reports.until(Event.SPEAK_REFUSED)
+    await runner.reports.until_a_turn_completed()
+
+    (refused,) = entry_log.events("speak.refused")
+    (ended,) = entry_log.events("turn.ended")
+    assert refused["trace_id"] == ended["trace_id"]
+    assert refused["named"] is True
+
+
 async def test_a_turn_at_a_place_whose_window_says_his_voice_is_unavailable_is_written_and_a_say_call_goes_through(
     runner,
 ):
