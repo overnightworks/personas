@@ -1,12 +1,13 @@
-"""What a turn lists of the apps it may hold tools and skills from: the place's own app within its call time and each
-other configured app, joined or not, that is not parked or held back, with the reports of a listing that failed, or
-that suspended or resumed a tools-only app."""
+"""What a turn holds of the apps it may hold tools and skills from: the list of the place's own app, asked within its
+call time, and of each other configured app, joined or not, the list kept for this agent from before, or one asked
+now where it is not parked or held back, with the reports of a listing that failed, or that suspended or resumed a
+tools-only app."""
 
 from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Final
 
@@ -19,7 +20,7 @@ from personas.failures import CallTimedOut, within_call_time
 from personas.reporting import LOG, Event, agent_app_fields, report_failed, stepping
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Mapping
 
     from agents.mcp_client import MemberSession
     from agents.tools import ToolDeclaration
@@ -47,9 +48,39 @@ class Listed:
 NOT_LISTED: Final = Listed(None)
 
 
+@dataclass
+class AskedList:
+    """What one asking of an app leaves for the next turn: the list from before until the asking ends uncut."""
+
+    listed: Listed | None = None
+
+
+@dataclass
+class KeptLists:
+    """The lists of one agent's other apps, by app URL, kept in memory for his next turn.
+
+    An asking writes only into the object it was given, so one that began before a drop, or before a later asking,
+    reaches nobody.
+    """
+
+    _entries: dict[str, AskedList] = field(default_factory=dict[str, AskedList])
+
+    def kept(self, app: str) -> Listed | None:
+        entry = self._entries.get(app)
+        return None if entry is None else entry.listed
+
+    def asked(self, app: str) -> AskedList:
+        """The object a new asking of ``app`` writes into, which holds the list from before until then."""
+        entry = self._entries[app] = AskedList(self.kept(app))
+        return entry
+
+    def drop(self, app: str) -> None:
+        self._entries.pop(app, None)
+
+
 class ToolLists:
-    """Lists the tools and skills of one agent's apps for a turn, in the loop's session for the place's own app and in a
-    session of its own for each other app."""
+    """The tools and skills of one agent's apps for a turn: the place's own app is listed in the loop's session, each
+    other app's list is the kept one, or is asked in a session of its own and kept."""
 
     def __init__(
         self,
@@ -60,6 +91,7 @@ class ToolLists:
         mind: Mind,
         clock: Clock,
         report: LoopReport,
+        kept_lists: KeptLists,
     ) -> None:
         self._agent = agent
         self._app = app
@@ -68,28 +100,50 @@ class ToolLists:
         self._mind = mind
         self._clock = clock
         self._report = report
+        self._kept_lists = kept_lists
 
-    async def listed(self, session: MemberSession, record: TaskRecord) -> tuple[Listed, ...]:
-        """What each configured app lists for the turn, in the configuration's order: its declarations, or ``None``
-        when the turn holds none of its, and its skills. The apps are listed side by side, so their reports come in any
-        order; the place's own app is listed whether the configuration names it or not."""
+    def kept_elsewhere(self) -> dict[str, Listed]:
+        """The kept list of each other app that has one, by app URL."""
+        return {
+            app.mcp_url: listed
+            for app in self._apps
+            if app.mcp_url != self._app.mcp_url and (listed := self._kept_lists.kept(app.mcp_url)) is not None
+        }
+
+    async def listed(
+        self, session: MemberSession, record: TaskRecord, kept: Mapping[str, Listed]
+    ) -> tuple[Listed, ...]:
+        """What the turn holds of each configured app, in the configuration's order: its declarations, or ``None``
+        when the turn holds none of its, and its skills. ``kept`` gives the other apps that are not listed now; the
+        rest are listed side by side, so their reports come in any order. The place's own app is listed whether the
+        configuration names it or not."""
         async with asyncio.TaskGroup() as group:
             own = group.create_task(self._list_own(session, record))
             elsewhere = {
                 app.mcp_url: group.create_task(self._listed_elsewhere(app, record))
                 for app in self._apps
-                if app.mcp_url != self._app.mcp_url
+                if app.mcp_url != self._app.mcp_url and app.mcp_url not in kept
             }
-        return tuple(
-            own.result() if app.mcp_url == self._app.mcp_url else elsewhere[app.mcp_url].result() for app in self._apps
-        )
+        others = {**kept, **{url: listing.result() for url, listing in elsewhere.items()}}
+        return tuple(own.result() if app.mcp_url == self._app.mcp_url else others[app.mcp_url] for app in self._apps)
+
+    async def ask_again(self, app: AppTarget, asked: AskedList, record: TaskRecord) -> None:
+        """Lists another app whose kept list the turn holds, for the next turn."""
+        await self._list_and_keep(app, asked, record)
 
     async def _listed_elsewhere(self, app: AppTarget, record: TaskRecord) -> Listed:
-        """What another app lists for the turn, whether he holds a place there or not: nothing for a listening app
-        whose loop is parked, a tools-only app the realm holds back, or an app whose listing failed."""
+        """What another app without a kept list lists for the turn, whether he holds a place there or not: nothing for
+        a listening app whose loop is parked, a tools-only app the realm holds back, or an app whose listing failed."""
         if self._held_back(app):
             return NOT_LISTED
-        return await self._list_elsewhere(app, record)
+        return await self._list_and_keep(app, self._kept_lists.asked(app.mcp_url), record)
+
+    async def _list_and_keep(self, app: AppTarget, asked: AskedList, record: TaskRecord) -> Listed:
+        """Lists another app and writes what it lists into ``asked``, which a failed or refused listing empties and a
+        cancelled one leaves as it was."""
+        listed = await self._list_elsewhere(app, record)
+        asked.listed = None if listed is NOT_LISTED else listed
+        return listed
 
     def _held_back(self, app: AppTarget) -> bool:
         """A listening app's loop owns its refusal, so its listing waits while the loop is parked; a tools-only app has
@@ -162,7 +216,7 @@ class ToolLists:
         self, app: AppTarget, session: MemberSession, tools: tuple[ToolDeclaration, ...]
     ) -> tuple[AppSkill, ...]:
         """The skills of an app that listed these tools, in the session that listed them. An app whose skills listing
-        fails has none this turn, and the turn goes on; a refusal is raised as its tools listing's is."""
+        fails has none, and the turn goes on; a refusal is raised as its tools listing's is."""
         try:
             return await read_skills(
                 session, app.mcp_url, [each.name for each in tools], listing=partial(self._listing_skills, app)

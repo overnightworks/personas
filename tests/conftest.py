@@ -28,6 +28,7 @@ from personas.readiness import FileReadyMarker
 from personas.remembering import Recollection
 from personas.reporting import MCP_CLIENT_LOGGER, log_state_change
 from personas.tokens import AgentTokens, HttpTokenSource
+from personas.tool_lists import KeptLists
 from tests.support.configfiles import MAX_TOOL_CALLS, PERSONA_MAX_DURATION_SECONDS, Files
 from tests.support.fakes import (
     FakeClock,
@@ -45,6 +46,7 @@ from tests.support.fakes import (
 from tests.support.gateway import Gateway, RoundBackend
 from tests.support.hopin import PLAY_TOOL, FakeApp
 from tests.support.hopin_places import ISSUER
+from tests.support.openers import SessionCloses
 from tests.support.ownership import AllAgentsOwned, KeptHistories, SchemaAtHead
 from tests.support.realm import TOKEN_ENDPOINT, FakeRealm
 from tests.support.songmaker import CALLS, ToolsOnlyApp
@@ -101,6 +103,7 @@ class Scenario:
             unstored_mind(),
             AgentTokens(tokens, agent, clock),
             (app_target(),),
+            KeptLists(),
         )
 
     async def play(self) -> None:
@@ -478,6 +481,14 @@ def unmigrated_database() -> Iterator[DatabaseTarget]:
 
     with created_database() as name:
         yield target_of(name)
+
+
+@pytest.fixture
+def closes(runner) -> SessionCloses:
+    """The sessions the runner closes, counted per app."""
+    closes = SessionCloses()
+    runner.open_session = closes.opener(inner=runner.real_session)
+    return closes
 
 
 @pytest.fixture

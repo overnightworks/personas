@@ -15,9 +15,9 @@ if TYPE_CHECKING:
 
 
 class TurnBound:
-    """The one bound of every wait of a turn: its longest duration from its start. A wait that has not ended by then
-    ends the turn as ``limit_exceeded``, a tie going to the bound. The sleep it waits on is made once, and ``close``
-    ends it with the turn.
+    """The one bound of every wait of a turn: its longest duration from its first model request, the setup left out.
+    A wait that has not ended by then ends the turn as ``limit_exceeded``, a tie going to the bound. The sleep it waits
+    on is made once, and ``close`` ends it with the turn.
     """
 
     def __init__(self, clock: Clock, max_duration_seconds: float) -> None:

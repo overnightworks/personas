@@ -39,6 +39,7 @@ from personas.loop import AgentLoop, Boundaries
 from personas.model_gate import ModelGate
 from personas.reporting import Event
 from personas.tokens import AgentTokens
+from personas.tool_lists import KeptLists
 from tests.support.fakes import (
     BareSession,
     FakeClock,
@@ -335,7 +336,9 @@ class ScriptedSessions(BareSession):
             tokens, self.open, self.clock, self.reports, FakeReadyMarker(), ScriptedChance(), gate=ModelGate(backend)
         )
         kept = AgentTokens(tokens, config.agents[0], self.clock)
-        self.loop = AgentLoop(config.agents[0], config.apps[0], boundaries, unstored_mind(), kept, config.apps)
+        self.loop = AgentLoop(
+            config.agents[0], config.apps[0], boundaries, unstored_mind(), kept, config.apps, KeptLists()
+        )
 
     @asynccontextmanager
     async def listen(self):
@@ -592,6 +595,7 @@ class TokenFetchSwallowingTheCancellation:
             unstored_mind(),
             AgentTokens(self, config.agents[0], clock),
             config.apps,
+            KeptLists(),
         )
 
     async def fetch(self, agent, scope):

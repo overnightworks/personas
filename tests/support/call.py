@@ -74,6 +74,18 @@ async def a_turn(runner, number: int, text: str = ADDRESSED) -> None:
     await runner.gateway.until_requested(number)
 
 
+async def a_turn_whose_model_waits_for(runner, number: int, awaited) -> None:
+    """A whole turn whose model request is answered only once ``awaited`` has returned, so that what it waits for
+    happens before the turn's end can cut what runs beside it. ``number`` is that of its first model request, and the
+    turns before it have ended."""
+    ended = len(runner.reports.turn_endings)
+    held = runner.gateway.hold_request(number)
+    await a_turn(runner, number)
+    await awaited()
+    held.set()
+    await runner.reports.until_a_turn_ended(count=ended + 1)
+
+
 def addresses_once_joined(runner, line: str = ADDRESSED):
     """A report callback: when the agent joins, the place is active in its window and ``line`` is said in the call."""
 

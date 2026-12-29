@@ -4,6 +4,7 @@ turns after it."""
 from __future__ import annotations
 
 import json
+from functools import partial
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
@@ -16,7 +17,15 @@ from personas.held_tools import LOADS_SPENT_TEXT, NO_ACTIVE_PLACE_TEXT, NOTHING_
 from personas.present import NO_SUCH_SKILL_TEXT, NOT_OFFERED_TEXT
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken
-from tests.support.call import ADDRESSED, ANSWER, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
+from tests.support.call import (
+    ADDRESSED,
+    ANSWER,
+    PLACE_ID,
+    a_turn,
+    a_turn_whose_model_waits_for,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.gateway import ERROR_MARK, Gateway, loading, reading, referenced, say
 from tests.support.history import entries_at
 from tests.support.hopin import LIST_TOOLS, PLAY_TOOL, SAY_TOOL
@@ -191,19 +200,23 @@ async def test_of_two_tools_one_a_skill_names_is_deferred_and_loaded_by_the_skil
     ],
 )
 async def test_a_tool_the_app_stops_listing_leaves_the_loads_round_until_the_app_lists_it_again(
-    runner, songmaker, listings, told
+    runner, songmaker, closes, listings, told
 ):
+    """A turn holds what the asking beside the turn before listed, so each listing shows one turn after it."""
     skilled(runner, songmaker)
     songmaker.script(LIST_TOOLS, *(lists_only(*each) for each in listings))
-    runner.gateway = Gateway(tool_round(loading(SONGMAKER)), *(completion(str(each)) for each in range(len(listings))))
+    replies = (completion(str(each)) for each in range(len(listings) + 1))
+    runner.gateway = Gateway(tool_round(loading(SONGMAKER)), *replies)
     await restarted_in_the_call(runner)
     await a_turn(runner, 1)
     await runner.gateway.until_requested(2)
+    await runner.reports.until_a_turn_ended()
 
-    for turn, _ in enumerate(listings[1:]):
-        await a_turn(runner, 3 + turn)
+    for turn, _ in enumerate(listings):
+        asked = closes.count(songmaker_url(runner)) + 1
+        await a_turn_whose_model_waits_for(runner, 3 + turn, partial(closes.until, songmaker_url(runner), asked))
 
-    ((_, result),) = runner.gateway.tool_rounds(1 + len(listings), skill=SONGMAKER)
+    ((_, result),) = runner.gateway.tool_rounds(2 + len(listings), skill=SONGMAKER)
     assert (referenced(result["content"]) if isinstance(told, list) else result["content"]) == told
 
 

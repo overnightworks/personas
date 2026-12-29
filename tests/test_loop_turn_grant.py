@@ -11,7 +11,14 @@ from agents.member_outcomes import status_code
 
 from personas.decision import SUSPENDED_RETRY_SECONDS
 from personas.reporting import Event
-from tests.support.call import ADDRESSED, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
+from tests.support.call import (
+    ADDRESSED,
+    PLACE_ID,
+    a_turn,
+    a_turn_whose_model_waits_for,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.gateway import Gateway
 from tests.support.hopin import LIST_TOOLS, SKILLS_LIST
 from tests.support.realm import LIFETIME_SECONDS
@@ -119,18 +126,20 @@ async def test_a_tools_only_app_comes_back_to_a_turn_once_the_retry_is_due_and_t
 async def test_a_scope_the_realm_withdraws_is_used_until_its_token_is_due_and_then_the_app_is_left_out_once(
     runner, songmaker
 ):
-    """TURNS-191."""
+    """TURNS-191, TURNS-221."""
     runner.gateway = Gateway(completion("done"))
     await restarted_in_the_call(runner)
     await a_turn(runner, 1)
+    await runner.reports.until_a_turn_ended()
     refused_by_the_realm(runner, songmaker)
 
     await a_turn(runner, 2)
+    await runner.reports.until_a_turn_ended(count=2)
     runner.clock.time += LIFETIME_SECONDS - RENEWAL_MARGIN_SECONDS
-    await a_turn(runner, 3)
+    await a_turn_whose_model_waits_for(runner, 3, lambda: runner.reports.until(Event.SUSPENDED))
     await a_turn(runner, 4)
 
-    assert [song_tools_offered(runner, turn) for turn in (2, 3, 4)] == [SONG_TOOLS, set(), set()]
+    assert [song_tools_offered(runner, turn) for turn in (2, 3, 4)] == [SONG_TOOLS, SONG_TOOLS, set()]
     assert runner.reports.reported(started=False) == [(Event.SUSPENDED, status_code(HTTPStatus.UNAUTHORIZED))]
 
 

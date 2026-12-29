@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 from http import HTTPStatus
 
 import httpx2
@@ -24,6 +25,7 @@ from tests.support.call import (
     ANSWER,
     PLACE_ID,
     a_turn,
+    a_turn_whose_model_waits_for,
     addressed_in_the_call,
     restarted_in_the_call,
     say_in_the_call,
@@ -99,18 +101,24 @@ async def test_each_app_sees_only_the_bearers_issued_for_its_own_scope(runner, s
     ids=["the kept token is not due", "the kept token is due"],
 )
 async def test_a_second_turn_asks_for_the_token_of_another_app_only_once_the_kept_one_is_due(
-    runner, songmaker, entry_log, passed, requests
+    runner, songmaker, entry_log, closes, passed, requests
 ):
     """TURNS-190, TURNS-192, LOG-14."""
+    first_url = songmaker_url(runner)
     second = ToolsOnlyApp()
     async with second.serving() as second_url:
         runner.add_tools_only_app(second, second_url, "mcp-second")
         runner.gateway = Gateway(completion("done"))
         await restarted_in_the_call(runner)
         await a_turn(runner, 1)
+        await runner.reports.until_a_turn_ended()
         runner.clock.time += passed
 
-        await a_turn(runner, 2)
+        async def both_asked_again() -> None:
+            for url in (first_url, second_url):
+                await closes.until(url, 2)
+
+        await a_turn_whose_model_waits_for(runner, 2, both_asked_again)
         await settled(runner.app)
 
         assert runner.app.log.count(LISTEN) == 1
@@ -185,8 +193,9 @@ async def test_an_app_that_refused_a_turns_call_is_not_sent_it_again_and_gets_a_
     assert runner.gateway.tool_results(2)[0].startswith("Error")
     assert songmaker.log.count(CALL) == 1
     songmaker.refuse_with = None
+    await runner.reports.until_a_turn_ended()
 
-    await a_turn(runner, 3)
+    await a_turn_whose_model_waits_for(runner, 3, partial(songmaker.log.until, LIST_TOOLS, 2))
     await runner.gateway.until_requested(4)
 
     issued = runner.realm.issued_for[SCOPE]
@@ -237,8 +246,10 @@ async def test_a_token_an_app_refused_is_not_used_again_although_the_refused_ses
         await cut_the_close(runner, closing, call_times)
     finally:
         closing.release.set()
+    await runner.reports.until_a_turn_ended()
 
-    await a_turn(runner, len(runner.gateway.requests) + 1)
+    number = len(runner.gateway.requests) + 1
+    await a_turn_whose_model_waits_for(runner, number, partial(songmaker.log.until, LIST_TOOLS, 2))
 
     issued = runner.realm.issued_for[SCOPE]
     refused, *later = [issued.index(bearer) for bearer in songmaker.list_bearers]

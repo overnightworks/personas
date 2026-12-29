@@ -27,7 +27,7 @@ from personas.decision import (
     view_rests,
 )
 from personas.entries import ActDone, OwnMessage, Room, TurnRecord, Waiting, WentOn
-from personas.failures import raise_if_cancelled, task_is_being_cancelled, until_ended, within_call_time
+from personas.failures import known, raise_if_cancelled, task_is_being_cancelled, until_ended, within_call_time
 from personas.held_tools import (
     NO_ACTIVE_PLACE_TEXT,
     Calls,
@@ -77,6 +77,7 @@ from personas.skill_reads import SkillReads
 from personas.speech import Telling
 from personas.task_record import (
     RelayFailed,
+    TaskRecord,
     ending_loud_when_cancelled,
     ending_with_recorded_defect,
     failure_held_by,
@@ -105,8 +106,8 @@ if TYPE_CHECKING:
     from personas.model_gate import AgentGate, ModelRun
     from personas.present import AppSkill, Told
     from personas.remembering import Remembering
-    from personas.task_record import TaskRecord
     from personas.tokens import AgentTokens
+    from personas.tool_lists import AskedList, KeptLists
     from personas.voice import Answering
 
 _CALL_BOUND_TEXT: Final = "this app takes no more calls in this turn"
@@ -147,12 +148,14 @@ class Turning:
     configuration's order, joined or not, except an app its loop parks or mind holds back, after the lookup when
     ``[memory]`` is set.
 
-    It holds no state across turns beyond what it records into the agent's mind: each relayed call that passed its
+    It holds no state across turns beyond what it records into the agent's mind, each relayed call that passed its
     app's bound, once its request ended, and each tools-only app the realm refuses the agent, which no turn holds
-    until its retry is due. A call is held back, once per turn, when a line not his own arrived in
-    his history since the turn's admission: it is not sent and the model is told all that arrived. The tokens are the
-    agent's, which his loops and turns share, and the reports are the loop's, handed over as callables. A lookup reads
-    the memory through the loop's ``Remembering``, takes nothing into the agent's history and is never held back.
+    until its retry is due, and beyond the agent's kept lists: of each other app a turn holds the list kept from before
+    and asks the app again for the next turn, in a task of its own in the loop's serving group. A call is held back,
+    once per turn, when a line not his own arrived in his history since the turn's admission: it is not sent and the
+    model is told all that arrived. The tokens are the agent's, which his loops and turns share, and the reports are
+    the loop's, handed over as callables. A lookup reads the memory through the loop's ``Remembering``, takes nothing
+    into the agent's history and is never held back.
     """
 
     def __init__(
@@ -169,6 +172,7 @@ class Turning:
         report_tools_left_out: Callable[[AppTarget, int], None],
         report_dropped: DropReporter,
         remembering: Remembering,
+        kept_lists: KeptLists,
     ) -> None:
         self._agent = agent
         self._app = app
@@ -176,7 +180,9 @@ class Turning:
         self._app_at = {each.mcp_url: each for each in self._apps}
         self._sessions = TurnSessions(clock, agent, tokens, open_session)
         self._skills = SkillReads(agent, app, self._app_at, self._sessions, mind, clock, report)
-        self._lists = ToolLists(agent, app, self._apps, self._sessions, mind, clock, report)
+        self._lists = ToolLists(agent, app, self._apps, self._sessions, mind, clock, report, kept_lists)
+        self._kept_lists = kept_lists
+        self._serving: asyncio.TaskGroup | None = None
         self._mind = mind
         self._clock = clock
         self._report = report
@@ -232,22 +238,38 @@ class Turning:
     async def _listing_beside(
         self, session: MemberSession, record: TaskRecord
     ) -> AsyncGenerator[asyncio.Task[tuple[Listed, ...]]]:
-        """Lists the tools and skills of the apps in a task beside the block, which awaits it where it needs them.
+        """Lists the tools and skills of the apps in a task beside the block, which awaits it where it needs them, and
+        asks each app whose kept list the turn holds again, for the next turn.
 
         The listing is a task of its own, not in a group with the gate, so a listing that fails never cuts the gate
         and its failure ends the turn after the thinking. A turn that ends before it awaited the listing cancels it,
-        and a defect the listing met joins the turn's record.
+        and a defect the listing met joins the turn's record. The askings belong to the serving group, which outlives
+        the turn: the turn's end cancels them and waits for none. Nothing is awaited before they are started, so no
+        drop falls between reading a kept list and replacing its entry, and a turn cancelled before it began starts
+        none.
         """
-        listing = asyncio.create_task(self._lists.listed(session, record))
+        kept = self._lists.kept_elsewhere()
+        serving = known(self._serving, "a turn runs on a session, which begins with new_session")
+        askings = [serving.create_task(self._ask_again(self._app_at[url], self._kept_lists.asked(url))) for url in kept]
+        listing = asyncio.create_task(self._lists.listed(session, record, kept))
         try:
             yield listing
         finally:
+            for asking in askings:
+                asking.cancel()
             listing.cancel()
             try:
                 await until_ended(listing)
             finally:
                 if not listing.cancelled() and isinstance(error := listing.exception(), Exception):
                     record.note(error)
+
+    async def _ask_again(self, app: AppTarget, asked: AskedList) -> None:
+        """One asking beside a turn; a defect it met ends the runner loud, also when the turn's end cuts it."""
+        record = TaskRecord()
+        await ending_loud_when_cancelled(
+            ending_with_recorded_defect(self._lists.ask_again(app, asked, record), record), record.loud_end
+        )
 
     async def _judge_turn(
         self,
@@ -605,8 +627,9 @@ class Turning:
             self._left_out_reported.add(app.mcp_url)
             self._report_tools_left_out(app, count)
 
-    def new_session(self) -> None:
-        """The loop's app session starts: a name left out is reported again."""
+    def new_session(self, serving: asyncio.TaskGroup) -> None:
+        """The loop's app session starts, with the task group that serves it: a name left out is reported again."""
+        self._serving = serving
         self._left_out_reported.clear()
 
     async def _read_skill(

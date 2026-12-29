@@ -9,21 +9,29 @@ from http import HTTPStatus
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_round
-from agents.member_outcomes import NETWORK_CODE, status_code
+from agents.member import STANDING_URI
+from agents.member_outcomes import INVALID_ANSWER_CODE, NETWORK_CODE, status_code
 
 from personas.decision import SUSPENDED_RETRY_SECONDS
 from personas.entries import ActDone
 from personas.reporting import Event
 from tests.support.app_driving import seated_in_the_call, settled
-from tests.support.call import PERSON, PLACE_ID, a_turn, restarted, restarted_in_the_call, say_in_the_call
+from tests.support.call import (
+    PERSON,
+    PLACE_ID,
+    a_turn,
+    a_turn_whose_model_waits_for,
+    restarted,
+    restarted_in_the_call,
+    say_in_the_call,
+)
 from tests.support.configfiles import PERSONA_MAX_DURATION_SECONDS
 from tests.support.fakes import CANCELLED_TURN, COMPLETED_TURN, HeldCallTimes
 from tests.support.gateway import ERROR_MARK, Gateway, play, words
-from tests.support.history import REMARK, SPEAKER
-from tests.support.hopin import ACKNOWLEDGED, LIST_TOOLS, PLAY_TOOL, READ, SAY_TOOL
+from tests.support.history import REMARK, SPEAKER, serving
+from tests.support.hopin import ACKNOWLEDGED, LIST_TOOLS, LISTEN, PLAY_TOOL, READ, SAY_TOOL
 from tests.support.openers import (
     ClosingHold,
-    SessionCloses,
     opener_whose_request_raises,
     opener_whose_session_loses_a_child,
 )
@@ -48,14 +56,6 @@ def announces_tools() -> bool:
     return True
 
 
-@pytest.fixture
-def closes(runner) -> SessionCloses:
-    """The sessions the runner closes, counted per app."""
-    closes = SessionCloses()
-    runner.open_session = closes.opener(inner=runner.real_session)
-    return closes
-
-
 def offered(runner, number: int) -> list[str]:
     return sorted(runner.gateway.offered_tools(number))
 
@@ -75,19 +75,7 @@ async def a_whole_turn(runner, number: int) -> None:
     await runner.reports.until_a_turn_ended(count=number)
 
 
-async def a_turn_whose_model_waits_for(runner, number: int, awaited) -> None:
-    """A whole turn whose model request is answered only once ``awaited`` has returned, so that what it waits for
-    happens before the turn's end can cut its askings."""
-    held = runner.gateway.hold_request(number)
-    await a_turn(runner, number)
-    await awaited()
-    held.set()
-    await runner.reports.until_a_turn_ended(count=number)
-
-
-async def test_the_next_turn_asks_the_model_while_the_other_apps_listings_are_still_held_open(
-    runner, other, songmaker
-):
+async def test_the_next_turn_asks_the_model_while_the_other_apps_listings_are_still_held_open(runner, other, songmaker):
     """TURNS-220."""
     skilled(runner, songmaker)
     other.shelf = Shelf({"table": a_skill_file("table", tools=PLAY_TOOL)})
@@ -167,9 +155,9 @@ async def test_an_asking_a_notice_overtook_beside_its_turn_leaves_neither_its_li
 
 async def the_other_loops_session_hangs_closing(runner, other, failing_read) -> ClosingHold:
     """After one turn, the other app's loop ends its session on a read that answers as ``failing_read``, and the
-    session's close waits to be released."""
+    session's close, the second at that app after the turn's listing, waits to be released."""
     closing = ClosingHold()
-    runner.open_session = closing.opener(of_url=other_url(runner), inner=runner.real_session)
+    runner.open_session = closing.opener(nth=2, of_url=other_url(runner), inner=runner.real_session)
     await seated_in_the_call(runner, other, completion("done"))
     await a_whole_turn(runner, 1)
     other.script(READ, failing_read)
@@ -204,12 +192,24 @@ async def test_a_listening_apps_park_drops_what_a_turn_listed_after_its_session_
 
 async def test_a_renewed_stream_in_the_same_session_drops_no_list(runner, other):
     """TURNS-222."""
-    call_times = HeldCallTimes(runner.clock)
-    await seated_in_the_call(runner, other, completion("done"))
+    ends = asyncio.Event()
+
+    async def ends_when_set(reply) -> None:
+        await reply.open_stream()
+        await reply.acknowledge([STANDING_URI], tools=True)
+        await ends.wait()
+        await reply.complete()
+
+    other.script(LISTEN, ends_when_set)
+    runner.gateway = Gateway(completion("done"))
+    other.stand(SUBJECT, serving())
+    await restarted_in_the_call(runner)
+    await other.until_standing_read()
     await a_whole_turn(runner, 1)
-    call_times.pass_the_stream_deadline()
-    for app in (runner.app, other):
-        await app.log.until(ACKNOWLEDGED, 2)
+    reads = other.reads[STANDING_URI]
+    ends.set()
+    await other.log.until(ACKNOWLEDGED, 2)
+    await other.until_standing_read(reads + 1)
     other.script(LIST_TOOLS, hangs)
 
     await a_whole_turn(runner, 2)
@@ -256,9 +256,7 @@ async def test_the_runners_stop_ends_a_cut_asking_whose_close_hangs(runner, song
     assert not closing.release.is_set()
 
 
-async def test_a_turn_whose_place_left_while_it_asks_leaves_the_list_from_before(
-    runner, songmaker, closes, entry_log
-):
+async def test_a_turn_whose_place_left_while_it_asks_leaves_the_list_from_before(runner, songmaker, closes, entry_log):
     """TURNS-221, LOG-64."""
     runner.gateway = Gateway(completion("done"))
     await restarted_in_the_call(runner)
@@ -280,7 +278,8 @@ async def test_a_turn_whose_place_left_while_it_asks_leaves_the_list_from_before
     assert runner.reports.turn_endings[1] == CANCELLED_TURN
     (cut,) = (line for line in entry_log.events("tool_list.ended") if line["outcome"] == "cancelled")
     assert cut["trace_id"] == entry_log.events("turn.ended")[1]["trace_id"]
-    assert offered(runner, 3) == offered(runner, 1)
+    # The cut turn's held request is never kept, so the third turn's is the second the gateway holds.
+    assert offered(runner, 2) == offered(runner, 1)
 
 
 def answering_as(handler):
@@ -305,7 +304,7 @@ def losing_the_sessions_child(runner, _call_times):
         (answering_as(refuses_with_a_server_error), status_code(HTTPStatus.INTERNAL_SERVER_ERROR)),
         (answering_as(cuts), NETWORK_CODE),
         (hanging_past_the_call_time, NETWORK_CODE),
-        (answering_as(lists_only(CREATE_SONG, CREATE_SONG)), "duplicate_tool_name"),
+        (answering_as(lists_only(CREATE_SONG, CREATE_SONG)), INVALID_ANSWER_CODE),
         (losing_the_sessions_child, NETWORK_CODE),
     ],
     ids=["a 5xx", "a lost connection", "past the call time", "a tool listed twice", "a lost session child"],

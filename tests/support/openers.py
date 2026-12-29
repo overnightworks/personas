@@ -148,6 +148,9 @@ class SessionCloses:
 
         return counting
 
+    def count(self, url: str) -> int:
+        return self._closed[url]
+
     async def until(self, url: str, nth: int) -> None:
         """Returns once the ``nth`` session at the URL has closed; fails after the limit."""
         await until_changed(

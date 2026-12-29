@@ -108,6 +108,7 @@ if TYPE_CHECKING:
     from personas.readiness import ReadyMarker
     from personas.speech import DropReason
     from personas.tokens import AgentTokens, TokenSource
+    from personas.tool_lists import KeptLists
 
 _STREAM_ENDED: Final = object()
 
@@ -166,11 +167,12 @@ class AgentLoop:
     loop. The turn also holds the tools of the tools-only apps and of the other apps where the agent holds an active
     place when it is admitted, which the loops of those apps record in his mind: each request to one runs in a session
     of its own under the token for its own scope, and its failure never reaches the reaction. A token is kept per scope
-    in the agent's ``AgentTokens``, which his loops and turns share. Each call the turn relays,
-    to this app or another, enters the agent's history when its request ends. In an app that declares ``speak``, for an
-    agent whose entry has a voice table, a turn at a call place is spoken: the sentences of its text are released into
-    the mind's record, and the place's sender, a task of this loop's serving group on its session, says them one by one
-    through ``speak``, also after the turn.
+    in the agent's ``AgentTokens``, and each other app's listed tools and skills in his ``KeptLists``, both of which his
+    loops and turns share; a tools notice, a park and the end of this loop's session drop this app's list. Each call the
+    turn relays, to this app or another, enters the agent's history when its request ends. In an app that declares
+    ``speak``, for an agent whose entry has a voice table, a turn at a call place is spoken: the sentences of its text
+    are released into the mind's record, and the place's sender, a task of this loop's serving group on its session,
+    says them one by one through ``speak``, also after the turn.
     """
 
     def __init__(
@@ -181,11 +183,13 @@ class AgentLoop:
         mind: Mind,
         tokens: AgentTokens,
         apps: tuple[AppTarget, ...],
+        kept_lists: KeptLists,
     ) -> None:
         self._agent = agent
         self._app = app
         self._boundaries = boundaries
         self._mind = mind
+        self._kept_lists = kept_lists
         self._remembering = Remembering(boundaries.memory, self._report)
         self._turning = Turning(
             agent,
@@ -200,6 +204,7 @@ class AgentLoop:
             self._report_tools_left_out,
             self._report_dropped,
             self._remembering,
+            kept_lists,
         )
         self._turn_states = TurnStates(self._renew_token, self._report, app, mind, boundaries.clock)
         self._token = tokens.of(app.scope)
@@ -238,7 +243,7 @@ class AgentLoop:
         ):
             turns.create_task(self._turn_states.state_each(session))
             try:
-                self._turning.new_session()
+                self._turning.new_session(turns)
                 self._mind.voice_at(self._app.mcp_url, voice=await self._is_voice_app(session))
                 while True:
                     await self._renew_token()
@@ -247,6 +252,7 @@ class AgentLoop:
                         async for _ in wakes:
                             await self._reconcile(session, turns)
             finally:
+                self._kept_lists.drop(self._app.mcp_url)
                 await self._end_turn_before_session()
                 await self._end_senders()
                 self._turn_states.session_ended(session)
@@ -282,7 +288,8 @@ class AgentLoop:
 
     async def _wakes(self, changes: AsyncIterator[MemberWake]) -> AsyncGenerator[None]:
         """A wake for each change of a resource the app signals and for each wake of his mind; it ends when the stream
-        does. A change of the app's tools wakes no reconcile: it changes no standing."""
+        does. A change of the app's tools wakes no reconcile, since it changes no standing; it drops this app's list
+        kept for his turns elsewhere."""
         change = asyncio.ensure_future(anext(changes, _STREAM_ENDED))
         ended = asyncio.ensure_future(self._turn_ended.wait())
         try:
@@ -297,7 +304,9 @@ class AgentLoop:
                     if wake is _STREAM_ENDED:
                         return
                     change = asyncio.ensure_future(anext(changes, _STREAM_ENDED))
-                    if not isinstance(wake, ToolsWake):
+                    if isinstance(wake, ToolsWake):
+                        self._kept_lists.drop(self._app.mcp_url)
+                    else:
                         yield
         finally:
             change.cancel()
@@ -768,7 +777,8 @@ class AgentLoop:
     def _park(self) -> None:
         """A parked app holds up no place of his other apps, none of its places counts as held and it counts as placed
         for none of their turns: its place is unrecorded and its due places stay due, unclaimed; it reads its places
-        again after. Listings for other apps' turns skip it meanwhile."""
+        again after. Its kept list is dropped, and listings for other apps' turns skip it meanwhile."""
+        self._kept_lists.drop(self._app.mcp_url)
         self._mind.set_parked(self._app.mcp_url, parked=True)
         self._mind.stand_at(self._app.mcp_url, holds=False)
         self._mind.hold_places(self._app.mcp_url, frozenset())
