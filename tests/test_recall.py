@@ -234,6 +234,15 @@ def test_a_result_within_the_least_bound_holds_no_entry_counts_the_hit_as_too_la
     assert len(result.encode()) <= SMALLEST_RESULT_BYTES
 
 
+def test_a_result_whose_matches_are_all_too_large_and_under_the_row_cap_says_nothing_older_matched():
+    """TURNS-219."""
+    huge = ViewSeen(APP, TABLE, PlaceView(revision=3, awaits_you=True, state={"hand": "x" * 5000}), LATER)
+
+    result = result_of_lookup([huge], 1000).text
+
+    assert json.loads(result) == _envelope([], too_large=1)
+
+
 def test_a_result_that_says_more_matched_holds_the_newest_entry_when_it_fits_that_result_exactly():
     newest, older = _lines_said(2)
     bound = SMALLEST_RESULT_BYTES + told_bytes(told_entry(newest)) - 1
