@@ -1,0 +1,8 @@
+claim_id = "62dabaa386fc46599a33cd5c0a7ead4f"
+agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+role = "builder"
+base = "7f3981f60d59eb0fa63313903c45d2d277eeabcc"
+branch = "claude/issue-788-no-silencing-comments"
+scope = ["pyproject.toml", "src/personas/config.py", "src/personas/entries.py", "src/personas/stored.py"]
+opened_commit = "55bd1cc2d0382ac9eedbe239412ffa0de775c226"
+whole_reason = "Four comments and the two settings that answer them are one small change."
