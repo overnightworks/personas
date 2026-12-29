@@ -63,7 +63,6 @@ Ruled by the operator.
 - CONFIG-20: The agent file names no tools and no call bound, offers the role `user`, and has no `voice` section. The
   token's `agent_name` claim is the name a line must carry to address the agent. A change of a figure or a
   model needs a restart; the runner fetches and checks nothing about a figure's address or bytes.
-  leaves it to the app's video service whether it offers a video look.
 
 ## `[gateway]`
 
