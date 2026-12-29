@@ -110,8 +110,8 @@ class LookupAsked:
 
     text: str = field(repr=False)
     person: str | None = field(default=None, repr=False)
-    since: datetime | None = None
-    before: datetime | None = None
+    since: datetime | None = field(default=None, repr=False)
+    before: datetime | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -134,11 +134,11 @@ class EntrySearch:
     place: PlaceRef
     text: str = field(repr=False)
     person: str | None = field(repr=False)
-    before: datetime | None
+    before: datetime | None = field(repr=False)
     first_ordinal: int
     first_read_before: datetime
     rows: int
-    not_older_than: datetime | None
+    not_older_than: datetime | None = field(repr=False)
 
 
 def _result_json(told: list[list[object]], *, older_dropped: bool, too_large: int) -> str:

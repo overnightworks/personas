@@ -386,22 +386,22 @@ def test_a_text_that_is_missing_no_string_or_longer_than_the_bound_in_bytes_is_r
 
 
 @pytest.mark.parametrize(
-    ("arguments", "named"),
+    ("arguments", "longest", "named"),
     [
-        ({"text": "words", "speaker": "Ada"}, ("'speaker'", "text, person, since, until")),
-        ({"query": "words"}, ("'query'", "text, person, since, until")),
-        ({"text": "", "\ud800": None}, ("\\ud800",)),
-        ({"text": "", "person": 7}, ("person", "string")),
-        ({"text": "", "person": ["Ada"]}, ("person", "string")),
-        ({"text": "", "person": "Zoë"}, ("person", "3 bytes")),
-        ({"text": "", "person": "\ud800"}, ("person", "string")),
-        ({"text": "", "since": 7}, ("since", "YYYY-MM-DD")),
-        ({"text": "", "since": "yesterday"}, ("since", "YYYY-MM-DD")),
-        ({"text": "", "until": "2026-13-01"}, ("until", "YYYY-MM-DD")),
-        ({"text": "", "until": "9999-12-31"}, ("until", "YYYY-MM-DD")),
-        ({"text": "", "since": "0001-01-01T00:00:00+01:00"}, ("since", "YYYY-MM-DD")),
-        ({"text": "", "since": "2026-12-29", "until": "2026-12-28"}, ("since", "until")),
-        ({"text": "", "since": "2026-12-28T10:00:01Z", "until": "2026-12-28T10:00:00Z"}, ("since", "until")),
+        ({"text": "words", "speaker": "Ada"}, 100, ("'speaker'", "text, person, since, until")),
+        ({"query": "words"}, 100, ("'query'", "text, person, since, until")),
+        ({"text": "", "\ud800": None}, 100, ("\\ud800",)),
+        ({"text": "", "person": 7}, 100, ("person", "string")),
+        ({"text": "", "person": ["Ada"]}, 100, ("person", "string")),
+        ({"text": "", "person": "Zoë"}, 3, ("person", "3 bytes")),
+        ({"text": "", "person": "\ud800"}, 100, ("person", "string")),
+        ({"text": "", "since": 7}, 100, ("since", "YYYY-MM-DD")),
+        ({"text": "", "since": "yesterday"}, 100, ("since", "YYYY-MM-DD")),
+        ({"text": "", "until": "2026-13-01"}, 100, ("until", "YYYY-MM-DD")),
+        ({"text": "", "until": "9999-12-31"}, 100, ("until", "YYYY-MM-DD")),
+        ({"text": "", "since": "0001-01-01T00:00:00+01:00"}, 100, ("since", "YYYY-MM-DD")),
+        ({"text": "", "since": "2026-12-29", "until": "2026-12-28"}, 100, ("since", "until")),
+        ({"text": "", "since": "2026-12-28T10:00:01Z", "until": "2026-12-28T10:00:00Z"}, 100, ("since", "until")),
     ],
     ids=[
         "another argument",
@@ -420,9 +420,9 @@ def test_a_text_that_is_missing_no_string_or_longer_than_the_bound_in_bytes_is_r
         "a second after the until",
     ],
 )
-def test_an_argument_the_lookup_does_not_take_or_cannot_read_is_refused_by_name(arguments, named):
-    """TURNS-217."""
-    refused = lookup_asked(arguments, 3 if arguments.get("person") == "Zoë" else 100)
+def test_an_argument_the_lookup_does_not_take_or_cannot_read_is_refused_by_name(arguments, longest, named):
+    """TURNS-217, CONFIG-37."""
+    refused = lookup_asked(arguments, longest)
 
     assert isinstance(refused, LookupRefused)
     assert refused.refusal is LookupRefusal.ARGUMENTS

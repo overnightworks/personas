@@ -374,21 +374,16 @@ async def test_a_text_that_is_missing_no_string_or_too_long_is_an_error_result_a
     assert text_refused_text(SMALLEST_RESULT_BYTES) in runner.gateway.tool_results(2)[0]
 
 
-@pytest.mark.parametrize(
-    "arguments",
-    [{"speaker": "Ada"}, {"person": 5}, {"since": "yesterday"}, {"since": "2026-11-10", "until": "2026-11-09"}],
-    ids=["another argument", "a person that is no string", "no day and no time", "since after until"],
-)
 async def test_an_argument_the_lookup_cannot_use_is_an_error_result_that_names_it_and_is_kept_as_arguments_unread(
-    runner, arguments
+    runner,
 ):
     """TURNS-137, TURNS-217."""
     store = ScriptedStore()
-    await looking_in_the_call(runner, store, tool_round(recalling("some words", **arguments)), completion("done"))
+    await looking_in_the_call(runner, store, tool_round(recalling("some words", speaker="Ada")), completion("done"))
     await runner.gateway.until_requested(2)
 
     assert store.searches == []
-    assert next(iter(arguments)) in runner.gateway.tool_results(2)[0]
+    assert "speaker" in runner.gateway.tool_results(2)[0]
     assert await lookups_kept(runner, 1) == [(None, (), LookupRefusal.ARGUMENTS)]
 
 

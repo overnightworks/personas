@@ -317,8 +317,8 @@ class LookupMade:
     derived_from: DerivedFrom = field(default=None, repr=False)
     stamp: Stamp = field(default=UNSTAMPED, repr=False)
     person: str | None = field(default=None, repr=False)
-    since: datetime | None = None
-    before: datetime | None = None
+    since: datetime | None = field(default=None, repr=False)
+    before: datetime | None = field(default=None, repr=False)
 
 
 type UntoldEntry = TurnStateStated | HoldDecisionSent | LookupMade
