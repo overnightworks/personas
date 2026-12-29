@@ -43,8 +43,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, cast
 
 from agents.agent_file import AgentDefinition, AgentFileError, load_agent
-from agents.config import AgentConfig  # noqa: TC002 - pydantic resolves the field's type at run time
-from agents.member import FigureRef, HttpsFileRef, VoiceName, Voices  # noqa: TC002 - pydantic resolves the fields' types at run time
+from agents.config import AgentConfig
+from agents.member import FigureRef, HttpsFileRef, VoiceName, Voices
 from agents.skills import implicit_skill_name
 from agents.turn import GatewayModelName, ModelKind, model_kind_of
 from pydantic import (

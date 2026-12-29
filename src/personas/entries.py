@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, ClassVar, Final, TypeIs
 
-from agents.floor import HoldEnding  # noqa: TC002 - pydantic resolves the fields' types at run time
+from agents.floor import HoldEnding
 from agents.member import (
     HoldPlace,
     PartialSpeech,
