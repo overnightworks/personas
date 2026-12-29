@@ -86,7 +86,9 @@ jobs:
         run: |
           ruff check .
           ruff format --check src tests scripts
-          pyright
+
+      - name: Check the types
+        run: pyright
 
       - name: Find dead code
         run: vulture
