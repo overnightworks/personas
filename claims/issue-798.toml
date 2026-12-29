@@ -1,5 +1,5 @@
 claim_id = "2960a408e7f2480eba26b2009acceb64"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+agent = "Claude 42fef703-478e-45df-90e4-89d16e2b8b13"
 role = "builder"
 base = "3dd0bff98ab1ce613454d80f896b85ddb726658b"
 branch = "claude/issue-798-kept-lists-of-other-apps"
