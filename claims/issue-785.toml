@@ -1,0 +1,7 @@
+claim_id = "abb655511a4a4f8689459b02c02a5a72"
+agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+role = "builder"
+base = "bee328dbceddb55a036322af287b8af4d554ead7"
+branch = "claude/issue-785-lookup-without-compiling"
+scope = ["src/personas/database.py", "tests/test_database_connections.py"]
+opened_commit = "f318548fd4d23eebc0330eedd5ef9f378868f2c2"
