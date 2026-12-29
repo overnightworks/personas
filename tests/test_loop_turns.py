@@ -12,7 +12,7 @@ from agents.member_outcomes import NETWORK_CODE
 from agents.turn import Principal, RejectionCode, person_fingerprint
 
 from personas.decision import BACKOFF_BASE_SECONDS
-from personas.entries import FORM_TEXT, KeptDue, KeptHistory, KeptTurns, Lines
+from personas.entries import FORM_TEXT, YIELD_TEXT, KeptDue, KeptHistory, KeptTurns, Lines
 from personas.reporting import Event
 from tests.support.app_driving import said_and_taken, settled, waits
 from tests.support.call import ANSWER, CALL_PLACE, PERSON, PLACE_ID, restarted_in_the_call, say_in_the_call
@@ -199,15 +199,15 @@ async def test_a_turn_tells_an_entry_of_its_own_app_and_place_without_either_and
     assert (elsewhere["app"], elsewhere["place"]) == (url_of(runner, 0), {"kind": "call", "id": PLACE_ID})
 
 
-async def test_the_system_text_holds_the_form_of_what_he_is_told_once_in_a_view_turn_and_in_a_written_one(
-    runner, other
-):
+@pytest.mark.parametrize("text", [FORM_TEXT, YIELD_TEXT], ids=["the form of what he is told", "whose word a line is"])
+async def test_the_system_text_holds_each_fixed_text_once_in_a_view_turn_and_in_a_written_one(runner, other, text):
+    """TURNS-220."""
     running = await at_a_table_turn_that_waits_for_the_model(runner, other)
     await said_and_taken(runner.app, PLACE_ID, REMARK)
     running.set()
     await runner.gateway.until_turns(2)
 
-    assert [opening.system.count(FORM_TEXT) for opening in runner.gateway.openings()] == [1, 1]
+    assert [opening.system.count(text) for opening in runner.gateway.openings()] == [1, 1]
 
 
 async def test_a_table_that_starts_waiting_at_another_app_during_his_call_turn_goes_before_a_line_said_after_it(

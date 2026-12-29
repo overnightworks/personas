@@ -185,8 +185,8 @@ An entry is one of:
   and at each turn's admission, as whole messages (TURNS-16); one behind a newer entry waits for those before it.
 - TURNS-17: What lies before his history's first entry reaches no turn unasked; with `[memory]` the turn can look it
   up (see Recall), except a row older than `keep_days`.
-- TURNS-220: A line, of a person or an agent, that addresses another agent by name and not him leaves that agent the
-  word: he stays silent, and held he stops. A waiting view still gets his move; a passing name yields nothing.
+- TURNS-220: A line of a person or an agent that addresses another agent by name, not him, leaves it the word: he
+  stays silent, and held he stops. A waiting view still gets his move; a passing name yields nothing.
 
 ## Tools and calls
 
