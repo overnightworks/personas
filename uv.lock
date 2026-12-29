@@ -575,8 +575,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-agents"
-version = "0.120.0"
-source = { git = "https://github.com/overnightworks/agents?tag=v0.120.0#ce4f2c3845e5f408606ba9b1ba47065feaecf757" }
+version = "0.121.0"
+source = { git = "https://github.com/overnightworks/agents?tag=v0.121.0#ea69b2a6b0786ed1be7fcdfee4c6eddfe037a13b" }
 dependencies = [
     { name = "pydantic" },
     { name = "ruamel-yaml" },
@@ -649,7 +649,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "anyio", specifier = ">=4.16.0" },
     { name = "httpx2", specifier = ">=2.16.0" },
-    { name = "overnightworks-agents", extras = ["backend", "voice", "mcp-client"], git = "https://github.com/overnightworks/agents?tag=v0.120.0" },
+    { name = "overnightworks-agents", extras = ["backend", "voice", "mcp-client"], git = "https://github.com/overnightworks/agents?tag=v0.121.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.12" },
@@ -662,7 +662,7 @@ dev = [
     { name = "anyio", specifier = ">=4.16.0" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "mcp-types", specifier = ">=2.3.0" },
-    { name = "overnightworks-agents", extras = ["mcp-server"], git = "https://github.com/overnightworks/agents?tag=v0.120.0" },
+    { name = "overnightworks-agents", extras = ["mcp-server"], git = "https://github.com/overnightworks/agents?tag=v0.121.0" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.0.2" },
     { name = "pytest-cov", specifier = ">=7.0.0" },
