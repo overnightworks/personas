@@ -3,6 +3,6 @@ agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
 role = "builder"
 base = "a6203e4f6282ccff333ec1e041623bdf42dd1e02"
 branch = "claude/issue-796-accept-carries-a-video-look"
-scope = [".dockerignore", ".github/workflows/release.yml", "README.md", "docs/ARCHITECTURE.md", "docs/configuration.md", "docs/runbooks/release.md", "scripts/figure_release_notes.sh", "src/characters/mozart.portrait.png", "src/personas/config.py", "src/personas/decision.py", "src/personas/loop.py", "tests/conftest.py", "tests/scripts/test_figure_release_notes.py", "tests/test_config.py", "tests/test_decision_arguments.py", "tests/test_decision_invitations.py", "tests/test_loop_figure.py"]
+scope = [".dockerignore", ".github/workflows/release.yml", "README.md", "docs/ARCHITECTURE.md", "docs/configuration.md", "docs/runbooks/release.md", "scripts/check_figures.sh", "scripts/figure_release_notes.sh", "src/characters/mozart.portrait.png", "src/personas/config.py", "src/personas/decision.py", "src/personas/loop.py", "tests/conftest.py", "tests/scripts/test_figure_release_notes.py", "tests/test_config.py", "tests/test_decision_arguments.py", "tests/test_decision_invitations.py", "tests/test_loop_figure.py"]
 opened_commit = "54cf537031cffad52c66c62a3a1c59a22a8e75e7"
 whole_reason = "The setting, the accept that carries it, the portrait's publication and the documents that name an agent's looks change together."
