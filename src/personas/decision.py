@@ -767,7 +767,9 @@ def waking_line(new: Sequence[PlaceEntry], *, serves_view: bool) -> PlaceEntry |
 def holds_name(text: str, name: str) -> bool:
     """Whether the text holds the name: its words, in order and each whole."""
     words, wanted = words_of(text), words_of(name)
-    return any(words[start : start + len(wanted)] == wanted for start in range(len(words) - len(wanted) + 1))
+    return bool(wanted) and any(
+        words[start : start + len(wanted)] == wanted for start in range(len(words) - len(wanted) + 1)
+    )
 
 
 def offered_declarations(

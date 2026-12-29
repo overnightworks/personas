@@ -379,10 +379,10 @@ async def test_the_first_sentence_of_an_answer_to_a_hold_is_no_earlier_one_for_m
     ],
     ids=["the answer to a talk-over", "a continue_speaking line"],
 )
-async def test_a_refused_sentence_that_named_a_hold_never_says_mid_answer(
+async def test_a_refused_sentence_that_named_a_hold_never_says_mid_answer_and_keeps_its_turns_named_mark(
     runner, entry_log, after_the_hold: list[object], named: str
 ):
-    """LOG-63."""
+    """LOG-63, LOG-64."""
     runner.app.speak_outcomes.extend([None, refusing(SpeakRefusal.TAKEN)])
     await calling_while_held(runner, *after_the_hold)
     await runner.reports.until(Event.SPEAK_REFUSED)

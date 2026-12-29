@@ -147,6 +147,7 @@ def test_the_newest_line_that_is_neither_his_own_nor_an_act_wakes_him_unless_the
         ("Ada Lovelace", "Lovelace Ada, please.", False),
         ("Ada", "Adam, are you there?", False),
         ("Mozart", "Anyone there?", False),
+        ("…", "Anyone there?", False),
     ],
     ids=[
         "the name in other case",
@@ -156,6 +157,7 @@ def test_the_newest_line_that_is_neither_his_own_nor_an_act_wakes_him_unless_the
         "a name of several words turned round",
         "the name inside a longer word",
         "no name",
+        "a name with no word",
     ],
 )
 def test_a_line_holds_a_name_when_it_holds_its_words_in_order_as_whole_words(name, text, held):
