@@ -1,0 +1,7 @@
+claim_id = "70261bf2977e4a0392909f11ae5f332e"
+agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+role = "builder"
+base = "7f3981f60d59eb0fa63313903c45d2d277eeabcc"
+branch = "claude/issue-790-untold-lines-once"
+scope = ["src/personas/record_search.py", "tests/test_memory_record.py"]
+opened_commit = "d1f78159c5f3ecac03337b14c0c2c2b135f75e22"
