@@ -1,0 +1,8 @@
+claim_id = "2960a408e7f2480eba26b2009acceb64"
+agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
+role = "builder"
+base = "3dd0bff98ab1ce613454d80f896b85ddb726658b"
+branch = "claude/issue-798-kept-lists-of-other-apps"
+scope = ["docs/ARCHITECTURE.md", "docs/log.md", "docs/turns.md", "src/personas/loop.py", "src/personas/runner.py", "src/personas/tool_lists.py", "src/personas/turn_bound.py", "src/personas/turning.py", "tests"]
+opened_commit = "30a5f3b19dc74d06b5c13b98466ff509a81d6522"
+whole_reason = "One value is written and read by the turn, dropped by the loop and made by the runner, so its four modules, their tests and the three documents change together."
