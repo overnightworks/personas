@@ -181,10 +181,10 @@ class PostgresLineStore(PostgresStore):
             return more
 
     async def search(self, search: EntrySearch) -> tuple[Hit, ...]:
-        """The entries of the agent's place that hold every word of the text, each with the id of its row, newest first,
-        at most the rows asked for: those of the record below the ordinal, of every kind, and its lines no turn was
-        told that were first read before the time, each entry with the stamp and the ``derived_from`` its row names. A
-        text without a word matches every entry.
+        """The entries of the agent's place that hold every word of the text, of the person and the time the search
+        names, each with the id of its row, newest first, at most the rows asked for: those of the record below the
+        ordinal, of every kind, and its lines no turn was told that were first read before the time, each entry with
+        the stamp and the ``derived_from`` its row names. A text without a word matches every entry.
 
         It raises as a write does: ``StoreUnavailableError`` or ``StoreDefectError`` with a code, never the text
         searched for; a row no write made, or one that names a person no ``people`` row holds, is an

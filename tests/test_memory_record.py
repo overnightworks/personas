@@ -7,7 +7,7 @@ import asyncio
 import secrets
 from collections import Counter
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -33,9 +33,10 @@ from personas.entries import (
 )
 from personas.failures import STORE_CONFLICT_CODE, AgentRowsDefectError, StoreDefectError, StoreUnavailableError
 from personas.memory import LINES_PER_KEEP, PostgresLineStore, PostgresMemory
+from personas.recall import lookup_asked
 from tests.support.call import PLACE_ID
 from tests.support.fakes import WALL_START
-from tests.support.history import a_hold_decision, a_lookup, a_statement
+from tests.support.history import a_hold_decision, a_lookup, a_sentence, a_statement
 from tests.support.memory_search import a_read_in, a_search, a_visit, entries_found, texts_found
 from tests.support.postgres import (
     PARTY_COLUMNS,
@@ -55,8 +56,6 @@ from tests.support.standings import AGENT, APP, SECOND_AGENT, line, party
 from tests.support.stores import store_over
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from personas.history_store import PostgresHistoryStore
 
 pytestmark = [pytest.mark.anyio, pytest.mark.postgres, pytest.mark.integration]
@@ -204,6 +203,124 @@ async def test_a_search_gives_only_the_entries_below_the_ordinal_his_history_beg
 
     assert below_two == (first, second)
     assert newest_one == (first,)
+
+
+@pytest.mark.parametrize(
+    ("person", "found"),
+    [
+        ("Anna", ["meier", "schmidt"]),
+        ("Schmidt", ["schmidt"]),
+        ("schmidt ANNA", ["schmidt"]),
+        ("anna schmidt", ["schmidt"]),
+        ("Johanna", ["johanna"]),
+        ("Ann", []),
+        ("Anna Weber", []),
+        ("\U0001f3b2", ["die"]),
+        ("mozart", ["his own"]),
+        ("An\x00na", []),
+    ],
+    ids=[
+        "one of its words, which two people share",
+        "its other word",
+        "all its words in another order and case",
+        "the whole name in another case",
+        "a name that holds the asked one is another",
+        "no match inside a longer word",
+        "a word the name lacks",
+        "as told where it holds no word",
+        "his own lines",
+        "a U+0000",
+    ],
+)
+async def test_a_person_matches_the_lines_of_those_whose_name_equals_it_or_holds_every_word_of_it(store, person, found):
+    """TURNS-215."""
+    said = [
+        ("schmidt", "Anna Schmidt", False),
+        ("meier", "Anna Meier", False),
+        ("johanna", "Johanna", False),
+        ("die", "\U0001f3b2", False),
+        ("his own", "Mozart", True),
+    ]
+    for seq, (words, name, own) in enumerate(said, start=1):
+        await store.keep(a_read_in(a_visit(VISIT), line(seq, words, name=name, own=own), hours_after_start=seq))
+
+    assert sorted(texts_found(await entries_found(store, a_search(person=person)))) == sorted(found)
+
+
+async def test_a_person_matches_no_view_call_or_sentence_whatever_it_holds(store, histories):
+    """TURNS-215."""
+    await recorded(
+        histories,
+        a_view_of({"name": "Ada", "hand": "Ada"}),
+        a_call_of("Ada", {"to": "Ada"}, "Ada", hours=2),
+        a_sentence_of("Ada", hours=3),
+        a_line_of(1, "her line", hours=4),
+    )
+
+    assert texts_found(await entries_found(store, a_search("", person="Ada"))) == ["her line"]
+
+
+A_DAY = datetime(2026, 11, 9, tzinfo=UTC)
+AN_INSTANT = timedelta(microseconds=1)
+
+
+@pytest.mark.parametrize(
+    ("given", "first_inside", "first_after"),
+    [
+        ("2026-11-09", A_DAY, A_DAY + timedelta(days=1)),
+        ("2026-11-09T12:00:05Z", A_DAY + timedelta(hours=12, seconds=5), A_DAY + timedelta(hours=12, seconds=6)),
+    ],
+    ids=["a day", "a second"],
+)
+async def test_a_range_of_one_value_holds_it_from_its_first_to_its_last_instant_for_told_entries_and_untold_lines(
+    store, histories, given, first_inside, first_after
+):
+    """TURNS-216."""
+    instants = {
+        "just before": first_inside - AN_INSTANT,
+        "first": first_inside,
+        "last": first_after - AN_INSTANT,
+        "just after": first_after,
+    }
+    await recorded(
+        histories,
+        *(a_sentence(text=f"told {when}", at=at, generation=VISIT) for when, at in instants.items()),
+    )
+    for seq, (when, at) in enumerate(instants.items(), start=1):
+        await store.keep(a_read_in(a_visit("unheld"), line(seq, f"untold {when}"), start=at))
+    asked = lookup_asked({"text": "", "since": given, "until": given}, 100)
+
+    found = await entries_found(
+        store, a_search(not_older_than=asked.since, before=asked.before, first_read_before=A_DAY + timedelta(days=9))
+    )
+
+    assert sorted(each.text for each in found) == ["told first", "told last", "untold first", "untold last"]
+
+
+async def test_a_person_a_range_and_words_narrow_one_search_together(store):
+    """TURNS-40, TURNS-215, TURNS-216."""
+    for seq, (words, name) in enumerate(
+        [("red fox", "Ada"), ("red hen", "Ada"), ("red fox too", "Bo"), ("red fox again", "Ada")], start=1
+    ):
+        await store.keep(a_read_in(a_visit(VISIT), line(seq, words, name=name), hours_after_start=seq))
+
+    found = await entries_found(store, a_search("fox", person="Ada", not_older_than=hours_in(1), before=hours_in(4)))
+
+    assert texts_found(found) == ["red fox"]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [{"since": "0001-01-01"}, {"until": "9999-12-30"}, {"since": "0001-01-01T00:00:00Z", "until": "9999-12-30"}],
+    ids=["the first day", "the day before the last", "both ends"],
+)
+async def test_a_range_at_the_ends_of_the_calendar_is_searched(store, arguments):
+    await store.keep(a_read_in(a_visit(VISIT), line(1, "a line")))
+    asked = lookup_asked({"text": ""} | arguments, 100)
+
+    found = await entries_found(store, a_search(not_older_than=asked.since, before=asked.before))
+
+    assert texts_found(found) == ["a line"]
 
 
 async def test_a_search_gives_no_entry_of_another_agent_app_place_or_kind_of_place(store, histories):

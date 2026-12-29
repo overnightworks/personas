@@ -49,12 +49,16 @@ def a_search(
     rows: int = 50,
     client_id: str = AGENT,
     app: str = APP,
+    person: str | None = None,
+    before: datetime | None = None,
 ) -> EntrySearch:
     return EntrySearch(
         client_id,
         app,
         place or PlaceRef(kind="call", id=PLACE_ID),
         text,
+        person,
+        before,
         first_ordinal,
         first_read_before or WALL_START + timedelta(days=1),
         rows,

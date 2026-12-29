@@ -4,6 +4,7 @@ record."""
 from __future__ import annotations
 
 import secrets
+from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -11,17 +12,18 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from agents.member import STOP_SPEAKING_TOOL, PartyKind
 
-from personas.entries import HoldDecisionSent, LookupMade
+from personas.entries import HoldDecisionSent, LookupMade, Visit
 from personas.failures import STORE_UNREACHABLE_CODE, StoreUnavailableError
 from personas.history_store import PostgresHistoryStore
 from personas.recall import RECALL_TOOL
 from personas.remembering import Recollection
 from personas.reporting import Event
 from tests.support.app_driving import settled, shows, waits
-from tests.support.call import ADDRESSED, PERSON, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
-from tests.support.fakes import memory_target
+from tests.support.call import ADDRESSED, CALL_PLACE, PERSON, PLACE_ID, a_turn, restarted_in_the_call, say_in_the_call
+from tests.support.fakes import WALL_START, memory_target
 from tests.support.gateway import Gateway, say
 from tests.support.history import TABLE, bounded_history, serving, url_of
+from tests.support.memory_search import a_read_in
 from tests.support.postgres import (
     PARTY_COLUMNS,
     answered_turn_rows,
@@ -33,7 +35,7 @@ from tests.support.postgres import (
 from tests.support.skills import skilled
 from tests.support.songmaker import a_song
 from tests.support.standings import AGENT_SUBJECT as SUBJECT
-from tests.support.standings import Subjects, party
+from tests.support.standings import Subjects, line, party
 from tests.support.stores import store_over
 from tests.support.told import read_result
 from tests.support.voice import HOLD_ID, SAID, TWO_SENTENCES, a_voice_call, continuing, deciding
@@ -100,6 +102,36 @@ async def test_a_line_said_before_his_read_began_is_kept_without_an_ordinal_and_
         (None, True),
         (0, False),
     ]
+
+
+async def test_a_turn_finds_a_persons_lines_of_a_day_by_person_and_day_where_the_questions_words_find_none(
+    recording_runner, store
+):
+    """TURNS-39, TURNS-215, TURNS-216."""
+    yesterday = WALL_START - timedelta(days=1)
+    asked_day = yesterday.date().isoformat()
+    lines = [
+        (WALL_START - timedelta(days=2), line(1, "Older from Anna", name="Anna Schmidt")),
+        (yesterday, line(2, "The train was late", name="Anna Schmidt")),
+        (yesterday, line(3, "Mine was on time", name="Bo")),
+        (yesterday, line(4, "I walked", name="Johanna")),
+    ]
+    visit = Visit(url_of(recording_runner, 0), CALL_PLACE, "earlier")
+    for read_at, said in lines:
+        await store.keep(a_read_in(visit, said, client_id=recording_runner.agent.client_id, start=read_at))
+    by_words = tool_call(secrets.token_hex(4), RECALL_TOOL, {"text": "what did Anna say yesterday"})
+    by_person = tool_call(
+        secrets.token_hex(4), RECALL_TOOL, {"text": "", "person": "anna", "since": asked_day, "until": asked_day}
+    )
+    recording_runner.gateway = Gateway(tool_round(by_words, by_person), completion("done"))
+    await restarted_in_the_call(recording_runner)
+
+    await a_turn(recording_runner, 1)
+    await recording_runner.gateway.until_requested(2)
+
+    none_by_words, found = (read_result(each)["entries"] for each in recording_runner.gateway.tool_results(2))
+    assert none_by_words == []
+    assert [(each["name"], each["text"]) for each in found] == [("Anna Schmidt", "The train was late")]
 
 
 async def test_a_lookup_is_kept_with_the_ids_of_the_record_rows_its_result_showed(

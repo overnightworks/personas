@@ -38,6 +38,7 @@ from personas.stored import (
     ARGUMENTS_PATH,
     KIND_OF_ENTRY,
     KIND_OF_UNTOLD,
+    NAME_PATH,
     OUTCOME_TEXT_PATH,
     SEQ_PATH,
     TEXT_PATH,
@@ -83,8 +84,9 @@ from tests.support.standings import APP, line, party, window_of
         (an_act(), ARGUMENTS_PATH),
         (an_act(outcome=Answered("seen", is_error=False)), OUTCOME_TEXT_PATH),
         (said(1, "spoken"), SEQ_PATH),
+        (said(1, "spoken"), NAME_PATH),
     ],
-    ids=["line text", "sentence text", "view state", "tool", "arguments", "outcome text", "line seq"],
+    ids=["line text", "sentence text", "view state", "tool", "arguments", "outcome text", "line seq", "line name"],
 )
 def test_a_path_a_lookup_reads_names_a_field_the_stored_form_of_its_kind_writes(entry, path) -> None:
     stored = stored_entry(entry)

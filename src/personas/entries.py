@@ -297,14 +297,16 @@ class LookupRefusal(StrEnum):
     DECIDING_FIRST = "deciding_first"
     SPENT = "spent"
     TEXT = "text"
+    ARGUMENTS = "arguments"
     STORE_UNAVAILABLE = "store_unavailable"
 
 
 @dataclass(frozen=True)
 class LookupMade:
-    """A lookup an agent made at its place of the app at ``app``, with the wall time it ended: its ``text`` where the
-    lookup took it (none where it was refused before, or because the text was no string or too long), the ids of the
-    record's rows its result showed, newest first, and why it gave no result."""
+    """A lookup an agent made at its place of the app at ``app``, with the wall time it ended: its ``text``, its
+    ``person`` and the range it asked for, from ``since`` to just before ``before``, where the lookup took them (none
+    where it was refused before, or for its arguments), the ids of the record's rows its result showed, newest first,
+    and why it gave no result."""
 
     app: str
     place: PlaceRef
@@ -314,6 +316,9 @@ class LookupMade:
     refusal: LookupRefusal | None = None
     derived_from: DerivedFrom = field(default=None, repr=False)
     stamp: Stamp = field(default=UNSTAMPED, repr=False)
+    person: str | None = field(default=None, repr=False)
+    since: datetime | None = None
+    before: datetime | None = None
 
 
 type UntoldEntry = TurnStateStated | HoldDecisionSent | LookupMade

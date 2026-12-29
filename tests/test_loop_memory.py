@@ -8,7 +8,7 @@ import json
 import math
 import secrets
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
@@ -234,9 +234,9 @@ async def test_a_turns_call_total_is_his_apps_bounds_plus_his_lookups_and_the_on
 
 @pytest.mark.parametrize("at_a_view", [False, True], ids=["written turn", "turn at a view"])
 async def test_a_lookup_asks_for_the_turns_own_room_whatever_arguments_the_model_gave(runner, at_a_view):
-    """TURNS-39."""
+    """TURNS-39, TURNS-217."""
     elsewhere = {"place": "elsewhere", "app": "https://elsewhere.test", "client_id": "another", "kind": "call"}
-    replies = (tool_round(recalling("some words", **elsewhere)), completion("done"))
+    replies = (tool_round(recalling("some words", **elsewhere), recalling("some words")), completion("done"))
     store = ScriptedStore()
     if at_a_view:
         await looking_at_a_table(runner, store, *replies)
@@ -244,6 +244,7 @@ async def test_a_lookup_asks_for_the_turns_own_room_whatever_arguments_the_model
         await looking_in_the_call(runner, store, *replies)
     await runner.gateway.until_requested(2)
 
+    assert "'place'" in runner.gateway.tool_results(2)[0]
     (search,) = store.searches
     assert (search.client_id, search.app, search.place) == (
         runner.agent.client_id,
@@ -371,6 +372,38 @@ async def test_a_text_that_is_missing_no_string_or_too_long_is_an_error_result_a
 
     assert store.searches == []
     assert text_refused_text(SMALLEST_RESULT_BYTES) in runner.gateway.tool_results(2)[0]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [{"speaker": "Ada"}, {"person": 5}, {"since": "yesterday"}, {"since": "2026-11-10", "until": "2026-11-09"}],
+    ids=["another argument", "a person that is no string", "no day and no time", "since after until"],
+)
+async def test_an_argument_the_lookup_cannot_use_is_an_error_result_that_names_it_and_is_kept_as_arguments_unread(
+    runner, arguments
+):
+    """TURNS-137, TURNS-217."""
+    store = ScriptedStore()
+    await looking_in_the_call(runner, store, tool_round(recalling("some words", **arguments)), completion("done"))
+    await runner.gateway.until_requested(2)
+
+    assert store.searches == []
+    assert next(iter(arguments)) in runner.gateway.tool_results(2)[0]
+    assert await lookups_kept(runner, 1) == [(None, (), LookupRefusal.ARGUMENTS)]
+
+
+async def test_a_lookup_is_kept_with_its_person_and_the_range_it_asked_for(runner):
+    """TURNS-136."""
+    asked = recalling("lost", person="Ada", since="2026-11-09", until="2026-11-09")
+    await looking_in_the_call(runner, ScriptedStore(), tool_round(asked), completion("done"))
+
+    (made,) = await runner.histories.until_untold(LookupMade, 1)
+    assert (made.text, made.person, made.since, made.before) == (
+        "lost",
+        "Ada",
+        datetime(2026, 11, 9, tzinfo=UTC),
+        datetime(2026, 11, 10, tzinfo=UTC),
+    )
 
 
 async def test_a_store_that_cannot_answer_gives_an_error_result_and_store_failed_once_and_his_answer_goes_out(runner):

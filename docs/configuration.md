@@ -122,7 +122,7 @@ Persistence.
 | CONFIG-34 | `keep_days` | number above 0, or `inf` | 30 | how long an entry of the record or of his history stays after its time; `inf` keeps every entry |
 | CONFIG-35 | `sweep_minutes` | number above 0, or `inf` | 60 | how often the sweep runs after its first at start; `inf` sweeps once |
 | CONFIG-36 | `lookup_calls` | integer above 0 | 2 | lookups one turn may make; they join the turn's call total |
-| CONFIG-37 | `lookup_bytes` | integer, at least an empty result's size | 8192 | the bytes of one result and the longest `text` a lookup takes |
+| CONFIG-37 | `lookup_bytes` | integer, at least an empty result's size | 8192 | the bytes of one result and the longest `text` or `person` a lookup takes |
 
 ## Connection budget
 
