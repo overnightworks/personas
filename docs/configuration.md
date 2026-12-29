@@ -56,13 +56,13 @@ Ruled by the operator.
 | CONFIG-18 | `[agents.figure]` | `url` (absolute `https`, no user, query or fragment), `sha256` (64 lowercase hex), `gestures` | none | every accept carries it as his figure look; an app that shows figures and allows the address shows him with it |
 | CONFIG-39 | `[agents.room]` | `url`, `sha256` as `[agents.figure]`; needs `[agents.figure]` | none | drawn behind his figure; every accept carries it as the `room` of his figure look, and an app that does not declare `looks[].room` gets the accept without it |
 | CONFIG-41 | `[agents.figure.gestures.<gesture>]` | `url`, `sha256` as `[agents.figure]` | none | every accept carries it in the `gestures` of his figure look; apps play it instead of figure's neutral clip |
-| CONFIG-42 | `video_look` | 1 to 64 ASCII letters, digits, `.`, `_` or `-` | none | the name of his look on the app's video service; every accept carries it as a video look ahead of his figure look, and an app shows the first look it can; needs no figure and no persona file |
+| CONFIG-42 | `video_look` | 1 to 64 ASCII letters, digits, `.`, `_` or `-` | none | his look on the app's video service; every accept carries it ahead of his figure look, and an app shows the first it can |
 | CONFIG-19 | `[agents.voice]` | table, optional `names`: 1 to 8 distinct voice ids, first choice first | none | turns spoken turns on; every accept carries `names` as `voices` |
 | CONFIG-40 | `quiet_seconds` | finite number above 0 | none: he gets no moment | the number his wait for a moment of his own turns around, in seconds; needs `persona_file`; see [the turns reference](turns.md), A moment of his own |
 
 - CONFIG-20: The agent file names no tools and no call bound, offers the role `user`, and has no `voice` section. The
-  token's `agent_name` claim is the name a line must carry to address the agent. A change of a figure, a video
-  look or a model needs a restart; the runner fetches and checks nothing about a figure's address or bytes, and
+  token's `agent_name` claim is the name a line must carry to address the agent. A change of a figure or a
+  model needs a restart; the runner fetches and checks nothing about a figure's address or bytes.
   leaves it to the app's video service whether it offers a video look.
 
 ## `[gateway]`
