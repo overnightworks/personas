@@ -121,8 +121,9 @@ flowchart LR
   the loop is driven with scripted ones.
 - **Characters** (`src/characters/<name>.md`) are the agents' persona files, shipped in the image. Their
   figures, rooms and gesture clips (`*.vrm`, `*.room.glb`, `*.vrma`) are written by `scripts/write_figures.py` and
-  never by hand; the clips are each persona's own way of making figure's common gestures, designed by hand. The
-  image does not hold them, and the runner does not read them.
+  never by hand; the clips are each persona's own way of making figure's common gestures, designed by hand. A
+  portrait (`*.portrait.png`), the picture a video service draws a look from, is a picture the generator does not
+  write. The image holds none of these files, and the runner reads none of them.
 
 ## 3. Runtime View
 

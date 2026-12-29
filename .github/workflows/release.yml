@@ -83,7 +83,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --no-install-project --no-build --no-dev
 
-      - name: Write the notes' configuration, figure and room lines from the files the release carries
+      - name: Write the notes' configuration, figure, room and portrait lines from the files the release carries
         id: notes
         run: |
           {
@@ -99,12 +99,12 @@ jobs:
             echo "${delimiter}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Gather the figure and room files
+      - name: Gather the figure, room and portrait files
         run: |
           mkdir release-figures
-          cp src/characters/*.vrm src/characters/*.vrma src/characters/*.room.glb release-figures/
+          cp src/characters/*.vrm src/characters/*.vrma src/characters/*.room.glb src/characters/*.portrait.png release-figures/
 
-      - name: Upload the figure and room files
+      - name: Upload the figure, room and portrait files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: figures

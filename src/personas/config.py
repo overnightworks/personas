@@ -3,7 +3,8 @@
 The file holds the realm's token endpoint, the ready file's path, the apps (an MCP URL and its scope) and the agents (a
 client id and the path of the file holding its client secret, and optionally the ``figure`` table, a ``url`` and a
 ``sha256``, that every accept of the agent carries, the ``room`` table of the same fields, the agent's own room, which
-every accept carries beside its figure, and the ``voice`` table, which turns the agent's spoken turns on and may name,
+every accept carries beside its figure, ``video_look``, the name of a look on the app's video service that every accept
+carries ahead of the figure, and the ``voice`` table, which turns the agent's spoken turns on and may name,
 in ``names``, an ordered list of the speech service's voices that every accept of the agent carries as it stands, first
 choice first). Which apps an agent may reach is the realm's group membership, never this file, and what an agent may do
 in an app is the app's, through the tools it offers and the role in the token. An app that sets ``max_tool_calls``
@@ -44,7 +45,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 
 from agents.agent_file import AgentDefinition, AgentFileError, load_agent
 from agents.config import AgentConfig
-from agents.member import FigureRef, HttpsFileRef, VoiceName, Voices
+from agents.member import FigureRef, HttpsFileRef, LookName, VoiceName, Voices
 from agents.skills import implicit_skill_name
 from agents.turn import GatewayModelName, ModelKind, model_kind_of
 from pydantic import (
@@ -131,6 +132,7 @@ class AgentCredentials:
     voice: Voice | None = field(default=None, repr=False)
     room: HttpsFileRef | None = field(default=None, repr=False)
     quiet_seconds: float | None = None
+    video_look: LookName | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -293,6 +295,7 @@ class _AgentEntry(TableModel):
     hold_model: GatewayModelName | None = None
     figure: FigureRef | None = None
     room: HttpsFileRef | None = None
+    video_look: LookName | None = None
     voice: _VoiceEntry | None = None
     quiet_seconds: PositiveFloat | None = Field(default=None, strict=True, allow_inf_nan=False)
 
@@ -532,6 +535,7 @@ def load_config(environment: Mapping[str, str]) -> Config:
                 None if agent.voice is None else Voice(agent.voice.names or ()),
                 agent.room,
                 agent.quiet_seconds,
+                agent.video_look,
             )
             for index, agent in enumerate(parsed.agents)
         ),
