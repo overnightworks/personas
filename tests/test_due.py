@@ -144,10 +144,11 @@ def test_a_place_that_became_due_meanwhile_keeps_its_newer_occasion_and_only_lin
 def test_lines_of_one_generation_join_in_the_trace_of_the_newer_lines_whichever_was_due_first():
     older, newer = "trace-of-the-older-lines", "trace-of-the-newer-lines"
     turns = _due_in_order((CALL_AT_A, Lines("g1", frozenset({1, 2}), missed=False, traceparent=older)))
+    newer_lines = Lines("g1", frozenset({3}), missed=False, traceparent=newer, named=True)
 
-    joined = with_due(turns, CALL_AT_A, Lines("g1", frozenset({3}), missed=False, traceparent=newer), NOW)
+    joined = with_due(turns, CALL_AT_A, newer_lines, NOW)
     retried = due_again(
-        _due_in_order((CALL_AT_A, Lines("g1", frozenset({3}), missed=False, traceparent=newer))),
+        _due_in_order((CALL_AT_A, newer_lines)),
         CALL_AT_A,
         Lines("g1", frozenset({1, 2}), missed=False, traceparent=older),
         NOW,
@@ -156,6 +157,7 @@ def test_lines_of_one_generation_join_in_the_trace_of_the_newer_lines_whichever_
 
     for after in (joined, retried):
         assert _occasions(after) == {CALL_AT_A: Lines("g1", frozenset({1, 2, 3}), missed=False, traceparent=newer)}
+        assert _occasions(after)[CALL_AT_A].named is True
 
 
 def _since(turns: Turns, at: AppPlace) -> float:
