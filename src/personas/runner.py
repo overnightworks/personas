@@ -21,7 +21,7 @@ from personas.write_through import WriteThrough
 if TYPE_CHECKING:
     from personas.chance import Chance
     from personas.clock import Clock
-    from personas.config import Config
+    from personas.config import AgentCredentials, AppTarget, Config
     from personas.loop import Boundaries
     from personas.ownership import Owned, Ownership
 
@@ -32,6 +32,15 @@ async def _run_loop(loop: AgentLoop, agent_task: asyncio.Task[object]) -> None:
     The agent task's own count says so: it is above zero when the ownership or the runner cancels it and while its
     group aborts after a loop's loud end. A loop task's count is not read, a cancelled lifecycle session lowers it."""
     return await ending_loud_when_cancelled(loop.run(), partial(unrequested_unless_cancelling, agent_task))
+
+
+def _loops_of(
+    agent: AgentCredentials, apps: tuple[AppTarget, ...], boundaries: Boundaries, mind: Mind
+) -> list[AgentLoop]:
+    """One loop for each app that listens; they share the agent's tokens and the lists kept of his other apps."""
+    tokens = AgentTokens(boundaries.tokens, agent, boundaries.clock)
+    kept_lists = KeptLists()
+    return [AgentLoop(agent, app, boundaries, mind, tokens, apps, kept_lists) for app in apps if app.listens]
 
 
 async def _passed(clock: Clock, seconds: float, anew: asyncio.Event) -> bool:
@@ -87,13 +96,7 @@ async def run_all(config: Config, boundaries: Boundaries, ownership: Ownership) 
             mind.aged_out(swept_before(clock.wall(), boundaries.memory.keep_days))
         agent = agents[owned.client_id]
         write_through = WriteThrough(mind, owned, boundaries)
-        tokens = AgentTokens(boundaries.tokens, agent, clock)
-        kept_lists = KeptLists()
-        loops = [
-            AgentLoop(agent, app, boundaries, mind, tokens, config.apps, kept_lists)
-            for app in config.apps
-            if app.listens
-        ]
+        loops = _loops_of(agent, config.apps, boundaries, mind)
         try:
             async with asyncio.TaskGroup() as group:
                 group.create_task(write_through.run())
