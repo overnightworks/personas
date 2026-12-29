@@ -1,7 +1,0 @@
-claim_id = "85f038749382400a9a78a1ce9d9d8e07"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
-role = "builder"
-base = "4671466632776638261ddeba0c33b0d1e1ea7d42"
-branch = "claude/issue-794-pyright-runs-in-a-step-of-its-own"
-scope = [".github/workflows/ci.yml"]
-opened_commit = "c921181e05941d3f3173f0a86e476186c117f2fe"
