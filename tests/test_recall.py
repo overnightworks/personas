@@ -41,6 +41,7 @@ from tests.support.history import (
     TABLE,
     a_sentence,
     a_view,
+    a_view_seen,
     an_act,
     entry,
     history_holding,
@@ -236,7 +237,7 @@ def test_a_result_within_the_least_bound_holds_no_entry_counts_the_hit_as_too_la
 
 def test_a_result_whose_matches_are_all_too_large_and_under_the_row_cap_says_nothing_older_matched():
     """TURNS-219."""
-    huge = ViewSeen(APP, TABLE, PlaceView(revision=3, awaits_you=True, state={"hand": "x" * 5000}), LATER)
+    huge = a_view_seen(3, size=5000)
 
     result = result_of_lookup([huge], 1000).text
 
@@ -274,7 +275,7 @@ def test_a_result_of_lines_that_escape_to_three_times_their_size_holds_no_more_t
 
 
 def test_a_hit_too_large_for_the_result_on_its_own_is_counted_and_the_others_are_still_given():
-    huge = ViewSeen(APP, TABLE, PlaceView(revision=3, awaits_you=True, state={"hand": "x" * 5000}), LATER)
+    huge = a_view_seen(3, size=5000)
     newer, older = said(2, "newer"), said(1, "older")
 
     result = result_of_lookup([newer, huge, older], 1000).text
@@ -284,7 +285,7 @@ def test_a_hit_too_large_for_the_result_on_its_own_is_counted_and_the_others_are
 
 
 def test_a_hit_too_large_for_the_result_is_counted_beside_the_older_hits_that_did_not_fit():
-    huge = ViewSeen(APP, TABLE, PlaceView(revision=3, awaits_you=True, state={"hand": "x" * 5000}), LATER)
+    huge = a_view_seen(3, size=5000)
     found = [huge, *_lines_said(30, "y" * 100)]
 
     result = json.loads(result_of_lookup(found, 1000).text)
@@ -295,7 +296,7 @@ def test_a_hit_too_large_for_the_result_is_counted_beside_the_older_hits_that_di
 
 
 def test_a_result_holds_as_parts_exactly_the_entries_it_shows_and_not_all_that_were_found():
-    huge = ViewSeen(APP, TABLE, PlaceView(revision=3, awaits_you=True, state={"hand": "x" * 5000}), LATER)
+    huge = a_view_seen(3, size=5000)
     found = [huge, *_lines_said(30, "y" * 100)]
 
     result = result_of_lookup(found, 1000)
@@ -377,6 +378,7 @@ def test_arguments_are_read_as_what_the_lookup_asks_for_with_both_ends_included_
     ids=["missing", "a number", "null", "a list", "longer in bytes", "no text in UTF-8"],
 )
 def test_a_text_that_is_missing_no_string_or_longer_than_the_bound_in_bytes_is_refused(arguments, longest):
+    """CONFIG-37."""
     refused = lookup_asked(arguments, longest)
 
     assert isinstance(refused, LookupRefused)
