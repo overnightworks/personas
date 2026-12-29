@@ -138,22 +138,22 @@ async def test_a_runner_with_a_memory_holds_at_most_the_lock_connection_and_one_
 
 
 @pytest.mark.parametrize(
-    ("environment_options", "extra_float_digits"),
-    [(None, "1"), ("-c extra_float_digits=2", "2")],
-    ids=["nothing-in-the-environment", "beside-the-operators-PGOPTIONS"],
+    ("environment_options", "jit", "extra_float_digits"),
+    [(None, "off", "1"), ("-c extra_float_digits=2", "off", "2"), ("-c jit=on", "on", "1")],
+    ids=["nothing-in-the-environment", "beside-the-operators-PGOPTIONS", "the-operators-PGOPTIONS-turns-it-on"],
 )
-async def test_a_stores_connection_does_not_compile_queries(
-    database, monkeypatch, environment_options, extra_float_digits
+async def test_a_stores_connection_does_not_compile_queries_unless_the_operators_pgoptions_say_so(
+    database, monkeypatch, environment_options, jit, extra_float_digits
 ):
     monkeypatch.delenv("PGOPTIONS", raising=False)
     if environment_options is not None:
         monkeypatch.setenv("PGOPTIONS", environment_options)
 
     async with connected(database) as runners, runners.bounded_transaction() as connection:
-        jit = (await connection.execute(text("SHOW jit"))).scalar_one()
+        shown_jit = (await connection.execute(text("SHOW jit"))).scalar_one()
         digits = (await connection.execute(text("SHOW extra_float_digits"))).scalar_one()
 
-    assert (jit, digits) == ("off", extra_float_digits)
+    assert (shown_jit, digits) == (jit, extra_float_digits)
 
 
 @pytest.mark.usefixtures("restored_logging")
