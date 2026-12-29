@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Numeric, and_, exists, func, or_, select, true
+from sqlalchemy import Numeric, and_, func, or_, select, true, tuple_
 from sqlalchemy import cast as sql_cast
 
 from personas.people import STAMP_COLUMNS
@@ -25,19 +25,37 @@ def line_seq(entries: FromClause) -> Cast[Decimal]:
     return sql_cast(entry_seq(entries.c.entry), Numeric(asdecimal=True))
 
 
-def _held_as_told_line() -> ColumnElement[bool]:
-    """Whether the record holds a told row of the same visit and ``seq`` as the row of the enclosing select, which a
-    line that a history took and a read kept again as well would leave twice."""
+def _in_room(entries: FromClause, search: EntrySearch) -> tuple[ColumnElement[bool], ...]:
+    """Whether a record row is one of the search's agent, app and place."""
+    return (
+        entries.c.client_id == search.client_id,
+        entries.c.app == search.app,
+        entries.c.place_kind == without_nul(search.place.kind),
+        entries.c.place_id == without_nul(search.place.id),
+    )
+
+
+def _not_held_as_told_line(search: EntrySearch) -> ColumnElement[bool]:
+    """Whether no told row of the room has the visit and ``seq`` of the row of the enclosing select, which a line
+    that a history took and a read kept again as well would otherwise leave twice. A row without a visit or a ``seq``
+    is held by none."""
     told = KEPT_ENTRIES.alias("told")
-    return exists().where(
+    told_seq = line_seq(told)
+    # Uncorrelated, so Postgres hashes the room's told lines once per search; a correlated EXISTS under the ``or``
+    # runs once per untold line over the whole room. ``NOT IN`` matches nothing against a null, hence none on
+    # either side.
+    held = select(told.c.generation, told_seq).where(
         told.c.ordinal.is_not(None),
         told.c.kind == LINE_KIND,
-        told.c.client_id == KEPT_ENTRIES.c.client_id,
-        told.c.app == KEPT_ENTRIES.c.app,
-        told.c.place_kind == KEPT_ENTRIES.c.place_kind,
-        told.c.place_id == KEPT_ENTRIES.c.place_id,
-        told.c.generation == KEPT_ENTRIES.c.generation,
-        line_seq(told) == line_seq(KEPT_ENTRIES),
+        *_in_room(told, search),
+        told.c.generation.is_not(None),
+        told_seq.is_not(None),
+    )
+    seq = line_seq(KEPT_ENTRIES)
+    return or_(
+        KEPT_ENTRIES.c.generation.is_(None),
+        seq.is_(None),
+        tuple_(KEPT_ENTRIES.c.generation, seq).not_in(held),
     )
 
 
@@ -54,7 +72,7 @@ def recorded_entries(
             KEPT_ENTRIES.c.ordinal.is_(None),
             KEPT_ENTRIES.c.kind == LINE_KIND,
             KEPT_ENTRIES.c.at < search.first_read_before,
-            ~_held_as_told_line(),
+            _not_held_as_told_line(search),
         ),
     )
     not_older = KEPT_ENTRIES.c.at >= search.not_older_than if search.not_older_than is not None else true()
@@ -67,10 +85,7 @@ def recorded_entries(
     return (
         select(KEPT_ENTRIES.c.id, KEPT_ENTRIES.c.entry, *STAMP_COLUMNS)
         .where(
-            KEPT_ENTRIES.c.client_id == search.client_id,
-            KEPT_ENTRIES.c.app == search.app,
-            KEPT_ENTRIES.c.place_kind == without_nul(search.place.kind),
-            KEPT_ENTRIES.c.place_id == without_nul(search.place.id),
+            *_in_room(KEPT_ENTRIES, search),
             before_his_history,
             not_older,
             not_newer,
