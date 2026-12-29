@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -68,8 +69,12 @@ def conninfo(target: DatabaseTarget, *, connect_seconds: float) -> str:
 
 
 def _connect_arguments(target: DatabaseTarget) -> ConnDict:
-    """What an engine hands the driver: a connect is bounded as long as a write."""
-    return conninfo_to_dict(conninfo(target, connect_seconds=target.write_seconds))
+    """What an engine hands the driver: a connect is bounded as long as a write, and Postgres compiles no query."""
+    arguments = conninfo_to_dict(conninfo(target, connect_seconds=target.write_seconds))
+    # The planner's cost guess for a lookup lies far above jit_above_cost, so Postgres would compile for longer than it
+    # reads. libpq reads PGOPTIONS only for a connection that names no options; what it sets comes last and so wins.
+    arguments["options"] = " ".join(filter(None, ("-c jit=off", os.environ.get("PGOPTIONS"))))
+    return arguments
 
 
 def alembic_config() -> AlembicConfig:
