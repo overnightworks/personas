@@ -251,6 +251,32 @@ def test_a_malformed_figure_stops_the_start_and_names_the_field(files, monkeypat
     assert "figures.test" not in error
 
 
+def test_an_agent_entry_may_name_his_video_look_without_a_figure_or_persona_file(files):
+    """CONFIG-42."""
+    assert load_config(files.write()).agents[0].video_look is None
+    name = f"Look.v2-{secrets.token_hex(6)}"
+    files.text += f'video_look = "{name}"\n'
+
+    agent = load_config(files.write()).agents[0]
+
+    assert agent.video_look == name
+    assert name not in repr(agent)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ['""', '"two words"', '"' + "a" * 65 + '"', '"caf\u00e9"', "7"],
+    ids=["empty", "space", "too long", "not ascii", "not a string"],
+)
+def test_a_malformed_video_look_stops_the_start_and_names_the_field(files, monkeypatch, capsys, value):
+    """CONFIG-42."""
+    files.text += f"video_look = {value}\n"
+
+    error = fails_at_start(files.write(), monkeypatch, capsys)
+
+    assert "agents.0.video_look" in error
+
+
 def test_an_agent_entry_turns_his_voice_on_with_a_table_and_may_name_an_ordered_list_of_voices(files):
     """CONFIG-19."""
     assert load_config(files.write()).agents[0].voice is None

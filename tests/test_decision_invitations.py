@@ -171,12 +171,15 @@ def test_an_invited_view_place_whose_invitation_was_refused_as_stale_is_not_acce
     assert accepts_here((standing,), memory, takes_turns=True) == ()
 
 
-def test_an_accept_shows_neither_its_figure_nor_its_voice_in_its_repr():
+def test_an_accept_shows_neither_its_looks_nor_its_voice_in_its_repr():
     voice = f"Voice_{secrets.token_hex(6)}"
     figure = FigureRef(url=f"https://figures.test/{secrets.token_hex(6)}.glb", sha256=secrets.token_hex(32))
 
-    shown = repr(Accept(PlaceRef(kind="call", id="room-7"), "inv-3", 4, figure, (voice,)))
+    video_look = f"Look_{secrets.token_hex(6)}"
+
+    shown = repr(Accept(PlaceRef(kind="call", id="room-7"), "inv-3", 4, figure, (voice,), video_look=video_look))
 
     assert voice not in shown
     assert figure.url not in shown
     assert figure.sha256 not in shown
+    assert video_look not in shown

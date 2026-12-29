@@ -30,14 +30,16 @@ What the runner keeps in Postgres, for how long and what a restart or a takeover
 [the architecture](docs/ARCHITECTURE.md), Persistence. To show or erase it, follow
 [the runbook](docs/runbooks/erase-memory.md).
 
-## Characters and figures
+## Characters, figures and portraits
 
 Each agent's character is its agent file `src/characters/<name>.md`, which the image holds at
 `/app/characters/<name>.md`, so a character changes with a release. Its figure `<name>.vrm`, its own gesture
 clips `<name>.<gesture>.vrma` and its room `<name>.room.glb` are described in
 [the architecture](docs/ARCHITECTURE.md), Building Block View. An agent's `[agents.figure]` and `[agents.room]`
 tables name the released figure, with his clips as `gestures`, and room that every accept carries as one figure
-look, with his room when set; a release publishes them beside each other.
+look, with his room when set. Its `video_look` names a look of the app's video service, which every accept carries
+ahead of the figure look. A portrait `<name>.portrait.png` is the picture such a service draws a look from. A
+release publishes figures, clips, rooms and portraits beside each other.
 
 ## Release it
 

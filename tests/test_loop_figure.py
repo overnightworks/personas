@@ -1,4 +1,4 @@
-"""The whole runner, the figure: an agent brings the figure his entry names to every accept, and nothing else."""
+"""The whole runner, the looks: an agent brings the video look and the figure his entry names to every accept."""
 
 from __future__ import annotations
 
@@ -91,6 +91,22 @@ async def test_an_agent_with_his_own_gesture_clips_brings_them_in_the_look_of_hi
 
     [look] = the_look_sent(runner.app) or []
     assert look["gestures"] == {"wave": {"url": clip.url, "sha256": clip.sha256}}
+
+
+@pytest.mark.parametrize("has_figure", [True, False], ids=["ahead of his figure", "as his only look"])
+async def test_an_agent_with_a_video_look_brings_it_to_a_call(runner, has_figure):
+    """CONFIG-42."""
+    name = f"Look_{secrets.token_hex(6)}"
+    runner.files.text += f'video_look = "{name}"\n'
+    runner.config = load_config(runner.files.write())
+    figure = a_figure()
+    if has_figure:
+        brings(runner, figure)
+    runner.app.stand(SUBJECT, invited("room-7", "inv-3"))
+    runner.start()
+    await runner.reports.until(Event.JOINED)
+
+    assert the_look_sent(runner.app) == [{"kind": "video", "name": name}, *(look_of(figure) if has_figure else [])]
 
 
 async def test_an_agent_without_a_figure_sends_no_look(runner):
