@@ -456,9 +456,9 @@ Decided by the head.
 
 Ruled by the operator.
 
-- TURNS-39: With `[memory]` every turn holds `recall`, first among its tools: a string `text` and, where he gives them,
-  `person`, `since` and `until`, read only from what he kept in the turn's own app and place, every visit of it: lines,
-  views, his calls with their results and his sentences.
+- TURNS-39: With `[memory]` every turn holds `recall`, first among its tools, read only from what he kept in the turn's
+  own app and place, every visit of it: lines, views, his calls with their results and his sentences.
+- TURNS-218: `recall` takes a string `text` and, where he gives them, `person`, `since` and `until`.
 - TURNS-40: An entry matches when its words hold every word of `text` (Postgres full text, `simple`: no stemming); a
   `text` with no word matches every entry. `person`, `since` and `until` narrow the matches.
 - TURNS-87: The words of an entry are a line's and a sentence's text, a view's state values, a call's tool name, its
@@ -467,9 +467,9 @@ Ruled by the operator.
   at, and the record's lines no turn was told, first read before his history's first entry.
 - TURNS-89: The entries are given newest first, each whole as TURNS-10 says, as many as fit `lookup_bytes`, with
   `older_dropped` when more matched.
-- TURNS-90: `too_large` counts the matches too large for a result on their own, so `entries` is empty when all are, and
-  `older_dropped` is true there only when the hits filled the row cap, so older matches may follow, which a lookup with
-  an earlier `until` reaches.
+- TURNS-90: `too_large` counts the matches too large for a result on their own, so `entries` is empty when all are.
+- TURNS-219: With every match too large, `older_dropped` is true only when the hits filled the row cap, so older matches
+  may follow, which a lookup with an earlier `until` reaches.
 - TURNS-41: A lookup takes nothing into his history and is never held back. A store that cannot answer gives an error
   result; the turn goes on.
 
@@ -549,9 +549,8 @@ Decided by the head.
   `cancelled` where his stop cut the request.
 - TURNS-135: The runner's own stop of a hold his turn left undecided is kept as a `hold_decision` that ends `dropped`
   and names no changes.
-- TURNS-136: With `[memory]` each lookup of his is kept as a `lookup`, once across write retries, with its `text`, its
-  `person` and the range it asked for where the lookup took them, and the ids of the record's rows its result showed,
-  newest first.
+- TURNS-136: With `[memory]` each lookup of his is kept as a `lookup`, once across write retries, with its `text`,
+  `person` and asked range where the lookup took them, and the ids of the rows its result showed, newest first.
 - TURNS-137: A lookup that gave no result is kept with why: `deciding_first`, `spent`, `text` for a text that was no
   string or too long, `arguments` for another argument it does not take or cannot read, or `store_unavailable`.
 - TURNS-138: A `hold_decision` and a `lookup` are found by no lookup; `memory list` shows their kinds, and `memory erase`

@@ -211,6 +211,15 @@ def lookup_asked(arguments: JsonObject, longest_bytes: int) -> LookupAsked | Loo
         person = None
     elif not isinstance(person, str) or not _fits(person, longest_bytes):
         return _unusable(f"{PERSON_PARAMETER}: give a name as a string of at most {longest_bytes} bytes")
+    asked_range = _asked_range(arguments)
+    if isinstance(asked_range, LookupRefused):
+        return asked_range
+    return LookupAsked(text, person, *asked_range)
+
+
+def _asked_range(arguments: JsonObject) -> tuple[datetime | None, datetime | None] | LookupRefused:
+    """The first instant ``since`` names and the first one after what ``until`` names, each nothing where the filter is
+    none, or why they cannot be used."""
     since = before = None
     given = arguments.get(SINCE_PARAMETER)
     if not _left_out(given):
@@ -226,7 +235,7 @@ def lookup_asked(arguments: JsonObject, longest_bytes: int) -> LookupAsked | Loo
         before = whole[0] + whole[1]
     if since is not None and before is not None and since >= before:
         return _unusable(f"{SINCE_PARAMETER}: give a day or time that is not after {UNTIL_PARAMETER}")
-    return LookupAsked(text, person, since, before)
+    return since, before
 
 
 def _unusable(why: str) -> LookupRefused:

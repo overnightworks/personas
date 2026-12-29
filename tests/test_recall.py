@@ -77,7 +77,7 @@ def test_a_keep_period_that_reaches_before_the_calendar_sweeps_nothing():
 
 
 def test_the_lookup_is_declared_read_only_with_string_parameters_of_which_only_the_text_is_required():
-    """TURNS-39."""
+    """TURNS-39, TURNS-218."""
     assert RECALL_DECLARATION.effect is ToolEffect.READ_ONLY
     properties = RECALL_DECLARATION.parameters["properties"]
     assert properties.keys() == {"text", "person", "since", "until"}
@@ -227,6 +227,7 @@ def test_a_result_holds_the_newest_entries_that_fit_and_says_when_more_matched()
 
 
 def test_a_result_within_the_least_bound_holds_no_entry_counts_the_hit_as_too_large_and_passes_no_bound():
+    """TURNS-90, TURNS-219."""
     result = result_of_lookup(_lines_said(1), SMALLEST_RESULT_BYTES).text
 
     assert json.loads(result) == _envelope([], older_dropped=True, too_large=1)
