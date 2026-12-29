@@ -263,9 +263,10 @@ def result_of_lookup(found, result_bytes: int):
     return lookup_result(hits_found(found), result_bytes)
 
 
-def a_lookup(*, text="red fox", hits=(3, 5), refusal=None, place=TABLE, app=APP) -> LookupMade:
-    """A lookup of his, by default one for words whose result showed two hits."""
-    return LookupMade(app, place, LATER - timedelta(seconds=9), text, hits, refusal)
+def a_lookup(*, text="red fox", hits=(3, 5), refusal=None, place=TABLE, app=APP, **asked) -> LookupMade:
+    """A lookup of his, by default one for words whose result showed two hits; ``asked`` gives the person and the
+    range."""
+    return LookupMade(app, place, LATER - timedelta(seconds=9), text, hits, refusal, **asked)
 
 
 def history_gained(delta: HistoryDelta) -> tuple[Entry, ...]:

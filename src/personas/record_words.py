@@ -1,17 +1,19 @@
-"""The words of a record row as Postgres full text: the part of each kind of entry that a lookup matches."""
+"""The words of a record row as Postgres full text: the part of each kind of entry that a lookup matches, and whose
+line a lookup of a person matches."""
 
 from __future__ import annotations
 
 from functools import reduce
 from typing import TYPE_CHECKING, Final
 
-from sqlalchemy import Text, case, func, literal, literal_column
+from sqlalchemy import Text, and_, case, func, literal, literal_column, or_
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 
 from personas.entries import ActDone, KeptLine, SaidAloud, ViewSeen
 from personas.stored import (
     ARGUMENTS_PATH,
     KIND_OF_ENTRY,
+    NAME_PATH,
     OUTCOME_TEXT_PATH,
     SEQ_PATH,
     TEXT_PATH,
@@ -52,6 +54,20 @@ def at_path(entry: ColumnElement[object], path: tuple[str, ...]) -> ColumnElemen
 def entry_seq(entry: ColumnElement[object]) -> ColumnElement[str]:
     """The ``seq`` of the row's JSON, as text."""
     return at_path(entry, SEQ_PATH).astext
+
+
+def line_of(kind: ColumnElement[str], entry: ColumnElement[object], person: str) -> ColumnElement[bool]:
+    """Whether the row is a line whose name equals ``person`` or holds every word of it, in any case. ``person``
+    without a word, an emoji alone, matches by equality only."""
+    name = at_path(entry, NAME_PATH).astext
+    wanted = literal(person, Text)
+    return and_(
+        kind == LINE_KIND,
+        or_(
+            func.lower(name) == func.lower(wanted),
+            _words_of(name).bool_op("@@")(func.plainto_tsquery(SIMPLE_CONFIGURATION, wanted)),
+        ),
+    )
 
 
 def entry_words(kind: ColumnElement[str], entry: ColumnElement[object]) -> ColumnElement[object]:

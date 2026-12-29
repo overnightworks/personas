@@ -548,13 +548,14 @@ async def test_a_search_met_by_a_database_error_that_is_no_outage_raises_a_defec
     await store.keep(a_read(line(1, "Kept before")))
     run_sql(database, "ALTER TABLE kept_entries RENAME COLUMN entry TO body")
     secret_words = "words-" + secrets.token_hex(8)
-    search = a_search(secret_words)
+    secret_person = "person-" + secrets.token_hex(8)
+    search = a_search(secret_words, person=secret_person)
 
     with pytest.raises(StoreDefectError) as defect:
         await entries_found(store, search)
 
     shown = "".join(traceback.format_exception(defect.value))
-    for held in (secret_words, database.password.get_secret_value()):
+    for held in (secret_words, secret_person, database.password.get_secret_value()):
         assert held not in shown
         assert held not in repr(defect.value)
 

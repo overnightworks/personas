@@ -84,6 +84,8 @@ TOOL_PATH: Final = ("tool",)
 ARGUMENTS_PATH: Final = ("arguments",)
 OUTCOME_TEXT_PATH: Final = ("outcome", "text")
 SEQ_PATH: Final = ("seq",)
+NAME_PATH: Final = ("name",)
+"""The key of the name a stored line tells, his own included."""
 _STORED_TURN: Final = TypeAdapter(TurnTold)
 _STORED_TURNS: Final = TypeAdapter(KeptTurns)
 

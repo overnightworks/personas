@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import secrets
 from dataclasses import replace
+from datetime import datetime
 
 import pytest
 from agents.floor import HoldEnding
@@ -15,6 +16,7 @@ from personas.entries import NO_TURNS_KEPT, HistoryDelta, HoldAnswer, Stamp, Una
 from personas.failures import StaleGenerationError
 from personas.memory import PostgresMemory
 from personas.stored import entry_from_stored
+from tests.support.fakes import WALL_START
 from tests.support.history import TABLE, a_hold_decision, a_lookup, a_statement, said
 from tests.support.postgres import PARTY_COLUMNS, kept_record, named_by_id
 from tests.support.standings import AGENT, SECOND_AGENT, party
@@ -131,7 +133,10 @@ async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_
     stamp = Stamp(him, (him, ada), (him, ada), him)
     said_line = a_hold_decision(ending=HoldEnding.SAID_THEN_CONTINUED, line="One moment.", style="calm")
     unanswered = a_hold_decision(ending=HoldEnding.DROPPED, outcome=Unanswered("network_failure"))
-    decisions = [replace(each, stamp=stamp) for each in (said_line, unanswered, a_lookup(hits=(3, 5)))]
+    decisions = [
+        replace(each, stamp=stamp)
+        for each in (said_line, unanswered, a_lookup(hits=(3, 5), person="Anna", since=WALL_START))
+    ]
 
     await histories.write(AGENT, mine, stated(0, *decisions), NO_TURNS_KEPT)
 
@@ -146,6 +151,7 @@ async def test_a_hold_decision_and_a_lookup_are_kept_as_his_own_with_no_ordinal_
     assert (first["line"], first["style"], first["outcome"]) == ("One moment.", "calm", HoldAnswer.DECIDED.value)
     assert second["outcome"] == {"code": "network_failure"}
     assert (lookup["text"], lookup["hits"], lookup["refusal"]) == ("red fox", [3, 5], None)
+    assert (lookup["person"], datetime.fromisoformat(lookup["since"]), lookup["before"]) == ("Anna", WALL_START, None)
     assert not any(each.principal.sub in json.dumps(entry) for entry in (first, second, lookup) for each in (him, ada))
     assert [kept.kind for kept in await histories.kept_records(AGENT)] == ["hold_decision", "lookup"]
 
