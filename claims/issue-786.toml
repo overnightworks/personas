@@ -1,8 +1,0 @@
-claim_id = "0c4207bee556472b93fabf70080a2641"
-agent = "Claude 49b65a09-947b-4778-a427-1e0f4ed0c5ae"
-role = "builder"
-base = "bee328dbceddb55a036322af287b8af4d554ead7"
-branch = "claude/issue-786-lookup-by-person-and-time"
-scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "docs/turns.md", "src/personas/entries.py", "src/personas/lookups.py", "src/personas/memory.py", "src/personas/recall.py", "src/personas/record_search.py", "src/personas/record_words.py", "src/personas/stored.py", "tests/support/history.py", "tests/support/memory_search.py", "tests/test_loop_memory.py", "tests/test_loop_memory_record.py", "tests/test_memory.py", "tests/test_memory_record.py", "tests/test_memory_untold.py", "tests/test_recall.py", "tests/test_stored.py"]
-opened_commit = "c7004a3339c5add1bfc35411ea66aea2a700ff1e"
-whole_reason = "The tool's arguments, the query that applies them, their refusals and the kept lookup are one contract: a declared filter the store ignores would give the model a wrong answer."
